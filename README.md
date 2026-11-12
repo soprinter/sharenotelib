@@ -1,21 +1,27 @@
 # sharenotelib
 
-The reference Python SDK for **Sharenote** — proof-of-work bearer notes on
-Nostr, as specified by **NIP-SN**.
+The reference Python SDK for **Sharenote** — proof-of-energy bearer notes on
+Nostr, as specified by **SNP-01** (Proof of Energy) and its layered SNPs.
 
-Sharenotelib gives you three things, organised around the protocol's domains
-rather than its spec numbering:
+Sharenotelib is laid out as **per-SNP modules**:
 
-1. **Exact Z-unit arithmetic** — density, difficulty, targets, probability, and
-   planning. Accounting paths use `fractions.Fraction` (and `int`) exactly and
-   never a `float` accumulator; `float` appears only in clearly named display
-   helpers (NIP-SN §Z-Arithmetic, A1/A2).
-2. **NIP-SN event builders and parsers** — typed, immutable dataclasses that
-   serialise to and parse from Nostr events, validating the kind and required
-   tags.
-3. **Identity** — miner and pool identity events.
+1. **Exact Z-arithmetic** (`sharenotelib.snp01`, implemented in
+   `sharenotelib.arithmetic`) — density, difficulty, targets, probability,
+   planning, and the exact integer `label ↔ target` S-table. Accounting paths use
+   `fractions.Fraction` (and `int`) exactly and never a `float` accumulator;
+   `float` appears only in clearly named display helpers (SNP-01 Z-Arithmetic,
+   A1/A2).
+2. **The core proof — Sharenote (kind 1733)** — the SNOT preimage codec, the
+   recomputed proof hash `H`, the Algorithm Registry, and the A1 **verdict**
+   (`ATTRIBUTED` / `UNATTRIBUTED` / `REJECT` / `SKIP`).
+3. **Companion event kinds** — Work Offer (1734, `snp03`), Accounting (1735,
+   `snp04`), Identity (10500, `snp02`), Telemetry (20500, `snp05`) — typed
+   dataclasses that build, parse, and validate Nostr events.
 
-Python 3.9+, fully type-hinted (ships `py.typed`), zero runtime dependencies.
+Python 3.9+, fully type-hinted (ships `py.typed`), **zero runtime dependencies**.
+BIP-340 Schnorr signature verification is a **pluggable hook** (there is no
+Schnorr verifier in the stdlib) — the proof/verdict maths run on `hashlib` alone
+and reproduce the canonical conformance vectors.
 
 ```bash
 pip install sharenotelib
@@ -90,7 +96,7 @@ input raises a `SharenoteError` (a `ValueError` subclass) — never a silent
 > space as `Fraction`s, so summing millions of micro-shares loses nothing and
 > the result is order-independent. Reserve `resolve_difficulty` for accounting;
 > use `difficulty_float` only for display. A discrete label (`33Z53`) is a
-> pricing-bucket floor and must never be used to verify a target (NIP-SN A2).
+> pricing-bucket floor and must never be used to verify a target (SNP-01 A2).
 >
 > **No sub-unit clamp.** `scale(note, 0)` yields `0Z00`, but a positive factor
 > that drives difficulty below one hash produces negative Z-bits and is
@@ -98,101 +104,89 @@ input raises a `SharenoteError` (a `ValueError` subclass) — never a silent
 
 ---
 
-## NIP-SN events
+## The core proof — Sharenote (kind 1733)
 
-Each event kind is a frozen dataclass. Build one and call `to_tags()` /
-`to_event()`; parse a received event with `from_tags()` / `from_event()`
-(`from_event` validates the kind). Kind numbers live on `Kind` and on each
-class's `KIND` attribute.
-
-| Kind | Class | Module |
-|------|-------|--------|
-| 10520 Miner Identity | `MinerIdentity` (`ChainAddress`) | `sharenotelib.identity` |
-| 10521 Pool Identity | `PoolIdentity` (`PoolChain`, `PayoutScheme`, `PayoutThreshold`, `PoolProfile`) | `sharenotelib.identity` |
-| 35500 Unpaid Invoice / 35501 Settled | `Invoice` (`Transaction`) | `sharenotelib.accounting` |
-| 35502 Hashrate Telemetry | `Telemetry` (`Worker`) | `sharenotelib.telemetry` |
-| 35503/35504/35505 Shares | `Share` (`Transaction`) | `sharenotelib.accounting` |
-| 35510 Raw Sharenote / AuxPoW | `RawSharenote` (`AuxBlock`) | `sharenotelib.minting` |
-| 35515 Operator Messaging | `OperatorMessage` | `sharenotelib.messaging` |
-
-Block anchors: `height_hash(height)`, `pending_share_id(height, address, worker)`
-(kind 35503), and `finalized_share_id(height, address)` (kinds 35504/35505).
+A Sharenote's `content` is a **SNOT preimage** record; the proof hash
+`H = algorithm.hash(content_bytes)` is **recomputed** by every consumer and never
+carried in a tag. Verification returns an A1 **verdict**, not a bare boolean.
 
 ```python
 import sharenotelib as sn
 
-# Build a pending-share event.
-share = sn.Share(
-    share_id=sn.pending_share_id(843000, "fc1q…", "rig-01"),
-    address="fc1q…",
-    height_hash=sn.height_hash(843000),
-    block_hash="00…e9",
-    workers=["rig-01", "rig-02"],
-    height=843000,
-    amount=2441406,
-    shares="34Z10",
-    share_count=128,
-    timestamp=1743638400123,
+identity = "11" * 32
+pre = sn.encode_sharenote_preimage(
+    algorithm="sha256d", identity=identity,
+    target=sn.target_from_label("20z00"), nonce="000d3981",
 )
-share.validate(sn.Kind.PENDING_SHARE)      # NIP-SN A9/A10
-event = share.to_event(sn.Kind.PENDING_SHARE)
-# {"kind": 35503, "content": "", "tags": [...]}
+assert sn.proof_hash(pre, "sha256d").startswith("00000a0a")
+assert sn.achieved_label(sn.proof_hash(pre, "sha256d")) == "20z67"
 
-# Parse one back (validates the kind).
-parsed = sn.Share.from_event(event)
-assert parsed == share
+# The verdict is COMPUTED: identity == signer + H <= target, never read.
+verdict = sn.verify_sharenote({"pubkey": identity, "content": pre, "tags": []})
+assert verdict.verdict == "ATTRIBUTED"        # a wrong signer -> "REJECT"
+assert verdict.valid_energy is True
 ```
 
-`OperatorMessage.content` is an opaque NIP-44/NIP-04 ciphertext: the SDK carries
-it verbatim and performs no encryption.
+The exact integer `label ↔ target` map (the normative S-table) is
+`target_from_label` / `label_from_target` / `label_from_difficulty` /
+`target_for_label_components`. The Algorithm Registry (`DEFAULT_REGISTRY`,
+`get_algorithm`, `register_algorithm`) fixes, per `id`, the digest, the
+digest→integer orientation, and whether identity is committed in the hashed
+artifact. An **unknown algorithm is `SKIP`**, never reject-as-fraud.
+
+### Signature verification is pluggable
+
+`verify_event_id(event)` recomputes the NIP-01 event id with the stdlib alone.
+`verify_event(event, verify_signature)` takes a BIP-340 Schnorr callback
+`(sig, msg, pubkey) -> bool` — wire it to your crypto library of choice. Calling
+`verify_event` without a verifier raises, so the "no stdlib Schnorr" boundary is
+explicit.
+
+## Companion event kinds
+
+Each kind has typed `build_*` / `parse_*` / `validate_*` functions (plus
+dataclasses). Kind numbers live on `Kind` and each class's `KIND` attribute. The
+whole-event shape union is `validate_event(event)`.
+
+| Kind | What | Module |
+|------|------|--------|
+| 1733 Sharenote | core proof: SNOT preimage codec + A1 verdict | `sharenotelib.snp01` |
+| 1734 Work Offer | issued work / challenge; binding derivation, proof-of-templates | `sharenotelib.snp03` |
+| 1735 Accounting | aggregate / split / payout; fixed-point largest-remainder split | `sharenotelib.snp04` |
+| 10500 Identity | role-neutral discovery profile (`#g`) + **computed standing** | `sharenotelib.snp02` |
+| 20500 Telemetry | ephemeral work-rate gauge; self-describing sub-field codec | `sharenotelib.snp05` |
+
+```python
+import sharenotelib as sn
+
+# Standing is COMPUTED from a pubkey's ATTRIBUTED, same-algorithm shares
+# (dedup-by-H, exact D-sum) — never read from the Identity event.
+standing = sn.compute_standing(shares, "sha256d")
+print(standing.n, standing.d_sum, standing.label)
+
+# An Accounting split reproduces exactly, and a watchtower rejects a cooked one.
+amounts = sn.allocate_split(1_000_000, [sn.SliceHashes(hashes=[h]) for h in hashes])
+```
 
 ---
 
-## Migration from 1.x (`snipXX`)
+## Migration from 2.x (the old mining kinds)
 
-2.0 removes the spec-numbered modules. The arithmetic behaviour and on-the-wire
-tag output are unchanged; names and call style changed.
+3.0 ports the SDK from the superseded mining-specific kinds to the modern
+"proof of energy" protocol. The **Z-arithmetic core is unchanged** (`combine`,
+`difference`, `scale`, `ratio`, `compare`, `estimate`, labels, targets, `nBits`
+— all still re-exported from the top level). The event layer is new.
 
-| 1.x (`snipXX`) | 2.0 |
-|----------------|-----|
-| `sharenotelib.snip00` | `sharenotelib.arithmetic` (all re-exported from the top level) |
-| `combine_notes_serial(notes)` | `combine(*notes)` |
-| `note_difference(a, b)` | `difference(a, b)` |
-| `scale_note(n, f)` | `scale(n, f)` |
-| `divide_notes(a, b)` | `ratio(a, b)` |
-| `compare_notes(a, b)` | `compare(a, b)` |
-| `exact_difficulty_from_note(n)` | `resolve_difficulty(n)` |
-| `difficulty_from_note(n)` | `difficulty_float(n)` |
-| `continuous_difficulty(target)` | `zbits_from_target(target)` |
-| `nbits_to_sharenote(hex)` / `sharenote_to_nbits(n)` | `note_from_nbits(hex)` / `note_to_nbits(n)` |
-| `note_from_centz_bits(n)` | `note_from_centibits(n)` |
-| `build_bill_estimate` / `estimate_note` | `estimate` |
-| `build_bill_estimates` / `estimate_notes` | `estimate_many` |
-| `BillEstimate` / `SharenotePlan` | `Estimate` / `Plan` |
-| `plan_sharenote_from_hashrate` | `plan_from_hashrate` |
-| `hashrate_range_for_note` | `hashrate_range` |
-| `expected_hashes_for_note` | `expected_hashes` |
-| `expected_hashes_for_zbits` | `expected_hashes_from_zbits` |
-| `ReliabilityId` / `get_reliability_levels` | `Reliability` / `reliability_levels` |
-| `MAX_CENTZ` / `MIN_CENTZ` | `MAX_CENTS` / `MIN_CENTS` |
-| `CENT_ZBIT_STEP` / `CONTINUOUS_EXPONENT_STEP` | internal `_CENTIBIT_STEP` (no longer a public constant) |
-| `HashrateValue` / `HashrateParseInput` (type aliases) | removed — `parse_hashrate(...)` accepts a number or a string directly |
-| `with_multiplier(...)`, `with_confidence(...)`, `with_estimate_*`, `with_plan_*` | plain keyword args: `multiplier=`, `reliability=`, `primary_mode=`, `probability_precision=` |
-| `HashrateMeasurement` / `HashesMeasurement` | plain `float` (+ `human_hashrate(...)`) |
-| `HashrateDescriptor` / `normalize_hashrate_value` | `parse_hashrate(...)` (accepts a number or a string like `"5 GH/s"`) |
-| `must_note_from_*`, `*_measurement` aliases | removed (use the canonical function) |
-| `sharenotelib.snip02` · `Hashrate` · `marshal_tags`/`unmarshal_tags` | `sharenotelib.telemetry` · `Telemetry` · `Telemetry.to_tags()`/`from_tags()`/`to_event()`/`from_event()` |
-| `Worker.count_sharenotes` / `count_rejected_sharenotes` | `Worker.accepted` / `rejected` |
-| `sharenotelib.snip03` · `marshal_invoice_tags`/`unmarshal_invoice_tags` | `sharenotelib.accounting` · `Invoice.to_tags()`/`from_tags()` |
-| `marshal_share_tags`/`unmarshal_share_tags` | `Share.to_tags()`/`from_tags()` |
-| `validate_invoice(inv)` / `validate_share(s, kind)` | `inv.validate()` / `s.validate(kind)` |
-| `compute_height_hash` / `compute_pending_share_id` / `compute_payment_share_id` | `height_hash` / `pending_share_id` / `finalized_share_id` |
-| `sharenotelib.snip04` · `Sharenote` (minting) · `marshal_tags`/`unmarshal_tags` | `sharenotelib.minting` · `RawSharenote` · `RawSharenote.to_tags()`/`from_tags()` |
-| `sharenotelib.snip05` · `marshal_miner_tags`/`marshal_pool_tags` (+ `unmarshal_*`) | `sharenotelib.identity` · `MinerIdentity`/`PoolIdentity` `.to_tags()`/`from_tags()` |
-| `marshal_pool_content` / `unmarshal_pool_content` | `PoolIdentity.to_content()` / `PoolIdentity.from_content()` |
-| `snip05.Identity`, `snip05.marshal_tags`/`unmarshal_tags` (single-chain shims) | removed (use `MinerIdentity` / `ChainAddress`) |
-| `KIND_HASHRATE`, `KIND_INVOICE`, `KIND_SHARENOTE`, `KIND_MINER_IDENTITY`, … | `Kind.HASHRATE`, `Kind.INVOICE`, `Kind.RAW_SHARENOTE`, `Kind.MINER_IDENTITY`, … |
-| — | **new:** `OperatorMessage` (kind 35515), in `sharenotelib.messaging` |
+| 2.x (removed) | 3.0 |
+|---------------|-----|
+| `MinerIdentity` (10520) / `PoolIdentity` (10521) | `Identity` (10500, `snp02`) — one role-neutral kind; `create_miner_identity` / `create_pool_identity` default the `role` |
+| `Invoice`/`Share`/`Transaction` (35500/35501/35503/35504/35505) | `Aggregate` / `Split` / `Payout` (1735, `snp04`), selected by the `acct` tag |
+| `Telemetry`/`Worker` (35502) | `Telemetry`/`TelemetryUnit` (20500, `snp05`) — self-describing `rate`/`unit` sub-fields |
+| `RawSharenote`/`AuxBlock` (35510 AuxPoW) | **dropped** — folded into the generic 1733 SNOT proof |
+| `OperatorMessage` (35515) | **dropped** |
+| `height_hash` / `pending_share_id` / `finalized_share_id` | removed (no block-anchored share ids in the modern accounting model) |
+| `Kind.INVOICE`, `Kind.HASHRATE`, `Kind.MINER_IDENTITY`, … | `Kind.SHARENOTE` (1733), `Kind.WORK_OFFER`, `Kind.ACCOUNTING`, `Kind.IDENTITY`, `Kind.TELEMETRY` |
+| — | **new:** the core proof `encode/decode_sharenote_preimage`, `proof_hash`, `verify_sharenote`; the Algorithm Registry; `WorkOffer` + proof-of-templates; the exact `label ↔ target` S-table; `verify_event` / `verify_event_id` |
 
 ---
 
@@ -204,19 +198,26 @@ hatch run test        # pytest, via the configured hatch env
 python3 -m pytest
 ```
 
-The shared conformance vectors are the cross-SDK contract, held byte-identical
-across all three SDKs (the master copy lives in `go-sharenote/testdata`):
+The event modules are validated against the **CANONICAL SNP-01 conformance
+vectors** (`nips/vectors/*.json`, the oracle `nips/vectors/check.py` verifies).
+The suite prefers that canonical copy and falls back to the sibling copy bundled
+under `vectors/`:
 
-- `snip00_tests.json` — Z-arithmetic parity vectors (`test_parity.py`).
-- `sdk_edge_tests.json` — decision D1–D4 edge vectors: label-component
-  comparison, near-integer clamp, exact `combine` folding, and exact integer
-  round-trip (`test_sdk_edge.py`).
-- `validation_tests.json` — the NIP-SN validation MUST-set: forged events every
-  `validate()` must reject plus valid controls it must accept
-  (`test_validation.py`).
+- `sharenote-1733.json`, `sharenote-cli-cases.json`, `scale-table.json`,
+  `label-target.json`, `header-class-tier2.json` — the core proof: SNOT preimage
+  → `H` → verdict, the exact `label ↔ target` S-table, and the SNP-10 Tier-2
+  inclusion proof (`test_sharenote.py`).
+- `snp02-identity.json` — `#g` discovery + computed standing (`test_identity.py`).
+- `work-offer.json` — binding derivation + proof-of-templates (`test_workoffer.py`).
+- `accounting-split.json`, `accounting-payout.json`,
+  `watchtower-accept-reject.json` — the split, aggregate, and payout arithmetic
+  (`test_accounting.py`).
+- `telemetry-20500.json` — the self-describing tag codec (`test_telemetry.py`).
 
-Each suite also asserts the bundled copy stays byte-identical to the canonical
-copy in `go-sharenote` and matches its pinned sha256.
+The Z-arithmetic core keeps its cross-SDK parity vectors (`snip00_tests.json`,
+`test_parity.py`) and the D1–D4 edge vectors (`sdk_edge_tests.json`,
+`test_sdk_edge.py`), held byte-identical to the master copy in
+`go-sharenote/testdata`.
 
 ---
 

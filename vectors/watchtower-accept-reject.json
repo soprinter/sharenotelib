@@ -1,0 +1,48 @@
+{
+  "description": "SNP-04 watchtower accept/reject vector. Extends accounting-split.json with the deterministic reconstruction recipe for the three golden notes (so a client can publish real 1733 shares whose recomputed H are the vector hashes), the matching aggregate, and a cooked split that MUST be rejected per-amount (SNP-01 A6). Produced by the `watchtower` reference app (integration/apps/watchtower).",
+  "algorithm": "sha256d",
+  "reward": 1000000,
+  "offer_floor": "10z00",
+  "target_hex": "0040000000000000000000000000000000000000000000000000000000000000",
+  "mining": "generic sha256d SNOT preimage; identity = idByte*32, empty binding, 4-byte big-endian nonce incremented from 0 until sha256d(preimage) <= target. Deterministic and reproduces nips/vectors/build_vectors.py.",
+  "notes": [
+    {
+      "id_byte": "aa",
+      "nonce_hex": "0000010f",
+      "preimage_hex": "534e4f5401000773686132353664aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0040000000000000000000000000000000000000000000000000000000000000000000040000010f",
+      "note_H": "001e90fca8a12cd4992ba09072ba5ff8242939aa6b1089d0f43e54bc85228bf4",
+      "amount": 337008
+    },
+    {
+      "id_byte": "bb",
+      "nonce_hex": "0000047e",
+      "preimage_hex": "534e4f5401000773686132353664bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0040000000000000000000000000000000000000000000000000000000000000000000040000047e",
+      "note_H": "0015501acee2de7496c479c253d7a092052caf0876381cf4f4e575885c5868f9",
+      "amount": 483328
+    },
+    {
+      "id_byte": "cc",
+      "nonce_hex": "0000019e",
+      "preimage_hex": "534e4f5401000773686132353664cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc0040000000000000000000000000000000000000000000000000000000000000000000040000019e",
+      "note_H": "003955dc1f3a34b9bffb0dadc17033201336f1ddfd8317b84c33f73d278e37f9",
+      "amount": 179664
+    }
+  ],
+  "aggregate": {
+    "n": 3,
+    "total": "12z63",
+    "rule": "deduped-by-H difficulty sum D=Σ 2^256/H_i over distinct H, rendered via the canonical integer target->label map of the effective target floor(2^256/D)"
+  },
+  "split_accept": {
+    "verdict": "ACCEPT",
+    "amounts": [337008, 483328, 179664],
+    "sum": 1000000,
+    "rule": "proportional by fixed-point weight w_i=floor(2^256*2^128/H_i), largest-remainder, ties by H ascending"
+  },
+  "split_reject": {
+    "verdict": "REJECT",
+    "amounts": [337009, 483327, 179664],
+    "sum": 1000000,
+    "reason": "sum equals reward but the distribution does not reproduce the largest-remainder allocation; A6 requires rejecting per-amount, not merely on a sum mismatch"
+  }
+}

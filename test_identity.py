@@ -1,200 +1,165 @@
-"""Tests for miner (kind 10520) and pool (kind 10521) identity events."""
+"""SNP-02 Identity (kind 10500) conformance + unit tests.
+
+Drives the CANONICAL ``snp02-identity.json`` vector: ``#g`` discovery, the
+per-share A1 verdict, and COMPUTED standing (dedup-by-H, one-algorithm D-sum,
+never read from the Identity event). Plus unit coverage of the role-neutral
+build / parse / validate round-trip.
+"""
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
+from vector_loader import load_vector
+
 from sharenotelib import (
-    ChainAddress,
-    InvalidEvent,
+    Identity,
+    IdentityAddr,
+    IdentityEndpoint,
+    IdentityProfile,
     Kind,
-    MinerIdentity,
-    PayoutScheme,
-    PayoutThreshold,
-    PoolChain,
-    PoolIdentity,
-    PoolProfile,
+    SharenoteError,
+    build_identity_content,
+    build_identity_tags,
+    compute_standing,
+    create_identity,
+    create_miner_identity,
+    create_pool_identity,
+    discovery_filter,
+    identity_works_algorithm,
+    parse_identity_content,
+    parse_identity_tags,
+    validate_identity_event,
+    verify_sharenote,
 )
 
-
-def test_kinds() -> None:
-    assert MinerIdentity.KIND == 10520 == Kind.MINER_IDENTITY
-    assert PoolIdentity.KIND == 10521 == Kind.POOL_IDENTITY
+_IDV = load_vector("snp02-identity.json")
 
 
-class TestMinerIdentity:
-    def test_to_tags(self) -> None:
-        tags = MinerIdentity(
-            chains=[ChainAddress("15", "fc1q"), ChainAddress("01", "bc1q")],
-            preferred_payout="pplns",
-        ).to_tags()
-        assert ["a", "15", "fc1q"] in tags
-        assert ["a", "01", "bc1q"] in tags
-        assert ["payout", "pplns"] in tags
-
-    def test_no_payout_tag_when_empty(self) -> None:
-        tags = MinerIdentity(chains=[ChainAddress("15", "fc1q")]).to_tags()
-        assert not any(t[0] == "payout" for t in tags)
-
-    def test_errors(self) -> None:
-        with pytest.raises(InvalidEvent):
-            MinerIdentity().to_tags()
-        with pytest.raises(InvalidEvent):
-            MinerIdentity(chains=[ChainAddress(address="fc1q")]).to_tags()
-        with pytest.raises(InvalidEvent):
-            MinerIdentity(chains=[ChainAddress(chain_id="15")]).to_tags()
-        with pytest.raises(InvalidEvent):
-            MinerIdentity(chains=[ChainAddress("15", "a1"), ChainAddress("15", "a2")]).to_tags()
-
-    def test_from_tags_and_errors(self) -> None:
-        parsed = MinerIdentity.from_tags([["a", "15", "fc1q"], ["payout", "pps"], ["x", "y"]])
-        assert parsed.chains[0].chain_id == "15" and parsed.preferred_payout == "pps"
-        with pytest.raises(InvalidEvent):
-            MinerIdentity.from_tags([["a", "15"]])  # needs 3 elements
-
-    def test_round_trip_and_event(self) -> None:
-        miner = MinerIdentity(
-            chains=[ChainAddress("15", "fc1q"), ChainAddress("01", "bc1q")],
-            preferred_payout="pplns",
-        )
-        assert MinerIdentity.from_tags(miner.to_tags()) == miner
-        event = miner.to_event()
-        assert event["kind"] == 10520 and event["content"] == ""
-        assert MinerIdentity.from_event(event) == miner
-        with pytest.raises(InvalidEvent):
-            MinerIdentity.from_event({"kind": 1, "tags": []})
-
-    def test_validate(self) -> None:
-        # NIP-SN A5/A16: hex chain IDs, no duplicates, addresses present.
-        MinerIdentity(chains=[ChainAddress("15", "fc1q"), ChainAddress("01", "bc1q")]).validate()
-        with pytest.raises(InvalidEvent):
-            MinerIdentity().validate()
-        with pytest.raises(InvalidEvent):
-            MinerIdentity(chains=[ChainAddress("xz", "fc1q")]).validate()
-        with pytest.raises(InvalidEvent):
-            MinerIdentity(chains=[ChainAddress("15", "a1"), ChainAddress("15", "a2")]).validate()
-        with pytest.raises(InvalidEvent):
-            MinerIdentity(chains=[ChainAddress("15", "")]).validate()
+def _share_event(share: dict) -> dict:
+    content = share.get("preimage_hex", share.get("content_hex", ""))
+    return {"pubkey": share["signer"], "content": content, "tags": [["g", share["g"]]]}
 
 
-class TestPoolIdentity:
-    def test_to_tags_full(self) -> None:
-        tags = PoolIdentity(
-            chains=[PoolChain("15", "fc1q", 150), PoolChain("01", "bc1q", 200)],
-            payouts=[PayoutScheme("pps", ["fee:300"]), PayoutScheme("pplns", ["fee:150", "n:5000"])],
-            min_sharenote="30z00",
-            thresholds=[PayoutThreshold("15", 100000), PayoutThreshold("01", 50000)],
-        ).to_tags()
-        assert ["a", "15", "fc1q", "150"] in tags
-        assert ["a", "01", "bc1q", "200"] in tags
-        assert ["payout", "pps", "fee:300"] in tags
-        assert ["payout", "pplns", "fee:150", "n:5000"] in tags
-        assert ["sharenote", "30z00"] in tags
-        assert ["threshold", "15", "100000"] in tags
+# --------------------------------------------------------------------------- #
+# Vector-driven: discovery, per-share verdict, computed standing
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("disc", _IDV["discovery"], ids=[d["filter_g"] for d in _IDV["discovery"]])
+def test_discovery_by_g(disc: dict) -> None:
+    got = sorted(
+        e["pubkey"]
+        for e in _IDV["identities"]
+        if any(t[0] == "g" and t[1] == disc["filter_g"] for t in e["tags"])
+    )
+    assert got == sorted(disc["expect_pubkeys"])
+    # discovery_filter builds the relay-native #g filter.
+    f = discovery_filter([disc["filter_g"]])
+    assert f == {"kinds": [10500], "#g": [disc["filter_g"]]}
 
-    def test_zero_fee(self) -> None:
-        tags = PoolIdentity(chains=[PoolChain("15", "fc1q", 0)], payouts=[PayoutScheme("prop")]).to_tags()
-        assert ["a", "15", "fc1q", "0"] in tags
 
-    def test_errors(self) -> None:
-        with pytest.raises(InvalidEvent):
-            PoolIdentity(payouts=[PayoutScheme("pps")]).to_tags()
-        with pytest.raises(InvalidEvent):
-            PoolIdentity(chains=[PoolChain("15", "fc1q", 0)]).to_tags()
-        with pytest.raises(InvalidEvent):
-            PoolIdentity(chains=[PoolChain("15", "fc1q", -1)], payouts=[PayoutScheme("pps")]).to_tags()
-        with pytest.raises(InvalidEvent):
-            PoolIdentity(
-                chains=[PoolChain("15", "a1", 1), PoolChain("15", "a2", 2)],
-                payouts=[PayoutScheme("pps")],
-            ).to_tags()
-        with pytest.raises(InvalidEvent):
-            PoolIdentity(chains=[PoolChain("15", "fc1q", 0)], payouts=[PayoutScheme()]).to_tags()
+@pytest.mark.parametrize("share", _IDV["shares"], ids=[s["note"] for s in _IDV["shares"]])
+def test_per_share_verdict_and_hash(share: dict) -> None:
+    verdict = verify_sharenote(_share_event(share))
+    assert verdict.H == share["H_hex"]
+    assert verdict.verdict == share["expect"]
 
-    def test_from_tags(self) -> None:
-        pool = PoolIdentity.from_tags([
-            ["a", "15", "fc1q", "200"], ["payout", "pplns", "n:5000"],
-            ["sharenote", "30z00"], ["threshold", "15", "100000"],
-        ])
-        assert pool.chains[0].fee_bps == 200
-        assert pool.payouts[0].params == ["n:5000"]
-        assert pool.min_sharenote == "30z00"
-        assert pool.thresholds[0].amount == 100000
 
-    def test_from_tags_errors_and_defaults(self) -> None:
-        with pytest.raises(InvalidEvent):
-            PoolIdentity.from_tags([["payout", "pps"]])
-        with pytest.raises(InvalidEvent):
-            PoolIdentity.from_tags([["a", "15", "fc1q"], ["payout", "pps"]])  # pool 'a' needs 4
-        pool = PoolIdentity.from_tags([["a", "15", "fc1q", "notanumber"], ["payout", "pps"]])
-        assert pool.chains[0].fee_bps == 0
+@pytest.mark.parametrize("pubkey", list(_IDV["expected_standing"]), ids=lambda p: p[:8])
+def test_computed_standing(pubkey: str) -> None:
+    algorithm = _IDV["standing_algorithm"]
+    shares = [_share_event(s) for s in _IDV["shares"] if s["signer"] == pubkey]
+    standing = compute_standing(shares, algorithm)
+    expected = _IDV["expected_standing"][pubkey][algorithm]
+    assert standing.n == expected["n"]
+    assert standing.d_sum == int(expected["d_sum"])
+    assert standing.label == expected["label"]
 
-    def test_content_round_trip(self) -> None:
-        pool = PoolIdentity(
-            profile=PoolProfile(name="TestPool", about="A test pool",
-                                picture="https://pic.png", website="https://pool.io"),
-            chains=[PoolChain("15", "fc1q", 200)],
-            payouts=[PayoutScheme("pps")],
-        )
-        import json
 
-        content = pool.to_content()
-        assert json.loads(content) == {
-            "name": "TestPool", "about": "A test pool",
-            "picture": "https://pic.png", "website": "https://pool.io",
-        }
-        assert PoolIdentity.from_content(content) == pool.profile
-        assert PoolIdentity.from_content("") == PoolProfile()
+def test_standing_ignores_other_algorithm_unattributed_and_rejects() -> None:
+    # pubkey A has: 3 distinct ATTRIBUTED sha256d (one a dup), 1 scrypt-1024, 1
+    # Tier-1 UNATTRIBUTED header, 1 wrong-identity REJECT -- only the 3 count.
+    pk_a = _IDV["pubkeys"]["A"]
+    shares = [_share_event(s) for s in _IDV["shares"] if s["signer"] == pk_a]
+    standing = compute_standing(shares, "sha256d")
+    assert standing.n == 3
+    # an empty set / zero D projects to "0z00".
+    assert compute_standing([], "sha256d").label == "0z00"
 
-    def test_empty_profile_content_is_blank(self) -> None:
-        pool = PoolIdentity(chains=[PoolChain("15", "fc1q", 0)], payouts=[PayoutScheme("pps")])
-        assert pool.to_content() == ""
 
-    def test_from_event_reads_tags_and_profile(self) -> None:
-        pool = PoolIdentity(
-            profile=PoolProfile(name="AlphaPool", website="https://alpha.io"),
-            chains=[PoolChain("15", "fc1qpool", 200)],
-            payouts=[PayoutScheme("pps")],
-            min_sharenote="30z00",
-        )
-        parsed = PoolIdentity.from_event(pool.to_event())
-        assert parsed.chains[0].fee_bps == 200
-        assert parsed.payouts[0].scheme == "pps"
-        assert parsed.min_sharenote == "30z00"
-        assert parsed.profile.name == "AlphaPool"
-        with pytest.raises(InvalidEvent):
-            PoolIdentity.from_event({"kind": 1, "tags": []})
+# --------------------------------------------------------------------------- #
+# Build / parse / validate unit tests
+# --------------------------------------------------------------------------- #
+def test_kind() -> None:
+    assert Identity.KIND == 10500 == Kind.IDENTITY
 
-    def test_validate(self) -> None:
-        # NIP-SN A6/A16: hex chain IDs, non-negative fee, >=1 payout, pplns n:.
-        PoolIdentity(
-            chains=[PoolChain("15", "fc1q", 150)],
-            payouts=[PayoutScheme("pplns", ["fee:150", "n:5000"])],
-        ).validate()
-        with pytest.raises(InvalidEvent):  # no chains
-            PoolIdentity(payouts=[PayoutScheme("pps")]).validate()
-        with pytest.raises(InvalidEvent):  # no payouts
-            PoolIdentity(chains=[PoolChain("15", "fc1q", 0)]).validate()
-        with pytest.raises(InvalidEvent):  # non-hex chain id
-            PoolIdentity(chains=[PoolChain("xz", "fc1q", 0)], payouts=[PayoutScheme("pps")]).validate()
-        with pytest.raises(InvalidEvent):  # negative fee
-            PoolIdentity(chains=[PoolChain("15", "fc1q", -1)], payouts=[PayoutScheme("pps")]).validate()
-        with pytest.raises(InvalidEvent):  # duplicate chain id
-            PoolIdentity(
-                chains=[PoolChain("15", "a1", 0), PoolChain("15", "a2", 0)],
-                payouts=[PayoutScheme("pps")],
-            ).validate()
-        with pytest.raises(InvalidEvent):  # pplns missing n:
-            PoolIdentity(
-                chains=[PoolChain("15", "fc1q", 0)],
-                payouts=[PayoutScheme("pplns", ["fee:150"])],
-            ).validate()
 
-    def test_tags_round_trip_multi_scheme(self) -> None:
-        pool = PoolIdentity(
-            chains=[PoolChain("15", "fc1q", 150)],
-            payouts=[PayoutScheme("pps", ["fee:300"]), PayoutScheme("pplns", ["fee:150", "n:5000"])],
-        )
-        parsed = PoolIdentity.from_tags(pool.to_tags())
-        assert parsed.payouts == pool.payouts
-        assert parsed.chains == pool.chains
+def test_build_and_parse_round_trip() -> None:
+    identity = create_identity(
+        algorithms=["SHA256D", "scrypt-1024"],
+        roles=["minter"],
+        endpoints=[IdentityEndpoint("wss://a.example", "relay")],
+        addrs=[IdentityAddr("21", "fc1qa0demo0addr")],
+        profile=IdentityProfile(name="Alice", about="test"),
+    )
+    tags = build_identity_tags(identity)
+    assert ["g", "sha256d"] in tags  # lowercased
+    assert ["g", "scrypt-1024"] in tags
+    assert ["endpoint", "wss://a.example", "relay"] in tags
+    assert ["addr", "21", "fc1qa0demo0addr"] in tags
+
+    parsed = parse_identity_tags(tags)
+    assert parsed.algorithms == ["sha256d", "scrypt-1024"]
+    assert parsed.roles == ["minter"]
+    assert parsed.endpoints[0].uri == "wss://a.example"
+    assert parsed.addrs[0].system == "21"
+
+    content = build_identity_content(identity)
+    assert json.loads(content) == {"name": "Alice", "about": "test"}
+    parse_identity_content(content, parsed)
+    assert parsed.profile.name == "Alice"
+    assert identity_works_algorithm(parsed, "sha256d")
+    assert not identity_works_algorithm(parsed, "scrypt-2048")
+
+
+def test_build_identity_content_empty_profile_is_blank() -> None:
+    assert build_identity_content(create_identity()) == ""
+
+
+def test_role_flavoured_creators_default_roles() -> None:
+    assert create_miner_identity().roles == ["minter"]
+    assert create_pool_identity().roles == ["issuer"]
+    # an explicit role is respected.
+    assert create_miner_identity(roles=["watchtower"]).roles == ["watchtower"]
+
+
+def test_parse_matches_vector_identity_tags() -> None:
+    entry = next(e for e in _IDV["identities"] if e["pubkey"] == _IDV["pubkeys"]["A"])
+    parsed = parse_identity_tags(entry["tags"])
+    assert parsed.version == "1"
+    assert parsed.algorithms == ["sha256d", "scrypt-1024"]
+    assert parsed.roles == ["minter"]
+    assert parsed.addrs[0].system == "21"
+
+
+def test_validate_identity_event() -> None:
+    entry = next(e for e in _IDV["identities"] if e["pubkey"] == _IDV["pubkeys"]["A"])
+    validate_identity_event("", entry["tags"])  # must not raise
+    validate_identity_event('{"name":"x"}', entry["tags"])
+    # exactly one v tag required.
+    with pytest.raises(SharenoteError):
+        validate_identity_event("", [["g", "sha256d"]])
+    with pytest.raises(SharenoteError):
+        validate_identity_event("", [["v", "1"], ["v", "2"], ["g", "sha256d"]])
+    # g must be lowercase.
+    with pytest.raises(SharenoteError):
+        validate_identity_event("", [["v", "1"], ["g", "SHA256D"]])
+    # addr system must be decimal.
+    with pytest.raises(SharenoteError):
+        validate_identity_event("", [["v", "1"], ["addr", "0x15", "a"]])
+    # content, when present, must be valid JSON.
+    with pytest.raises(SharenoteError):
+        validate_identity_event("{not json", [["v", "1"]])
+    # an unknown tag is ignored, never a rejection.
+    validate_identity_event("", [["v", "1"], ["future", "x"]])

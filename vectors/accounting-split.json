@@ -1,0 +1,19 @@
+{
+  "algorithm": "sha256d",
+  "reward": 1000000,
+  "slices": [
+    {
+      "note_H": "001e90fca8a12cd4992ba09072ba5ff8242939aa6b1089d0f43e54bc85228bf4",
+      "amount": 337008
+    },
+    {
+      "note_H": "0015501acee2de7496c479c253d7a092052caf0876381cf4f4e575885c5868f9",
+      "amount": 483328
+    },
+    {
+      "note_H": "003955dc1f3a34b9bffb0dadc17033201336f1ddfd8317b84c33f73d278e37f9",
+      "amount": 179664
+    }
+  ],
+  "rule": "proportional by fixed-point weight w_i=floor(2^256*2^128/H_i), largest-remainder, ties by H ascending"
+}

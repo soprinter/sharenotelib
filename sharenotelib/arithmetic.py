@@ -1,6 +1,6 @@
 """Z-unit arithmetic: density, difficulty, targets, and planning.
 
-This module implements the :ref:`Z-Arithmetic <nip-sn>` of NIP-SN. A
+This module implements the :ref:`Z-Arithmetic <snp-01>` of SNP-01. A
 :class:`Sharenote` is the exact unit of denominated proof-of-work. Its magnitude
 is carried two ways:
 
@@ -12,14 +12,14 @@ is carried two ways:
 Accounting-critical arithmetic (:func:`combine`, :func:`difference`,
 :func:`scale`, :func:`ratio`) is performed entirely in exact
 :class:`~fractions.Fraction` (and :class:`int`) space -- never with a ``float``
-accumulator, which would silently drop micro-shares (NIP-SN A1). ``float`` is
+accumulator, which would silently drop micro-shares (SNP-01 A1). ``float`` is
 exposed *only* through display helpers whose names say so
 (:func:`difficulty_float`, :func:`difficulty_from_zbits`, :func:`human_hashrate`,
 ``probability_*``).
 
 The discrete label ``NNZcc`` (e.g. ``"34Z10"``) is a *pricing bucket floor*; it
 is derived for display and routing only and must never be used to verify a
-target (NIP-SN A2).
+target (SNP-01 A2).
 """
 
 from __future__ import annotations
@@ -212,7 +212,7 @@ class Sharenote:
         return self.label
 
     def difficulty(self) -> Fraction:
-        """The exact linear difficulty of this note (NIP-SN accounting value)."""
+        """The exact linear difficulty of this note (SNP-01 accounting value)."""
         return resolve_difficulty(self)
 
     def probability_per_hash(self) -> float:
@@ -308,7 +308,7 @@ def _clamp_cents(value: int) -> int:
 def _label_components_from_zbits(zbits: float) -> Tuple[int, int]:
     z = floor(zbits)
     fractional = zbits - z
-    # The +1e-9 pricing floor matches NIP-SN step 2 and the cross-SDK vectors.
+    # The +1e-9 pricing floor matches SNP-01 step 2 and the cross-SDK vectors.
     raw_cents = int((fractional / _CENTIBIT_STEP) + 1e-9)
     return int(max(0, z)), _clamp_cents(raw_cents)
 
@@ -398,7 +398,7 @@ def note_from_zbits(zbits: float) -> Sharenote:
     """Build a note from a continuous Z-bit value.
 
     The float precision of ``zbits`` is preserved; the label is derived by
-    truncation (NIP-SN §Discrete Denomination Class).
+    truncation (SNP-01 Discrete Denomination Class).
     """
     _assert_finite(zbits, "zbits")
     if zbits < 0:
@@ -464,7 +464,7 @@ def resolve_difficulty(note: NoteInput) -> Fraction:
     difficulty (from aggregation) it is returned verbatim; otherwise the note's
     ``2 ** zbits`` difficulty is converted to the exact dyadic rational it
     represents. Use this -- never :func:`difficulty_float` -- when summing or
-    slicing shares (NIP-SN A1).
+    slicing shares (SNP-01 A1).
     """
     resolved = ensure_note(note)
     if resolved.exact_difficulty is not None:
@@ -503,7 +503,7 @@ def combine(*notes: NoteInput) -> Sharenote:
 
     Pass notes as separate arguments or as a single iterable. Summation uses
     :class:`~fractions.Fraction` so no micro-share is lost to float rounding, and
-    the result is order-independent (NIP-SN A1). The returned note carries the
+    the result is order-independent (SNP-01 A1). The returned note carries the
     exact total as its ``exact_difficulty``.
 
     >>> combine("1Z00", "1Z00").label
@@ -526,7 +526,7 @@ def combine(*notes: NoteInput) -> Sharenote:
 def difference(minuend: NoteInput, subtrahend: NoteInput) -> Sharenote:
     """Subtract ``subtrahend`` from ``minuend`` in exact linear space.
 
-    Clamps to ``0Z00`` when the result is zero or negative (NIP-SN subtract).
+    Clamps to ``0Z00`` when the result is zero or negative (SNP-01 subtract).
     """
     diff = resolve_difficulty(minuend) - resolve_difficulty(subtrahend)
     if diff <= 0:

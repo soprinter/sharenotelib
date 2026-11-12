@@ -1,0 +1,38 @@
+{
+  "note": "SNP-10 header-class Tier-2 (sha256d-btcheader-id) inclusion proof. The 3 verifier steps: (1) work H=sha256d(header), to_int(H)<=to_int(target) little-endian; (2) fold sha256d(coinbase) up the branch (coinbase=tx index 0 -> sibling concatenated on the right each step) == header merkle-root field header[36:68]; (3) SNID(0x53 4e 49 44) in the coinbase scriptSig, committed pubkey = the 32 bytes after it, == the share signer. All pass => ATTRIBUTED. Signature-free: schnorr aux-randomness is non-deterministic, so the vector verifies the proof steps (as the other header-class vectors do). Reproduced by an independent Python re-implementation (check.py) and the go-sharenote event.VerifySharenote test.",
+  "attributed": {
+    "g": "sha256d-btcheader-id",
+    "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+    "header": "200000000000000000000000000000000000000000000000000000000000000000000000537144d39c8ad0b9ccdb5b10e0800112fd64ece6382f4bc0685cbf6927a62fd1000000000000000000000000",
+    "coinbase": "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff44534e494479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f817981111111111111111111111111111111111111111111111111111111111111111ffffffff0100f2052a010000000000000000",
+    "branch": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    ],
+    "target": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "o": "1111111111111111111111111111111111111111111111111111111111111111",
+    "c": "21",
+    "b": "843000",
+    "merkle_root": "537144d39c8ad0b9ccdb5b10e0800112fd64ece6382f4bc0685cbf6927a62fd1",
+    "H": "ecb0188a35ea0b6307eb5d68b5cc5864b39d214cc28e5d889832aa4e6774964a",
+    "verdict": "ATTRIBUTED"
+  },
+  "negatives": {
+    "bad_branch": {
+      "note": "a branch that does not fold to the header merkle root -> REJECT",
+      "branch": ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"],
+      "verdict": "REJECT"
+    },
+    "tier1_same_header": {
+      "note": "the same header under sha256d-btcheader (commits_identity=false) -> UNATTRIBUTED (no inclusion proof run)",
+      "g": "sha256d-btcheader",
+      "verdict": "UNATTRIBUTED"
+    },
+    "tampered_identity": {
+      "note": "coinbase commits a pubkey != the share signer -> REJECT",
+      "committed_pubkey": "0000000000000000000000000000000000000000000000000000000000000000",
+      "verdict": "REJECT"
+    }
+  }
+}

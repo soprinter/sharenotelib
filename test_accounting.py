@@ -1,256 +1,217 @@
-"""Tests for pool accounting events (kinds 35500/35501/35503/35504/35505)."""
+"""SNP-04 Accounting (kind 1735) conformance + unit tests.
+
+Drives the CANONICAL ``accounting-split.json``, ``watchtower-accept-reject.json``
+and ``accounting-payout.json`` vectors: the fixed-point largest-remainder split,
+the deduped same-algorithm aggregate D-sum, per-amount reconciliation (A6 rejects
+a cooked split that still sums to the reward), and the payout ``for`` -> slice
+gross resolution with the two fee policies. Plus build / parse / validate.
+"""
 
 from __future__ import annotations
 
-import hashlib
-
 import pytest
 
+from vector_loader import load_vector
+
 from sharenotelib import (
-    InvalidEvent,
-    Invoice,
+    Aggregate,
     Kind,
-    Share,
+    Payout,
+    Settle,
     SharenoteError,
-    Transaction,
-    finalized_share_id,
-    height_hash,
-    pending_share_id,
+    Slice,
+    SliceHashes,
+    Split,
+    accounting_type,
+    aggregate_difficulty,
+    allocate_split,
+    build_aggregate_tags,
+    build_payout_tags,
+    build_split_tags,
+    create_payout,
+    note_weight,
+    parse_accounting_tags,
+    proof_hash,
+    split_reconciles,
+    validate_accounting_event,
 )
 
-
-def test_kind_values() -> None:
-    assert Kind.INVOICE == 35500
-    assert Kind.SETTLED_INVOICE == 35501
-    assert Kind.PENDING_SHARE == 35503
-    assert Kind.FINALIZED_SHARE == 35504
-    assert Kind.SHARE_PAYMENT == 35505
+_SPLIT = load_vector("accounting-split.json")
+_WT = load_vector("watchtower-accept-reject.json")
+_PAY = load_vector("accounting-payout.json")
 
 
-class TestHashHelpers:
-    def test_height_hash_is_blake2b_256(self) -> None:
-        h = height_hash(100)
-        assert h == hashlib.blake2b(b"100", digest_size=32).hexdigest()
-        assert len(h) == 64
-        assert height_hash(1) != height_hash(2)
-
-    def test_pending_id_depends_on_all_parts(self) -> None:
-        base = pending_share_id(100, "addr1", "rig01")
-        assert base == pending_share_id(100, "addr1", "rig01")
-        assert base != pending_share_id(100, "addr1", "rig02")
-        assert base != pending_share_id(100, "addr2", "rig01")
-        assert base != pending_share_id(101, "addr1", "rig01")
-
-    def test_finalized_id_depends_on_height_and_address(self) -> None:
-        assert len(finalized_share_id(100, "addr1")) == 64
-        assert finalized_share_id(100, "a") != finalized_share_id(100, "b")
-        assert finalized_share_id(1, "a") != finalized_share_id(2, "a")
-
-    def test_cross_sdk_golden_values(self) -> None:
-        """Pin the exact blake2b-256 anchors shared with the Go/JS SDKs.
-
-        These literal digests are the cross-SDK contract (see the
-        validation_tests.json ``anchors``); a change to the hashing primitive
-        (e.g. truncating blake2b-512 instead of true blake2b-256) would break
-        them.
-        """
-        addr = "fc1q0vw9cmzqqc3vxfhd7m4zcqf8n82s9gsmagr02a"
-        assert height_hash(843000) == (
-            "9d83d89f11bc0b930935e9a58e93ac1e43cdcaf25e8e4d68dc4c96763208f479"
-        )
-        assert pending_share_id(843000, addr, "rig-01") == (
-            "bb36d07ab1d2599fa24f174d52e36d6b1593eeddcbde3aad94878fd1a929b763"
-        )
-        assert finalized_share_id(843000, addr) == (
-            "4c5a68c2ebcd6e180beefb309b1861708547a6622355da508cc4cad946a43bf0"
-        )
+# --------------------------------------------------------------------------- #
+# accounting-split.json: fixed-point largest-remainder allocation
+# --------------------------------------------------------------------------- #
+def test_allocate_split_reproduces_vector() -> None:
+    hashes = [[s["note_H"]] for s in _SPLIT["slices"]]
+    amounts = allocate_split(_SPLIT["reward"], [SliceHashes(hashes=h) for h in hashes])
+    assert amounts == [s["amount"] for s in _SPLIT["slices"]]
+    assert sum(amounts) == _SPLIT["reward"]
 
 
-class TestInvoice:
-    def test_to_tags_full(self) -> None:
-        tags = Invoice(
-            height_hash="aabb", block_hash="ccdd", height=100,
-            amount=5000, workers=3, shares="34z10",
-        ).to_tags()
-        for tag in (["d", "aabb"], ["b", "ccdd"], ["height", "100"],
-                    ["amount", "5000"], ["workers", "3"], ["shares", "34z10"]):
-            assert tag in tags
-
-    def test_optional_fields_omitted(self) -> None:
-        tags = Invoice(height_hash="a", block_hash="b", height=1, amount=1, workers=1).to_tags()
-        assert not any(t[0] in ("shares", "x") for t in tags)
-
-    def test_tx_short_and_full_form(self) -> None:
-        short = Invoice(height_hash="a", block_hash="b", height=1, amount=1, workers=1,
-                        tx=Transaction(txid="t"))
-        assert ["x", "t"] in short.to_tags()
-        full = Invoice(height_hash="a", block_hash="b", height=1, amount=1, workers=1,
-                       tx=Transaction(txid="t", confirmed=True, block_height=50, block_hash="bh"))
-        assert ["x", "t", "50", "bh"] in full.to_tags()
-
-    def test_round_trip(self) -> None:
-        inv = Invoice(
-            height_hash=height_hash(843000), block_hash="00" * 32,
-            height=843000, amount=625000000, workers=5, shares="34z10",
-            tx=Transaction(txid="ff" * 32, confirmed=True, block_height=843006, block_hash="cd" * 32),
-        )
-        assert Invoice.from_tags(inv.to_tags()) == inv
-
-    def test_from_tags_skips_short_and_unknown(self) -> None:
-        inv = Invoice.from_tags([["d"], ["d", "hash"], ["unknown", "v"]])
-        assert inv.height_hash == "hash"
-
-    def test_from_event_accepts_both_kinds(self) -> None:
-        inv = Invoice(height_hash=height_hash(1), block_hash="b", height=1, amount=1, workers=1)
-        assert Invoice.from_event(inv.to_event(Kind.INVOICE)) == inv
-        assert Invoice.from_event(inv.to_event(Kind.SETTLED_INVOICE)) == inv
-        with pytest.raises(InvalidEvent):
-            Invoice.from_event({"kind": 1, "tags": []})
-
-    def test_validate(self) -> None:
-        Invoice(height_hash=height_hash(100), block_hash="00" * 32, height=100, amount=5000).validate()
-        with pytest.raises(InvalidEvent):
-            Invoice(height=0, amount=5000).validate()
-        with pytest.raises(InvalidEvent):
-            Invoice(height_hash="wrong", block_hash="00" * 32, height=100, amount=5000).validate()
-        with pytest.raises(InvalidEvent):
-            # block hash must be a 32-byte (64 hex char) key (NIP-SN A7).
-            Invoice(height_hash=height_hash(100), block_hash="deadbeef", height=100, amount=5000).validate()
-        with pytest.raises(InvalidEvent):
-            Invoice(height_hash=height_hash(100), block_hash="00" * 32, height=100, amount=0).validate()
-
-    def test_validate_settled_requires_confirmed_tx(self) -> None:
-        unpaid = Invoice(height_hash=height_hash(100), block_hash="00" * 32, height=100, amount=5000)
-        with pytest.raises(InvalidEvent):
-            unpaid.validate(Kind.SETTLED_INVOICE)
-        settled = Invoice(
-            height_hash=height_hash(100), block_hash="00" * 32, height=100, amount=5000,
-            tx=Transaction(txid="t", confirmed=True, block_height=101, block_hash="h"),
-        )
-        settled.validate(Kind.SETTLED_INVOICE)
-
-    def test_unconfirmed_tx_when_block_hash_empty(self) -> None:
-        inv = Invoice.from_tags([["d", "h"], ["x", "txid", "50", ""]])
-        assert inv.tx is not None and inv.tx.confirmed is False
+def test_note_weight_is_fixed_point() -> None:
+    H = _SPLIT["slices"][0]["note_H"]
+    assert note_weight(H) == ((1 << 256) << 128) // int(H, 16)
 
 
-class TestShare:
-    def test_to_tags_full(self) -> None:
-        tags = Share(
-            share_id="sid", address="addr", height_hash="hh", block_hash="bh",
-            chain_id="15", workers=["rig01", "rig02"], height=100, amount=1000,
-            shares="33z53", share_count=5, total_shares="34z10", total_share_count=20,
-            timestamp=1700000000, fee=100, est_payment_height=200,
-            sharenote_event_ids=["ev1", "ev2"],
-        ).to_tags()
-        for tag in (
-            ["d", "sid"], ["a", "addr"], ["h", "hh"], ["b", "bh"], ["chain", "15"],
-            ["workers", "rig01", "rig02"], ["height", "100"], ["amount", "1000"],
-            ["shares", "33z53", "5"], ["totalshares", "34z10", "20"],
-            ["timestamp", "1700000000"], ["fee", "100"], ["eph", "200"],
-            ["sn", "ev1"], ["sn", "ev2"],
-        ):
-            assert tag in tags
+# --------------------------------------------------------------------------- #
+# watchtower-accept-reject.json: notes -> H, aggregate, accept/reject
+# --------------------------------------------------------------------------- #
+def test_watchtower_notes_hash_and_aggregate() -> None:
+    hashes = []
+    for note in _WT["notes"]:
+        assert proof_hash(note["preimage_hex"], "sha256d") == note["note_H"]
+        hashes.append(note["note_H"])
 
-    def test_optional_fields_omitted(self) -> None:
-        tags = Share(share_id="s", address="a", height_hash="h", block_hash="b",
-                     workers=["w"], height=1, amount=1, timestamp=0).to_tags()
-        assert not any(t[0] in ("chain", "fee", "eph") for t in tags)
+    agg = aggregate_difficulty(hashes)
+    assert agg.n == _WT["aggregate"]["n"]
+    assert agg.total == _WT["aggregate"]["total"]
 
-    def test_shares_without_count(self) -> None:
-        tags = Share(share_id="s", address="a", height_hash="h", block_hash="b",
-                     workers=["w"], height=1, amount=1, shares="33z53", timestamp=0).to_tags()
-        assert ["shares", "33z53"] in tags
 
-    def test_whitespace_event_ids_skipped(self) -> None:
-        tags = Share(share_id="s", address="a", height_hash="h", block_hash="b",
-                     workers=["w"], height=1, amount=1, timestamp=0,
-                     sharenote_event_ids=["ev1", "  ", "", "ev2"]).to_tags()
-        assert len([t for t in tags if t[0] == "sn"]) == 2
+def test_watchtower_split_accept_and_cooked_reject() -> None:
+    hashes = [n["note_H"] for n in _WT["notes"]]
+    amounts = allocate_split(_WT["reward"], [SliceHashes(hashes=[h]) for h in hashes])
+    assert amounts == _WT["split_accept"]["amounts"]
 
-    def test_from_tags_collects_sn_and_counts(self) -> None:
-        tags = [
-            ["d", "sid"], ["a", "addr"], ["h", "hh"], ["b", "bh"],
-            ["workers", "w1"], ["height", "1"], ["amount", "1"],
-            ["shares", "33z53", "5"], ["totalshares", "34z10", "20"],
-            ["timestamp", "0"], ["sn", "ev1"], ["sn", "ev2", "ev3"], ["unknown", "x"],
-        ]
-        share = Share.from_tags(tags)
-        assert share.sharenote_event_ids == ["ev1", "ev2", "ev3"]
-        assert share.share_count == 5 and share.total_share_count == 20
+    def resolve(note_id: str) -> str:
+        return note_id  # note ids are the hashes themselves in this vector
 
-    def test_round_trip(self) -> None:
-        share = Share(
-            share_id=pending_share_id(100, "addr1", "rig01"), address="addr1",
-            height_hash=height_hash(100), block_hash="ab" * 32, chain_id="15",
-            workers=["rig01", "rig02"], height=100, amount=1000, shares="33z53",
-            share_count=5, total_shares="34z10", total_share_count=20,
-            timestamp=1700000000, fee=100, est_payment_height=200,
-            sharenote_event_ids=["event1"], tx=Transaction(txid="cc" * 32),
-        )
-        assert Share.from_tags(share.to_tags()) == share
+    accept = Split(
+        algorithm="sha256d",
+        reward=_WT["reward"],
+        slices=[Slice(id=str(i), amount=a, note_ids=[hashes[i]]) for i, a in enumerate(_WT["split_accept"]["amounts"])],
+    )
+    assert split_reconciles(accept, resolve) is True
 
-    def test_from_event_accepts_share_kinds(self) -> None:
-        share = Share(
-            share_id=finalized_share_id(100, "addr1"), address="addr1",
-            height_hash=height_hash(100), block_hash="b", workers=["w"],
-            height=100, amount=1, timestamp=0,
-        )
-        for kind in (Kind.PENDING_SHARE, Kind.FINALIZED_SHARE, Kind.SHARE_PAYMENT):
-            assert Share.from_event(share.to_event(kind)) == share
-        with pytest.raises(InvalidEvent):
-            Share.from_event({"kind": 1, "tags": []})
+    # A6: a cooked split that still sums to the reward MUST be rejected per-amount.
+    cooked_amounts = _WT["split_reject"]["amounts"]
+    assert sum(cooked_amounts) == _WT["reward"]
+    cooked = Split(
+        algorithm="sha256d",
+        reward=_WT["reward"],
+        slices=[Slice(id=str(i), amount=a, note_ids=[hashes[i]]) for i, a in enumerate(cooked_amounts)],
+    )
+    assert split_reconciles(cooked, resolve) is False
 
-    def test_validate_pending(self) -> None:
-        share = Share(
-            share_id=pending_share_id(100, "addr1", "rig01"),
-            height_hash=height_hash(100), block_hash="00" * 32,
-            height=100, address="addr1", workers=["rig01"],
-        )
-        share.validate(Kind.PENDING_SHARE)
 
-    def test_validate_finalized_and_payment(self) -> None:
-        # A payment (35505) MUST carry a chain tag and a confirmed full-form
-        # settlement (NIP-SN A13 / D5); a finalized share accepts the same shape.
-        share = Share(
-            share_id=finalized_share_id(100, "addr1"),
-            height_hash=height_hash(100), block_hash="00" * 32, chain_id="15",
-            height=100, address="addr1", workers=["rig01"],
-            tx=Transaction(txid="t", confirmed=True, block_height=101, block_hash="bh"),
-        )
-        share.validate(Kind.FINALIZED_SHARE)
-        share.validate(Kind.SHARE_PAYMENT)
+def test_aggregate_dedup_by_hash() -> None:
+    hashes = [n["note_H"] for n in _WT["notes"]]
+    with_dup = aggregate_difficulty(hashes + [hashes[0]])
+    assert with_dup.n == len(hashes)  # duplicate H counted once
+    assert with_dup.total == _WT["aggregate"]["total"]
 
-    def test_validate_payment_requires_chain_and_full_x(self) -> None:
-        base = dict(
-            share_id=finalized_share_id(100, "addr1"),
-            height_hash=height_hash(100), block_hash="00" * 32,
-            height=100, address="addr1", workers=["rig01"],
-        )
-        # Missing chain (D5: require + error, no auto-inject).
-        with pytest.raises(InvalidEvent):
-            Share(**base, tx=Transaction(txid="t", confirmed=True, block_height=1, block_hash="h")).validate(Kind.SHARE_PAYMENT)
-        # Short-form (unconfirmed) settlement.
-        with pytest.raises(InvalidEvent):
-            Share(**base, chain_id="15", tx=Transaction(txid="t")).validate(Kind.SHARE_PAYMENT)
-        # Missing settlement entirely.
-        with pytest.raises(InvalidEvent):
-            Share(**base, chain_id="15").validate(Kind.SHARE_PAYMENT)
 
-    def test_validate_errors(self) -> None:
-        with pytest.raises(InvalidEvent):
-            Share(height=0, workers=["w"]).validate(Kind.PENDING_SHARE)
-        with pytest.raises(InvalidEvent):
-            Share(height_hash="wrong", block_hash="00" * 32, height=100, workers=["w"]).validate(Kind.PENDING_SHARE)
-        with pytest.raises(InvalidEvent):
-            # block hash must be a 32-byte hex key (NIP-SN A9).
-            Share(share_id=pending_share_id(100, "addr1", "rig01"), height_hash=height_hash(100),
-                  block_hash="deadbeef", height=100, address="addr1", workers=["rig01"]).validate(Kind.PENDING_SHARE)
-        with pytest.raises(InvalidEvent):
-            Share(height_hash=height_hash(100), block_hash="00" * 32, height=100).validate(Kind.PENDING_SHARE)
-        with pytest.raises(InvalidEvent):
-            Share(share_id="wrong", height_hash=height_hash(100), block_hash="00" * 32, height=100,
-                  address="addr1", workers=["rig01"]).validate(Kind.PENDING_SHARE)
-        with pytest.raises(SharenoteError):
-            Share(height_hash=height_hash(100), block_hash="00" * 32, height=100, address="a",
-                  workers=["w"]).validate(99999)
+# --------------------------------------------------------------------------- #
+# accounting-payout.json: `for` -> slice gross; fee policies; wrong-fee reject
+# --------------------------------------------------------------------------- #
+def _gross_by_recipient() -> dict:
+    return {s["recipient"]: s["amount"] for s in _PAY["slices"]}
+
+
+def _payout_from_vector(p: dict) -> Payout:
+    settle = p["settle"]  # ["settle", ref, height, blockhash]
+    return create_payout(
+        payee=p["y"],
+        amount=p["amount"],
+        fee=p.get("fee"),
+        for_ref=p["for"],
+        settle=Settle(ref=settle[1], height=settle[2], block_hash=settle[3]),
+    )
+
+
+def _policy_holds(amount: int, fee: int, gross: int, policy: str) -> bool:
+    if policy == "fee_deducted":
+        return amount + fee == gross
+    if policy == "operator_borne":
+        return amount == gross
+    return False
+
+
+@pytest.mark.parametrize("payout", _PAY["payouts"], ids=[p["name"] for p in _PAY["payouts"]])
+def test_payout_reconciliation(payout: dict) -> None:
+    gross_by_recipient = _gross_by_recipient()
+    # the SDK parses payout tags into exact-int amount/fee and a 4-tuple settle.
+    built = build_payout_tags(_payout_from_vector(payout))
+    parsed = parse_accounting_tags(built)
+    assert parsed.type == "payout"
+    assert parsed.amount == payout["amount"]
+    assert parsed.fee == payout.get("fee")
+    assert parsed.for_ref == payout["for"]
+    assert parsed.settle.height == payout["settle"][2]
+
+    gross = gross_by_recipient[parsed.for_ref]
+    assert gross == payout["gross"]  # `for` resolves to the slice by recipient id
+
+    holds = _policy_holds(parsed.amount, parsed.fee or 0, gross, payout["policy"])
+    if payout["reconciles"]:
+        assert holds is True
+    else:
+        # a payout reconciling under NEITHER policy MUST be rejected (rule 6).
+        assert not _policy_holds(parsed.amount, parsed.fee or 0, gross, "fee_deducted")
+        assert not _policy_holds(parsed.amount, parsed.fee or 0, gross, "operator_borne")
+
+
+def test_payout_vector_exercises_both_policies_and_a_reject() -> None:
+    policies = {p["policy"] for p in _PAY["payouts"] if p["reconciles"]}
+    assert policies == {"fee_deducted", "operator_borne"}
+    assert any(not p["reconciles"] for p in _PAY["payouts"])
+
+
+# --------------------------------------------------------------------------- #
+# Build / parse / validate unit tests
+# --------------------------------------------------------------------------- #
+def test_kind() -> None:
+    assert Aggregate.KIND == 1735 == Kind.ACCOUNTING
+
+
+def test_aggregate_tags_round_trip() -> None:
+    agg = Aggregate(algorithm="sha256d", chain="21", block="843000", notes=["id1", "id2"], total="11z00")
+    tags = build_aggregate_tags(agg)
+    assert ["acct", "aggregate"] in tags
+    assert ["n", "2"] in tags
+    assert ["total", "11z00"] in tags
+    parsed = parse_accounting_tags(tags)
+    assert parsed.type == "aggregate"
+    assert parsed.notes == ["id1", "id2"]
+    assert parsed.total == "11z00"
+
+
+def test_split_tags_round_trip_and_bigint_amount() -> None:
+    big = (1 << 60) + 1  # well above 2**53 -- must survive as an exact int
+    split = Split(
+        algorithm="sha256d",
+        reward=big,
+        slices=[Slice(id="r0", amount=big, note_ids=["n0", "n1"])],
+    )
+    tags = build_split_tags(split)
+    assert ["reward", str(big)] in tags
+    assert ["slice", "r0", str(big), "n0", "n1"] in tags
+    parsed = parse_accounting_tags(tags)
+    assert parsed.type == "split"
+    assert parsed.reward == big
+    assert parsed.slices[0].amount == big
+    assert parsed.slices[0].note_ids == ["n0", "n1"]
+
+
+def test_accounting_type_and_missing_acct() -> None:
+    assert accounting_type([["acct", "payout"]]) == "payout"
+    assert accounting_type([["x", "y"]]) is None
+    with pytest.raises(SharenoteError):
+        parse_accounting_tags([["v", "1"]])
+
+
+def test_validate_accounting_event() -> None:
+    agg = build_aggregate_tags(Aggregate(algorithm="sha256d", notes=["id1"], total="11z00"))
+    validate_accounting_event("", agg)
+    # content must be empty.
+    with pytest.raises(SharenoteError):
+        validate_accounting_event("x", agg)
+    # split sum(amount) must equal reward (A6).
+    bad_split = [["acct", "split"], ["g", "sha256d"], ["reward", "100"], ["slice", "r", "99", "n"]]
+    with pytest.raises(SharenoteError):
+        validate_accounting_event("", bad_split)
+    # payout requires exactly one settle.
+    with pytest.raises(SharenoteError):
+        validate_accounting_event("", [["acct", "payout"], ["y", "addr"], ["amount", "10"]])

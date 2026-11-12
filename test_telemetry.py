@@ -1,152 +1,149 @@
-"""Tests for hashrate telemetry events (kind 35502)."""
+"""SNP-05 Telemetry (kind 20500) conformance + unit tests.
+
+Drives the CANONICAL ``telemetry-20500.json`` vector: the self-describing
+``rate``/``unit`` sub-field codec, the omit-``rej``-when-zero rule, the
+unit-rate-sum == total identity, a colon-safe ``ua:`` value, and the
+ignore-unknown (sub-field + top-level tag) forward-compat rule. Plus build /
+validate.
+"""
 
 from __future__ import annotations
 
 import pytest
 
-from sharenotelib import InvalidEvent, Kind, Telemetry, Worker
+from vector_loader import load_vector
+
+from sharenotelib import (
+    Kind,
+    SharenoteError,
+    Telemetry,
+    TelemetryTotal,
+    TelemetryUnit,
+    build_telemetry_tags,
+    create_telemetry,
+    create_telemetry_unit,
+    effective_total_rate,
+    parse_telemetry_tags,
+    validate_telemetry_event,
+)
+
+_TEL = load_vector("telemetry-20500.json")
+
+
+# --------------------------------------------------------------------------- #
+# Vector-driven codec
+# --------------------------------------------------------------------------- #
+def test_parse_matches_expect() -> None:
+    event = _TEL["event"]
+    expect = _TEL["expect"]
+    assert event["kind"] == 20500 == Kind.TELEMETRY
+    assert event["content"] == ""
+
+    tel = parse_telemetry_tags(event["tags"])
+    assert tel.version == expect["v"]
+    assert tel.algorithm == expect["g"]
+    assert tel.total is not None
+    assert tel.total.rate == expect["total_rate"]
+    assert tel.total.msn == expect["total_msn"]
+
+    assert len(tel.units) == len(expect["units"])
+    for got, want in zip(tel.units, expect["units"]):
+        for field in ("id", "rate", "msn", "n", "rej", "last", "ua"):
+            assert getattr(got, field) == want[field], f"{want['id']}.{field}"
+
+
+def test_rej_omitted_is_zero() -> None:
+    tel = parse_telemetry_tags(_TEL["event"]["tags"])
+    unit_02 = next(u for u in tel.units if u.id == "unit-02")
+    assert unit_02.rej == ""  # omitted on the wire -> read back as ""
+    assert _TEL["expect"]["rej_omitted_is_zero"] is True
+
+
+def test_unit_rate_sum_equals_total() -> None:
+    tel = parse_telemetry_tags(_TEL["event"]["tags"])
+    unit_sum = sum(int(u.rate) for u in tel.units if u.rate)
+    assert str(unit_sum) == _TEL["expect"]["unit_rate_sum"] == _TEL["expect"]["total_rate"]
+    assert effective_total_rate(tel) == int(_TEL["expect"]["effective_total_rate"])
+
+
+def test_tolerance_ignore_unknown_and_colon_safe_ua() -> None:
+    tol = _TEL["tolerance"]
+    tel = parse_telemetry_tags(tol["tags"])  # includes a "futuretag" top-level tag
+    assert len(tel.units) == 1
+    want = tol["expect_units"][0]
+    unit = tel.units[0]
+    assert unit.id == want["id"]
+    assert unit.rate == want["rate"]
+    assert unit.ua == want["ua"]  # ua value itself contains a colon
+    assert unit.unknown == want["unknown"]  # unknown sub-fields captured, not interpreted
+
+
+# --------------------------------------------------------------------------- #
+# Build round-trip + omit rules
+# --------------------------------------------------------------------------- #
+def test_build_round_trip() -> None:
+    tel = create_telemetry(
+        algorithm="sha256d",
+        total=TelemetryTotal(rate="480000000000", msn="34z10"),
+        units=[
+            create_telemetry_unit(
+                "unit-01", rate="240000000000", msn="34Z12", n="1842", rej="3",
+                last="1743638400", ua="prover/2.0.0",
+            ),
+            create_telemetry_unit(
+                "unit-02", rate="240000000000", msn="34z08", n="1790", rej="0",
+                last="1743638399", ua="prover/2.0.0",
+            ),
+        ],
+    )
+    tags = build_telemetry_tags(tel)
+    # rate total with inline msn.
+    assert ["rate", "480000000000", "msn:34z10"] in tags
+    # unit-01 carries rej:3; unit-02's zero rej is omitted; msn lowercased on wire.
+    unit1 = next(t for t in tags if t[0] == "unit" and t[1] == "unit-01")
+    assert "rej:3" in unit1 and "msn:34z12" in unit1
+    unit2 = next(t for t in tags if t[0] == "unit" and t[1] == "unit-02")
+    assert not any(e.startswith("rej:") for e in unit2)
+
+    reparsed = parse_telemetry_tags(tags)
+    assert reparsed.total.rate == "480000000000"
+    assert reparsed.units[0].rej == "3"
+    assert reparsed.units[1].rej == ""
+
+
+def test_build_errors() -> None:
+    with pytest.raises(SharenoteError):
+        build_telemetry_tags(create_telemetry(algorithm=""))  # no algorithm
+    with pytest.raises(SharenoteError):
+        build_telemetry_tags(create_telemetry(algorithm="sha256d"))  # neither total nor unit
+    with pytest.raises(SharenoteError):
+        build_telemetry_tags(
+            create_telemetry(algorithm="sha256d", units=[TelemetryUnit(id="  ")])
+        )
+
+
+# --------------------------------------------------------------------------- #
+# Validation (T3, T5)
+# --------------------------------------------------------------------------- #
+def test_validate_telemetry_event() -> None:
+    validate_telemetry_event(_TEL["event"]["content"], _TEL["event"]["tags"])  # must not raise
+    # content must be empty.
+    with pytest.raises(SharenoteError):
+        validate_telemetry_event("x", _TEL["event"]["tags"])
+    # exactly one v and g.
+    with pytest.raises(SharenoteError):
+        validate_telemetry_event("", [["g", "sha256d"], ["rate", "1"]])
+    with pytest.raises(SharenoteError):
+        validate_telemetry_event("", [["v", "1"], ["rate", "1"]])
+    # at least one of a rate total or a unit.
+    with pytest.raises(SharenoteError):
+        validate_telemetry_event("", [["v", "1"], ["g", "sha256d"]])
+    # a unit MUST carry a non-empty id and a rate: sub-field.
+    with pytest.raises(SharenoteError):
+        validate_telemetry_event("", [["v", "1"], ["g", "sha256d"], ["unit", "u1"]])
+    with pytest.raises(SharenoteError):
+        validate_telemetry_event("", [["v", "1"], ["g", "sha256d"], ["unit", "", "rate:1"]])
 
 
 def test_kind() -> None:
-    assert Telemetry.KIND == 35502 == Kind.HASHRATE
-
-
-class TestToTags:
-    def test_address_only(self) -> None:
-        assert Telemetry(address="fc1qtest").to_tags() == [["a", "fc1qtest"]]
-
-    def test_total_hashrate_with_and_without_msn(self) -> None:
-        with_msn = Telemetry(address="fc1q", total_hashrate="5000", mean_sharenote="33z55")
-        assert ["all", "5000", "msn:33z55"] in with_msn.to_tags()
-        without = Telemetry(address="fc1q", total_hashrate="5000")
-        assert ["all", "5000"] in without.to_tags()
-
-    def test_h_tag_used_when_no_total(self) -> None:
-        tags = Telemetry(address="fc1q", hashrate="1000", mean_sharenote="30z00").to_tags()
-        assert ["h", "1000", "msn:30z00"] in tags
-        assert not any(t[0] == "all" for t in tags)
-
-    def test_total_takes_priority_over_h(self) -> None:
-        tags = Telemetry(address="fc1q", total_hashrate="5000", hashrate="1000").to_tags()
-        assert any(t[0] == "all" for t in tags)
-        assert not any(t[0] == "h" for t in tags)
-
-    def test_missing_address_raises(self) -> None:
-        with pytest.raises(InvalidEvent):
-            Telemetry(address="").to_tags()
-
-    def test_worker_all_fields(self) -> None:
-        tele = Telemetry(
-            address="fc1q",
-            workers=[
-                Worker(
-                    name="rig01", hashrate="2500", sharenote="33z53",
-                    mean_sharenote="33z50", accepted=42, rejected=3,
-                    mean_time_sec="4.2", last_accepted_unix=1700000000,
-                    user_agent="bmminer/2.0",
-                )
-            ],
-        )
-        tag = [t for t in tele.to_tags() if t[0].startswith("w:")][0]
-        assert tag[0] == "w:rig01"
-        for field in ("h:2500", "sn:33z53", "msn:33z50", "csn:42", "crsn:3",
-                      "mt:4.2", "lsn:1700000000", "ua:bmminer/2.0"):
-            assert field in tag
-
-    def test_worker_minimal_and_crsn_omitted_when_zero(self) -> None:
-        tag = Telemetry(address="fc1q", workers=[Worker(name="rig01")]).to_tags()
-        w_tag = [t for t in tag if t[0].startswith("w:")][0]
-        assert "csn:0" in w_tag
-        assert not any(f.startswith("crsn:") for f in w_tag[1:])
-
-    def test_blank_worker_name_skipped(self) -> None:
-        tags = Telemetry(address="fc1q", workers=[Worker(name="  ")]).to_tags()
-        assert not any(t[0].startswith("w:") for t in tags)
-
-    def test_worker_tags_sorted_by_name(self) -> None:
-        # D6 / NIP-SN A15: the builder sorts worker tags alphabetically by name.
-        tele = Telemetry(address="fc1q", workers=[Worker(name=n) for n in ("rig03", "rig01", "rig02")])
-        names = [t[0] for t in tele.to_tags() if t[0].startswith("w:")]
-        assert names == ["w:rig01", "w:rig02", "w:rig03"]
-
-
-class TestFromTags:
-    def test_missing_and_empty(self) -> None:
-        with pytest.raises(InvalidEvent):
-            Telemetry.from_tags([["h", "1000"]])
-        with pytest.raises(InvalidEvent):
-            Telemetry.from_tags([])
-
-    def test_skips_empty_and_short_tags(self) -> None:
-        assert Telemetry.from_tags([[], ["a"], ["a", "fc1q"]]).address == "fc1q"
-
-    def test_all_msn_priority_over_h(self) -> None:
-        tele = Telemetry.from_tags(
-            [["a", "fc1q"], ["all", "5000", "msn:33z55"], ["h", "1000", "msn:30z00"]]
-        )
-        assert tele.total_hashrate == "5000"
-        assert tele.mean_sharenote == "33z55"
-
-    def test_h_provides_msn_when_all_absent(self) -> None:
-        tele = Telemetry.from_tags([["a", "fc1q"], ["h", "1000", "msn:30z00"]])
-        assert tele.hashrate == "1000" and tele.mean_sharenote == "30z00"
-
-    def test_worker_prefix_only_skipped(self) -> None:
-        assert Telemetry.from_tags([["a", "fc1q"], ["w:", "h:100"]]).workers == []
-
-    def test_worker_unknown_and_malformed_fields(self) -> None:
-        tele = Telemetry.from_tags(
-            [["a", "fc1q"], ["w:rig01", "unknown:v", "nocolon", "h:", "sn:33z53", "h:100"]]
-        )
-        worker = tele.workers[0]
-        assert worker.hashrate == "100" and worker.sharenote == "33z53"
-
-
-class TestValidate:
-    def test_accepts_all_xor_h(self) -> None:
-        Telemetry(address="fc1q", total_hashrate="5000",
-                  workers=[Worker(name="rig01", hashrate="2500")]).validate()
-        Telemetry(address="fc1q", hashrate="2500").validate()
-
-    def test_rejects_missing_address(self) -> None:
-        with pytest.raises(InvalidEvent):
-            Telemetry(address="", total_hashrate="5000").validate()
-
-    def test_rejects_neither_all_nor_h(self) -> None:
-        with pytest.raises(InvalidEvent):
-            Telemetry(address="fc1q").validate()
-
-    def test_rejects_both_all_and_h(self) -> None:
-        with pytest.raises(InvalidEvent):
-            Telemetry(address="fc1q", total_hashrate="5000", hashrate="2500").validate()
-
-    def test_rejects_worker_without_hashrate(self) -> None:
-        with pytest.raises(InvalidEvent):
-            Telemetry(address="fc1q", total_hashrate="5000",
-                      workers=[Worker(name="rig01")]).validate()
-
-
-class TestRoundTrip:
-    def test_full(self) -> None:
-        tele = Telemetry(
-            address="fc1qtest", total_hashrate="5000", mean_sharenote="33z55",
-            workers=[
-                Worker(name="rig01", hashrate="2500", sharenote="33z53",
-                       mean_sharenote="33z50", accepted=42, rejected=3,
-                       mean_time_sec="4.2", last_accepted_unix=1700000000,
-                       user_agent="bmminer/2.0"),
-                Worker(name="rig02", hashrate="2500", accepted=38),
-            ],
-        )
-        parsed = Telemetry.from_tags(tele.to_tags())
-        assert parsed == tele
-
-    def test_from_event(self) -> None:
-        tele = Telemetry(address="fc1q", total_hashrate="1000")
-        event = tele.to_event()
-        assert event["kind"] == 35502 and event["content"] == ""
-        assert Telemetry.from_event(event) == tele
-
-    def test_from_event_wrong_kind(self) -> None:
-        with pytest.raises(InvalidEvent):
-            Telemetry.from_event({"kind": 1, "tags": [["a", "fc1q"]]})
+    assert Telemetry.KIND == 20500 == Kind.TELEMETRY

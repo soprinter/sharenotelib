@@ -1,0 +1,61 @@
+{
+  "note": "SNP-05 Telemetry (kind 20500) codec conformance. The gauge is DISPLAY-ONLY: no value/signature arithmetic is asserted here (a signature is per-event and verified by SDKs; stdlib check.py asserts the self-describing tag codec, the omit-rej-when-zero rule, and the ignore-unknown rule).",
+  "event": {
+    "kind": 20500,
+    "content": "",
+    "tags": [
+      ["v", "1"],
+      ["g", "sha256d"],
+      ["rate", "480000000000", "msn:34z10"],
+      ["unit", "unit-01", "rate:240000000000", "msn:34z12", "n:1842", "rej:3", "last:1743638400", "ua:prover/2.0.0"],
+      ["unit", "unit-02", "rate:240000000000", "msn:34z08", "n:1790", "last:1743638399", "ua:prover/2.0.0"]
+    ]
+  },
+  "expect": {
+    "v": "1",
+    "g": "sha256d",
+    "has_total": true,
+    "total_rate": "480000000000",
+    "total_msn": "34z10",
+    "units": [
+      {
+        "id": "unit-01",
+        "rate": "240000000000",
+        "msn": "34z12",
+        "n": "1842",
+        "rej": "3",
+        "last": "1743638400",
+        "ua": "prover/2.0.0"
+      },
+      {
+        "id": "unit-02",
+        "rate": "240000000000",
+        "msn": "34z08",
+        "n": "1790",
+        "rej": "",
+        "last": "1743638399",
+        "ua": "prover/2.0.0"
+      }
+    ],
+    "effective_total_rate": "480000000000",
+    "unit_rate_sum": "480000000000",
+    "rej_omitted_is_zero": true
+  },
+  "tolerance": {
+    "note": "An unknown top-level tag and unknown sub-fields (split on the first colon) are IGNORED, not rejected; known fields survive. A ua: value may itself contain a colon.",
+    "tags": [
+      ["v", "1"],
+      ["g", "sha256d"],
+      ["unit", "unit-x", "rate:5", "temp:71", "fanrpm:3000", "ua:prover/2.0.0+exp:beta"],
+      ["futuretag", "ignored"]
+    ],
+    "expect_units": [
+      {
+        "id": "unit-x",
+        "rate": "5",
+        "ua": "prover/2.0.0+exp:beta",
+        "unknown": { "temp": "71", "fanrpm": "3000" }
+      }
+    ]
+  }
+}

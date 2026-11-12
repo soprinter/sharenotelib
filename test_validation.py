@@ -1,106 +1,116 @@
-"""Cross-SDK negative/positive validation conformance tests.
+"""SNP-01 whole-event validation union (``validate_event``).
 
-Drives ``validation_tests.json`` -- the forged events every SDK ``validate()``
-MUST reject, plus genuinely-valid control events it MUST accept (the NIP-SN
-validation MUST-set / union; see ``followup/VALIDATION-CONTRACT.md``). The
-fixture is byte-identical across the Go / JS / Python SDKs and is the frozen
-contract; this module only consumes it.
+Exercises :func:`sharenotelib.validate_event` across all five redesigned "proof of
+energy" kinds -- Sharenote (1733), Work Offer (1734), Accounting (1735), Identity
+(10500), Telemetry (20500) -- asserting it accepts genuinely-valid events (built
+from the SDK builders / canonical vectors) and rejects forged / malformed ones.
 
-Each case is dispatched by kind to the matching parser + ``validate()`` and
-checked against its ``expect`` (``"reject"`` or ``"accept"``).
+This replaces the prior old-generation validation contract (``validation_tests.json``
+over kinds 35500/10520/...), which was removed with the old protocol.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
-from pathlib import Path
-
 import pytest
 
+from vector_loader import load_vector
+
 from sharenotelib import (
-    Invoice,
-    MinerIdentity,
-    PoolIdentity,
-    Share,
+    Aggregate,
+    Identity,
     SharenoteError,
-    Telemetry,
-    validate_raw_event,
+    TelemetryTotal,
+    WorkOffer,
+    build_aggregate_tags,
+    build_identity_tags,
+    build_telemetry_tags,
+    build_work_offer_tags,
+    create_identity,
+    create_telemetry,
+    create_work_offer,
+    validate_event,
 )
 
-_HERE = Path(__file__).resolve().parent
-_LOCAL = _HERE / "validation_tests.json"
-
-_CANONICAL = (
-    Path("/u/flzpace/xgit/orgs/soprinter/go-sharenote/testdata/validation_tests.json")
-)
-
-# Pinned in followup/VALIDATION-CONTRACT.md section 5.
-_EXPECTED_SHA256 = "36d915d63756c9fd8eaa05a9400581b8c442a5b819a33e76ec91763b5bb7d445"
+_SHARENOTE = load_vector("sharenote-1733.json")
+_TEL = load_vector("telemetry-20500.json")
 
 
-def _load() -> dict:
-    with _LOCAL.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+# --------------------------------------------------------------------------- #
+# Positive: a valid event of each kind passes
+# --------------------------------------------------------------------------- #
+def test_accepts_valid_sharenote() -> None:
+    validate_event({"kind": 1733, "content": _SHARENOTE["preimage_hex"], "tags": []})
 
 
-_FIXTURE = _load()
-_CASES = _FIXTURE["cases"]
+def test_accepts_valid_work_offer() -> None:
+    tags = build_work_offer_tags(create_work_offer(algorithm="sha256d", floor="16z00"))
+    validate_event({"kind": 1734, "content": "", "tags": tags})
 
 
-def test_fixture_sha256_matches_contract() -> None:
-    """The bundled fixture must match the sha256 pinned in the contract."""
-    digest = hashlib.sha256(_LOCAL.read_bytes()).hexdigest()
-    assert digest == _EXPECTED_SHA256
+def test_accepts_valid_accounting_aggregate() -> None:
+    tags = build_aggregate_tags(Aggregate(algorithm="sha256d", notes=["id1"], total="11z00"))
+    validate_event({"kind": 1735, "content": "", "tags": tags})
 
 
-def test_bundled_copy_matches_canonical() -> None:
-    """The bundled copy must stay byte-identical to the canonical go-sharenote copy."""
-    if not _CANONICAL.is_file():
-        pytest.skip("canonical go-sharenote fixture not checked out")
-    assert _CANONICAL.read_bytes() == _LOCAL.read_bytes()
+def test_accepts_valid_identity() -> None:
+    tags = build_identity_tags(create_identity(algorithms=["sha256d"], roles=["minter"]))
+    validate_event({"kind": 10500, "content": "", "tags": tags})
 
 
-def _run(case: dict) -> None:
-    """Parse and validate the case's event; raise on any structural failure.
-
-    Parsing and validation are a single unit: a forged event may be rejected at
-    either the parse step or the ``validate()`` step, and both count as a
-    rejection.
-    """
-    event = case["event"]
-    kind = case["kind"]
-
-    if kind in (35500, 35501):
-        Invoice.from_event(event).validate(kind)
-    elif kind in (35503, 35504, 35505):
-        Share.from_event(event).validate(kind)
-    elif kind == 10520:
-        MinerIdentity.from_event(event).validate()
-    elif kind == 10521:
-        PoolIdentity.from_event(event).validate()
-    elif kind == 35502:
-        Telemetry.from_event(event).validate()
-    elif kind == 35510:
-        validate_raw_event(event, primary_chain_id=case.get("primary_chain_id", ""))
-    else:  # pragma: no cover - guards against new kinds
-        raise AssertionError(f"unhandled validation kind {kind}")
+def test_accepts_valid_telemetry() -> None:
+    tags = build_telemetry_tags(
+        create_telemetry(algorithm="sha256d", total=TelemetryTotal(rate="100"))
+    )
+    validate_event({"kind": 20500, "content": "", "tags": tags})
 
 
-@pytest.mark.parametrize("case", _CASES, ids=[c["name"] for c in _CASES])
-def test_validation_case(case: dict) -> None:
-    if case["expect"] == "reject":
-        with pytest.raises(SharenoteError):
-            _run(case)
-    elif case["expect"] == "accept":
-        _run(case)  # must not raise
-    else:  # pragma: no cover
-        raise AssertionError(f"unexpected expect {case['expect']!r}")
+# --------------------------------------------------------------------------- #
+# Negative: forged / malformed events are rejected
+# --------------------------------------------------------------------------- #
+def test_rejects_sharenote_with_non_preimage_content() -> None:
+    # a generic Sharenote's content MUST be a canonical SNOT preimage.
+    with pytest.raises(SharenoteError):
+        validate_event({"kind": 1733, "content": "deadbeef", "tags": []})
+    # trailing byte after the nonce (non-canonical) is rejected.
+    nc = load_vector("sharenote-cli-cases.json")["cases"]["non_canonical_trailing_byte"]
+    with pytest.raises(SharenoteError):
+        validate_event({"kind": 1733, "content": nc["preimage_hex"], "tags": []})
 
 
-def test_fixture_has_both_reject_and_accept() -> None:
-    """Guard: the suite is not satisfiable by rejecting (or accepting) everything."""
-    expects = {c["expect"] for c in _CASES}
-    assert expects == {"reject", "accept"}
-    assert sum(c["expect"] == "reject" for c in _CASES) == 20
-    assert sum(c["expect"] == "accept" for c in _CASES) == 8
+def test_rejects_mutable_work_offer() -> None:
+    with pytest.raises(SharenoteError):
+        validate_event(
+            {"kind": 1734, "content": "", "tags": [["v", "1"], ["g", "sha256d"], ["z", "16z00"], ["d", "x"]]}
+        )
+
+
+def test_rejects_accounting_with_nonempty_content() -> None:
+    tags = build_aggregate_tags(Aggregate(algorithm="sha256d", notes=["id1"], total="11z00"))
+    with pytest.raises(SharenoteError):
+        validate_event({"kind": 1735, "content": "nonempty", "tags": tags})
+
+
+def test_rejects_identity_with_uppercase_g() -> None:
+    with pytest.raises(SharenoteError):
+        validate_event({"kind": 10500, "content": "", "tags": [["v", "1"], ["g", "SHA256D"]]})
+
+
+def test_rejects_telemetry_with_content() -> None:
+    with pytest.raises(SharenoteError):
+        validate_event({"kind": 20500, "content": "x", "tags": _TEL["event"]["tags"]})
+
+
+def test_rejects_unsupported_kind() -> None:
+    with pytest.raises(SharenoteError):
+        validate_event({"kind": 1, "content": "", "tags": []})
+
+
+def test_skip_preimage_decode_allows_header_class_share() -> None:
+    # a header-class share carries a raw header, not a SNOT preimage; shape-only
+    # validation can skip the preimage decode.
+    hc = load_vector("header-class-tier2.json")["attributed"]
+    validate_event({"kind": 1733, "content": hc["header"], "tags": []}, skip_preimage_decode=True)
+
+
+def test_kind_enum_values() -> None:
+    assert (int(WorkOffer.KIND), int(Identity.KIND)) == (1734, 10500)

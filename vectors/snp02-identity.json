@@ -1,0 +1,199 @@
+{
+  "description": "SNP-02 Identity: #g discovery + COMPUTED standing. Standing = dedup-by-H sum of D=2^256/int(H) over a pubkey's ATTRIBUTED, same-algorithm kind-1733 shares; NEVER read from the kind-10500 Identity event. Companion to sharenote-1733.json (preimage->H->verdict). Deterministic; recompute H from preimage_hex (sha256d / scrypt-1024 N=1024 r=1 p=1 dkLen=32, both over the SNOT record; sha256d-btcheader over the raw header content).",
+  "pubkeys": {
+    "A": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "B": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "C": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "algorithm_registry": {
+    "sha256d": {
+      "hash": "sha256d",
+      "commits_identity": true,
+      "header_class": false
+    },
+    "scrypt-1024": {
+      "hash": "scrypt(N=1024,r=1,p=1,dkLen=32)",
+      "commits_identity": true,
+      "header_class": false
+    },
+    "sha256d-btcheader": {
+      "hash": "sha256d",
+      "commits_identity": false,
+      "header_class": true
+    }
+  },
+  "identities": [
+    {
+      "pubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tags": [
+        [
+          "v",
+          "1"
+        ],
+        [
+          "g",
+          "sha256d"
+        ],
+        [
+          "g",
+          "scrypt-1024"
+        ],
+        [
+          "role",
+          "minter"
+        ],
+        [
+          "endpoint",
+          "wss://a.example",
+          "relay"
+        ],
+        [
+          "addr",
+          "21",
+          "fc1qa0demo0addr"
+        ]
+      ]
+    },
+    {
+      "pubkey": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "tags": [
+        [
+          "v",
+          "1"
+        ],
+        [
+          "g",
+          "sha256d"
+        ],
+        [
+          "role",
+          "minter"
+        ]
+      ]
+    },
+    {
+      "pubkey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "tags": [
+        [
+          "v",
+          "1"
+        ],
+        [
+          "g",
+          "scrypt-1024"
+        ],
+        [
+          "role",
+          "minter"
+        ]
+      ]
+    }
+  ],
+  "discovery": [
+    {
+      "filter_g": "sha256d",
+      "expect_pubkeys": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ]
+    },
+    {
+      "filter_g": "scrypt-1024",
+      "expect_pubkeys": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      ]
+    }
+  ],
+  "standing_algorithm": "sha256d",
+  "shares": [
+    {
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "g": "sha256d",
+      "preimage_hex": "534e4f5401000773686132353664aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa001000000000000000000000000000000000000000000000000000000000000000026131000400000aab",
+      "H_hex": "000a90fab102770955e626fd995e4f9cbd03ea77d133545eec26de150276d544",
+      "expect": "ATTRIBUTED",
+      "note": "a1"
+    },
+    {
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "g": "sha256d",
+      "preimage_hex": "534e4f5401000773686132353664aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0010000000000000000000000000000000000000000000000000000000000000000261320004000003a3",
+      "H_hex": "00032a07fc7e1e3182bcc8394ab77980f61d29c98cc242293b3a84ddf35d007c",
+      "expect": "ATTRIBUTED",
+      "note": "a2"
+    },
+    {
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "g": "sha256d",
+      "preimage_hex": "534e4f5401000773686132353664aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00100000000000000000000000000000000000000000000000000000000000000002613300040000018d",
+      "H_hex": "000ffb620d892e3c3fbe3c914c60c229e1b72b1dc965c7e5e29123f0a59a62dc",
+      "expect": "ATTRIBUTED",
+      "note": "a3"
+    },
+    {
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "g": "sha256d",
+      "preimage_hex": "534e4f5401000773686132353664aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa001000000000000000000000000000000000000000000000000000000000000000026131000400000aab",
+      "H_hex": "000a90fab102770955e626fd995e4f9cbd03ea77d133545eec26de150276d544",
+      "expect": "ATTRIBUTED",
+      "note": "duplicate of a1 — dedup by H counts once"
+    },
+    {
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "g": "scrypt-1024",
+      "preimage_hex": "534e4f5401000b7363727970742d31303234aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa08000000000000000000000000000000000000000000000000000000000000000004612d736300040000003d",
+      "H_hex": "01b720b497cc1f71f75bfd87dc7ad7a1f8be4b3431803a75b1c9c4a58319aa58",
+      "expect": "ATTRIBUTED",
+      "note": "other algorithm — excluded from sha256d standing"
+    },
+    {
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "g": "sha256d",
+      "preimage_hex": "534e4f5401000773686132353664bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb00100000000000000000000000000000000000000000000000000000000000000007612d77726f6e6700040000017e",
+      "H_hex": "00024826587d20f981bb1a60b4f922ba4e1a42dc5d4b3abf60f87f8a471eea85",
+      "expect": "REJECT",
+      "note": "committed identity = B, signer = A — wrong-identity rejected (fail-closed)"
+    },
+    {
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "g": "sha256d-btcheader",
+      "content_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000af",
+      "H_hex": "0081bd3d840ede4664a6aca6766c2be5f724db74be3aa89b0d47ba1f94072937",
+      "expect": "UNATTRIBUTED",
+      "note": "Tier-1 header — bound by signature only, excluded"
+    },
+    {
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "g": "sha256d",
+      "preimage_hex": "534e4f5401000773686132353664bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb001000000000000000000000000000000000000000000000000000000000000000026231000400000262",
+      "H_hex": "000dac1a36b648a6f3ba038b0537fae87f1c0b3d6b7e496957b27911ce1b0848",
+      "expect": "ATTRIBUTED",
+      "note": "b1"
+    },
+    {
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "g": "sha256d",
+      "preimage_hex": "534e4f5401000773686132353664bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb001000000000000000000000000000000000000000000000000000000000000000026232000400001752",
+      "H_hex": "000a31669e11a8d12e4def2bb1f71f44294f82b818d23cb05090bbe2b3f0ea75",
+      "expect": "ATTRIBUTED",
+      "note": "b2"
+    }
+  ],
+  "expected_standing": {
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+      "sha256d": {
+        "n": 3,
+        "d_sum": "31013",
+        "label": "14z92"
+      }
+    },
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+      "sha256d": {
+        "n": 2,
+        "d_sum": "11222",
+        "label": "13z45"
+      }
+    }
+  }
+}

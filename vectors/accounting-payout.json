@@ -1,0 +1,62 @@
+{
+  "$comment": "SNP-04 payout reconciliation vector. A `payout` settles exactly one `split` slice: `for` names the slice by its recipient id (slice[1]), scoped by the split's offer `o` (and `b` if block-anchored); gross(for) is that slice's amount. Two declared fee policies are checkable: fee-deducted (amount+fee==gross, payee bears the fee) and operator-borne (amount==gross, fee informational). A payout reconciling under NEITHER policy MUST be rejected. The split reused here is the golden reward-1,000,000 split from accounting-split.json (recipients are the three miner identities 0xAA/0xBB/0xCC x32).",
+  "offer_id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+  "block": "843006",
+  "reward": 1000000,
+  "slices": [
+    {
+      "recipient": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "amount": 337008,
+      "note_H": "001e90fca8a12cd4992ba09072ba5ff8242939aa6b1089d0f43e54bc85228bf4"
+    },
+    {
+      "recipient": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "amount": 483328,
+      "note_H": "0015501acee2de7496c479c253d7a092052caf0876381cf4f4e575885c5868f9"
+    },
+    {
+      "recipient": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "amount": 179664,
+      "note_H": "003955dc1f3a34b9bffb0dadc17033201336f1ddfd8317b84c33f73d278e37f9"
+    }
+  ],
+  "payouts": [
+    {
+      "name": "fee-deducted",
+      "policy": "fee_deducted",
+      "for": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "y": "fc1q0vw9k2mpayeealice000000000000000000000",
+      "amount": 337000,
+      "fee": 8,
+      "settle": ["settle", "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a", "843006", "00000000abababababababababababababababababababababababababababab"],
+      "gross": 337008,
+      "reconciles": true,
+      "note": "amount + fee == gross(for): 337000 + 8 == 337008; the payee bears the 8-unit network fee"
+    },
+    {
+      "name": "operator-borne",
+      "policy": "operator_borne",
+      "for": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "y": "fc1q0vw9k2mpayeebob0000000000000000000000",
+      "amount": 483328,
+      "fee": 12,
+      "settle": ["settle", "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a", "843006", "00000000abababababababababababababababababababababababababababab"],
+      "gross": 483328,
+      "reconciles": true,
+      "note": "amount == gross(for): 483328 == 483328; the operator paid the 12-unit fee out of pocket, fee is informational (same batched settle txid as the fee-deducted payout)"
+    },
+    {
+      "name": "wrong-fee",
+      "policy": "fee_deducted",
+      "for": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "y": "fc1q0vw9k2mpayeealice000000000000000000000",
+      "amount": 337000,
+      "fee": 5,
+      "settle": ["settle", "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a", "843006", "00000000abababababababababababababababababababababababababababab"],
+      "gross": 337008,
+      "reconciles": false,
+      "note": "neither policy holds: amount+fee = 337005 != 337008 (gross) AND amount = 337000 != 337008; MUST be rejected"
+    }
+  ],
+  "rule": "payout `for` -> one slice by recipient id (scoped by o/b); fee_deducted iff amount+fee==gross(for); operator_borne iff amount==gross(for); reject when neither holds"
+}

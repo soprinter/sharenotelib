@@ -1,9 +1,15 @@
-"""NIP-SN event kinds and shared Nostr-event helpers.
+"""SNP-01 event kinds and shared Nostr-event helpers.
 
-NIP-SN defines one family of Nostr event kinds that carry Sharenote identity,
-telemetry, pool accounting, and raw merged-mining proofs. :class:`Kind` is the
-single source of truth for those kind numbers; the event dataclasses in the
-sibling modules reference it through their ``KIND`` class attribute.
+The redesigned "proof of energy" family (SNP-01 Event Kinds) spans three NIP-01
+ranges: **Sharenote** (``1733``), **Work Offer** (``1734``), **Accounting**
+(``1735``) are regular/immutable events; **Identity** (``10500``) is replaceable;
+**Telemetry** (``20500``) is ephemeral. :class:`Kind` is the single source of
+truth for those kind numbers; the per-SNP modules reference it through their
+``KIND`` class attribute.
+
+These replace the prior mining-specific kinds (``10520``/``10521`` -> ``10500``;
+``355xx`` -> ``1735``; ``35502`` -> ``20500``; ``35510`` -> the ``1733`` SNOT
+proof; ``35515`` dropped), which have been removed.
 """
 
 from __future__ import annotations
@@ -27,7 +33,7 @@ def is_hex(value: str) -> bool:
 
     Mirrors Go's ``hex.DecodeString`` acceptance (and the JS/Python SDKs): an
     empty string, an odd number of digits, or a non-hex character all fail, so
-    chain IDs such as ``"15"``/``"2a"`` pass while ``"xz"`` does not (NIP-SN
+    chain IDs such as ``"15"``/``"2a"`` pass while ``"xz"`` does not (SNP-01
     A5/A16).
     """
     if not isinstance(value, str) or not value or len(value) % 2 != 0:
@@ -56,22 +62,22 @@ def parse_int(value: Any, field: str) -> int:
 
 
 class Kind(IntEnum):
-    """The NIP-SN Nostr event kinds.
+    """The SNP-01 Nostr event kinds.
 
     Members compare equal to their plain ``int`` value, so they can be used
-    anywhere a kind number is expected (``event["kind"] == Kind.INVOICE``).
+    anywhere a kind number is expected (``event["kind"] == Kind.SHARENOTE``).
     """
 
-    MINER_IDENTITY = 10520
-    POOL_IDENTITY = 10521
-    INVOICE = 35500
-    SETTLED_INVOICE = 35501
-    HASHRATE = 35502
-    PENDING_SHARE = 35503
-    FINALIZED_SHARE = 35504
-    SHARE_PAYMENT = 35505
-    RAW_SHARENOTE = 35510
-    OPERATOR_MESSAGE = 35515
+    #: The core proof of energy -- a SNOT preimage (regular, immutable). SNP-01.
+    SHARENOTE = 1733
+    #: Issued work / challenge / template (regular, immutable). SNP-03.
+    WORK_OFFER = 1734
+    #: Aggregate / split / payout receipts (regular, immutable). SNP-04.
+    ACCOUNTING = 1735
+    #: Role-neutral identity & discovery profile (replaceable). SNP-02.
+    IDENTITY = 10500
+    #: Live work-rate gauge; advisory, never retained (ephemeral). SNP-05.
+    TELEMETRY = 20500
 
 
 def tags_for_kind(event: Mapping[str, Any], *expected: int) -> Tags:

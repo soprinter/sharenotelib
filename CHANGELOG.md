@@ -4,6 +4,76 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-11-12
+
+Ported the SDK from the superseded mining-specific kinds to the modern
+**"proof of energy"** protocol (SNP-01 and its layered SNPs), and laid the
+package out as **per-SNP modules**. The exact Z-arithmetic core
+(`sharenotelib.arithmetic`) is unchanged and still re-exported from the top
+level; the entire event layer is new. Breaking change from 2.x. The new event
+modules reproduce the CANONICAL conformance vectors (`nips/vectors/*.json`, the
+oracle `nips/vectors/check.py` verifies) byte-for-byte.
+
+### Changed
+
+- **Package layout** is now per-SNP: a `sharenotelib.snp01` package (the
+  Z-arithmetic core re-exported from `arithmetic.py`, plus the kind-1733 proof,
+  the Algorithm Registry, the exact `label ↔ target` S-table, and NIP-01 id +
+  pluggable Schnorr), and sibling modules `snp02` (Identity), `snp03` (Work
+  Offer), `snp04` (Accounting), `snp05` (Telemetry). `errors.py` / `kinds.py`
+  remain shared leaves.
+- **`Kind`** now enumerates the modern kinds: `SHARENOTE` (1733), `WORK_OFFER`
+  (1734), `ACCOUNTING` (1735), `IDENTITY` (10500), `TELEMETRY` (20500). The old
+  values (10520/10521, 355xx, 35510, 35515) are removed.
+- **Identity** collapses the former miner (10520) + pool (10521) kinds into one
+  role-neutral replaceable kind (10500) with `#g` discovery and **computed
+  standing** (dedup-by-H, exact same-algorithm `D`-sum — never read from the
+  event). `create_miner_identity` / `create_pool_identity` default the `role`.
+- **Accounting** collapses the former 355xx invoice/share/payment kinds into one
+  parameterized kind (1735) carrying `aggregate` / `split` / `payout`, selected
+  by the `acct` tag. The reward split is the fixed-point largest-remainder law
+  `w_i = ⌊2²⁵⁶·2¹²⁸/H_i⌋`; `split_reconciles` / `aggregate_difficulty` are the
+  watchtower checks (A6 rejects a cooked split per-amount, not merely on a sum).
+- **Telemetry** moves to the ephemeral kind 20500 with the self-describing
+  `rate` / `unit` sub-field codec (omit-`rej`-when-zero, ignore-unknown).
+- Docstring spec references updated `NIP-SN` → `SNP-01`.
+
+### Added
+
+- **The core Sharenote proof (kind 1733)**: the SNOT preimage codec
+  (`encode_sharenote_preimage` / `decode_sharenote_preimage`), the recomputed
+  proof hash (`proof_hash`, `difficulty_from_hash`, `achieved_label`), and the
+  A1 **verdict** `verify_sharenote` returning `ATTRIBUTED` / `UNATTRIBUTED` /
+  `REJECT` / `SKIP` (including the SNP-10 header-class Tier-2 inclusion proof).
+- **The Algorithm Registry** (`AlgorithmEntry`, `DEFAULT_REGISTRY`,
+  `get_algorithm`, `register_algorithm`, `sha256d`, `big_endian_to_int`,
+  `little_endian_to_int`) — `sha256d`, `scrypt-1024/2048`, and the header-class
+  `sha256d-btcheader{,-id}` entries, all on `hashlib`.
+- **The exact integer `label ↔ target` S-table** (`target_from_label`,
+  `label_from_target`, `label_from_difficulty`, `target_for_label_components`,
+  `SCALE_TABLE`, `TWO_256`) — the wire label map (lowercase `z`).
+- **Work Offer (kind 1734)**: binding derivation (`offer_binding`,
+  `offer_binding_for_offer`, `template_marker`) and proof-of-templates
+  (`check_on_template`).
+- **Pluggable Schnorr**: `compute_event_id` / `verify_event_id` (stdlib-only
+  NIP-01 id) and `verify_event(event, verify_signature)` taking a BIP-340
+  callback — there is no Schnorr verifier in the Python stdlib, so the proof and
+  verdict maths never depend on signature validity.
+- **`validate_event`** — the whole-event shape union across all five kinds.
+
+### Removed
+
+- The old mining modules and their kinds: `sharenotelib.identity`
+  (`MinerIdentity`/`PoolIdentity`, 10520/10521), `sharenotelib.accounting`
+  (`Invoice`/`Share`/`Transaction`, 355xx, with `height_hash` /
+  `pending_share_id` / `finalized_share_id`), `sharenotelib.telemetry` (old
+  `Telemetry`/`Worker`, 35502), `sharenotelib.minting` (`RawSharenote`/`AuxBlock`
+  AuxPoW, 35510), and `sharenotelib.messaging` (`OperatorMessage`, 35515).
+- The old-generation validation contract (`validation_tests.json`, pinned over
+  kinds 35500/10520/…) and its `test_validation.py`/`test_minting.py`/
+  `test_messaging.py` suites. `test_validation.py` is rewritten to exercise
+  `validate_event` on the modern kinds.
+
 ## [2.0.0] - 2026-11-02
 
 A ground-up redesign of the public API around the NIP-SN protocol domains

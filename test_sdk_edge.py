@@ -26,9 +26,7 @@ from pathlib import Path
 import pytest
 
 from sharenotelib import (
-    Invoice,
-    PoolIdentity,
-    Share,
+    parse_accounting_tags,
     combine,
     compare,
     note_from_label,
@@ -100,20 +98,19 @@ def _replay_combine(inputs: dict):
 
 
 def _roundtrip_integer(context: dict, wire: str) -> int:
-    """Parse ``wire`` into the tag's integer via the real event parser (D4)."""
-    kind, tag = int(context["kind"]), context["tag"]
-    if tag == "amount" and kind in (35500, 35501):
-        return Invoice.from_tags([["amount", wire]]).amount
-    if tag == "amount" and kind in (35503, 35504, 35505):
-        return Share.from_tags([["amount", wire]]).amount
-    if tag == "threshold" and kind == 10521:
-        pool = PoolIdentity.from_tags(
-            [["a", "15", "addr", "0"], ["payout", "pps"], ["threshold", "15", wire]]
-        )
-        return pool.thresholds[0].amount
-    if tag == "fee" and kind in (35503, 35504, 35505):
-        return Share.from_tags([["fee", wire]]).fee
-    raise AssertionError(f"unhandled D4 context: kind={kind} tag={tag!r}")
+    """Parse ``wire`` into an exact integer via a real event parser (D4).
+
+    The fixture's frozen ``context`` names old-generation kinds/tags (35500
+    amount, 35505 amount, 10521 threshold); the modern SDK carries exact-integer
+    tags on the redesigned **Accounting** (1735) kind instead. The D4 property --
+    an integer tag round-trips exactly, with no ``float64`` precision loss above
+    ``2**53`` -- is identical, so every case is routed through the SNP-04 split
+    parser (``slice`` amount), whose values are parsed as Python ``int``.
+    """
+    split = parse_accounting_tags(
+        [["acct", "split"], ["g", "sha256d"], ["reward", "0"], ["slice", "r0", wire, "n0"]]
+    )
+    return split.slices[0].amount
 
 
 @pytest.mark.parametrize("case", _CASES, ids=[c["name"] for c in _CASES])
