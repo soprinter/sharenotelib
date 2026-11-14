@@ -31,6 +31,8 @@ __all__ = [
     "DEFAULT_SIZE",
     "MIN_MAX",
     "MIN_AUX_SIZE",
+    "MAX_NUMBER",
+    "MAX_SESSION",
     "Refusal",
     "PriceError",
     "Price",
@@ -65,6 +67,10 @@ SESSION_HEADER = "Sharenote-Session"
 DEFAULT_SIZE = 256
 MIN_MAX = 16
 MIN_AUX_SIZE = 2048
+MAX_NUMBER = 2**53 - 1
+"""The largest number of a price field: 2^53 - 1, which every common integer type holds exactly."""
+MAX_SESSION = 2**32 - 1
+"""The largest ``session``, in seconds: below 2^32, so it adds to a time without overflow in any language."""
 _U32 = 1 << 32
 _NUM = re.compile(r"0|[1-9][0-9]*")
 
@@ -102,7 +108,8 @@ class Price:
 @dataclass(frozen=True)
 class Terms:
     """The service fields, identical in every price, defaults resolved: ``size`` 256 unless sent, ``keyed`` false,
-    ``session`` None for one call. The header carries ``size`` exactly when it is not 256."""
+    ``session`` None for one call. Numbers are at most :data:`MAX_NUMBER`, ``session`` at most
+    :data:`MAX_SESSION`. The header carries ``size`` exactly when it is not 256."""
 
     epoch: int
     until: int
@@ -121,10 +128,12 @@ class Terms:
             raise PriceError("max is at least 16")
         if self.size < DEFAULT_SIZE:
             raise PriceError("size is at least 256")
-        if self.session is not None and self.session < 1:
-            raise PriceError("session is at least 1 second (absent: one call)")
+        if self.session is not None and not 1 <= self.session <= MAX_SESSION:
+            raise PriceError("session is at least 1 second and below 2^32 (absent: one call)")
         if self.until < 0:
             raise PriceError("numbers are non-negative")
+        if max(self.until, self.period, self.max, self.size) > MAX_NUMBER:
+            raise PriceError("numbers are at most 2^53 - 1")
 
     @property
     def record_size(self) -> int:
@@ -194,8 +203,9 @@ class PriceHeader:
                 if k not in kv:
                     raise PriceError(f"{k} is required")
             for k in ("epoch", "until", "period", "max", "size", "session"):
-                if k in kv and not _NUM.fullmatch(kv[k]):
-                    raise PriceError(f"{k} is a decimal without sign or leading zeros")
+                # at most 16 digits (2^53 - 1 has 16), so a huge decimal is refused, not converted
+                if k in kv and (len(kv[k]) > 16 or not _NUM.fullmatch(kv[k])):
+                    raise PriceError(f"{k} is a decimal without sign or leading zeros, at most 2^53 - 1")
             if "keyed" in kv and kv["keyed"] != "1":
                 raise PriceError("keyed is 1")
             terms = Terms(
@@ -438,6 +448,8 @@ class Sessions:
     """Session tokens: opaque visible-ASCII strings covering every charged call for ``seconds``."""
 
     def __init__(self, seconds: int) -> None:
+        if not 1 <= seconds <= MAX_SESSION:
+            raise PriceError("session is at least 1 second and below 2^32")
         self.seconds = seconds
         self._tokens: dict[str, int] = {}
 

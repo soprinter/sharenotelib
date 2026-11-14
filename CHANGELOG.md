@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.5.0] - 2026-11-14
+
+Follows snps SNP-09 number bounds (M0.16; `vectors/snp09.json` gains `price_edges`). Byte-identical outcomes with
+go-sharenote and sharenotejs on every vector file and the parity harness's cases.
+
+### Added
+
+- `snp09.MAX_NUMBER` (2^53 - 1) and `snp09.MAX_SESSION` (2^32 - 1).
+- `vectors_cli`: the `price_edges` outcome of `snp09.json`.
+
+### Changed
+
+- A `session` above 2^32 - 1 and any other price number above 2^53 - 1 is out of range (SNP-09 §Price):
+  `PriceHeader.parse`, `Terms`, `parse_mcp_payment_required`, `Service` and `Sessions` raise `PriceError`. They
+  were unbounded, and a decimal of more than 4300 digits raised `ValueError` from `int`; a number of more than 16
+  digits is now refused before conversion.
+
 ## [4.4.0] - 2026-11-14
 
 Follows snps SNP-08 expiration bound and forgetting (M6.4; `vectors/snp08.json` updated), and gift wraps over a key

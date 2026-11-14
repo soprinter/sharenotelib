@@ -1,7 +1,79 @@
 {
  "snp": "SNP-09",
- "about": "the price header, the payment binding, and service answers in order against one spent-set, each naming the check (1-10) that answered",
+ "about": "the price header, price headers at the edges of the number rules, the payment binding, and service answers in order against one spent-set, each naming the check (1-10) that answered",
  "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16",
+ "price_edges": [
+  {
+   "case": "session 2^32 - 1, the largest",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;session=4294967295",
+   "valid": true
+  },
+  {
+   "case": "session 2^32",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;session=4294967296",
+   "valid": false
+  },
+  {
+   "case": "session 0",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;session=0",
+   "valid": false
+  },
+  {
+   "case": "session 2^64",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;session=18446744073709551616",
+   "valid": false
+  },
+  {
+   "case": "session with a leading zero",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;session=060",
+   "valid": false
+  },
+  {
+   "case": "session of 40 digits",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;session=9999999999999999999999999999999999999999",
+   "valid": false
+  },
+  {
+   "case": "max 2^53 - 1, the largest number",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=9007199254740991",
+   "valid": true
+  },
+  {
+   "case": "max 2^53",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=9007199254740992",
+   "valid": false
+  },
+  {
+   "case": "until 2^53 - 1",
+   "header": "g=sha256d;z=12z00;epoch=7;until=9007199254740991;period=3600;max=16",
+   "valid": true
+  },
+  {
+   "case": "until 2^53",
+   "header": "g=sha256d;z=12z00;epoch=7;until=9007199254740992;period=3600;max=16",
+   "valid": false
+  },
+  {
+   "case": "period 2^53",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=9007199254740992;max=16",
+   "valid": false
+  },
+  {
+   "case": "size 2^53",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;size=9007199254740992",
+   "valid": false
+  },
+  {
+   "case": "epoch 2^32 - 1, the largest",
+   "header": "g=sha256d;z=12z00;epoch=4294967295;until=1731003600;period=3600;max=16",
+   "valid": true
+  },
+  {
+   "case": "epoch 2^32",
+   "header": "g=sha256d;z=12z00;epoch=4294967296;until=1731003600;period=3600;max=16",
+   "valid": false
+  }
+ ],
  "origin": "https://api.example",
  "binding": {
   "origin": "https://api.example",

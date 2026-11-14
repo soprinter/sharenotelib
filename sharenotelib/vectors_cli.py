@@ -387,11 +387,18 @@ def snp09_file(v: Mapping[str, Any]) -> Obj:
     price = _price(h)
     price["header"] = h.format()
     spent = snp09.MemorySpentSet()
+    edges = []
+    for c in v.get("price_edges", []):
+        try:
+            snp09.PriceHeader.parse(c["header"])
+            edges.append({"case": c["case"], "valid": True})
+        except snp09.PriceError:
+            edges.append({"case": c["case"], "valid": False})
     payments = []
     for c in v["payments"]:
         svc = _service(v["origin"], h, c["size"], spent)
         payments.append({"case": c["case"], **_payment(svc.check(c["notes"], c["now_epoch"]))})
-    return {"price": price, "binding": snp09.binding(v["binding"]["origin"], v["binding"]["epoch"]).hex(),
+    return {"price": price, "price_edges": edges, "binding": snp09.binding(v["binding"]["origin"], v["binding"]["epoch"]).hex(),
             "origin": snp09.serialize_origin(v["origin"] + "/v1/call?x=1"), "payments": payments}
 
 

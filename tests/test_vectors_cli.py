@@ -119,6 +119,7 @@ def test_snp09(got):
     g, w = got["snp09"], want("snp09")
     assert g["price"]["header"] == w["price_header"] and g["origin"] == w["origin"]
     assert [(p["status"], p["error"], p["check"]) for p in g["payments"]] == [(p["status"], p["error"], p["check"]) for p in w["payments"]]
+    assert w["price_edges"] and g["price_edges"] == [{"case": e["case"], "valid": e["valid"]} for e in w["price_edges"]]
 
 
 # ------------------------------------------------------------------------------------------------ extra.json kinds

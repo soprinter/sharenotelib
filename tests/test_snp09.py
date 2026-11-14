@@ -69,6 +69,15 @@ def test_payments_vector_in_order():
         "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;keyed=0",  # keyed is only 1
         "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;keyed=2",
         "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;session=0",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;session=4294967296",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;session=18446744073709551616",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;session=060",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;session=" + "9" * 5000,  # refused, not converted
+        "g=sha256d;z=12z00;epoch=7;until=9007199254740992;period=3600;max=16",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=9007199254740992;max=16",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=9007199254740992",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;size=9007199254740992",
+        "g=sha256d;z=12z00;epoch=7;until=" + "1" * 5000 + ";period=3600;max=16",
         "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;size=256,g=scrypt;z=8z00;epoch=7;until=1;period=3600;max=16;size=512",
         "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16,g=scrypt;z=8z00;epoch=7;until=1;period=3600;max=16;session=60",
         "g=sha256d;z=12Z00;epoch=7;until=1;period=3600;max=16",
@@ -108,8 +117,29 @@ def test_service_fields_compared_after_defaults():
     assert PriceHeader.parse("g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;x=1;x=2").terms == h.terms
 
 
+def test_price_vector_edges():
+    assert V["price_edges"]
+    for c in V["price_edges"]:
+        try:
+            PriceHeader.parse(c["header"])
+            valid = True
+        except PriceError:
+            valid = False
+        assert valid == c["valid"], c["case"]
+
+
+def test_largest_numbers():
+    h = PriceHeader.parse("g=sha256d;z=12z00;epoch=4294967295;until=9007199254740991;period=9007199254740991;"
+                          "max=9007199254740991;size=9007199254740991;session=4294967295")
+    t = h.terms
+    assert (t.until, t.period, t.max, t.size, t.session) == (snp09.MAX_NUMBER,) * 4 + (snp09.MAX_SESSION,)
+    assert PriceHeader.parse(h.format()) == h
+
+
 def test_terms_rules():
-    for kw in (dict(until=-1), dict(session=-1), dict(session=0), dict(size=255)):
+    big = 2**53
+    for kw in (dict(until=-1), dict(session=-1), dict(session=0), dict(size=255), dict(session=2**32),
+               dict(until=big), dict(period=big), dict(max=big), dict(size=big)):
         with pytest.raises(PriceError):
             Terms(**{**dict(epoch=1, until=1, period=1, max=16), **kw})
     with pytest.raises(PriceError):
@@ -338,6 +368,19 @@ def test_handle_unpaid_and_sessions():
     expired = svc.handle([other.hex()], now + 600, session_token=tok)
     assert expired.served and expired.spent  # expired token: the notes go through the checks
     assert service().handle([note(12, start=9 << 20).hex()], now).session is None
+
+
+def test_session_bounds():
+    longest = service(session=snp09.MAX_SESSION)
+    now = E0 + 7 * 3600
+    tok = longest.handle([note(12, start=10 << 20).hex()], now).session
+    assert longest.sessions is not None and tok is not None
+    assert longest.sessions.valid(tok, now + snp09.MAX_SESSION - 1) and not longest.sessions.valid(tok, now + snp09.MAX_SESSION)
+    for bad in (0, 2**32):
+        with pytest.raises(PriceError):
+            service(session=bad)
+        with pytest.raises(PriceError):
+            snp09.Sessions(bad)
 
 
 # ------------------------------------------------------------------------------------------------ MCP
