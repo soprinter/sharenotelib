@@ -6,7 +6,6 @@ import pytest
 
 from sharenotelib import nostr, snp02, snp07
 from sharenotelib.snp01 import ZBit
-from sharenotelib.snp02 import Proof
 from sharenotelib.snp03 import Nsp
 from sharenotelib.snp07 import ChainEvent, ChainEventType, Template, TemplateCheck, TemplateRejected
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Iterable, Mapping, Optional, Sequence
 
@@ -433,7 +433,6 @@ class Rig:
         return Mining.ASK if self.head is not None else self.usual
 
     def _status(self, a: _Held, state: State, version_id: Optional[str] = None, reason: Optional[Reason] = None, rate: Optional[int] = None) -> Status:
-        live = state in (State.QUEUED, State.RUNNING)
         prog = (a.progress_notes, ZBit.from_weight(a.progress_weight)) if a.progress_notes else None
         return Status(
             a.d,

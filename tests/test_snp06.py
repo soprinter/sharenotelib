@@ -10,7 +10,7 @@ from sharenotelib.snp01 import Record, ZBit
 from sharenotelib.snp03 import Price, Provider
 from sharenotelib.snp06 import Accepted, Code, Delivery, DeliveryCheck, Order, OrderRefused, PaymentDue, QuoteBook, Refused
 
-from conftest import ALICE, BOB, NOW, PROVIDER, pk, vector
+from conftest import ALICE, BOB, NOW, pk, vector
 
 V = vector("snp06.json")
 ANN = Provider.from_event(Event.from_dict(V["announcement"]))

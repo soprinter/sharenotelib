@@ -7,7 +7,7 @@ from sharenotelib.nostr import Event, sign_event
 from sharenotelib.snp01 import Record, ZBit
 from sharenotelib.snp04 import AnswerCheck, InvalidOffer, Offer, Reward, Rule
 
-from conftest import ALICE, BOB, CAROL, ISSUER, MALLORY, NOW, pk, vector
+from conftest import ALICE, BOB, CAROL, ISSUER, NOW, pk, vector
 
 V = vector("snp04.json")
 R = bytes.fromhex

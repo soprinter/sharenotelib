@@ -4,7 +4,7 @@ import threading
 import pytest
 from hypothesis import given, settings, strategies as st
 
-from sharenotelib import nostr, snp01, snp09
+from sharenotelib import snp01, snp09
 from sharenotelib.snp01 import Record, ZBit
 from sharenotelib.snp09 import Call, Epochs, Price, PriceError, PriceHeader, Refusal, Service, Terms
 

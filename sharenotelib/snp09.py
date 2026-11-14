@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 from . import snp01, snp02
 from .errors import SharenoteError
-from .nostr import Event, HttpAuthError, check_http_auth, decode_auth_event, http_auth_event, authorization_header
+from .nostr import HttpAuthError, check_http_auth, decode_auth_event, http_auth_event, authorization_header
 from .snp01 import Registry, ZBit
 
 __all__ = [

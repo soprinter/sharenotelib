@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Collection, Iterable, Mapping, Optional, Sequence, TypeVar
+from typing import Collection, Iterable, Optional, TypeVar
 from urllib.parse import urlsplit
 
 from . import snp02

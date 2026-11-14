@@ -17,7 +17,7 @@ from typing import Any, Iterable, Mapping, MutableSet, Optional, Union
 
 from . import snp01, snp02, secp256k1
 from .errors import SharenoteError
-from .nostr import Event, authorization_header, http_auth_event, is_hex64, is_lower_hex
+from .nostr import authorization_header, http_auth_event, is_hex64, is_lower_hex
 from .snp01 import Note, NoteKey, Outcome, Registry, ZBit
 from .snp03 import Price, Provider, is_relay_url
 

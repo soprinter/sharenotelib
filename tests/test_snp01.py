@@ -3,11 +3,11 @@ import hashlib
 import re
 
 import pytest
-from hypothesis import assume, given, settings, strategies as st
+from hypothesis import given, settings, strategies as st
 
 from sharenotelib import snp01
-from sharenotelib.nostr import Event, make_event
-from sharenotelib.snp01 import Check, Note, NoteKey, Record, Recipient, Tally, Verdict, ZBit
+from sharenotelib.nostr import make_event
+from sharenotelib.snp01 import Check, NoteKey, Record, Recipient, Tally, Verdict, ZBit
 
 from conftest import ALICE, BOB, NOW, pk, vector
 
