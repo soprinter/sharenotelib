@@ -39,3 +39,51 @@ jobs:
         env:
           SNPS_DIR: ${{ github.workspace }}/snps
         run: hatch run test
+
+  parity:
+    # Cross-SDK parity (go-sharenote scripts/parity/README.md): this SDK, go-sharenote and sharenotejs must compute
+    # byte-identical outcomes on every vector file and on the harness's extra.json. The sibling SDKs are checked out
+    # next to this one and the harness runs from the go-sharenote checkout.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: sharenotelib
+
+      - uses: actions/checkout@v4
+        with:
+          repository: soprinter/go-sharenote
+          path: go-sharenote
+
+      - uses: actions/checkout@v4
+        with:
+          repository: soprinter/sharenotejs
+          path: sharenotejs
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go-sharenote/go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sharenotejs
+        working-directory: sharenotejs
+        run: npm ci && npm run build
+
+      - name: Install sharenotelib
+        working-directory: sharenotelib
+        run: python -m venv .venv && .venv/bin/pip install -e .
+
+      - name: Parity
+        working-directory: go-sharenote
+        env:
+          JS_DIR: ${{ github.workspace }}/sharenotejs
+          PY_DIR: ${{ github.workspace }}/sharenotelib
+          PYTHON: ${{ github.workspace }}/sharenotelib/.venv/bin/python
+        run: scripts/parity/run.sh

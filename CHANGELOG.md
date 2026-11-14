@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.0] - 2026-11-14
+
+Follows the snps clarifications "from the SDK redesign" and "batch 2" (snps `main`); vectors synced (the SNP-07 tip
+is now asymmetric). Byte-identical outcomes with go-sharenote on every vector file and the parity harness's cases.
+
+### Added
+
+- `vectors_cli` — `python -m sharenotelib.vectors_cli <file>`, the cross-SDK parity CLI; a CI `parity` job runs
+  go-sharenote's `scripts/parity/run.sh` against go-sharenote and sharenotejs.
+- `snp01.valid_algorithm_id`, `snp01.MAX_READBACK_Z`; `snp04.Mode` and `Offer.mode`; `snp08.Reason.valid_for`.
+- Dependency `idna` (UTS #46).
+
+### Changed
+
+- SNP-01: check 1 wants `SN4U` followed by a version byte (a bare `SN4U` is REJECT at check 1, not 4); a note event
+  without an `id` fails check 6 after the record checks; `ZBit.from_target`/`from_weight` raise above `247z99`.
+- SNP-03: a provider's `max` is at least 1 and a `price` names an algorithm listed in a `g` tag.
+- SNP-06: `Delivery.receive` records a note as received once it passes check 1, whether or not it then counts.
+- SNP-07: `check_template`'s `tip` is the `ChainEvents` id in display order (prev_block compared byte-reversed);
+  the NSP fee is checked as `value · 10^6 ≤ total · fee`.
+- SNP-08: `Rig` statuses carry `g`/`z` only while queued or running, `queue` only while queued, and no `progress` on
+  a state change (`progress()` adds it once the ask has notes); a final ask answers any later rumor, even an older
+  version, with its final status and reason; `tick`, `mined`, `stop` and `fail` end expired asks first, all of them
+  before rescheduling; a refused first version's status names the refused rumor. `Status.from_rumor` enforces the
+  status shape; `Report.from_rumor` wants `1 ≤ part i ≤ n`.
+- SNP-09: origins map hosts by UTS #46 (non-transitional); `Terms` holds resolved defaults (`size` 256, `session`
+  None = one call, at least 1 when set); prices are compared after defaults; the header and MCP `data.prices` carry
+  `size` exactly when it is not 256; unknown keys are ignored even when repeated; `Service.check` answers a call
+  without notes as unpaid (402, the price, no `Sharenote-Error`).
+
 ## [4.0.0] - 2026-11-14
 
 A redesign from the Sharenote Proposals SNP-01 … SNP-09 (snps `main`) alone, on the series' new numbering.

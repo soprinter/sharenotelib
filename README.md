@@ -4,8 +4,9 @@ The Python SDK for the **Sharenote Proposals** (SNP-01 … SNP-09): proof-of-ene
 spec text alone; every module passes the shared conformance vectors of the
 [snps](https://github.com/soprinter/snps) repository.
 
-Python ≥ 3.10, fully typed (`py.typed`), **no runtime dependencies**. The SNP-07 gRPC stubs need the optional
-`grpc` extra.
+Python ≥ 3.10, fully typed (`py.typed`). One runtime dependency, [`idna`](https://pypi.org/project/idna/): SNP-09
+origins map hosts to A-labels by UTS #46, which the standard library's IDNA 2003 codec does not do. The SNP-07 gRPC
+stubs need the optional `grpc` extra.
 
 ```bash
 pip install sharenotelib            # core
@@ -67,6 +68,23 @@ hatch run protos      # regenerate the SNP-07 stubs from sharenotelib/snp07/snp0
 
 `tests/vectors` must equal `snps/vectors` byte for byte (and `sharenotelib/snp07/snp07.proto` must equal
 `snps/proto/snp07.proto`): the tests look for an snps checkout at `$SNPS_DIR` or `../snps`; CI checks it out.
+
+### Cross-SDK parity
+
+`python -m sharenotelib.vectors_cli <file>` runs this SDK over one vector file (or the parity harness's
+`extra.json`) and prints the canonical JSON of its outcomes. go-sharenote's
+[`scripts/parity/run.sh`](https://github.com/soprinter/go-sharenote/tree/main/scripts/parity) runs the Go, JS and
+Python CLIs over the same files and fails on any byte difference; its README defines each file's output. With the
+three repositories side by side:
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e .     # in sharenotelib
+(cd ../sharenotejs && npm ci && npm run build)
+(cd ../go-sharenote && JS_DIR=../sharenotejs PY_DIR=../sharenotelib scripts/parity/run.sh)
+```
+
+CI's `parity` job checks out soprinter/go-sharenote and soprinter/sharenotejs next to this repository and runs the
+same script.
 
 ## License
 
