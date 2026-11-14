@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import secrets
 import threading
@@ -50,6 +51,9 @@ __all__ = [
     "SpentSet",
     "MemorySpentSet",
     "Epochs",
+    "EpochScheduleError",
+    "EpochRangeError",
+    "valid_schedule",
     "Sessions",
     "Result",
     "Service",
@@ -401,10 +405,31 @@ class MemorySpentSet:
         return k in self._keys
 
 
+class EpochScheduleError(SharenoteError):
+    """An invalid epoch schedule: ``e0`` at least 0, ``period`` at least 1, ``e0 + period`` at most 2^53 - 1."""
+
+
+class EpochRangeError(SharenoteError):
+    """An epoch that cannot be advertised: numbered 2^32 or more, or ending after :data:`MAX_NUMBER` (SNP-09 §Epochs).
+    A service that reaches one has no price to send and must not accept payments."""
+
+
+def valid_schedule(e0: int, period: int) -> bool:
+    """Whether (``e0``, ``period``) is a valid epoch schedule: integers, ``e0 >= 0``, ``period >= 1`` and
+    ``e0 + period <= MAX_NUMBER`` (the end of epoch 0)."""
+    return _is_int(e0) and _is_int(period) and e0 >= 0 and period >= 1 and e0 + period <= MAX_NUMBER
+
+
+def _is_int(v: object) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
 @dataclass
 class Epochs:
-    """Epoch e runs from ``e0 + e·period`` to ``until = e0 + (e+1)·period``. ``highest`` is the highest epoch issued
-    (persist it): the epoch never decreases. ``recovering_from`` = h after a possible loss of spent entries."""
+    """Epoch e runs from ``e0 + e·period`` to ``until = e0 + (e+1)·period`` (SNP-09 §Epochs). ``highest`` is the highest
+    epoch issued (persist it): the epoch never decreases. ``recovering_from`` = h after a possible loss of spent
+    entries. The schedule is checked at construction (:class:`EpochScheduleError`); a call that would advertise an
+    epoch numbered 2^32 or more, or ending after 2^53 - 1, raises :class:`EpochRangeError` and changes nothing."""
 
     e0: int
     period: int
@@ -412,36 +437,58 @@ class Epochs:
     recovering_from: Optional[int] = None
 
     def __post_init__(self) -> None:
-        if self.period < 1:
-            raise ValueError("period is at least 1")
-
-    def current(self, now: int) -> int:
-        """The current epoch at ``now``, never below the highest issued."""
-        e = max(0, (now - self.e0) // self.period)
-        self.highest = max(self.highest, e)
-        if self.recovering_from is not None and self.highest >= self.recovering_from + 2:
-            self.recovering_from = None
-        return self.highest
+        if not valid_schedule(self.e0, self.period):
+            raise EpochScheduleError("epoch schedule: e0 at least 0, period at least 1, e0 + period at most 2^53 - 1")
+        if not (_is_int(self.highest) and 0 <= self.highest < _U32):
+            raise EpochRangeError("highest is an epoch, below 2^32")
+        h, self.recovering_from = self.recovering_from, None
+        if h is not None:
+            self.lost_entries(h)
 
     def until(self, epoch: int) -> int:
-        return self.e0 + (epoch + 1) * self.period
+        """When ``epoch`` ends, ``e0 + (epoch+1)·period``; :class:`EpochRangeError` when it cannot be advertised."""
+        if not (_is_int(epoch) and 0 <= epoch < _U32):
+            raise EpochRangeError(f"epoch {epoch} is not below 2^32")
+        u = self.e0 + (epoch + 1) * self.period
+        if u > MAX_NUMBER:
+            raise EpochRangeError(f"epoch {epoch} ends after 2^53 - 1")
+        return u
 
     def lost_entries(self, h: int) -> None:
         """Spent entries may be lost; ``h`` is the highest epoch payments may have been accepted in. Payments are
-        refused until the epoch reaches ``h + 2``."""
+        refused until the epoch reaches ``h + 2``. :class:`EpochRangeError`, recording nothing, when ``h + 2`` cannot
+        be advertised: the service then has no epoch left and must not accept payments."""
+        if not (_is_int(h) and h >= 0):
+            raise EpochRangeError("h is an epoch, at least 0")
+        self.until(h + 2)
         self.recovering_from = h if self.recovering_from is None else max(self.recovering_from, h)
 
+    def _window(self, now: int) -> tuple[int, int, int, bool]:
+        """(current, epoch to advertise, its until, accepting) at ``now``; raises ``highest`` only on success."""
+        t = math.floor(now)
+        cur = max(self.highest, (t - self.e0) // self.period if t >= self.e0 else 0)
+        floor = 0 if self.recovering_from is None else self.recovering_from + 2
+        if cur >= _U32:
+            raise EpochRangeError(f"epoch {cur} is not below 2^32")
+        epoch = max(cur, floor)
+        until = self.until(epoch)
+        self.highest = cur
+        if cur >= floor:
+            self.recovering_from = None
+        return cur, epoch, until, cur >= floor
+
+    def current(self, now: int) -> int:
+        """The current epoch at ``now``, never below the highest issued (which it raises)."""
+        return self._window(now)[0]
+
     def refusing(self, now: int) -> bool:
-        self.current(now)
-        return self.recovering_from is not None
+        """Whether payments are refused at ``now``: the epoch has not reached ``h + 2`` after lost spent entries."""
+        return not self._window(now)[3]
 
     def advertised(self, now: int) -> tuple[int, int]:
         """(``epoch``, ``until``) to advertise: during recovery ``h + 2`` and ``e0 + (h+3)·period``."""
-        e = self.current(now)
-        if self.recovering_from is not None:
-            h = self.recovering_from
-            return h + 2, self.until(h + 2)
-        return e, self.until(e)
+        _, epoch, until, _ = self._window(now)
+        return epoch, until
 
 
 class Sessions:
@@ -514,7 +561,8 @@ class Service:
         return PriceHeader(self.prices, terms)
 
     def price_header(self, now: int) -> PriceHeader:
-        """The ``Sharenote-Price`` to send at ``now`` (the recovery epoch while refusing)."""
+        """The ``Sharenote-Price`` to send at ``now`` (the recovery epoch while refusing); :class:`EpochRangeError`
+        when the service has no epoch left to advertise, and so no price."""
         return self._header(*self.epochs.advertised(now))
 
     def _refuse(self, err: Refusal, check: Optional[int], header: PriceHeader, spent: Sequence[bytes] = ()) -> Result:
@@ -576,7 +624,9 @@ class Service:
 
     def handle(self, notes: Sequence[str], now: int, call: Optional[Call] = None, session_token: Optional[str] = None) -> Result:
         """A charged call at ``now``: a valid session token serves it (notes ignored, not spent); otherwise the notes
-        go through :meth:`check`; no notes gives ``402`` (with ``session`` when a token was sent)."""
+        go through :meth:`check`; no notes gives ``402`` (with ``session`` when a token was sent). Raises
+        :class:`EpochRangeError` when the service has no epoch left to advertise: it then has no price and must not
+        accept payments (SNP-09 §Epochs)."""
         if self.sessions is not None and self.sessions.valid(session_token, now):
             return Result(200, session=session_token)
         if not notes:

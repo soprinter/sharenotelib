@@ -335,6 +335,82 @@ def test_epochs():
         Epochs(0, 0)
 
 
+def test_epoch_schedule_validated():
+    for e0, period in [(-1, 3600), (E0, 0), (E0, -3600), (2**53 - 3600, 3600), (0, 2**53), (1.5, 3600), (E0, 3600.0), (True, 1)]:
+        assert not snp09.valid_schedule(e0, period), (e0, period)
+        with pytest.raises(snp09.EpochScheduleError):
+            Epochs(e0, period)
+    assert snp09.valid_schedule(2**53 - 1 - 3600, 3600) and snp09.valid_schedule(0, 2**53 - 1)
+    for highest in (-1, 2**32):
+        with pytest.raises(snp09.EpochRangeError):
+            Epochs(E0, 3600, highest=highest)
+    with pytest.raises(snp09.EpochRangeError):
+        Epochs(0, 1, recovering_from=2**32 - 2)
+    assert Epochs(0, 1, recovering_from=2**32 - 3).advertised(0) == (2**32 - 1, 2**32)
+
+
+def test_epoch_range_refused_where_advertised():
+    assert Epochs(2**52 - 1, 2**20).until(2**32 - 1) == 2**53 - 1
+    e = Epochs(2**52, 2**20)
+    assert e.until(2**32 - 2) == 2**53 - 2**20
+    for bad in (2**32 - 1, 2**32, -1):
+        with pytest.raises(snp09.EpochRangeError):
+            e.until(bad)
+    # the clock: refused, and nothing changes
+    c = Epochs(0, 1)
+    assert c.advertised(2**32 - 2) == (2**32 - 2, 2**32 - 1)
+    for call in (c.current, c.advertised, c.refusing):
+        with pytest.raises(snp09.EpochRangeError):
+            call(2**32)
+    assert c.highest == 2**32 - 2
+    # recovery: h + 2 must be advertisable, else nothing is recorded
+    for h in (2**32 - 2, 2**32 - 1):
+        with pytest.raises(snp09.EpochRangeError):
+            c.lost_entries(h)
+    assert c.recovering_from is None and not c.refusing(2**32 - 2)
+    with pytest.raises(snp09.EpochRangeError):
+        e.lost_entries(2**32 - 3)
+    e.lost_entries(2**32 - 4)
+    assert e.advertised(2**52) == (2**32 - 2, 2**53 - 2**20) and e.refusing(2**52) and e.highest == 0
+    with pytest.raises(snp09.EpochRangeError):
+        Epochs(2**52, 2**20).advertised(2**53 - 2**20)
+
+
+def test_service_without_an_epoch_has_no_price():
+    svc = service(epochs=Epochs(0, 1))
+    with pytest.raises(snp09.EpochRangeError):
+        svc.price_header(2**32)
+    with pytest.raises(snp09.EpochRangeError):
+        svc.handle([], 2**32)
+
+
+def test_schedule_vector_edges():
+    assert V["schedule_edges"]
+    for c in V["schedule_edges"]:
+        assert snp09.valid_schedule(c["e0"], c["period"]) == c["valid"], c["case"]
+        if not c["valid"]:
+            with pytest.raises(snp09.EpochScheduleError):
+                Epochs(c["e0"], c["period"])
+            continue
+        e = Epochs(c["e0"], c["period"])
+        if "epoch" in c:
+            if c["until"] is None:
+                with pytest.raises(snp09.EpochRangeError):
+                    e.until(c["epoch"])
+            else:
+                assert e.until(c["epoch"]) == c["until"], c["case"]
+            continue
+        try:
+            if "recover" in c:
+                e.lost_entries(c["recover"])
+            got = e.advertised(c["now"])
+        except snp09.EpochRangeError:
+            assert c["advertised"] is None, c["case"]
+            continue
+        a = c["advertised"]
+        assert a is not None and got == (a["epoch"], a["until"]) and e.refusing(c["now"]) is not a["accepting"], c["case"]
+
+
 def test_handle_recovery_refuses_with_binding():
     svc = service()
     now = E0 + 7 * 3600 + 1

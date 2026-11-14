@@ -382,6 +382,43 @@ def _payment(res: snp09.Result) -> Obj:
     return {"status": res.status, "error": res.error.value if res.error else None, "check": res.check}
 
 
+def _epoch_step(e: snp09.Epochs, st: Mapping[str, Any]) -> Obj:
+    """A recovery from h gives {ok}; a window at now {advertised} (None when refused); each the highest epoch issued."""
+    r: Obj
+    if "recover" in st:
+        try:
+            e.lost_entries(st["recover"])
+            r = {"ok": True}
+        except snp09.EpochRangeError:
+            r = {"ok": False}
+    else:
+        try:
+            epoch, until = e.advertised(st["now"])
+            r = {"advertised": {"epoch": epoch, "until": until, "accepting": not e.refusing(st["now"])}}
+        except snp09.EpochRangeError:
+            r = {"advertised": None}
+    return {**r, "highest": e.highest}
+
+
+def _schedule_edge(c: Mapping[str, Any]) -> Obj:
+    """The until of an epoch, or what a fresh epoch state advertises at now (after a recovery)."""
+    valid = snp09.valid_schedule(c["e0"], c["period"])
+    if "epoch" in c:
+        until = None
+        if valid:
+            try:
+                until = snp09.Epochs(c["e0"], c["period"]).until(c["epoch"])
+            except snp09.EpochRangeError:
+                pass
+        return {"case": c["case"], "valid": valid, "until": until}
+    advertised = None
+    if valid:
+        e = snp09.Epochs(c["e0"], c["period"])
+        if "recover" not in c or _epoch_step(e, {"recover": c["recover"]})["ok"]:
+            advertised = _epoch_step(e, {"now": c["now"]})["advertised"]
+    return {"case": c["case"], "valid": valid, "advertised": advertised}
+
+
 def snp09_file(v: Mapping[str, Any]) -> Obj:
     h = snp09.PriceHeader.parse(v["price_header"])
     price = _price(h)
@@ -398,7 +435,8 @@ def snp09_file(v: Mapping[str, Any]) -> Obj:
     for c in v["payments"]:
         svc = _service(v["origin"], h, c["size"], spent)
         payments.append({"case": c["case"], **_payment(svc.check(c["notes"], c["now_epoch"]))})
-    return {"price": price, "price_edges": edges, "binding": snp09.binding(v["binding"]["origin"], v["binding"]["epoch"]).hex(),
+    sched = [_schedule_edge(c) for c in v.get("schedule_edges", [])]
+    return {"price": price, "price_edges": edges, "schedule_edges": sched, "binding": snp09.binding(v["binding"]["origin"], v["binding"]["epoch"]).hex(),
             "origin": snp09.serialize_origin(v["origin"] + "/v1/call?x=1"), "payments": payments}
 
 
@@ -472,6 +510,11 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
             return {"in_range": True}
         except snp07.TimeRollError:
             return {"in_range": False}
+    if kind == "epochs":
+        if not snp09.valid_schedule(c["e0"], c["period"]):
+            return {"valid": False, "steps": []}
+        e = snp09.Epochs(c["e0"], c["period"])
+        return {"valid": True, "steps": [_epoch_step(e, st) for st in c["steps"]]}
     if kind == "unpaid":
         h = snp09.PriceHeader.parse(c["price_header"])
         res = _service(c["origin"], h, h.terms.size, snp09.MemorySpentSet()).check([], h.terms.epoch)

@@ -1,6 +1,6 @@
 {
  "snp": "SNP-09",
- "about": "the price header, price headers at the edges of the number rules, the payment binding, and service answers in order against one spent-set, each naming the check (1-10) that answered",
+ "about": "the price header, price headers at the edges of the number rules, epoch schedules at their edges, the payment binding, and service answers in order against one spent-set, each naming the check (1-10) that answered",
  "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16",
  "price_edges": [
   {
@@ -75,6 +75,332 @@
   }
  ],
  "origin": "https://api.example",
+ "schedule_edges": [
+  {
+   "case": "a typical schedule, epoch 7",
+   "e0": 1730974800,
+   "period": 3600,
+   "valid": true,
+   "epoch": 7,
+   "until": 1731003600
+  },
+  {
+   "case": "E0 0, period 1: the smallest",
+   "e0": 0,
+   "period": 1,
+   "valid": true,
+   "epoch": 0,
+   "until": 1
+  },
+  {
+   "case": "E0 -1: invalid",
+   "e0": -1,
+   "period": 3600,
+   "valid": false,
+   "epoch": 0,
+   "until": null
+  },
+  {
+   "case": "period 0: invalid",
+   "e0": 1730974800,
+   "period": 0,
+   "valid": false,
+   "epoch": 0,
+   "until": null
+  },
+  {
+   "case": "period -3600: invalid",
+   "e0": 1730974800,
+   "period": -3600,
+   "valid": false,
+   "epoch": 0,
+   "until": null
+  },
+  {
+   "case": "E0 + period = 2^53 - 1, the largest schedule: epoch 0 ends at 2^53 - 1",
+   "e0": 9007199254737391,
+   "period": 3600,
+   "valid": true,
+   "epoch": 0,
+   "until": 9007199254740991
+  },
+  {
+   "case": "E0 + period = 2^53 - 1: epoch 1 ends past 2^53 - 1",
+   "e0": 9007199254737391,
+   "period": 3600,
+   "valid": true,
+   "epoch": 1,
+   "until": null
+  },
+  {
+   "case": "E0 + period = 2^53: invalid",
+   "e0": 9007199254737392,
+   "period": 3600,
+   "valid": false,
+   "epoch": 0,
+   "until": null
+  },
+  {
+   "case": "period 2^53 - 1 from E0 0",
+   "e0": 0,
+   "period": 9007199254740991,
+   "valid": true,
+   "epoch": 0,
+   "until": 9007199254740991
+  },
+  {
+   "case": "period 2^53: invalid",
+   "e0": 0,
+   "period": 9007199254740992,
+   "valid": false,
+   "epoch": 0,
+   "until": null
+  },
+  {
+   "case": "epoch 2^32 - 1, the largest, period 1",
+   "e0": 0,
+   "period": 1,
+   "valid": true,
+   "epoch": 4294967295,
+   "until": 4294967296
+  },
+  {
+   "case": "epoch 2^32 - 1 ending exactly at 2^53 - 1",
+   "e0": 4503599627370495,
+   "period": 1048576,
+   "valid": true,
+   "epoch": 4294967295,
+   "until": 9007199254740991
+  },
+  {
+   "case": "epoch 2^32 - 1 ending at 2^53, one past",
+   "e0": 4503599627370496,
+   "period": 1048576,
+   "valid": true,
+   "epoch": 4294967295,
+   "until": null
+  },
+  {
+   "case": "epoch 2^32 - 2 of the same schedule",
+   "e0": 4503599627370496,
+   "period": 1048576,
+   "valid": true,
+   "epoch": 4294967294,
+   "until": 9007199253692416
+  },
+  {
+   "case": "a 30-day period, epoch 12",
+   "e0": 1730974800,
+   "period": 2592000,
+   "valid": true,
+   "epoch": 12,
+   "until": 1764670800
+  },
+  {
+   "case": "a 30-day period, its last epoch",
+   "e0": 1730974800,
+   "period": 2592000,
+   "valid": true,
+   "epoch": 3474999043,
+   "until": 9007199253022800
+  },
+  {
+   "case": "a 30-day period, the epoch after its last",
+   "e0": 1730974800,
+   "period": 2592000,
+   "valid": true,
+   "epoch": 3474999044,
+   "until": null
+  },
+  {
+   "case": "a 30-day period, epoch 2^32 - 1",
+   "e0": 1730974800,
+   "period": 2592000,
+   "valid": true,
+   "epoch": 4294967295,
+   "until": null
+  },
+  {
+   "case": "the clock in epoch 7",
+   "e0": 1730974800,
+   "period": 3600,
+   "valid": true,
+   "now": 1731000000,
+   "advertised": {
+    "epoch": 7,
+    "until": 1731003600,
+    "accepting": true
+   }
+  },
+  {
+   "case": "the clock before E0: epoch 0",
+   "e0": 1730974800,
+   "period": 3600,
+   "valid": true,
+   "now": 1730974799,
+   "advertised": {
+    "epoch": 0,
+    "until": 1730978400,
+    "accepting": true
+   }
+  },
+  {
+   "case": "the clock in epoch 2^32 - 1",
+   "e0": 0,
+   "period": 1,
+   "valid": true,
+   "now": 4294967295,
+   "advertised": {
+    "epoch": 4294967295,
+    "until": 4294967296,
+    "accepting": true
+   }
+  },
+  {
+   "case": "the clock in epoch 2^32",
+   "e0": 0,
+   "period": 1,
+   "valid": true,
+   "now": 4294967296,
+   "advertised": null
+  },
+  {
+   "case": "the clock in epoch 2^33 - 1",
+   "e0": 0,
+   "period": 1048576,
+   "valid": true,
+   "now": 9007199254740991,
+   "advertised": null
+  },
+  {
+   "case": "the clock in epoch 2^32 - 2, ending at 2^53 - 2^20",
+   "e0": 4503599627370496,
+   "period": 1048576,
+   "valid": true,
+   "now": 9007199253692415,
+   "advertised": {
+    "epoch": 4294967294,
+    "until": 9007199253692416,
+    "accepting": true
+   }
+  },
+  {
+   "case": "the clock in epoch 2^32 - 1, ending at 2^53",
+   "e0": 4503599627370496,
+   "period": 1048576,
+   "valid": true,
+   "now": 9007199253692416,
+   "advertised": null
+  },
+  {
+   "case": "a 30-day period, the clock in its last epoch",
+   "e0": 1730974800,
+   "period": 2592000,
+   "valid": true,
+   "now": 9007199253022799,
+   "advertised": {
+    "epoch": 3474999043,
+    "until": 9007199253022800,
+    "accepting": true
+   }
+  },
+  {
+   "case": "a 30-day period, the clock past its last epoch",
+   "e0": 1730974800,
+   "period": 2592000,
+   "valid": true,
+   "now": 9007199253022800,
+   "advertised": null
+  },
+  {
+   "case": "an invalid schedule (E0 -1)",
+   "e0": -1,
+   "period": 3600,
+   "valid": false,
+   "now": 0,
+   "advertised": null
+  },
+  {
+   "case": "recovering from h = 7 in epoch 7: advertise 9, accept nothing",
+   "e0": 1730974800,
+   "period": 3600,
+   "valid": true,
+   "now": 1731000000,
+   "recover": 7,
+   "advertised": {
+    "epoch": 9,
+    "until": 1731010800,
+    "accepting": false
+   }
+  },
+  {
+   "case": "recovering from h = 5 in epoch 7: accepting again",
+   "e0": 1730974800,
+   "period": 3600,
+   "valid": true,
+   "now": 1731000000,
+   "recover": 5,
+   "advertised": {
+    "epoch": 7,
+    "until": 1731003600,
+    "accepting": true
+   }
+  },
+  {
+   "case": "recovering from h = 2^32 - 3: advertise 2^32 - 1",
+   "e0": 0,
+   "period": 1,
+   "valid": true,
+   "now": 0,
+   "recover": 4294967293,
+   "advertised": {
+    "epoch": 4294967295,
+    "until": 4294967296,
+    "accepting": false
+   }
+  },
+  {
+   "case": "recovering from h = 2^32 - 2: h + 2 is 2^32",
+   "e0": 0,
+   "period": 1,
+   "valid": true,
+   "now": 0,
+   "recover": 4294967294,
+   "advertised": null
+  },
+  {
+   "case": "recovering from h = 2^32 - 1",
+   "e0": 0,
+   "period": 1,
+   "valid": true,
+   "now": 0,
+   "recover": 4294967295,
+   "advertised": null
+  },
+  {
+   "case": "recovering to an epoch ending at 2^53 - 2^20",
+   "e0": 4503599627370496,
+   "period": 1048576,
+   "valid": true,
+   "now": 4503599627370496,
+   "recover": 4294967292,
+   "advertised": {
+    "epoch": 4294967294,
+    "until": 9007199253692416,
+    "accepting": false
+   }
+  },
+  {
+   "case": "recovering to an epoch ending at 2^53",
+   "e0": 4503599627370496,
+   "period": 1048576,
+   "valid": true,
+   "now": 4503599627370496,
+   "recover": 4294967293,
+   "advertised": null
+  }
+ ],
+ "schedule_note": "each schedule edge gives e0 and period, then either an epoch (below 2^32) and the until it ends at, or now (and recover, h) and what the service advertises then from a fresh state: epoch, until and whether it accepts payments; null when there is none to advertise (an invalid schedule, an epoch of 2^32 or more, an until above 2^53 - 1, or a recovery to such an epoch)",
  "binding": {
   "origin": "https://api.example",
   "epoch": 7,

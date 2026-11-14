@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.6.0] - 2026-11-14
+
+Follows snps SNP-09 epoch schedule (M0.18; `vectors/snp09.json` gains `schedule_edges`). Byte-identical outcomes
+with go-sharenote and sharenotejs on every vector file and the parity harness's cases.
+
+### Added
+
+- `snp09.valid_schedule(e0, period)`: integers, `e0` at least 0, `period` at least 1, and `e0 + period` (the end of
+  epoch 0) at most 2^53 - 1.
+- `snp09.EpochScheduleError` and `snp09.EpochRangeError` (both `SharenoteError`): an invalid schedule, and an epoch
+  that cannot be advertised — numbered 2^32 or more, or ending after 2^53 - 1. A service that reaches one must stop
+  accepting payments.
+- `vectors_cli`: the `schedule_edges` outcome of `snp09.json` and the `epochs` case kind.
+
+### Changed
+
+- `Epochs` validates in `__post_init__`: the schedule (`EpochScheduleError`; was: only a period below 1, raising
+  `ValueError`, so a negative `e0` was accepted), `highest` an epoch below 2^32, and `recovering_from` as
+  `lost_entries` does (`EpochRangeError`).
+- `Epochs.until(epoch)` raises `EpochRangeError` for an epoch of 2^32 or more or an end above 2^53 - 1 (was:
+  unchecked, left to `Terms` to refuse with `PriceError` later).
+- `Epochs.current`, `advertised` and `refusing` raise `EpochRangeError` when the epoch is 2^32 or more or the `until`
+  to advertise is above 2^53 - 1, changing nothing (was: `highest` raised first); `lost_entries(h)` raises it when
+  `h + 2` cannot be advertised, recording nothing. `Service.price_header` and `Service.handle` raise it when the
+  service has no epoch left, and so no price.
+
 ## [4.5.0] - 2026-11-14
 
 Follows snps SNP-09 number bounds (M0.16; `vectors/snp09.json` gains `price_edges`). Byte-identical outcomes with

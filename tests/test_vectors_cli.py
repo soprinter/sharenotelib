@@ -120,6 +120,8 @@ def test_snp09(got):
     assert g["price"]["header"] == w["price_header"] and g["origin"] == w["origin"]
     assert [(p["status"], p["error"], p["check"]) for p in g["payments"]] == [(p["status"], p["error"], p["check"]) for p in w["payments"]]
     assert w["price_edges"] and g["price_edges"] == [{"case": e["case"], "valid": e["valid"]} for e in w["price_edges"]]
+    key = lambda e: "until" if "epoch" in e else "advertised"  # noqa: E731
+    assert w["schedule_edges"] and g["schedule_edges"] == [{"case": e["case"], "valid": e["valid"], key(e): e[key(e)]} for e in w["schedule_edges"]]
 
 
 # ------------------------------------------------------------------------------------------------ extra.json kinds
@@ -154,6 +156,8 @@ def test_extra_kinds(tmp_path):
         {"case": "bz0", "kind": "block_zbit", "bits": 0, "zbit": "1z00"},
         {"case": "t600", "kind": "time_roll", "template_time": 1000, "time": 1600},
         {"case": "t601", "kind": "time_roll", "template_time": 1000, "time": 1601},
+        {"case": "ep", "kind": "epochs", "e0": 0, "period": 1, "steps": [{"now": 2**32 - 2}, {"now": 2**32}, {"recover": 2**32 - 2}, {"recover": 1}]},
+        {"case": "ep0", "kind": "epochs", "e0": -1, "period": 1, "steps": [{"now": 0}]},
         {"case": "u", "kind": "unpaid", "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16", "origin": "https://api.example"},
     ]
     path = tmp_path / "extra.json"
@@ -177,6 +181,10 @@ def test_extra_kinds(tmp_path):
     assert (out["u"]["status"], out["u"]["error"]) == (402, None)
     assert (out["bz"]["max"], out["bz"]["clamped"]) == ("1z00", "1z00") and out["bz0"]["max"] is out["bz0"]["clamped"] is None
     assert out["t600"]["in_range"] is True and out["t601"]["in_range"] is False
+    assert out["ep"]["valid"] is True and out["ep"]["steps"] == [
+        {"advertised": {"epoch": 2**32 - 2, "until": 2**32 - 1, "accepting": True}, "highest": 2**32 - 2},
+        {"advertised": None, "highest": 2**32 - 2}, {"ok": False, "highest": 2**32 - 2}, {"ok": True, "highest": 2**32 - 2}]
+    assert out["ep0"] == {"case": "ep0", "kind": "epochs", "valid": False, "steps": []}
 
 
 def test_unknown_file_and_usage(tmp_path):
