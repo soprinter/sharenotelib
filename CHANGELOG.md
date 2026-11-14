@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.1] - 2026-11-14
+
+Follows the snps clarifications "batch 3" (snps `main` bea5d83); vectors synced (`snp08.json`: two asks expiring
+together, a rumor without `d`). Byte-identical outcomes with go-sharenote and sharenotejs on every vector file and
+the parity harness's cases.
+
+### Changed
+
+- `snp09.serialize_origin`: the host goes through UTS #46 non-transitional processing with CheckHyphens, CheckBidi,
+  CheckJoiners, UseSTD3ASCIIRules and VerifyDnsLength, and IDNA2008 validity (NV8/XV8 code points refused, ranges
+  generated from IdnaMappingTable.txt 18.0.0 by `scripts/gen_idna2008.py`), in `sharenotelib._uts46` on top of the
+  `idna` package's mapping. `idna.encode` applied CONTEXTO rules (refusing `a·b`), the Bidi rule per label only
+  (accepting `0a.<hebrew>`), and let a trailing root dot pass.
+- `snp08.Rig`: an ask without a valid `d` (missing, not 64 lowercase hex) is dropped without any status (was refused
+  `invalid-tag` with an empty `d`).
+- `snp09.Service.handle`: while recovering from lost spent entries, a payment is refused at check 4 (`binding`),
+  after checks 1–3 (was refused before check 1).
+- `vectors_cli`: extra price cases report the re-serialized header.
+
 ## [4.1.0] - 2026-11-14
 
 Follows the snps clarifications "from the SDK redesign" and "batch 2" (snps `main`); vectors synced (the SNP-07 tip
