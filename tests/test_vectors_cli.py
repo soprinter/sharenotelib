@@ -1,0 +1,176 @@
+"""The parity CLI (``python -m sharenotelib.vectors_cli``): its outcomes over tests/vectors agree with what each
+vector file states, its output is canonical, and extra.json kinds run (the full cross-SDK comparison is go-sharenote's
+scripts/parity/run.sh, run in CI)."""
+import json
+import pathlib
+import subprocess
+import sys
+
+import pytest
+
+from sharenotelib import snp01, vectors_cli
+from sharenotelib.nostr import sign_event
+from sharenotelib.snp01 import Record, ZBit
+
+from conftest import ALICE, NOW, pk
+
+HERE = pathlib.Path(__file__).parent
+FILES = sorted((HERE / "vectors").glob("*.json"))
+
+
+def cli(path) -> str:
+    p = subprocess.run([sys.executable, "-m", "sharenotelib.vectors_cli", str(path)], capture_output=True, check=True)
+    return p.stdout.decode("utf-8")
+
+
+@pytest.fixture(scope="module")
+def got():
+    return {p.stem: json.loads(cli(p)) for p in FILES}
+
+
+def want(name):
+    return json.loads((HERE / "vectors" / f"{name}.json").read_text())
+
+
+def test_every_vector_file_has_outcomes():
+    assert {p.stem for p in FILES} == set(vectors_cli.FILES) - {"extra"}
+
+
+@pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
+def test_output_is_canonical(path):
+    out = cli(path)
+    assert out.endswith("\n") and out.count("\n") == 1
+    assert out == json.dumps(json.loads(out), sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+    assert out == vectors_cli.canonical(vectors_cli.run(path))  # deterministic
+
+
+def test_snp01(got):
+    g, w = got["snp01"], want("snp01")
+    assert [r["verdict"] for r in g["records"]] == [r["verdict"] for r in w["records"]]
+    for r, v in zip(g["records"], w["records"]):
+        if r["verdict"] != "ATTRIBUTED" and v["section"].startswith("Verification check "):
+            assert r["check"] == int(v["section"].rsplit(" ", 1)[1]), v["case"]
+        assert (r["H"] is None) is (r["verdict"] != "ATTRIBUTED")
+    assert [e["verdict"] for e in g["events"]] == [e["verdict"] for e in w["events"]]
+    assert [s["shares"] for s in g["split"]] == [s["shares"] for s in w["split"]]
+    assert [z["zbit"] for z in g["readback"]] == [r["zbit"] for r in w["readback"]]
+    assert [a["zbit"] for a in g["adding"]] == [a["zbit"] for a in w["adding"]]
+    assert g["worked_example"]["H"] == w["worked_example"]["H"]
+
+
+def test_snp02(got):
+    for g, w in zip(got["snp02-merged"]["vectors"], want("snp02-merged")["vectors"]):
+        assert (g["H"], g["zchain_hash"], g["aux_root"], g["slot"]) == (w["H"], w["zchain_hash"], w["aux_root"], w["slot"])
+        assert [r["check"] for r in g["rejects"]] == [r["check"] for r in w["rejects"]]
+    assert got["snp02-merged"]["skip"]["verdict"] == "SKIP"
+
+
+def test_snp03(got):
+    g, w = got["snp03"], want("snp03")
+    for k in ("provider", "nsp", "pay", "pay_lightning"):
+        assert g[k]["valid"] and g[k]["address"] == w["addresses"][k], k
+
+
+def test_snp04(got):
+    g, w = got["snp04"], want("snp04")
+    assert [r["rule"] for r in g["invalid_offers"]] == [r["rule"] for r in w["invalid_offers"]]
+    assert [r["fails"] for r in g["not_answering"]] == [r["fails_check"] for r in w["not_answering"]]
+    assert [(n["answers"], n["H"]) for n in g["notes"]] == [(n["answers"], n["H"]) for n in w["notes"]]
+    amounts = w["split"]["amounts"]
+    for name, c in w["contributions"].items():
+        assert g["split"][c["identity"]] == amounts[name]
+        assert g["contributions"][c["identity"]]["weight"] == c["weight"]
+    assert g["duplicate"]["counted"] is False
+    assert [a["answers"] for a in g["on_target"]["answering"]] == [a["answers"] for a in w["on_target"]["answering"]]
+    assert [a["fails"] for a in g["via_events"]["not_answering"]] == [a["fails"] for a in w["via_events"]["not_answering"]]
+
+
+def test_snp05(got):
+    g, w = got["snp05"], want("snp05")
+    assert [r["findings"] for r in g["receipts"]] == [sorted(r["expect"]) for r in w["receipts"]]
+    assert g["equivocation"] == {"equivocated": True, "second_receipt_alone": w["equivocation"]["second_receipt_alone"]}
+    assert g["destination_request"]["owed_msat"] == w["destination_request"]["owed_msat"]
+    assert [i["pay"] for i in g["destination_request"]["invoices"]] == [i["pay"] for i in w["destination_request"]["invoices"]]
+
+
+def test_snp06(got):
+    g, w = got["snp06"], want("snp06")
+    assert g["order"] == {"valid": True, "cost": w["cost"]["amount"], "unit": w["cost"]["unit"]}
+    assert [(d["passes"], d["H"]) for d in g["delivered"]] == [(d["passes"], d["H"]) for d in w["delivered"]]
+    assert [r["check"] for r in g["rejected"]] == [r["check"] for r in w["rejected"]]
+
+
+def test_snp07(got):
+    g, w = got["snp07"], want("snp07")
+    assert g["template"]["check"] is None
+    assert [d["check"] for d in g["dropped"]] == [d["check"] for d in w["dropped"]]
+    for k in ("zchain_hash", "aux_root", "commitment", "coinbase", "merkle_root", "header"):
+        assert g["job"][k] == w["job"][k], k
+    assert (g["job"]["note"], g["job"]["verdict"], g["job"]["H"], g["job"]["is_block"]) == (
+        w["note"]["record"], w["note"]["verdict"], w["note"]["H"], w["note"]["is_block"])
+
+
+def test_snp08(got):
+    g, w = got["snp08"], want("snp08")
+    assert [s["statuses"] for s in g["steps"]] == [s["expect"] for s in w["steps"]]
+
+
+def test_snp09(got):
+    g, w = got["snp09"], want("snp09")
+    assert g["price"]["header"] == w["price_header"] and g["origin"] == w["origin"]
+    assert [(p["status"], p["error"], p["check"]) for p in g["payments"]] == [(p["status"], p["error"], p["check"]) for p in w["payments"]]
+
+
+# ------------------------------------------------------------------------------------------------ extra.json kinds
+
+
+def test_extra_kinds(tmp_path):
+    a = pk(ALICE).hex()
+    note = snp01.mine(Record("sha256d", pk(ALICE), ZBit(1), b"\xb1" * 32)).encode()
+    ask = {"kind": 1728, "pubkey": a, "created_at": 1000, "tags": [["d", "a" * 64], ["expiration", "2000"], ["b", "cd" * 32]], "content": ""}
+    status = {"kind": 1729, "pubkey": a, "created_at": 1000, "tags": [["d", "a" * 64], ["e", "e" * 64], ["state", "done"], ["g", "sha256d"]], "content": ""}
+    pay = sign_event(ALICE, 31726, [["d", "lightning"], ["pay", "lightning", "alice@ln.example"]], "a description", NOW).to_dict()
+    ev = snp01.note_event(snp01.parse(note), NOW).to_dict()
+    del ev["id"]
+    order = {"g": "sha256d", "z": "1z00", "identity": a, "binding": "b1" * 32, "count": 1}
+    cases = [
+        {"case": "r", "kind": "record", "hex": "534e3455"},
+        {"case": "rb", "kind": "readback", "target": "00" * 31 + "01"},
+        {"case": "ev", "kind": "note_event", "event": ev},
+        {"case": "o", "kind": "origin", "url": "https://a．example"},
+        {"case": "o2", "kind": "origin", "url": "https://xn--zz.example"},
+        {"case": "p", "kind": "price", "header": ["g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;size=4096"]},
+        {"case": "p2", "kind": "price", "header": ["g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;keyed=0"]},
+        {"case": "pay", "kind": "pay", "event": pay},
+        {"case": "c", "kind": "counts_for_reward", "closes": None, "first_seen": 100, "published": 100},
+        {"case": "d", "kind": "delivery", "orders": [order], "deliveries": [{"order": 0, "record": note.hex()}] * 2},
+        {"case": "s", "kind": "status", "rumor": status},
+        {"case": "rig", "kind": "rig", "rig": {"algorithms": ["scrypt-aux"], "default_z": "12z00", "max_queue": 1, "owners": {a: 1}},
+         "steps": [{"case": "ask", "input": {"kind": "ask", "now": 1000, "rumor": ask}}, {"case": "p", "input": {"kind": "progress", "now": 1001}}]},
+        {"case": "i", "kind": "invoice", "hrp": "lnbcrt2220n", "network": "lnbc", "owed_msat": 222000},
+        {"case": "u", "kind": "unpaid", "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16", "origin": "https://api.example"},
+    ]
+    path = tmp_path / "extra.json"
+    path.write_text(json.dumps({"cases": cases}))
+    out = {c["case"]: c for c in json.loads(cli(path))["cases"]}
+    assert [c["case"] for c in json.loads(cli(path))["cases"]] == [c["case"] for c in cases]
+    assert out["r"] == {"case": "r", "kind": "record", "verdict": "REJECT", "check": 1}
+    assert out["rb"]["zbit"] is None
+    assert (out["ev"]["verdict"], out["ev"]["check"]) == ("REJECT", 6)  # no id: check 6
+    assert out["o"]["origin"] == "https://a.example" and out["o2"]["origin"] is None
+    assert out["p"]["size"] == 4096 and out["p"]["mcp"][0]["size"] == 4096 and out["p2"] == {"case": "p2", "kind": "price", "valid": False}
+    assert out["pay"]["valid"] is True and out["c"]["counts"] is True
+    assert out["d"]["checks"] == [None, None]  # listed again: checked once
+    assert out["s"]["valid"] is False  # g on a done status
+    assert [s["statuses"][-1]["state"] for s in out["rig"]["steps"]] == ["running", "running"]
+    assert "progress" not in out["rig"]["steps"][1]["statuses"][0]
+    assert out["i"]["pay"] is False
+    assert (out["u"]["status"], out["u"]["error"]) == (402, None)
+
+
+def test_unknown_file_and_usage(tmp_path):
+    other = tmp_path / "other.json"
+    other.write_text("{}")
+    p = subprocess.run([sys.executable, "-m", "sharenotelib.vectors_cli", str(other)], capture_output=True)
+    assert p.returncode == 1 and b"no outcomes" in p.stderr
+    assert vectors_cli.main([]) == 2

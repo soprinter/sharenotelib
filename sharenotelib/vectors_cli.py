@@ -1,0 +1,487 @@
+"""Run this SDK over one SNP vector file (or the parity harness's ``extra.json``) and print the canonical JSON of what
+it computes, for the cross-SDK parity check (go-sharenote ``scripts/parity``; its README defines each file's output).
+
+    python -m sharenotelib.vectors_cli tests/vectors/snp01.json
+
+Every outcome is computed by the SDK's public API from the file's inputs; no expected value is echoed.
+"""
+from __future__ import annotations
+
+import dataclasses
+import json
+import pathlib
+import sys
+from typing import Any, Callable, Mapping, Optional, Union
+
+from . import giftwrap, snp01, snp02, snp03, snp04, snp05, snp06, snp07, snp08, snp09
+from .errors import SharenoteError
+from .nostr import Event
+from .snp01 import ZBit
+
+__all__ = ["run", "canonical", "main"]
+
+Obj = dict[str, Any]
+REGISTRY = snp02.REGISTRY  # SNP-01 and SNP-02 algorithms: the registry a consumer of every SNP uses
+
+
+def canonical(obj: Any) -> str:
+    """UTF-8 JSON with sorted keys, no whitespace, no ASCII escaping, and a trailing newline."""
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+
+
+def _rumor(d: Mapping[str, Any]) -> Event:
+    """A rumor from its NIP-01 fields, its id computed (vector rumors carry none)."""
+    return giftwrap.rumor(d["pubkey"], d["kind"], d["tags"], d["content"], d["created_at"])
+
+
+def _event(d: Mapping[str, Any]) -> Event:
+    return Event.from_dict(d)
+
+
+# ------------------------------------------------------------------------------------------------ snp01
+
+
+def _verdict(raw: bytes) -> tuple[str, Optional[int], Optional[str]]:
+    """SNP-01 checks 1–5: the verdict, the deciding check (None when ATTRIBUTED) and H."""
+    out = snp01.verify(raw, REGISTRY)
+    if out.ok:
+        assert out.h is not None
+        return out.verdict.value, None, out.h.hex()
+    return out.verdict.value, int(out.check) if out.check is not None else None, None
+
+
+def _event_verdict(ev: Mapping[str, Any]) -> tuple[str, Optional[int]]:
+    out = snp01.accept_event(ev, REGISTRY)
+    return out.verdict.value, None if out.ok or out.check is None else int(out.check)
+
+
+def _readback(target: int) -> Optional[str]:
+    try:
+        return str(ZBit.from_target(target))
+    except ValueError:
+        return None
+
+
+def snp01_file(v: Mapping[str, Any]) -> Obj:
+    zbits = []
+    for c in v["zbits"]:
+        z = ZBit.parse(c["zbit"])
+        zbits.append({"zbit": str(z), "target": format(z.target, "064x"), "weight": str(z.weight)})
+    readback = [{"zbit": str(ZBit.from_target(int(c["target"], 16)))} for c in v["readback"]]
+    adding = []
+    for c in v["adding"]:
+        total = sum(ZBit.parse(s).weight for s in c["notes"])
+        adding.append({"weight": str(total), "zbit": str(ZBit.from_weight(total))})
+    records = []
+    for c in v["records"]:
+        vd, check, h = _verdict(bytes.fromhex(c["record"]))
+        records.append({"case": c["case"], "verdict": vd, "check": check, "H": h})
+    vd, _, h = _verdict(bytes.fromhex(v["worked_example"]["record"]))
+    events = []
+    for c in v["events"]:
+        evd, check = _event_verdict(c["event"])
+        events.append({"case": c["case"], "verdict": evd, "check": check})
+    split = []
+    for c in v["split"]:
+        rs = [snp01.Recipient(ZBit.parse(s).weight, i) for i, s in enumerate(c["notes"])]
+        split.append({"shares": snp01.split(c["reward"], rs)})
+    return {"zbits": zbits, "readback": readback, "adding": adding, "records": records,
+            "worked_example": {"verdict": vd, "H": h}, "events": events, "split": split}
+
+
+# ------------------------------------------------------------------------------------------------ snp02
+
+
+def snp02_file(v: Mapping[str, Any]) -> Obj:
+    vecs = []
+    for c in v["vectors"]:
+        out = snp02.verify(bytes.fromhex(c["record"]))
+        if not out.ok:
+            raise SharenoteError(f"{c['algorithm']}: {out.reason}")
+        rec, h = out.record, out.h
+        assert rec is not None and h is not None
+        zh = snp02.zchain_hash(rec)
+        p = snp02.Proof.unpack(rec.nonce)
+        rejects = []
+        for r in c["rejects"]:
+            ro = snp02.verify(bytes.fromhex(r["record"]))
+            rejects.append({"case": r["case"], "verdict": ro.verdict.value, "check": ro.step})
+        vecs.append({"algorithm": rec.algorithm, "verdict": out.verdict.value, "H": h.hex(), "zchain_hash": zh.hex(),
+                     "slot": p.aux_mask, "aux_root": snp02.branch_root(zh, p.aux_branch, p.aux_mask).hex(), "rejects": rejects})
+    vd, _, _ = _verdict(bytes.fromhex(v["skip"]["record"]))
+    return {"vectors": vecs, "skip": {"verdict": vd}}
+
+
+# ------------------------------------------------------------------------------------------------ snp03
+
+
+def _provider(ev: Mapping[str, Any]) -> Obj:
+    try:
+        p = snp03.Provider.from_event(_event(ev))
+    except snp03.AnnouncementError:
+        return {"valid": False}
+    return {"valid": True, "address": p.address, "url": p.url, "max": p.max_notes,
+            "g": [[a, str(z)] for a, z in p.algorithms],
+            "price": [[str(pr.amount), pr.unit, pr.algorithm, str(pr.zbit)] for pr in p.prices]}
+
+
+def _nsp(ev: Mapping[str, Any]) -> Obj:
+    try:
+        n = snp03.Nsp.from_event(_event(ev))
+    except snp03.AnnouncementError:
+        return {"valid": False}
+    return {"valid": True, "address": n.address, "chains": list(n.chains), "g": list(n.algorithms), "url": n.url, "fee": n.fee_ppm}
+
+
+def _pay(ev: Mapping[str, Any]) -> Obj:
+    try:
+        p = snp03.Pay.from_event(_event(ev))
+    except snp03.AnnouncementError:
+        return {"valid": False}
+    return {"valid": True, "address": p.address, "d": p.d, "pay": [[x.method, x.destination] for x in p.destinations],
+            "min": [str(p.min[0]), p.min[1]] if p.min else None, "relays": list(p.relays), "content": p.content}
+
+
+def snp03_file(v: Mapping[str, Any]) -> Obj:
+    return {"provider": _provider(v["provider"]), "nsp": _nsp(v["nsp"]), "pay": _pay(v["pay"]), "pay_lightning": _pay(v["pay_lightning"])}
+
+
+# ------------------------------------------------------------------------------------------------ snp04
+
+
+def _answer(o: snp04.Offer, record: str, event: Optional[Mapping[str, Any]] = None) -> snp04.Answer:
+    return snp04.answer(o, bytes.fromhex(record), _event(event) if event else None)
+
+
+def _total_count(cs: Mapping[str, snp04.Contribution]) -> int:
+    return sum(c.tally.count for c in cs.values())
+
+
+def snp04_file(v: Mapping[str, Any]) -> Obj:
+    o = snp04.Offer.from_event(_event(v["offer"]))
+    reward = [str(o.reward.amount), o.reward.unit] if o.reward else None
+    out: Obj = {"offer": {"valid": True, "mode": o.mode.value, "algorithm": o.algorithm, "z": str(o.zbit), "reward": reward}}
+    invalid = []
+    for c in v["invalid_offers"]:
+        try:
+            snp04.Offer.from_event(_event(c["offer"]))
+            rule = ""
+        except snp04.InvalidOffer as e:
+            rule = e.rule.value
+        invalid.append({"case": c["case"], "rule": rule})
+    out["invalid_offers"] = invalid
+    notes = []
+    for c in v["notes"]:
+        a = _answer(o, c["record"])
+        notes.append({"worker": c["worker"], "answers": a.ok, "H": a.note.h.hex() if a.ok else None})
+    out["notes"] = notes
+    out["not_answering"] = [
+        {"case": c["case"], "answers": a.ok, "fails": a.failed.value if a.failed else None}
+        for c in v["not_answering"] for a in [_answer(o, c["record"])]
+    ]
+    recs = [bytes.fromhex(c["record"]) for c in v["notes"]]
+    before = snp04.contributions(o, recs)
+    cs = snp04.contributions(o, recs + [bytes.fromhex(v["duplicate"]["record"])])
+    out["duplicate"] = {"counted": _total_count(cs) > _total_count(before)}
+    out["contributions"] = {i: {"weight": str(c.weight), "zbit": str(c.zbit), "count": c.tally.count} for i, c in cs.items()}
+    out["split"] = snp04.reward_split(o, cs)
+
+    def cases(off: snp04.Offer, cs_: list, named: bool) -> list:
+        res = []
+        for c in cs_:
+            a = _answer(off, c["record"], c.get("event"))
+            res.append({"case": c["case"], "answers": a.ok, "fails": a.failed.value if a.failed else None} if named else {"answers": a.ok})
+        return res
+
+    ot = snp04.Offer.from_event(_event(v["on_target"]["offer"]))
+    out["on_target"] = {"mode": ot.mode.value, "answering": cases(ot, v["on_target"]["answering"], False)}
+    ov = snp04.Offer.from_event(_event(v["via_events"]["offer"]))
+    out["via_events"] = {"mode": ov.mode.value, "answering": cases(ov, v["via_events"]["answering"], False),
+                         "not_answering": cases(ov, v["via_events"]["not_answering"], True)}
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ snp05
+
+
+def snp05_file(v: Mapping[str, Any]) -> Obj:
+    o = snp04.Offer.from_event(_event(v["offer"]))
+    found = [bytes.fromhex(h) for h in v["relay_notes"]]
+
+    def labels(ev: Event) -> list[str]:
+        return snp05.audit(o, snp05.Receipt.from_event(ev, o), found).labels()
+
+    receipts = [{"case": c["case"], "findings": labels(_event(c["receipt"]))} for c in v["receipts"]]
+    a, b = (_event(x) for x in v["equivocation"]["receipts"][:2])
+    req = snp05.DestinationRequest.from_rumor(_rumor(v["destination_request"]["request"]))
+    invoices = [{"case": c["case"], "pay": snp05.hrp_amount_msat(c["hrp"], "bc") == req.msat}
+                for c in v["destination_request"]["invoices"]]
+    return {"receipts": receipts, "equivocation": {"equivocated": snp05.equivocates(a, b), "second_receipt_alone": labels(b)},
+            "destination_request": {"owed_msat": req.msat, "invoices": invoices}}
+
+
+# ------------------------------------------------------------------------------------------------ snp06
+
+
+def _delivery_check(d: snp06.Delivery, raw: bytes) -> Union[int, str, None]:
+    """The failing delivery check, None when the note passes and counts, ``"filled"`` when it passes after ``count``
+    passing notes."""
+    [(_, failed)] = d.receive([raw])
+    if failed is not None:
+        return int(failed)
+    key = snp01.verify(raw, d.registry).note.key
+    return None if any(n.key == key for n in d.counted) else "filled"
+
+
+def snp06_file(v: Mapping[str, Any]) -> Obj:
+    provider = snp03.Provider.from_event(_event(v["announcement"]))
+    order = snp06.Order.from_json(v["order"])
+    try:
+        snp06.check_order(order, provider)
+        valid = True
+    except snp06.OrderRefused:
+        valid = False
+    price = provider.price(order.g)
+    cost = snp06.order_cost(price, order.z, order.count) if price else None
+    received: set = set()
+    d = snp06.Delivery(order, received)
+    delivered = []
+    for c in v["delivered"]:
+        raw = bytes.fromhex(c["record"])
+        check = _delivery_check(d, raw)
+        delivered.append({"passes": check is None, "H": snp01.verify(raw, REGISTRY).h.hex() if check is None else None})  # type: ignore[union-attr]
+    rejected = []
+    for c in v["rejected"]:
+        fresh = snp06.Delivery(dataclasses.replace(order, count=10), received)
+        rejected.append({"case": c["case"], "check": _delivery_check(fresh, bytes.fromhex(c["record"]))})
+    return {"order": {"valid": valid, "cost": cost, "unit": price.unit if price else None}, "delivered": delivered, "rejected": rejected}
+
+
+# ------------------------------------------------------------------------------------------------ snp07
+
+_TEMPLATE_BYTES = ("prev_block", "coinbase_head", "coinbase_middle", "coinbase_tail")
+_TEMPLATE_BRANCHES = ("coinbase_branch", "aux_branch")
+
+
+def _template(d: Mapping[str, Any]) -> snp07.Template:
+    f = dict(d)
+    for k in _TEMPLATE_BYTES:
+        f[k] = bytes.fromhex(f[k])
+    for k in _TEMPLATE_BRANCHES:
+        f[k] = tuple(bytes.fromhex(x) for x in f[k])
+    return snp07.Template(**f)
+
+
+def snp07_file(v: Mapping[str, Any]) -> Obj:
+    payout, tip = bytes.fromhex(v["payout_script"]), bytes.fromhex(v["tip"])
+    t = _template(v["template"])
+
+    def check(tpl: snp07.Template) -> Optional[int]:
+        # the announcement version the template names, with the vector's fee (its other fields do not matter here)
+        ann = snp03.Nsp("main", ("00" * 32,), (v["job"]["algorithm"],), "https://nsp.example", v["announcement_fee_ppm"])
+        try:
+            snp07.check_template(tpl, {tpl.announcement: ann}, payout, tip)
+        except snp07.TemplateRejected as e:
+            return int(e.check)
+        return None
+
+    dropped = [{"case": c["case"], "check": check(_template(c["template"]))} for c in v["dropped"]]
+    j = v["job"]
+    job = snp07.build_job(t, bytes.fromhex(j["identity"]), ZBit.parse(j["zbit"]), bytes.fromhex(j["binding"]), j["algorithm"],
+                          bytes.fromhex(j["extranonce"]))
+    hdr_in = bytes.fromhex(j["header"])
+    if len(hdr_in) != 80:
+        raise SharenoteError("header is 80 bytes")
+    hdr = job.header(int.from_bytes(hdr_in[76:80], "little"))
+    note = job.note(hdr).encode()
+    out = snp02.verify(note)
+    return {
+        "template": {"check": check(t)},
+        "dropped": dropped,
+        "job": {"zchain_hash": job.zchain_hash.hex(), "aux_root": job.aux_root.hex(), "commitment": job.commitment.hex(),
+                "coinbase": job.coinbase.hex(), "merkle_root": job.merkle_root.hex(), "header": hdr.hex(), "note": note.hex(),
+                "verdict": out.verdict.value, "H": out.h.hex() if out.ok and out.h else None,
+                "is_block": out.ok and job.is_block(hdr)},
+    }
+
+
+# ------------------------------------------------------------------------------------------------ snp08
+
+
+def _status(s: snp08.Status) -> Obj:
+    m: Obj = {"d": s.d, "e": s.e, "state": s.state.value}
+    if s.g is not None:
+        m["g"] = s.g
+    if s.z is not None:
+        m["z"] = str(s.z)
+    if s.queue is not None:
+        m["queue"] = s.queue
+    if s.progress is not None:
+        m["progress"] = [s.progress[0], str(s.progress[1])]
+    if s.rate is not None:
+        m["rate"] = str(s.rate)
+    if s.reason is not None:
+        m["reason"] = s.reason.value
+    return m
+
+
+def _run_rig(rig_cfg: Mapping[str, Any], steps: list) -> list:
+    rig = snp08.Rig(rig_cfg["owners"], rig_cfg["algorithms"], ZBit.parse(rig_cfg["default_z"]), max_queue=rig_cfg["max_queue"])
+    out = []
+    for s in steps:
+        i = s["input"]
+        kind = i["kind"]
+        if kind == "ask":
+            got = rig.receive(_rumor(i["rumor"]), i["now"])
+        elif kind == "tick":
+            got = rig.tick(i["now"])
+        elif kind == "mined":
+            got = rig.mined(int(i["weight"]), i["now"])
+        elif kind == "stop":
+            got = rig.stop(i["owner"], i["d"], i["now"])
+        elif kind == "progress":
+            got = rig.progress()
+        else:
+            raise SharenoteError(f"{s['case']}: input kind {kind!r}")
+        out.append({"case": s["case"], "statuses": [_status(st) for st in got]})
+    return out
+
+
+def snp08_file(v: Mapping[str, Any]) -> Obj:
+    return {"steps": _run_rig(v["rig"], v["steps"])}
+
+
+# ------------------------------------------------------------------------------------------------ snp09
+
+
+def _price(h: snp09.PriceHeader) -> Obj:
+    t = h.terms
+    return {"valid": True, "prices": [[p.g, str(p.z)] for p in h.prices], "epoch": t.epoch, "until": t.until, "period": t.period,
+            "max": t.max, "size": t.size, "keyed": t.keyed, "session": t.session or 0}
+
+
+def _service(origin: str, h: snp09.PriceHeader, size: int, spent: snp09.SpentSet) -> snp09.Service:
+    t = h.terms
+    return snp09.Service(origin, h.prices, snp09.Epochs(t.until - (t.epoch + 1) * t.period, t.period), t.max, size, t.keyed,
+                         t.session, spent)
+
+
+def _payment(res: snp09.Result) -> Obj:
+    return {"status": res.status, "error": res.error.value if res.error else None, "check": res.check}
+
+
+def snp09_file(v: Mapping[str, Any]) -> Obj:
+    h = snp09.PriceHeader.parse(v["price_header"])
+    price = _price(h)
+    price["header"] = h.format()
+    spent = snp09.MemorySpentSet()
+    payments = []
+    for c in v["payments"]:
+        svc = _service(v["origin"], h, c["size"], spent)
+        payments.append({"case": c["case"], **_payment(svc.check(c["notes"], c["now_epoch"]))})
+    return {"price": price, "binding": snp09.binding(v["binding"]["origin"], v["binding"]["epoch"]).hex(),
+            "origin": snp09.serialize_origin(v["origin"] + "/v1/call?x=1"), "payments": payments}
+
+
+# ------------------------------------------------------------------------------------------------ extra.json
+
+
+def _extra_case(c: Mapping[str, Any]) -> Obj:
+    kind = c["kind"]
+    if kind == "record":
+        vd, check, _ = _verdict(bytes.fromhex(c["hex"]))
+        return {"verdict": vd, "check": check}
+    if kind == "readback":
+        return {"zbit": _readback(int(c["target"], 16))}
+    if kind == "note_event":
+        evd, check = _event_verdict(c["event"])
+        return {"verdict": evd, "check": check}
+    if kind == "origin":
+        try:
+            return {"origin": snp09.serialize_origin(c["url"])}
+        except SharenoteError:
+            return {"origin": None}
+    if kind == "price":
+        try:
+            h = snp09.PriceHeader.parse(c["header"])
+        except snp09.PriceError:
+            return {"valid": False}
+        return {**_price(h), "mcp": snp09.mcp_payment_required("https://api.example", h)["data"]["prices"]}
+    if kind in ("provider", "nsp", "pay"):
+        parsers: dict[str, Callable[[Event], Any]] = {"provider": snp03.Provider.from_event, "nsp": snp03.Nsp.from_event, "pay": snp03.Pay.from_event}
+        try:
+            parsers[kind](_event(c["event"]))
+            return {"valid": True}
+        except snp03.AnnouncementError:
+            return {"valid": False}
+    if kind == "counts_for_reward":
+        offer = snp04.Offer("sha256d", ZBit(1), ("wss://relay.example",), closes=c["closes"])
+        return {"counts": snp04.counts_for_reward(offer, c["first_seen"], c["published"])}
+    if kind == "delivery":
+        received: set = set()
+        ds = [snp06.Delivery(snp06.Order.from_json(o), received) for o in c["orders"]]
+        return {"checks": [_delivery_check(ds[x["order"]], bytes.fromhex(x["record"])) for x in c["deliveries"]]}
+    if kind == "status":
+        try:
+            snp08.Status.from_rumor(_rumor(c["rumor"]))
+            return {"valid": True}
+        except SharenoteError:
+            return {"valid": False}
+    if kind == "rig":
+        return {"steps": _run_rig(c["rig"], c["steps"])}
+    if kind == "invoice":
+        network = c["network"]
+        if not network.startswith("ln"):
+            raise SharenoteError(f"network {network!r} is not a BOLT11 prefix")
+        return {"pay": snp05.hrp_amount_msat(c["hrp"], network[2:]) == c["owed_msat"]}
+    if kind == "unpaid":
+        h = snp09.PriceHeader.parse(c["price_header"])
+        res = _service(c["origin"], h, h.terms.size, snp09.MemorySpentSet()).check([], h.terms.epoch)
+        return {"status": res.status, "error": res.error.value if res.error else None}
+    raise SharenoteError(f"unknown kind {kind!r}")
+
+
+def extra_file(v: Mapping[str, Any]) -> Obj:
+    return {"cases": [{**_extra_case(c), "case": c["case"], "kind": c["kind"]} for c in v["cases"]]}
+
+
+FILES: dict[str, Callable[[Mapping[str, Any]], Obj]] = {
+    "snp01": snp01_file,
+    "snp02-merged": snp02_file,
+    "snp03": snp03_file,
+    "snp04": snp04_file,
+    "snp05": snp05_file,
+    "snp06": snp06_file,
+    "snp07": snp07_file,
+    "snp08": snp08_file,
+    "snp09": snp09_file,
+    "extra": extra_file,
+}
+
+
+def run(path: Union[str, pathlib.Path]) -> Obj:
+    """The outcomes for one file, dispatched on its base name."""
+    p = pathlib.Path(path)
+    f = FILES.get(p.stem)
+    if f is None:
+        raise SharenoteError(f"no outcomes defined for {p.name}")
+    return f(json.loads(p.read_text(encoding="utf-8")))
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1:
+        print("usage: python -m sharenotelib.vectors_cli <vector file>", file=sys.stderr)
+        return 2
+    try:
+        out = run(args[0])
+    except (OSError, ValueError, KeyError, SharenoteError) as e:
+        print(f"sharenote-vectors: {e}", file=sys.stderr)
+        return 1
+    sys.stdout.buffer.write(canonical(out).encode("utf-8"))
+    sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
