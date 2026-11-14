@@ -158,11 +158,28 @@ def test_refusals():
 
 
 def test_refused_first_version_is_final():
+    r = rig(max_ahead=60)
+    first = r.receive(ask_rumor(), NOW)
+    assert states(first) == [("a", "refused", "over-limit")]
+    r.max_ahead = None
+    again = r.receive(ask_rumor(at=NOW + 1), NOW + 1)  # a newer, valid version: the same refusal, same e
+    assert states(again) == [("a", "refused", "over-limit")] and again[0].e == first[0].e
+
+
+def test_queue_full_is_not_kept():
     r = rig(max_queue=0)
     assert states(r.receive(ask_rumor(), NOW)) == [("a", "refused", "queue-full")]
     r.max_queue = None
-    again = r.receive(ask_rumor(at=NOW + 1), NOW + 1)
-    assert states(again) == [("a", "refused", "queue-full")]
+    assert states(r.receive(ask_rumor(at=NOW + 1), NOW + 1))[-1] == ("a", "running", None)
+
+
+def test_expired_asks_end_before_a_message():
+    r = rig()
+    r.receive(ask_rumor(d="1" * 64, expiration=str(NOW + 10)), NOW)
+    out = r.receive(ask_rumor(d="2" * 64), NOW + 10)
+    assert states(out) == [("1", "done", None), ("2", "queued", None), ("2", "running", None)]
+    # a newer version of the ask that just ended gets its final status
+    assert states(r.receive(ask_rumor(d="1" * 64, at=NOW + 11, expiration=str(NOW + 99)), NOW + 11)) == [("1", "done", None)]
 
 
 def test_refused_later_version_leaves_ask():

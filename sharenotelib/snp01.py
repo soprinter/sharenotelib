@@ -193,7 +193,9 @@ def scrypt_hash(data: bytes) -> bytes:
 
 
 def _is_lower_ascii(b: bytes) -> bool:
-    return all(c < 0x80 and not 0x41 <= c <= 0x5A for c in b)
+    """Check 3's "lowercase ASCII": visible ASCII (0x21–0x7E) with no uppercase letter (the empty id passes, and is
+    in no registry)."""
+    return all(0x21 <= c <= 0x7E and not 0x41 <= c <= 0x5A for c in b)
 
 
 @dataclass(frozen=True)

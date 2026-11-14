@@ -429,6 +429,49 @@
    ]
   },
   {
+   "case": "Bob re-sends the refused ask, newer: a refused first version is final",
+   "input": {
+    "kind": "ask",
+    "now": 1731000033,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000034,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "1111111111111111111111111111111111111111111111111111111111111111"
+      ],
+      [
+       "expiration",
+       "1731003600"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "g",
+       "sha256d-aux"
+      ],
+      [
+       "priority",
+       "1"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "1111111111111111111111111111111111111111111111111111111111111111",
+     "e": "3d0a2accabebf04f4c78ab85425b0127399f2f4e7276a7c7a35a8718e2ed2300",
+     "state": "refused",
+     "reason": "unsupported-algorithm"
+    }
+   ]
+  },
+  {
    "case": "Bob's ask received already expired: dropped",
    "input": {
     "kind": "ask",

@@ -475,13 +475,19 @@ class Rig:
         if held is not None:  # a refused later version leaves the ask as it was
             return [self._status(held, State.REFUSED, vid, reason)]
         a = _Held(owner, d, None, State.REFUSED, (created_at, vid), reason=reason)
-        if is_hex64(d):
-            self._asks[(owner, d)] = a  # a refused first version is final
+        if is_hex64(d) and reason is not Reason.QUEUE_FULL:
+            self._asks[(owner, d)] = a  # a refused first version is final, except queue-full (the owner may retry)
         return [self._status(a, State.REFUSED, vid, reason)]
 
     # -- inputs
     def receive(self, r: Event, now: int) -> list[Status]:
-        """An ask rumor (already unwrapped, its seal checked) received at ``now``."""
+        """An ask rumor (already unwrapped, its seal checked) received at ``now``. Asks whose expiration has passed
+        are ended first."""
+        ended: list[Status] = []
+        self._settle(now, ended)
+        return ended + self._receive(r, now)
+
+    def _receive(self, r: Event, now: int) -> list[Status]:
         if r.pubkey not in self.owners or r.kind != ASK_KIND:
             return []  # not an owner: dropped without answer
         d = r.first("d") or ""

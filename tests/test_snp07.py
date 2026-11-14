@@ -108,7 +108,7 @@ def test_commitment_outside_first_script():
             + b"\x02" + struct.pack("<q", 0) + bytes([44 + 1 + 8]))
     tail = struct.pack("<q", 5000000000) + bytes([len(PAYOUT)]) + PAYOUT + b"\0" * 4
     t = replace(coinbase_head=head, coinbase_middle=b"\x08", coinbase_tail=tail)
-    assert check(t) == TemplateCheck.COMMITMENT
+    assert check(t) == TemplateCheck.PARSES  # check 1: the commitment must lie inside the first input's script
 
 
 def test_outputs_and_tip():

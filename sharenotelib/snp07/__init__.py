@@ -149,7 +149,7 @@ class ChainEvent:
 class TemplateCheck(IntEnum):
     """Client checks, in order (SNP-07 §Client checks)."""
 
-    PARSES = 1
+    PARSES = 1  # well-formed
     COMMITMENT = 2
     OUTPUTS = 3
     TIP = 4
@@ -175,11 +175,13 @@ def _placeholder(t: Template) -> bytes:
 
 def check_template(t: Template, announcements: Mapping[str, Nsp], payout_script: bytes, tip: bytes) -> None:
     """Client checks 1–4. ``announcements`` maps event ids to the NSP's announcement versions (``t.announcement``
-    must be one); ``tip`` is the tip from ``ChainEvents`` in raw byte order. Raises :class:`TemplateRejected`.
+    must be one); ``tip`` is the tip from ``ChainEvents`` byte-reversed to raw order (:attr:`TipTracker.tip_raw`).
+    Raises :class:`TemplateRejected`.
 
-    The NSP's output is identified as the one non-zero output not paying ``payout_script``.
+    The NSP's output is the at most one other non-zero output (not paying ``payout_script``); it may be worth at
+    most ``fee`` ppm of the sum of all outputs.
     """
-    # 1. it parses
+    # 1. it is well-formed: field sizes, the assembled coinbase parses, commitment and extra-nonce in the first script
     if not MIN_EXTRANONCE <= t.extranonce_size <= MAX_EXTRANONCE:
         raise TemplateRejected(TemplateCheck.PARSES, "extranonce_size is 4 to 16")
     if len(t.prev_block) != 32:
@@ -191,11 +193,11 @@ def check_template(t: Template, announcements: Mapping[str, Nsp], payout_script:
         cb = parse_coinbase(assemble_coinbase(t, _placeholder(t), bytes(t.extranonce_size)))
     except snp02.CoinbaseError as e:
         raise TemplateRejected(TemplateCheck.PARSES, f"the assembled coinbase does not parse: {e}") from None
-    # 2. the commitment
     first = cb.inputs[0]
     start, end = len(t.coinbase_head), len(t.coinbase_head) + COMMITMENT_SIZE + len(t.coinbase_middle) + t.extranonce_size
     if not first.script_offset <= start or end > first.script_offset + len(first.script):
-        raise TemplateRejected(TemplateCheck.COMMITMENT, "the commitment and extra-nonce are not in the first input's script")
+        raise TemplateRejected(TemplateCheck.PARSES, "the commitment and extra-nonce are not in the first input's script")
+    # 2. the commitment
     if cb.raw.count(MARKER) != 1:
         raise TemplateRejected(TemplateCheck.COMMITMENT, "FA BE 6D 6D occurs outside the commitment")
     h = len(t.aux_branch)
@@ -286,8 +288,9 @@ def build_job(t: Template, identity: bytes, zbit: ZBit, binding: bytes, algorith
 
 
 def call_metadata(sk: "int | bytes", url: str, method: str, created_at: int, message: Optional[bytes] = None) -> tuple[str, str]:
-    """``("authorization", "Nostr <base64>")`` for ``<url>/snp07.v1.Templates/<method>``; ``message`` (the serialized
-    ``WorkRequest`` or ``BlockSubmission``) adds NIP-98's ``payload`` tag."""
+    """``("authorization", "Nostr <base64>")`` for ``<url>/snp07.v1.Templates/<method>``; ``message`` (the
+    deterministic protobuf serialization of the ``WorkRequest`` or ``BlockSubmission``) adds NIP-98's ``payload``
+    tag."""
     ev = http_auth_event(sk, f"{url}/{SERVICE}/{method}", "POST", created_at, payload=message)
     return ("authorization", authorization_header(ev))
 

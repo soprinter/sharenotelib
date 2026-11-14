@@ -205,6 +205,8 @@ def test_encode_layout():
         (raw_record(version=2)[:5], Verdict.SKIP, Check.VERSION),
         (raw_record(alg=b"Sha256d"), Verdict.REJECT, Check.ALGORITHM),
         (raw_record(alg=b"sha256\xe4"), Verdict.REJECT, Check.ALGORITHM),
+        (raw_record(alg=b"sha 256d"), Verdict.REJECT, Check.ALGORITHM),
+        (raw_record(alg=b"sha256d\x00"), Verdict.REJECT, Check.ALGORITHM),
         (raw_record(alg=b"blake3"), Verdict.SKIP, Check.ALGORITHM),
         (raw_record(alg=b""), Verdict.SKIP, Check.ALGORITHM),
         (raw_record(alg=b"sha256d-aux"), Verdict.SKIP, Check.ALGORITHM),
@@ -266,6 +268,7 @@ def test_custom_registry():
     [
         dict(algorithm="SHA256D"),
         dict(algorithm="ä"),
+        dict(algorithm="a b"),
         dict(algorithm="a" * 65536),
         dict(identity=b"\0" * 32),
         dict(identity=b"\x01" * 31),

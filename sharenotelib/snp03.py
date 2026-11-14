@@ -27,6 +27,7 @@ __all__ = [
     "is_chain_id",
     "is_decimal",
     "is_lightning_destination",
+    "is_secret_destination",
     "Price",
     "Provider",
     "Nsp",
@@ -88,6 +89,12 @@ def is_relay_url(s: object) -> bool:
 def is_chain_id(s: object) -> bool:
     """A chain genesis block id: 64 lowercase hex characters."""
     return is_hex64(s)
+
+
+def is_secret_destination(s: object) -> bool:
+    """A destination that carries a secret: a wallet connection (``nostr+walletconnect:``) or anything holding a
+    ``secret=`` parameter. It MUST NOT be announced."""
+    return isinstance(s, str) and (s.lower().startswith("nostr+walletconnect:") or "secret=" in s.lower())
 
 
 def is_lightning_destination(s: object) -> bool:
@@ -297,6 +304,7 @@ class Destination:
 
     def __post_init__(self) -> None:
         _check(self.method in PAY_METHODS, "pay method is lightning or onchain")
+        _check(not is_secret_destination(self.destination), "a destination carrying a secret must not be announced")
         if self.method == "lightning":
             _check(is_lightning_destination(self.destination), "a lightning destination is a Lightning address or LNURL")
         else:
