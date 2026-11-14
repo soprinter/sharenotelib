@@ -483,7 +483,11 @@ class Service:
         """Service checks 1–10 for the hex records of one call, with ``epoch`` the current epoch. Records the notes
         as spent when every check passes (and the passing ones when check 10 fails). A call without notes is unpaid,
         not refused: ``402`` with the price and no ``Sharenote-Error``."""
-        header = self._header(epoch, self.epochs.until(epoch))
+        return self._check(notes, epoch, True, self._header(epoch, self.epochs.until(epoch)), call)
+
+    def _check(self, notes: Sequence[str], epoch: int, accepting: bool, header: PriceHeader, call: Optional[Call]) -> Result:
+        """:meth:`check`, with ``accepting`` false while recovering from lost spent entries: every payment is then
+        refused at check 4 (``binding``), after checks 1–3. ``header`` is the price sent with a ``402``."""
         if not notes:
             return Result(402, headers={PRICE_HEADER: header.format()})  # unpaid: the price, no Sharenote-Error
         size = self.size
@@ -501,7 +505,7 @@ class Service:
             except snp01.RecordError:
                 return self._refuse(Refusal.PROOF, 3, header)
         ok_bindings = {binding(self.origin, epoch)} | ({binding(self.origin, epoch - 1)} if epoch >= 1 else set())
-        if any(rec.binding not in ok_bindings for _, rec in parsed):
+        if not accepting or any(rec.binding not in ok_bindings for _, rec in parsed):
             return self._refuse(Refusal.BINDING, 4, header)
         algs = {rec.algorithm for _, rec in parsed}
         price = next((p for p in self.prices if algs == {p.g}), None)
@@ -538,9 +542,7 @@ class Service:
             if session_token is not None:
                 return self._refuse(Refusal.SESSION, None, self.price_header(now))
             return Result(402, headers={PRICE_HEADER: self.price_header(now).format()})
-        if self.epochs.refusing(now):
-            return self._refuse(Refusal.BINDING, 4, self.price_header(now))
-        res = self.check(notes, self.epochs.current(now), call)
+        res = self._check(notes, self.epochs.current(now), not self.epochs.refusing(now), self.price_header(now), call)
         if res.served and self.sessions is not None:
             tok = self.sessions.issue(now)
             return Result(200, spent=res.spent, session=tok, headers={SESSION_HEADER: tok})

@@ -295,7 +295,12 @@ def test_handle_recovery_refuses_with_binding():
     n = note(12, epoch=7, start=5 << 20)
     svc.epochs.lost_entries(7)
     res = svc.handle([n.hex()], now)
-    assert res.error is Refusal.BINDING and "epoch=9;until=%d" % (E0 + 10 * 3600) in res.headers[snp09.PRICE_HEADER]
+    assert res.error is Refusal.BINDING and res.check == 4 and "epoch=9;until=%d" % (E0 + 10 * 3600) in res.headers[snp09.PRICE_HEADER]
+    # refused at check 4: checks 1-3 answer first, and a note bound to the advertised epoch is refused too
+    assert (svc.handle([n.hex()] * 17, now).error, svc.handle([n.hex()] * 17, now).check) == (Refusal.COUNT, 1)
+    assert svc.handle(["zz"], now).check == 3
+    assert svc.handle([note(12, epoch=9, start=7 << 20).hex()], now).check == 4
+    assert not svc.spent.contains_any([snp09.spent_key(n)])
     later = E0 + 9 * 3600 + 1
     assert svc.handle([note(12, epoch=9, start=6 << 20).hex()], later).served
     assert svc.handle([n.hex()], later).error is Refusal.BINDING  # epoch 7 notes are void
