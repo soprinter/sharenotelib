@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.2.0] - 2026-11-14
+
+Follows the snps clarifications "batch 4" and SNP-07 time rolling (snps `main` 9d22a4e, 3b50fac). Byte-identical
+outcomes with go-sharenote and sharenotejs on every vector file and the parity harness's cases.
+
+### Added
+
+- `snp07.max_zbit_for_bits`, `snp07.clamp_zbit`, `snp07.BitsTargetError`: the largest Z-bit whose target is at least
+  the parent target (SNP-07 §Blocks: every block is a share; `1z00` on regtest).
+- `snp07.MAX_TIME_ROLL`, `snp07.check_time`, `snp07.TimeRollError`: the header time rolls from the template's `time`
+  up to `time` + 600 s; `snp07.check_submission` / `SubmissionRejected`, the NSP's check of a `BlockSubmission`
+  note, which accepts that range.
+- `snp07.MarkerError`, `AuxRootMarkerError`, `ExtranonceMarkerError` (still `ValueError`s) from `build_job`.
+- `sharenotelib._uts46.lookup` and the status constants; `vectors_cli` kinds `block_zbit` and `time_roll`.
+
+### Changed
+
+- `snp09.serialize_origin` takes only payable URLs, parsed by RFC 3986: `https` with a domain-name host. `http`
+  URLs, IP literals (bracketed, or a host ending in a number: `127.1`, `0x7f.1`, `2130706433`), user information,
+  percent-encoding in the host, whitespace, controls, backslashes and ports above 65535 now raise.
+- UTS #46 runs on the Unicode 15.0 tables: `sharenotelib._uts46_table`, generated from IdnaMappingTable.txt 15.0.0
+  by `scripts/gen_uts46_table.py` (replaces `scripts/gen_idna2008.py` and its 18.0.0 NV8/XV8 ranges), maps instead
+  of `idna.uts46_remap` and checks every code point of every label. U+1E9E maps to `ss`; code points assigned after
+  15.0 are refused. `idna` still supplies the joiner and Bidi rules.
+- `snp07.Job.header` refuses a `time` outside the rolling range (`TimeRollError`).
+
 ## [4.1.1] - 2026-11-14
 
 Follows the snps clarifications "batch 3" (snps `main` bea5d83); vectors synced (`snp08.json`: two asks expiring
