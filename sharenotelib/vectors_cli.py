@@ -406,7 +406,7 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
             h = snp09.PriceHeader.parse(c["header"])
         except snp09.PriceError:
             return {"valid": False}
-        return {**_price(h), "mcp": snp09.mcp_payment_required("https://api.example", h)["data"]["prices"]}
+        return {**_price(h), "header": h.format(), "mcp": snp09.mcp_payment_required("https://api.example", h)["data"]["prices"]}
     if kind in ("provider", "nsp", "pay"):
         parsers: dict[str, Callable[[Event], Any]] = {"provider": snp03.Provider.from_event, "nsp": snp03.Nsp.from_event, "pay": snp03.Pay.from_event}
         try:
