@@ -140,6 +140,7 @@ def test_extra_kinds(tmp_path):
         {"case": "o", "kind": "origin", "url": "https://a．example"},
         {"case": "o2", "kind": "origin", "url": "https://xn--zz.example"},
         {"case": "p", "kind": "price", "header": ["g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;size=4096"]},
+        {"case": "p256", "kind": "price", "header": ["g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;size=256"]},
         {"case": "p2", "kind": "price", "header": ["g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;keyed=0"]},
         {"case": "pay", "kind": "pay", "event": pay},
         {"case": "c", "kind": "counts_for_reward", "closes": None, "first_seen": 100, "published": 100},
@@ -159,6 +160,9 @@ def test_extra_kinds(tmp_path):
     assert (out["ev"]["verdict"], out["ev"]["check"]) == ("REJECT", 6)  # no id: check 6
     assert out["o"]["origin"] == "https://a.example" and out["o2"]["origin"] is None
     assert out["p"]["size"] == 4096 and out["p"]["mcp"][0]["size"] == 4096 and out["p2"] == {"case": "p2", "kind": "price", "valid": False}
+    assert out["p"]["header"] == "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;size=4096"
+    assert out["p256"]["header"] == "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16"  # size 256 is not sent
+    assert "size" not in out["p256"]["mcp"][0]
     assert out["pay"]["valid"] is True and out["c"]["counts"] is True
     assert out["d"]["checks"] == [None, None]  # listed again: checked once
     assert out["s"]["valid"] is False  # g on a done status
