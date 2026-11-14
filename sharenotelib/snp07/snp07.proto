@@ -1,0 +1,75 @@
+// SNP-07 Node Service Providers — gRPC service. See SNP-07.md.
+syntax = "proto3";
+
+package snp07.v1;
+
+service Templates {
+  // Templates for one chain, algorithm and payout script, pushed on every change.
+  rpc WorkStream(WorkRequest) returns (stream Template);
+  // A merged note whose header is a block of the parent chain.
+  rpc SubmitBlock(BlockSubmission) returns (BlockResult);
+  // Tips connected and disconnected on one chain.
+  rpc ChainEvents(ChainEventsRequest) returns (stream ChainEvent);
+}
+
+message WorkRequest {
+  string chain = 1;          // genesis block id, 64 lowercase hex, display order
+  string algorithm = 2;      // an SNP-02 algorithm id, e.g. "scrypt-aux"
+  bytes payout_script = 3;   // the script every non-fee, non-zero output pays
+}
+
+message Template {
+  string id = 1;
+  string announcement = 2;   // event id of the kind:31725 version in effect
+  uint64 height = 3;
+  int32 version = 4;
+  bytes prev_block = 5;      // 32 bytes, raw byte order
+  uint32 time = 6;
+  uint32 bits = 7;
+  uint32 version_mask = 8;
+  bool clean = 9;
+  bytes coinbase_head = 10;
+  bytes coinbase_middle = 11;
+  bytes coinbase_tail = 12;
+  uint32 extranonce_size = 13;
+  repeated bytes coinbase_branch = 14; // 32 bytes each
+  uint32 tree_size = 15;
+  uint32 merkle_nonce = 16;
+  uint32 slot = 17;
+  repeated bytes aux_branch = 18;      // 32 bytes each
+}
+
+message BlockSubmission {
+  string template_id = 1;
+  bytes note = 2;            // the SN4U merged note record
+}
+
+message ChainResult {
+  string chain = 1;
+  bool accepted = 2;
+  string block = 3;          // block id, display order
+  string error = 4;
+}
+
+message BlockResult {
+  string block = 1;          // parent block id, display order
+  bool accepted = 2;
+  string error = 3;
+  repeated ChainResult merged = 4;
+}
+
+message ChainEventsRequest {
+  string chain = 1;
+}
+
+message ChainEvent {
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    CONNECTED = 1;
+    DISCONNECTED = 2;
+  }
+  Type type = 1;
+  uint64 height = 2;
+  string block = 3;          // display order
+  string prev_block = 4;     // display order
+}

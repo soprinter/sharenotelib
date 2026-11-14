@@ -25,7 +25,7 @@ classifiers = [
 
 [project.optional-dependencies]
 # The generated SNP-07 gRPC stubs (sharenotelib.snp07.snp07_pb2*) need the protobuf and grpc runtimes.
-grpc = ["grpcio>=1.66", "protobuf>=5.27"]
+grpc = ["grpcio>=1.85.1", "protobuf>=7.35.1,<8"]
 
 [project.urls]
 Homepage = "https://github.com/soprinter/sharenotelib"
@@ -41,9 +41,9 @@ packages = ["sharenotelib"]
 dependencies = [
   "pytest>=8.0.0",
   "hypothesis>=6.100",
-  "grpcio>=1.66",
-  "grpcio-tools>=1.66",
-  "protobuf>=5.27",
+  "grpcio>=1.85.1",
+  "grpcio-tools>=1.85.1",
+  "protobuf>=7.35.1,<8",
 ]
 
 [tool.hatch.envs.default.scripts]
