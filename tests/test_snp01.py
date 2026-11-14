@@ -119,6 +119,14 @@ def test_zbit_readback_bounds():
     assert ZBit.from_target(1 << 255) == ZBit(1, 0)
     with pytest.raises(ValueError):
         ZBit.from_target(1)  # reads as z = 256
+    # exact up to 247z: a value reading back above that is out of range (SNP-01 §Adding notes)
+    assert snp01.MAX_READBACK_Z == 247
+    assert ZBit.from_target(ZBit(247, 99).target) == ZBit(247, 99)
+    for zb in (ZBit(248), ZBit(255, 99)):
+        with pytest.raises(ValueError):
+            ZBit.from_target(zb.target)
+        with pytest.raises(ValueError):
+            ZBit.from_weight(zb.weight)
     with pytest.raises(ValueError):
         ZBit.from_weight(0)
 
@@ -146,7 +154,7 @@ def test_readback_is_largest_covering_zbit(t):
     try:
         zb = ZBit.from_target(t)
     except ValueError:
-        assert t == 1
+        assert 256 - t.bit_length() + (t & (t - 1) == 0) > snp01.MAX_READBACK_Z
         return
     assert zb.target >= t
     nxt = ZBit(zb.z, zb.cc + 1) if zb.cc < 99 else (ZBit(zb.z + 1, 0) if zb.z < 255 else None)
@@ -198,7 +206,7 @@ def test_encode_layout():
     [
         (b"", Verdict.REJECT, Check.TAG),
         (b"SN4", Verdict.REJECT, Check.TAG),
-        (b"SN4U", Verdict.REJECT, Check.CANONICAL),
+        (b"SN4U", Verdict.REJECT, Check.TAG),  # check 1 wants a version byte after the tag
         (raw_record(tag=b"SNOT"), Verdict.REJECT, Check.TAG),
         (raw_record(version=0), Verdict.SKIP, Check.VERSION),
         (raw_record(version=2), Verdict.SKIP, Check.VERSION),
@@ -207,6 +215,10 @@ def test_encode_layout():
         (raw_record(alg=b"sha256\xe4"), Verdict.REJECT, Check.ALGORITHM),
         (raw_record(alg=b"sha 256d"), Verdict.REJECT, Check.ALGORITHM),
         (raw_record(alg=b"sha256d\x00"), Verdict.REJECT, Check.ALGORITHM),
+        (raw_record(alg=b"sha256d\x7f"), Verdict.REJECT, Check.ALGORITHM),  # DEL
+        (raw_record(alg=b"sha256d\t"), Verdict.REJECT, Check.ALGORITHM),
+        (raw_record(alg=b"sha256d~"), Verdict.SKIP, Check.ALGORITHM),  # 0x7E: lowercase ASCII, unknown
+        (raw_record(alg=b"!sha256d"), Verdict.SKIP, Check.ALGORITHM),  # 0x21
         (raw_record(alg=b"blake3"), Verdict.SKIP, Check.ALGORITHM),
         (raw_record(alg=b""), Verdict.SKIP, Check.ALGORITHM),
         (raw_record(alg=b"sha256d-aux"), Verdict.SKIP, Check.ALGORITHM),
@@ -365,6 +377,15 @@ def test_envelope_rejects_bad_id_and_shape(bound_note):
     assert snp01.accept_event({**d, "id": "00" * 32}).check is Check.ENVELOPE
     assert snp01.accept_event({**d, "content": d["content"][:-1]}).check is Check.ENVELOPE
     assert snp01.accept_event({"kind": 1723}).check is Check.ENVELOPE
+    no_id = {k: v for k, v in d.items() if k != "id"}
+    assert (snp01.accept_event(no_id).verdict, snp01.accept_event(no_id).check) == (Verdict.REJECT, Check.ENVELOPE)
+
+
+def test_missing_id_is_decided_after_the_record_checks(bound_note):
+    lifted = Record(bound_note.algorithm, bound_note.identity, ZBit(40), bound_note.binding, bound_note.nonce)
+    d = snp01.note_event(lifted, NOW).to_dict()
+    del d["id"]
+    assert snp01.accept_event(d).check is Check.WORK
 
 
 def test_envelope_record_failure_comes_first(bound_note):

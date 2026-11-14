@@ -22,6 +22,7 @@ from .nostr import Event, EventError, event_id, is_lower_hex, make_event
 
 __all__ = [
     "TAG",
+    "MAX_READBACK_Z",
     "VERSION",
     "KIND",
     "TWO_256",
@@ -111,6 +112,10 @@ assert (SCALE[0], SCALE[50], SCALE[99]) == (281474976710656, 199032864766430, 14
 _ZBIT_RE = re.compile(r"([1-9][0-9]*)z([0-9]{2})")
 
 
+MAX_READBACK_Z = 247
+"""The largest ``z`` a read-back gives (SNP-01 §Adding notes): the map reverses exactly up to there."""
+
+
 @dataclass(frozen=True, order=True)
 class ZBit:
     """A Z-bit ``NNzcc``: ``z`` whole bits (1..255, a ``u8`` ≥ 1) and ``cc`` centi-bits (0..99).
@@ -151,19 +156,21 @@ class ZBit:
     def from_target(cls, t: int) -> "ZBit":
         """Read a target back as a Z-bit: the largest Z-bit whose target is at least ``t``.
 
-        Exact for 1 ≤ z ≤ 247. Raises ValueError when ``t`` reads below ``1z00`` or above ``255z99``.
+        The map reverses exactly for 1 ≤ z ≤ :data:`MAX_READBACK_Z` (247); a target that would read back above
+        that, or below ``1z00`` (above 2^255), is out of range: raises ValueError.
         """
         if not isinstance(t, int) or t < 1:
             raise ValueError("target must be a positive integer")
         z = 256 - t.bit_length() + (1 if t & (t - 1) == 0 else 0)
-        if not 1 <= z <= 255:
-            raise ValueError("target outside the Z-bit range")
+        if not 1 <= z <= MAX_READBACK_Z:
+            raise ValueError("target outside the read-back range (1z00 to 247z99)")
         cc = max(c for c in range(100) if cls(z, c).target >= t)
         return cls(z, cc)
 
     @classmethod
     def from_weight(cls, w: int) -> "ZBit":
-        """Read a total weight back as a Z-bit: ``from_target(floor(2^384 / w))``."""
+        """Read a total weight back as a Z-bit: ``from_target(floor(2^384 / w))``; a sum reading back above
+        ``247z99`` is out of range (ValueError)."""
         if not isinstance(w, int) or w < 1:
             raise ValueError("weight must be a positive integer")
         return cls.from_target(_TWO_384 // w)
@@ -373,10 +380,8 @@ def _reject(check: Check, reason: str) -> RecordError:
 def parse(raw: bytes, registry: Registry = REGISTRY) -> Record:
     """Run SNP-01 record checks 1–4 and return the record, or raise :class:`RecordError` with the verdict."""
     raw = bytes(raw)
-    if raw[:4] != TAG:
-        raise _reject(Check.TAG, "does not start with SN4U")
-    if len(raw) < 5:
-        raise _reject(Check.CANONICAL, "no version byte")
+    if len(raw) < 5 or raw[:4] != TAG:  # check 1: the tag and a version byte
+        raise _reject(Check.TAG, "does not start with SN4U and a version byte")
     if raw[4] != VERSION:
         raise RecordError(Verdict.SKIP, Check.VERSION, f"unknown version {raw[4]}")
     i = 5
@@ -476,6 +481,9 @@ def accept_event(event: Union[Event, Mapping[str, Any]], registry: Registry = RE
     def env(reason: str, rec: Optional[Record] = None) -> Outcome:
         return Outcome(Verdict.REJECT, Check.ENVELOPE, "6", reason, rec)
 
+    if not isinstance(event, Event) and isinstance(event, Mapping) and "id" not in event:
+        # A missing id is a check-6 failure like a wrong one, decided after the record checks: read it as "".
+        event = {**event, "id": ""}
     try:
         ev = event if isinstance(event, Event) else Event.from_dict(event)
     except EventError as e:
