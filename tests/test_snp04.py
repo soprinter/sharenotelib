@@ -60,6 +60,12 @@ def test_contributions_and_split():
     assert V["split"]["reward"] == 1000
 
 
+def test_offer_modes():
+    assert OFFER.mode is snp04.Mode.OFFER and snp04.Mode.OFFER.value == "offer"
+    assert Offer.from_event(Event.from_dict(V["on_target"]["offer"])).mode is snp04.Mode.TARGET
+    assert Offer.from_event(Event.from_dict(V["via_events"]["offer"])).mode is snp04.Mode.VIA
+
+
 def test_target_offer_vector():
     t = V["on_target"]
     o = Offer.from_event(Event.from_dict(t["offer"]))

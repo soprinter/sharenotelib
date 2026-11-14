@@ -34,6 +34,7 @@ __all__ = [
     "contributions",
     "reward_split",
     "counts_for_reward",
+    "Mode",
     "note_filter",
     "via_event_filter",
 ]
@@ -59,6 +60,14 @@ class Rule(str, Enum):
     ONE_PER_VIA = "one tag per via kind"
     METHOD_WITH_REWARD = "method with reward only"
     VIA_WITH_TARGET = "via with target only"
+
+
+class Mode(str, Enum):
+    """What an offer rewards work bound to (SNP-04 §Answering an offer)."""
+
+    OFFER = "offer"  # neither target nor via: the offer's own id
+    TARGET = "target"  # target only
+    VIA = "via"  # target and via: events of a via kind referencing the target
 
 
 class InvalidOffer(SharenoteError):
@@ -208,6 +217,13 @@ class Offer:
         if self.meta.event_id is None:
             raise SharenoteError("the offer has no id until it is an event (use Offer.from_event)")
         return self.meta.event_id
+
+    @property
+    def mode(self) -> "Mode":
+        """What the offer rewards work bound to: the offer itself, its target, or events of a ``via`` kind."""
+        if self.target is None:
+            return Mode.OFFER
+        return Mode.VIA if self.via else Mode.TARGET
 
     @property
     def rewarded_binding(self) -> Optional[str]:
