@@ -119,6 +119,29 @@ def test_outputs_and_tip():
     assert check(T, tip=b"\x22" * 32) == TemplateCheck.TIP
 
 
+def test_tip_is_display_order():
+    # the vector's tip is asymmetric: prev_block raw order, the tip display order (as ChainEvents gives ids)
+    assert TIP != T.prev_block and TIP == T.prev_block[::-1]
+    assert check(T) is None
+    assert check(T, tip=T.prev_block) == TemplateCheck.TIP  # raw order given as the tip: stale
+    tracker = snp07.TipTracker()
+    tracker.apply(ChainEvent(ChainEventType.CONNECTED, 42, V["tip"], "00" * 32))
+    assert tracker.tip is not None and check(T, tip=bytes.fromhex(tracker.tip)) is None
+
+
+def test_nsp_fee_against_the_sum_of_outputs():
+    from sharenotelib import snp02
+
+    cb = snp02.parse_coinbase(snp07.assemble_coinbase(T, bytes(44), bytes(T.extranonce_size)))
+    nsp = [o for o in cb.outputs if o.value and o.script != PAYOUT]
+    assert len(nsp) == 1  # the NSP output is found without its script
+    total, value = cb.total_value, nsp[0].value
+    exact = -(-value * 1_000_000 // total)  # the least fee (ppm) that allows this output
+    at = {T.announcement: Nsp("main", (GEN,), ("sha256d-aux",), "https://nsp.example", exact)}
+    below = {T.announcement: Nsp("main", (GEN,), ("sha256d-aux",), "https://nsp.example", exact - 1)}
+    assert check(T, anns=at) is None and check(T, anns=below) == TemplateCheck.OUTPUTS
+
+
 # ------------------------------------------------------------------------------------------------ jobs
 
 

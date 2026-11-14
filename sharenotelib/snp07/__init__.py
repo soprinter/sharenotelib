@@ -175,11 +175,12 @@ def _placeholder(t: Template) -> bytes:
 
 def check_template(t: Template, announcements: Mapping[str, Nsp], payout_script: bytes, tip: bytes) -> None:
     """Client checks 1–4. ``announcements`` maps event ids to the NSP's announcement versions (``t.announcement``
-    must be one); ``tip`` is the tip from ``ChainEvents`` byte-reversed to raw order (:attr:`TipTracker.tip_raw`).
+    must be one); ``tip`` is the tip the client knows, a ``ChainEvents`` block id in display order
+    (``bytes.fromhex(TipTracker.tip)``) — ``prev_block`` is raw byte order, so check 4 compares it byte-reversed.
     Raises :class:`TemplateRejected`.
 
-    The NSP's output is the at most one other non-zero output (not paying ``payout_script``); it may be worth at
-    most ``fee`` ppm of the sum of all outputs.
+    The NSP's output is the at most one other non-zero output (not paying ``payout_script``; no NSP script is
+    needed); it may be worth at most ``fee`` ppm of the sum of all outputs (value · 10^6 ≤ total · fee).
     """
     # 1. it is well-formed: field sizes, the assembled coinbase parses, commitment and extra-nonce in the first script
     if not MIN_EXTRANONCE <= t.extranonce_size <= MAX_EXTRANONCE:
@@ -213,10 +214,10 @@ def check_template(t: Template, announcements: Mapping[str, Nsp], payout_script:
     nsp = [o for o in cb.outputs if o.value and o.script != payout_script]
     if len(nsp) > 1:
         raise TemplateRejected(TemplateCheck.OUTPUTS, "pays more than the client and one NSP output")
-    if nsp and nsp[0].value > total * ann.fee // 1_000_000:
+    if nsp and nsp[0].value * 1_000_000 > total * ann.fee:
         raise TemplateRejected(TemplateCheck.OUTPUTS, "the NSP output is above the announced fee")
-    # 4. the tip
-    if t.prev_block != tip:
+    # 4. the tip: prev_block is raw byte order, the tip display order
+    if t.prev_block[::-1] != bytes(tip):
         raise TemplateRejected(TemplateCheck.TIP, "prev_block is not the known tip")
 
 
