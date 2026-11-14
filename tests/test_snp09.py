@@ -126,7 +126,10 @@ def test_terms_rules():
         ("HTTPS://API.Example/path?q=1", "https://api.example"),
         ("https://api.example:443/x", "https://api.example"),
         ("https://api.example:8443", "https://api.example:8443"),
-        ("http://api.example:80", "http://api.example"),
+        ("https://api.example:0443", "https://api.example"),
+        ("https://api.example:/x", "https://api.example"),
+        ("https://api.example#frag", "https://api.example"),
+        ("https://api.example?q=a@b", "https://api.example"),
         ("https://bücher.example", "https://xn--bcher-kva.example"),
         # UTS #46 non-transitional — every SDK maps these identically
         ("https://bücher.example/", "https://xn--bcher-kva.example"),
@@ -137,8 +140,9 @@ def test_terms_rules():
         ("https://a．example", "https://a.example"),
         ("https://ﬁ.example", "https://fi.example"),
         ("https://xn--bcher-kva.example", "https://xn--bcher-kva.example"),
-        ("http://127.0.0.1:8080/x", "http://127.0.0.1:8080"),
-        ("http://[::1]:80/", "http://[::1]"),
+        ("https://aẞb.example", "https://assb.example"),  # Unicode 15.0 maps U+1E9E to "ss"
+        ("https://1.example", "https://1.example"),
+        ("https://example.0x7g", "https://example.0x7g"),
     ],
 )
 def test_serialize_origin(url, origin):
@@ -146,10 +150,20 @@ def test_serialize_origin(url, origin):
 
 
 def test_origin_and_binding_errors():
-    for bad in ("ftp://a.example", "https://", "/relative", "https://xn--zz.example", "https://a\u200db.example",
-                "https://a:port", "https://under_score.example", "https://-lead.example", "https://ab--cd.example",
-                "https://☃.example", "https://xn--n3h.example", "https://a..b", "https://api.example./",
-                "https://" + "a" * 64 + ".example"):
+    for bad in ("ftp://a.example", "http://api.example", "https://", "/relative", "https:api.example",
+                "https:/api.example", "mailto:a@b", "::", "https://#x", "https://:443", "https://xn--zz.example",
+                "https://a\u200db.example", "https://a:port", "https://127.0.0.1", "https://127.0.0.1:8080",
+                "https://127.1", "https://0x7f.1", "https://0X7F.1", "https://2130706433", "https://a.0x",
+                "https://a.0x7F", "https://１２７.０.０.１", "https://[::1]", "https://[2001:db8::1]:443/",
+                "https://[v1.x]", "https://user@api.example", "https://user:pw@api.example", "https://@api.example",
+                "https://b%C3%BCcher.example", "https://api%2eexample", "https://api.example\\x",
+                "https://api.example\tx", "https://api .example", "https://api.example/a b", "https://api.example\n",
+                "https://api.example\u00a0", "https://api.example/\u3000", "https://api.example:65536",
+                "https://api.example:-1", "https://api.example:+443", "https://api.example:1bb", "https://a:b:443",
+                "https://api.example:４４３", "https://under_score.example", "https://-lead.example",
+                "https://ab--cd.example", "https://☃.example", "https://xn--n3h.example", "https://a..b",
+                "https://api.example./", "https://api.example.:443", "https://\U0002EBF0.example",
+                "https://xn--8g0n.example", "https://\U000105C0.example", "https://" + "a" * 64 + ".example"):
         with pytest.raises(snp09.SharenoteError):
             snp09.serialize_origin(bad)
     with pytest.raises(ValueError):

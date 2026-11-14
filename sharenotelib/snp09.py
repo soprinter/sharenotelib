@@ -10,14 +10,12 @@
 from __future__ import annotations
 
 import hashlib
-import ipaddress
 import re
 import secrets
 import threading
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Iterable, Mapping, Optional, Protocol, Sequence, Union
-from urllib.parse import urlsplit
 
 from . import _uts46, snp01, snp02
 from .errors import SharenoteError
@@ -220,32 +218,64 @@ class PriceHeader:
 # ------------------------------------------------------------------------------------------------ binding, notes header
 
 
+_UNPAYABLE_RANGES = ((0x00, 0x20), (0x7F, 0xA0), (0x5C, 0x5C), (0x1680, 0x1680), (0x2000, 0x200A), (0x2028, 0x2029),
+                     (0x202F, 0x202F), (0x205F, 0x205F), (0x3000, 0x3000))
+
+
+def _unpayable(ch: str) -> bool:
+    """Whether ``ch`` may not occur anywhere in a payable URL: a backslash, a C0 or C1 control, DEL, or a Unicode
+    White_Space character."""
+    cp = ord(ch)
+    return any(lo <= cp <= hi for lo, hi in _UNPAYABLE_RANGES)
+
+
+def _ends_in_number(host: str) -> bool:
+    """Whether the last label of an A-label host is a number — all decimal digits, or ``0x`` followed by hex digits:
+    such a host is an IPv4 address to URL parsers, not a domain name."""
+    last = host.rpartition(".")[2]
+    if last.startswith("0x"):
+        return all(c in "0123456789abcdef" for c in last[2:])
+    return all(c in "0123456789" for c in last)
+
+
 def serialize_origin(url: str) -> str:
-    """RFC 6454 §6.2 serialization: lowercase scheme and host, host as an IDNA A-label (UTS #46 non-transitional with
-    CheckHyphens, CheckBidi, CheckJoiners, UseSTD3ASCIIRules and VerifyDnsLength; NV8 and XV8 code points refused),
-    default port omitted. Raises :class:`SharenoteError` when ``url`` has no origin."""
+    """The origin of a payable URL, serialized as RFC 6454 §6.2 — lowercase scheme and host, default port omitted:
+    ``https://api.example``. A caller passes the URL that returned the 402.
+
+    The URL is parsed by RFC 3986 (not WHATWG): scheme ``https`` and an authority whose host is a domain name.
+    Refused, as not payable: another scheme or no authority; whitespace, a control character or a backslash anywhere;
+    user information; an IP literal — bracketed (IPv6, IPvFuture) or a host whose last label is a number (decimal, or
+    hex after ``0x``), as ``127.0.0.1``, ``127.1``, ``0x7f.1`` and ``2130706433`` are; percent-encoding in the host;
+    a port that is not a decimal number up to 65535. The host becomes an IDNA A-label by UTS #46 non-transitional
+    processing with CheckHyphens, CheckBidi, CheckJoiners, UseSTD3ASCIIRules and VerifyDnsLength on the Unicode 15.0
+    tables, with IDNA2008 validity (NV8 and XV8 refused, CONTEXTO not applied); a trailing root dot is refused.
+    Raises :class:`SharenoteError` when ``url`` is not payable."""
+    if not isinstance(url, str) or any(_unpayable(ch) for ch in url):
+        raise SharenoteError("not payable: whitespace, a control character or a backslash")
+    scheme, colon, rest = url.partition(":")
+    if not colon or scheme.lower() != "https" or not rest.startswith("//"):
+        raise SharenoteError("not payable: not an https URL with an authority")
+    rest = rest[2:]
+    end = min((k for k in (rest.find(c) for c in "/?#") if k >= 0), default=len(rest))
+    authority = rest[:end]
+    host, colon, port = authority.rpartition(":")
+    if not colon:
+        host, port = authority, ""
+    if not host or any(c in host for c in "@[]%:"):
+        raise SharenoteError("not payable: user information, an IP literal or percent-encoding in the host")
     try:
-        u = urlsplit(url)
-        port = u.port
-    except ValueError:
-        raise SharenoteError("not a URL with an origin") from None
-    scheme = u.scheme.lower()
-    if scheme not in ("http", "https") or not u.hostname:
-        raise SharenoteError("an origin needs an http(s) scheme and a host")
-    host = u.hostname
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        ip = None
-    if ip is not None:
-        host = f"[{host.lower()}]" if ip.version == 6 else host
-    else:
-        try:
-            host = _uts46.to_ascii(host)
-        except _uts46.HostError as e:
-            raise SharenoteError(f"the host is not a valid IDNA name: {e}") from None
-    default = {"http": 80, "https": 443}[scheme]
-    return f"{scheme}://{host}" + (f":{port}" if port is not None and port != default else "")
+        a = _uts46.to_ascii(host)
+    except _uts46.HostError as e:
+        raise SharenoteError(f"not payable: the host is not a valid IDNA name: {e}") from None
+    if _ends_in_number(a):
+        raise SharenoteError("not payable: the host is an IPv4 address")
+    origin = "https://" + a
+    if port:
+        if not all(c in "0123456789" for c in port) or int(port) > 65535:
+            raise SharenoteError("not payable: the port is not a decimal number up to 65535")
+        if int(port) != 443:
+            origin += f":{int(port)}"
+    return origin
 
 
 def binding(origin: str, epoch: int) -> bytes:
