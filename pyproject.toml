@@ -44,15 +44,23 @@ dependencies = [
   "grpcio>=1.85.1",
   "grpcio-tools>=1.85.1",
   "protobuf>=7.35.1,<8",
+  "mypy>=1.10",
+  "types-protobuf",
+  "types-grpcio",
 ]
 
 [tool.hatch.envs.default.scripts]
 test = "pytest"
+typecheck = "mypy sharenotelib"
 # Regenerate the SNP-07 stubs from sharenotelib/snp07/snp07.proto (a copy of snps/proto/snp07.proto).
 protos = "python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. sharenotelib/snp07/snp07.proto"
 
 [tool.hatch.version]
 path = "sharenotelib/__about__.py"
+
+[tool.mypy]
+python_version = "3.10"
+files = ["sharenotelib"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
