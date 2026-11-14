@@ -206,7 +206,7 @@ def parse_response(status: int, body: Mapping[str, Any]) -> Response:
     """Interpret a provider's answer to ``POST /orders``. Raises SharenoteError for an answer out of the spec."""
     if status == 202:
         oid = body.get("order")
-        if not is_order_id(oid):
+        if not isinstance(oid, str) or not is_order_id(oid):
             raise SharenoteError("202 without a valid order id")
         return Accepted(oid)
     if status == 400:
@@ -217,7 +217,7 @@ def parse_response(status: int, body: Mapping[str, Any]) -> Response:
         return Refused(err, code if isinstance(code, str) else None)
     if status == 402:
         amount, unit, quote, expires = body.get("amount"), body.get("unit"), body.get("quote"), body.get("expires")
-        if not (isinstance(amount, str) and re.fullmatch(r"0|[1-9][0-9]*", amount)) or not isinstance(unit, str) or not is_order_id(quote):
+        if not (isinstance(amount, str) and re.fullmatch(r"0|[1-9][0-9]*", amount)) or not isinstance(unit, str) or not isinstance(quote, str) or not is_order_id(quote):
             raise SharenoteError("402 without amount, unit and quote")
         if expires is not None and (not isinstance(expires, int) or isinstance(expires, bool)):
             raise SharenoteError("expires is Unix seconds")

@@ -214,7 +214,7 @@ class Status:
                 r.first("e") or "",
                 State(r.first("state")),
                 r.first("g"),
-                ZBit.parse(r.first("z")) if r.first("z") else None,
+                ZBit.parse(r.first("z") or "") if r.first("z") is not None else None,
                 int(q) if q is not None else None,
                 (int(prog[0][0]), ZBit.parse(prog[0][1])) if prog else None,
                 int(rate) if rate is not None else None,
@@ -492,7 +492,7 @@ class Rig:
             return []  # not an owner: dropped without answer
         d = r.first("d") or ""
         exp_s = r.first("expiration")
-        exp = int(exp_s) if is_decimal(exp_s) else None
+        exp = int(exp_s) if exp_s is not None and is_decimal(exp_s) else None
         held = self._asks.get((r.pubkey, d))
         version = (r.created_at, r.id)
         if held is None and exp is not None and exp <= now:
@@ -602,9 +602,9 @@ class Rig:
                 continue
             if last is not None and (req.every is None or now - last < req.every):
                 continue
-            mine = self.head is not None and self.head.owner == owner
+            d = self.head.d if self.head is not None and self.head.owner == owner else None
             queued = sum(1 for a in self._asks.values() if a.state is State.QUEUED)
-            out.append((owner, Report(rid, tuple(rates), tuple(workers), self.mining, queued, self.head.d if mine else None)))
+            out.append((owner, Report(rid, tuple(rates), tuple(workers), self.mining, queued, d)))
             if req.every is None:
                 del self._reports[owner]
             else:

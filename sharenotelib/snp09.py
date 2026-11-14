@@ -202,8 +202,8 @@ class PriceHeader:
                 raise PriceError("z is not a Z-bit") from None
         if terms_seen is None:
             raise PriceError("no price")
-        e, u, p, m, s, k, ses = terms_seen
-        terms = Terms(int(e), int(u), int(p), int(m), int(s) if s else None, k == "1", int(ses) if ses else None)  # type: ignore[arg-type]
+        e, u, p, m, sz, k, ses = (x or "" for x in terms_seen)
+        terms = Terms(int(e), int(u), int(p), int(m), int(sz) if sz else None, k == "1", int(ses) if ses else None)
         return cls(tuple(prices), terms)
 
 

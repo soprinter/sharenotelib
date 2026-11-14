@@ -19,7 +19,23 @@ snp09      Access Paid in Work             price header, binding, caller proof, 
 Support modules: :mod:`.secp256k1` (BIP-340), :mod:`.nostr` (NIP-01 events, NIP-98),
 :mod:`.giftwrap` (NIP-44 v2, NIP-59, NIP-17 messages).
 """
+from . import giftwrap, nostr, secp256k1, snp01, snp02, snp03, snp04, snp05, snp06, snp07, snp08, snp09
 from .__about__ import __version__
 from .errors import SharenoteError
 
-__all__ = ["__version__", "SharenoteError"]
+__all__ = [
+    "__version__",
+    "SharenoteError",
+    "secp256k1",
+    "nostr",
+    "giftwrap",
+    "snp01",
+    "snp02",
+    "snp03",
+    "snp04",
+    "snp05",
+    "snp06",
+    "snp07",
+    "snp08",
+    "snp09",
+]
