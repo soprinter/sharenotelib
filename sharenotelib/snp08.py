@@ -1,0 +1,641 @@
+"""SNP-08 Ask: the ``kind:1728`` ask, ``1729`` status and ``1730`` report rumors, and the rig's state machine.
+
+* :class:`Ask`, :class:`Status`, :class:`ReportRequest`, :class:`Report` — build rumors (``rumor``) and parse them
+  (``from_rumor``). Rumors travel as NIP-59 gift wraps: :func:`send` / :func:`open_wrap`.
+* :class:`Rig` — versions, lifecycle, queue (rank, priority, arrival), expiration and the statuses a rig sends.
+* :func:`count_progress` — the owner's own count of an ask's notes (§Checking).
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field, replace
+from enum import Enum
+from typing import Iterable, Mapping, Optional, Sequence
+
+from . import giftwrap, secp256k1, snp01, snp02
+from .errors import SharenoteError
+from .nostr import Event, is_hex64, is_lower_hex
+from .snp01 import Registry, Tally, ZBit
+from .snp03 import is_decimal, is_relay_url
+
+__all__ = [
+    "ASK_KIND",
+    "STATUS_KIND",
+    "REPORT_KIND",
+    "MIN_EVERY",
+    "State",
+    "FINAL",
+    "Reason",
+    "InvalidAsk",
+    "Ask",
+    "Status",
+    "ReportRequest",
+    "Worker",
+    "Report",
+    "Mining",
+    "Rig",
+    "send",
+    "open_wrap",
+    "progress_filter",
+    "count_progress",
+]
+
+ASK_KIND, STATUS_KIND, REPORT_KIND = 1728, 1729, 1730
+MIN_EVERY = 60
+_INT = re.compile(r"0|-?[1-9][0-9]*")
+
+
+class State(str, Enum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+    EXPIRED = "expired"
+    FAILED = "failed"
+    REFUSED = "refused"
+
+
+FINAL = frozenset({State.DONE, State.EXPIRED, State.FAILED})
+
+
+class Reason(str, Enum):
+    UNSUPPORTED_ALGORITHM = "unsupported-algorithm"
+    AMBIGUOUS_ALGORITHM = "ambiguous-algorithm"
+    IMMUTABLE = "immutable"
+    INVALID_TAG = "invalid-tag"
+    QUEUE_FULL = "queue-full"
+    OVER_LIMIT = "over-limit"
+    UNAVAILABLE = "unavailable"
+    STOPPED = "stopped"
+
+
+class InvalidAsk(SharenoteError):
+    """An ask whose tags break SNP-08 §The ask (refused ``invalid-tag``)."""
+
+
+# ------------------------------------------------------------------------------------------------ rumors
+
+
+def _single(r: Event, name: str, required: bool) -> Optional[str]:
+    vals = r.all(name)
+    if len(vals) > 1 or any(len(v) < 1 for v in vals):
+        raise InvalidAsk(f"at most one {name} tag, with a value")
+    if not vals:
+        if required:
+            raise InvalidAsk(f"{name} is required")
+        return None
+    return vals[0][0]
+
+
+def _zbit(s: Optional[str]) -> Optional[ZBit]:
+    if s is None:
+        return None
+    try:
+        return ZBit.parse(s)
+    except ValueError:
+        raise InvalidAsk(f"{s!r} is not a Z-bit") from None
+
+
+@dataclass(frozen=True)
+class Ask:
+    """An ask (``kind:1728``). Optional fields are None when the ask leaves them to the rig's defaults."""
+
+    d: str
+    expiration: int
+    binding: str
+    relays: tuple[str, ...] = ()
+    want: Optional[ZBit] = None
+    z: Optional[ZBit] = None
+    g: Optional[str] = None
+    identity: Optional[str] = None
+    priority: int = 0
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "relays", tuple(self.relays))
+        if not is_hex64(self.d):
+            raise InvalidAsk("d is 64 lowercase hex")
+        if not isinstance(self.expiration, int) or self.expiration < 0:
+            raise InvalidAsk("expiration is Unix seconds")
+        if not is_lower_hex(self.binding):
+            raise InvalidAsk("b is lowercase hex")
+        if not all(is_relay_url(r) for r in self.relays):
+            raise InvalidAsk("relay is a wss:// URL")
+        if self.g is not None and (not self.g or self.g != self.g.lower() or not self.g.isascii()):
+            raise InvalidAsk("g is an algorithm id")
+        if self.identity is not None and not (is_hex64(self.identity) and secp256k1.is_valid_xonly(bytes.fromhex(self.identity))):
+            raise InvalidAsk("identity is an x-only key in lowercase hex")
+        if not isinstance(self.priority, int):
+            raise InvalidAsk("priority is an integer")
+
+    def tags(self) -> list[list[str]]:
+        t = [["d", self.d], ["expiration", str(self.expiration)], ["b", self.binding]]
+        t += [["relay", r] for r in self.relays]
+        for name, v in (("want", self.want), ("z", self.z), ("g", self.g), ("identity", self.identity)):
+            if v is not None:
+                t.append([name, str(v)])
+        if self.priority:
+            t.append(["priority", str(self.priority)])
+        return t
+
+    def rumor(self, owner: str, created_at: int) -> Event:
+        return giftwrap.rumor(owner, ASK_KIND, self.tags(), "", created_at)
+
+    @classmethod
+    def from_rumor(cls, r: Event) -> "Ask":
+        """Parse an ask rumor. Raises :class:`InvalidAsk`."""
+        if r.kind != ASK_KIND:
+            raise InvalidAsk("not kind 1728")
+        d = _single(r, "d", True)
+        exp = _single(r, "expiration", True)
+        b = _single(r, "b", True)
+        if not is_decimal(exp):
+            raise InvalidAsk("expiration is decimal Unix seconds")
+        prio = _single(r, "priority", False)
+        if prio is not None and not _INT.fullmatch(prio):
+            raise InvalidAsk("priority is an integer")
+        relays = tuple(v[0] for v in r.all("relay") if v)
+        if len(relays) != r.count("relay"):
+            raise InvalidAsk("relay needs a value")
+        return cls(
+            d,  # type: ignore[arg-type]
+            int(exp),  # type: ignore[arg-type]
+            b,  # type: ignore[arg-type]
+            relays,
+            _zbit(_single(r, "want", False)),
+            _zbit(_single(r, "z", False)),
+            _single(r, "g", False),
+            _single(r, "identity", False),
+            int(prio) if prio is not None else 0,
+        )
+
+
+@dataclass(frozen=True)
+class Status:
+    """A status (``kind:1729``) about one ask."""
+
+    d: str
+    e: str
+    state: State
+    g: Optional[str] = None
+    z: Optional[ZBit] = None
+    queue: Optional[int] = None
+    progress: Optional[tuple[int, ZBit]] = None
+    rate: Optional[int] = None
+    reason: Optional[Reason] = None
+
+    def tags(self) -> list[list[str]]:
+        t = [["d", self.d], ["e", self.e], ["state", self.state.value]]
+        if self.g is not None:
+            t.append(["g", self.g])
+        if self.z is not None:
+            t.append(["z", str(self.z)])
+        if self.queue is not None:
+            t.append(["queue", str(self.queue)])
+        if self.progress is not None:
+            t.append(["progress", str(self.progress[0]), str(self.progress[1])])
+        if self.rate is not None:
+            t.append(["rate", str(self.rate)])
+        if self.reason is not None:
+            t.append(["reason", self.reason.value])
+        return t
+
+    def rumor(self, rig: str, created_at: int) -> Event:
+        return giftwrap.rumor(rig, STATUS_KIND, self.tags(), "", created_at)
+
+    @classmethod
+    def from_rumor(cls, r: Event) -> "Status":
+        if r.kind != STATUS_KIND:
+            raise SharenoteError("not kind 1729")
+        try:
+            prog = r.all("progress")
+            q, rate, reason = r.first("queue"), r.first("rate"), r.first("reason")
+            return cls(
+                r.first("d") or "",
+                r.first("e") or "",
+                State(r.first("state")),
+                r.first("g"),
+                ZBit.parse(r.first("z")) if r.first("z") else None,
+                int(q) if q is not None else None,
+                (int(prog[0][0]), ZBit.parse(prog[0][1])) if prog else None,
+                int(rate) if rate is not None else None,
+                Reason(reason) if reason is not None else None,
+            )
+        except (ValueError, IndexError) as e:
+            raise SharenoteError(f"malformed status: {e}") from None
+
+    def to_dict(self) -> dict:
+        """A plain dict of the fields that are set (``z`` and ``progress`` as text)."""
+        out: dict = {"d": self.d, "e": self.e, "state": self.state.value}
+        for k in ("g", "z", "queue", "rate"):
+            v = getattr(self, k)
+            if v is not None:
+                out[k] = str(v) if k == "z" else v
+        if self.progress is not None:
+            out["progress"] = [self.progress[0], str(self.progress[1])]
+        if self.reason is not None:
+            out["reason"] = self.reason.value
+        return out
+
+
+@dataclass(frozen=True)
+class ReportRequest:
+    """An owner's report request (``kind:1730`` to the rig)."""
+
+    expiration: int
+    every: Optional[int] = None
+
+    def __post_init__(self) -> None:
+        if self.every is not None and self.every < MIN_EVERY:
+            raise SharenoteError("every is at least 60 seconds")
+
+    def tags(self) -> list[list[str]]:
+        t = [["expiration", str(self.expiration)]]
+        if self.every is not None:
+            t.append(["every", str(self.every)])
+        return t
+
+    def rumor(self, owner: str, created_at: int) -> Event:
+        return giftwrap.rumor(owner, REPORT_KIND, self.tags(), "", created_at)
+
+    @classmethod
+    def from_rumor(cls, r: Event) -> "ReportRequest":
+        exp, every = r.all("expiration"), r.all("every")
+        if r.kind != REPORT_KIND or len(exp) != 1 or len(every) > 1 or not exp[0] or not is_decimal(exp[0][0]):
+            raise SharenoteError("a report request has one expiration and at most one every")
+        if every and (not every[0] or not is_decimal(every[0][0])):
+            raise SharenoteError("every is decimal seconds")
+        return cls(int(exp[0][0]), int(every[0][0]) if every else None)
+
+
+class Mining(str, Enum):
+    ASK = "ask"
+    USUAL = "usual"
+    STANDBY = "standby"
+
+
+@dataclass(frozen=True)
+class Worker:
+    name: str
+    algorithm: str
+    rate: int
+    last_share: int
+
+    def tag(self) -> list[str]:
+        return ["worker", self.name, self.algorithm, str(self.rate), str(self.last_share)]
+
+
+@dataclass(frozen=True)
+class Report:
+    """A rig's report (``kind:1730`` to the owner). ``worker_count`` is the rig's total number of workers (it
+    differs from ``len(workers)`` only in a part of a split report)."""
+
+    e: str
+    rates: tuple[tuple[str, int], ...]
+    workers: tuple[Worker, ...]
+    mining: Mining
+    queue: int
+    d: Optional[str] = None
+    part: Optional[tuple[int, int]] = None
+    worker_count: Optional[int] = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "rates", tuple(self.rates))
+        object.__setattr__(self, "workers", tuple(self.workers))
+        if self.worker_count is None:
+            object.__setattr__(self, "worker_count", len(self.workers))
+
+    def _globals(self) -> list[list[str]]:
+        t = [["e", self.e]] + [["rate", a, str(r)] for a, r in self.rates]
+        t += [["workers", str(self.worker_count)], ["mining", self.mining.value]]
+        if self.d is not None:
+            t.append(["d", self.d])
+        return t + [["queue", str(self.queue)]]
+
+    def tags(self) -> list[list[str]]:
+        t = self._globals() + [w.tag() for w in self.workers]
+        if self.part is not None:
+            t.append(["part", str(self.part[0]), str(self.part[1])])
+        return t
+
+    def rumor(self, rig: str, created_at: int) -> Event:
+        return giftwrap.rumor(rig, REPORT_KIND, self.tags(), "", created_at)
+
+    def split(self, max_bytes: int) -> list["Report"]:
+        """Split into parts whose tags fit ``max_bytes`` (as JSON), each repeating the global tags and carrying
+        ``part``; one report when it fits."""
+        def size(tags: list[list[str]]) -> int:
+            return len(json.dumps(tags, separators=(",", ":")))
+
+        if size(self.tags()) <= max_bytes:
+            return [self]
+        base = size(self._globals() + [["part", "9999", "9999"]])
+        groups: list[list[Worker]] = [[]]
+        used = base
+        for w in self.workers:
+            ws = size([w.tag()]) + 1
+            if base + ws > max_bytes:
+                raise SharenoteError("a single worker does not fit")
+            if used + ws > max_bytes and groups[-1]:
+                groups.append([])
+                used = base
+            groups[-1].append(w)
+            used += ws
+        n = len(groups)
+        return [replace(self, workers=tuple(g), part=(i + 1, n)) for i, g in enumerate(groups)]
+
+    @classmethod
+    def from_rumor(cls, r: Event) -> "Report":
+        if r.kind != REPORT_KIND or r.first("e") is None:
+            raise SharenoteError("not a report")
+        try:
+            part = r.all("part")
+            return cls(
+                r.first("e") or "",
+                tuple((x[0], int(x[1])) for x in r.all("rate")),
+                tuple(Worker(w[0], w[1], int(w[2]), int(w[3])) for w in r.all("worker")),
+                Mining(r.first("mining")),
+                int(r.first("queue") or "0"),
+                r.first("d"),
+                (int(part[0][0]), int(part[0][1])) if part else None,
+                int(r.first("workers") or "0"),
+            )
+        except (ValueError, IndexError) as e:
+            raise SharenoteError(f"malformed report: {e}") from None
+
+
+# ------------------------------------------------------------------------------------------------ the rig
+
+
+@dataclass
+class _Held:
+    owner: str
+    d: str
+    arrival: Optional[int]
+    state: State
+    version: tuple[int, str]  # (created_at, rumor id) of the version applied
+    ask: Optional[Ask] = None
+    g: Optional[str] = None
+    z: Optional[ZBit] = None
+    identity: Optional[str] = None
+    progress_weight: int = 0
+    progress_notes: int = 0
+    reason: Optional[Reason] = None
+
+    @property
+    def expiration(self) -> Optional[int]:
+        return self.ask.expiration if self.ask else None
+
+
+class Rig:
+    """A rig's handling of asks (SNP-08 §Lifecycle, §Queue, §Expiration).
+
+    ``owners`` maps owner keys to ranks; ``algorithms`` are what the rig mines (the first is its default when it
+    mines one); ``default_z`` is its share size. ``max_queue`` bounds the live asks (``queue-full``) and
+    ``max_ahead`` the seconds an expiration may lie ahead (``over-limit``). ``usual`` is what it mines with no ask.
+
+    Every input returns the statuses the rig sends, in order.
+    """
+
+    def __init__(
+        self,
+        owners: Mapping[str, int],
+        algorithms: Sequence[str],
+        default_z: ZBit,
+        max_queue: Optional[int] = None,
+        max_ahead: Optional[int] = None,
+        usual: Mining = Mining.USUAL,
+    ):
+        if not algorithms:
+            raise ValueError("a rig mines at least one algorithm")
+        self.owners = dict(owners)
+        self.algorithms = tuple(algorithms)
+        self.default_z = default_z
+        self.max_queue = max_queue
+        self.max_ahead = max_ahead
+        self.usual = usual
+        self._asks: dict[tuple[str, str], _Held] = {}
+        self._arrivals = 0
+        self.head: Optional[_Held] = None
+        self._reports: dict[str, tuple[str, ReportRequest, int, Optional[int]]] = {}
+
+    # -- views
+    def queue(self) -> list[_Held]:
+        """Live asks in queue order: owner rank, then priority (both higher first), then arrival."""
+        live = [a for a in self._asks.values() if a.state in (State.QUEUED, State.RUNNING)]
+        return sorted(live, key=lambda a: (-self.owners.get(a.owner, 0), -(a.ask.priority if a.ask else 0), a.arrival or 0))
+
+    def state(self, owner: str, d: str) -> Optional[State]:
+        a = self._asks.get((owner, d))
+        return a.state if a else None
+
+    @property
+    def mining(self) -> Mining:
+        return Mining.ASK if self.head is not None else self.usual
+
+    def _status(self, a: _Held, state: State, version_id: Optional[str] = None, reason: Optional[Reason] = None, rate: Optional[int] = None) -> Status:
+        live = state in (State.QUEUED, State.RUNNING)
+        prog = (a.progress_notes, ZBit.from_weight(a.progress_weight)) if a.progress_notes else None
+        return Status(
+            a.d,
+            version_id or a.version[1],
+            state,
+            a.g if state is not State.REFUSED else None,
+            a.z if state is not State.REFUSED else None,
+            self.queue().index(a) + 1 if state is State.QUEUED else None,
+            prog if state is not State.REFUSED else None,
+            rate if state is State.RUNNING else None,
+            reason,
+        )
+
+    # -- transitions
+    def _end(self, a: _Held, state: State, out: list[Status], reason: Optional[Reason] = None) -> None:
+        a.state, a.reason = state, reason
+        if self.head is a:
+            self.head = None
+        out.append(self._status(a, state, reason=reason))
+
+    def _settle(self, now: int, out: list[Status]) -> None:
+        """End asks at their expiration (done without ``want``, else expired), then put the queue's head on the
+        hardware — never an expired ask."""
+        for a in sorted(self._asks.values(), key=lambda a: a.arrival or 0):
+            if a.state in (State.QUEUED, State.RUNNING) and a.expiration is not None and a.expiration <= now:
+                self._end(a, State.DONE if a.ask and a.ask.want is None else State.EXPIRED, out)
+        q = self.queue()
+        new = q[0] if q else None
+        if new is self.head:
+            return
+        if self.head is not None and self.head.state is State.RUNNING:
+            self.head.state = State.QUEUED
+            out.append(self._status(self.head, State.QUEUED))
+        self.head = new
+        if new is not None:
+            new.state = State.RUNNING
+            out.append(self._status(new, State.RUNNING))
+
+    def _refuse(self, owner: str, d: str, vid: str, created_at: int, held: Optional[_Held], reason: Reason) -> list[Status]:
+        if held is not None:  # a refused later version leaves the ask as it was
+            return [self._status(held, State.REFUSED, vid, reason)]
+        a = _Held(owner, d, None, State.REFUSED, (created_at, vid), reason=reason)
+        if is_hex64(d):
+            self._asks[(owner, d)] = a  # a refused first version is final
+        return [self._status(a, State.REFUSED, vid, reason)]
+
+    # -- inputs
+    def receive(self, r: Event, now: int) -> list[Status]:
+        """An ask rumor (already unwrapped, its seal checked) received at ``now``."""
+        if r.pubkey not in self.owners or r.kind != ASK_KIND:
+            return []  # not an owner: dropped without answer
+        d = r.first("d") or ""
+        exp_s = r.first("expiration")
+        exp = int(exp_s) if is_decimal(exp_s) else None
+        held = self._asks.get((r.pubkey, d))
+        version = (r.created_at, r.id)
+        if held is None and exp is not None and exp <= now:
+            return []  # received expired: dropped (a replayed wrap does nothing)
+        if held is not None and version <= held.version:
+            return []  # an older version, or the same one again: ignored
+        if held is not None and (held.state in FINAL or (held.state is State.REFUSED and held.arrival is None)):
+            return [self._status(held, held.state, reason=held.reason)]  # final: the final status again
+        try:
+            ask = Ask.from_rumor(r)
+        except InvalidAsk:
+            return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.INVALID_TAG)
+        g = ask.g
+        if g is None:
+            if len(self.algorithms) != 1:
+                return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.AMBIGUOUS_ALGORITHM)
+            g = self.algorithms[0]
+        if g not in self.algorithms:
+            return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.UNSUPPORTED_ALGORITHM)
+        identity = ask.identity or r.pubkey
+        if held is not None and held.ask is not None and (ask.binding, g, identity) != (held.ask.binding, held.g, held.identity):
+            return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.IMMUTABLE)
+        if self.max_ahead is not None and ask.expiration - now > self.max_ahead:
+            return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.OVER_LIMIT)
+        if held is None and self.max_queue is not None and len(self.queue()) >= self.max_queue:
+            return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.QUEUE_FULL)
+        out: list[Status] = []
+        if held is None:
+            self._arrivals += 1
+            held = _Held(r.pubkey, d, self._arrivals, State.QUEUED, version)
+            self._asks[(r.pubkey, d)] = held
+        held.version, held.ask, held.g, held.z, held.identity = version, ask, g, ask.z or self.default_z, identity
+        if ask.expiration <= now:
+            self._end(held, State.EXPIRED, out)  # a cancel: the version's expiration has passed
+        else:
+            out.append(self._status(held, held.state))
+        self._settle(now, out)
+        return out
+
+    def tick(self, now: int) -> list[Status]:
+        """Time passes."""
+        out: list[Status] = []
+        self._settle(now, out)
+        return out
+
+    def mined(self, weight: int, now: int, notes: int = 1) -> list[Status]:
+        """The running ask's new notes (each proof once) add ``weight``; reaching ``want`` makes it done."""
+        out: list[Status] = []
+        a = self.head
+        if a is not None and a.ask is not None:
+            a.progress_weight += weight
+            a.progress_notes += notes
+            if a.ask.want is not None and a.progress_weight >= a.ask.want.weight:
+                self._end(a, State.DONE, out)
+        self._settle(now, out)
+        return out
+
+    def progress(self, rate: Optional[int] = None) -> list[Status]:
+        """The running ask's progress status (sent at an interval of the rig's choice)."""
+        return [self._status(self.head, State.RUNNING, rate=rate)] if self.head is not None else []
+
+    def stop(self, owner: str, d: str, now: int) -> list[Status]:
+        """The operator stops an ask: ``failed``, ``stopped``."""
+        return self._fail(owner, d, now, Reason.STOPPED)
+
+    def fail(self, owner: str, d: str, now: int) -> list[Status]:
+        """The rig can no longer mine an ask: ``failed``, ``unavailable``."""
+        return self._fail(owner, d, now, Reason.UNAVAILABLE)
+
+    def _fail(self, owner: str, d: str, now: int, reason: Reason) -> list[Status]:
+        out: list[Status] = []
+        a = self._asks.get((owner, d))
+        if a is not None and a.state in (State.QUEUED, State.RUNNING):
+            self._end(a, State.FAILED, out, reason)
+        self._settle(now, out)
+        return out
+
+    def prune(self, now: int) -> None:
+        """Forget asks past their expiration (a rig keeps each ask's state until then)."""
+        for k, a in list(self._asks.items()):
+            if a.state not in (State.QUEUED, State.RUNNING) and (a.expiration is None or a.expiration <= now):
+                del self._asks[k]
+
+    # -- reports
+    def report_request(self, r: Event, now: int) -> bool:
+        """Take a report request; a newer one from the same owner replaces the older. Dropped (False) when not
+        from an owner, malformed, older than the one held, or received expired."""
+        if r.pubkey not in self.owners:
+            return False
+        try:
+            req = ReportRequest.from_rumor(r)
+        except SharenoteError:
+            return False
+        cur = self._reports.get(r.pubkey)
+        if req.expiration <= now or (cur is not None and r.created_at < cur[2]):
+            return False
+        self._reports[r.pubkey] = (r.id, req, r.created_at, None)
+        return True
+
+    def reports_due(self, now: int, rates: Sequence[tuple[str, int]], workers: Sequence[Worker]) -> list[tuple[str, Report]]:
+        """The reports to send at ``now``: once for a request without ``every``, else every ``every`` seconds until
+        its expiration. ``d`` is given only to the owner of the running ask."""
+        out = []
+        for owner, (rid, req, created, last) in list(self._reports.items()):
+            if req.expiration <= now:
+                del self._reports[owner]
+                continue
+            if last is not None and (req.every is None or now - last < req.every):
+                continue
+            mine = self.head is not None and self.head.owner == owner
+            queued = sum(1 for a in self._asks.values() if a.state is State.QUEUED)
+            out.append((owner, Report(rid, tuple(rates), tuple(workers), self.mining, queued, self.head.d if mine else None)))
+            if req.every is None:
+                del self._reports[owner]
+            else:
+                self._reports[owner] = (rid, req, created, now)
+        return out
+
+
+# ------------------------------------------------------------------------------------------------ transport, checking
+
+
+def send(sender_sk: "int | bytes", rumor_: Event, recipient: str, now: int) -> Event:
+    """Gift-wrap a rumor to ``recipient``, carrying the rumor's ``expiration`` tag on the wrap (NIP-40)."""
+    exp = rumor_.first("expiration")
+    return giftwrap.wrap(sender_sk, rumor_, recipient, now, [["expiration", exp]] if exp else [])
+
+
+def open_wrap(recipient_sk: "int | bytes", wrap: Event) -> Event:
+    """Unwrap a message and return its rumor; raises when the seal's pubkey differs from the rumor's."""
+    return giftwrap.unwrap(recipient_sk, wrap).rumor
+
+
+def progress_filter(identity: str, binding: str) -> dict:
+    return {"kinds": [snp01.KIND], "authors": [identity], "#b": [binding]}
+
+
+def count_progress(
+    notes: Iterable[bytes], identity: str, binding: str, g: str, z: ZBit, registry: Registry = snp02.REGISTRY
+) -> Tally:
+    """The owner's own count: notes credited to ``identity``, bound to ``binding``, in ``g``, at least ``z``,
+    each proof once."""
+    t = Tally(g)
+    for raw in notes:
+        out = snp01.verify(raw, registry)
+        rec = out.record
+        if not out.ok or rec is None:
+            continue
+        if rec.algorithm == g and rec.identity.hex() == identity and rec.binding.hex() == binding and rec.target <= z.target:
+            t.add(out.note)
+    return t
