@@ -1,0 +1,418 @@
+"""SNP-03 Announcement: provider (``31724``), NSP (``31725``) and pay (``31726``) announcements.
+
+Each announcement type is a frozen dataclass whose constructor enforces the value rules; ``to_event`` signs it and
+``from_event`` parses a signed event, enforcing the tag counts and the signature. Parsed announcements carry their
+author, ``created_at`` and event id, since whoever relies on one names its version by id.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Collection, Iterable, Mapping, Optional, Sequence, TypeVar
+from urllib.parse import urlsplit
+
+from . import snp02
+from .errors import SharenoteError
+from .nostr import Event, is_hex64, sign_event, verify_event
+from .snp01 import Registry, ZBit
+
+__all__ = [
+    "PROVIDER_KIND",
+    "NSP_KIND",
+    "PAY_KIND",
+    "LIGHTNING",
+    "AnnouncementError",
+    "is_https_url",
+    "is_relay_url",
+    "is_chain_id",
+    "is_decimal",
+    "is_lightning_destination",
+    "Price",
+    "Provider",
+    "Nsp",
+    "Destination",
+    "Pay",
+    "address",
+    "latest",
+    "provider_filter",
+    "nsp_filter",
+    "pay_filter",
+    "choose_destination",
+]
+
+PROVIDER_KIND = 31724
+NSP_KIND = 31725
+PAY_KIND = 31726
+LIGHTNING = "lightning"
+PAY_METHODS = ("lightning", "onchain")
+
+
+class AnnouncementError(SharenoteError):
+    """An announcement breaks SNP-03."""
+
+
+# ------------------------------------------------------------------------------------------------ value rules
+
+_DECIMAL = re.compile(r"0|[1-9][0-9]*")
+_LN_ADDRESS = re.compile(r"[a-z0-9._+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+", re.IGNORECASE)
+_LNURL = re.compile(r"lnurl1[02-9ac-hj-np-z]+", re.IGNORECASE)
+
+
+def is_decimal(s: object) -> bool:
+    """A decimal integer without sign or leading zeros."""
+    return isinstance(s, str) and _DECIMAL.fullmatch(s) is not None
+
+
+def is_https_url(s: object) -> bool:
+    """An ``https`` URL with a host and no trailing slash."""
+    if not isinstance(s, str) or s.endswith("/") or any(c.isspace() for c in s):
+        return False
+    try:
+        u = urlsplit(s)
+    except ValueError:
+        return False
+    return u.scheme == "https" and bool(u.hostname)
+
+
+def is_relay_url(s: object) -> bool:
+    """A ``wss://`` URL with a host."""
+    if not isinstance(s, str) or any(c.isspace() for c in s):
+        return False
+    try:
+        u = urlsplit(s)
+    except ValueError:
+        return False
+    return u.scheme == "wss" and bool(u.hostname)
+
+
+def is_chain_id(s: object) -> bool:
+    """A chain genesis block id: 64 lowercase hex characters."""
+    return is_hex64(s)
+
+
+def is_lightning_destination(s: object) -> bool:
+    """A Lightning address or an LNURL — which excludes secret-bearing strings such as wallet connections."""
+    return isinstance(s, str) and (_LN_ADDRESS.fullmatch(s) is not None or _LNURL.fullmatch(s) is not None)
+
+
+def _is_algorithm_id(s: object) -> bool:
+    return isinstance(s, str) and s != "" and s.isascii() and s == s.lower()
+
+
+def _check(cond: bool, msg: str) -> None:
+    if not cond:
+        raise AnnouncementError(msg)
+
+
+def _signed(ev: Event, kind: int) -> None:
+    _check(ev.kind == kind, f"kind is not {kind}")
+    _check(verify_event(ev), "id or signature does not verify")
+
+
+def _one(ev: Event, name: str) -> tuple[str, ...]:
+    vals = ev.all(name)
+    _check(len(vals) == 1, f"exactly one {name} tag")
+    _check(len(vals[0]) >= 1, f"{name} tag has no value")
+    return vals[0]
+
+
+def _at_most_one(ev: Event, name: str) -> Optional[tuple[str, ...]]:
+    vals = ev.all(name)
+    _check(len(vals) <= 1, f"at most one {name} tag")
+    return vals[0] if vals else None
+
+
+def _values(ev: Event, name: str, n: int, at_least: int = 0) -> list[tuple[str, ...]]:
+    vals = ev.all(name)
+    _check(len(vals) >= at_least, f"at least {at_least} {name} tag")
+    _check(all(len(v) >= n for v in vals), f"{name} tag needs {n} values")
+    return vals
+
+
+def _zbit(s: str, what: str) -> ZBit:
+    try:
+        return ZBit.parse(s)
+    except ValueError:
+        raise AnnouncementError(f"{what} is not a canonical Z-bit") from None
+
+
+@dataclass(frozen=True)
+class _Meta:
+    """Set on announcements parsed from an event."""
+
+    pubkey: Optional[str] = None
+    created_at: Optional[int] = None
+    event_id: Optional[str] = None
+
+
+# ------------------------------------------------------------------------------------------------ provider
+
+
+@dataclass(frozen=True)
+class Price:
+    """``["price", amount, unit, algorithm, Z-bit]``: ``amount`` of ``unit`` buys one note of that Z-bit."""
+
+    amount: int
+    unit: str
+    algorithm: str
+    zbit: ZBit
+
+    def __post_init__(self) -> None:
+        _check(isinstance(self.amount, int) and self.amount >= 0, "price amount is a non-negative integer")
+        _check(isinstance(self.unit, str) and self.unit != "", "price unit is a non-empty string")
+
+
+@dataclass(frozen=True)
+class Provider:
+    """A provider announcement (``kind:31724``): mines notes on others' behalf (SNP-06)."""
+
+    d: str
+    url: str
+    algorithms: tuple[tuple[str, ZBit], ...]
+    max_notes: int
+    prices: tuple[Price, ...] = ()
+    content: str = ""
+    meta: _Meta = field(default_factory=_Meta, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "algorithms", tuple(tuple(a) for a in self.algorithms))
+        object.__setattr__(self, "prices", tuple(self.prices))
+        _check(is_https_url(self.url), "url is an https URL with no trailing slash")
+        _check(len(self.algorithms) >= 1, "at least one g tag")
+        for alg, zb in self.algorithms:
+            _check(_is_algorithm_id(alg), f"g {alg!r} is not an algorithm id")
+            _check(isinstance(zb, ZBit), "g needs a Z-bit")
+        _check(isinstance(self.max_notes, int) and self.max_notes >= 0, "max is a non-negative integer")
+        palgs = [p.algorithm for p in self.prices]
+        _check(len(set(palgs)) == len(palgs), "at most one price per algorithm")
+        for p in self.prices:
+            _check(_is_algorithm_id(p.algorithm), f"price algorithm {p.algorithm!r} is not an algorithm id")
+
+    def largest(self, algorithm: str) -> Optional[ZBit]:
+        """The largest Z-bit announced for ``algorithm`` (the largest if it is announced twice)."""
+        zs = [z for a, z in self.algorithms if a == algorithm]
+        return max(zs) if zs else None
+
+    def price(self, algorithm: str) -> Optional[Price]:
+        return next((p for p in self.prices if p.algorithm == algorithm), None)
+
+    def tags(self) -> list[list[str]]:
+        t = [["d", self.d], ["url", self.url]]
+        t += [["g", a, str(z)] for a, z in self.algorithms]
+        t.append(["max", str(self.max_notes)])
+        t += [["price", str(p.amount), p.unit, p.algorithm, str(p.zbit)] for p in self.prices]
+        return t
+
+    def to_event(self, sk: "int | bytes", created_at: int) -> Event:
+        return sign_event(sk, PROVIDER_KIND, self.tags(), self.content, created_at)
+
+    @classmethod
+    def from_event(cls, ev: Event, registry: Registry = snp02.REGISTRY) -> "Provider":
+        """Parse and check a provider announcement; every ``g`` and ``price`` algorithm must be in ``registry``."""
+        _signed(ev, PROVIDER_KIND)
+        d = _one(ev, "d")[0]
+        url = _one(ev, "url")[0]
+        algs = [(g[0], _zbit(g[1], "g Z-bit")) for g in _values(ev, "g", 2, at_least=1)]
+        for g in [a for a, _ in algs] + [p[2] for p in _values(ev, "price", 4)]:
+            _check(g in registry, f"{g!r} is not a registry id")
+        mx = _one(ev, "max")[0]
+        _check(is_decimal(mx), "max is decimal without leading zeros")
+        prices = []
+        for p in _values(ev, "price", 4):
+            _check(is_decimal(p[0]), "price amount is a decimal integer")
+            prices.append(Price(int(p[0]), p[1], p[2], _zbit(p[3], "price Z-bit")))
+        return cls(d, url, tuple(algs), int(mx), tuple(prices), ev.content, _Meta(ev.pubkey, ev.created_at, ev.id))
+
+    @property
+    def address(self) -> str:
+        return _address(PROVIDER_KIND, self.meta, self.d)
+
+
+# ------------------------------------------------------------------------------------------------ NSP
+
+
+@dataclass(frozen=True)
+class Nsp:
+    """An NSP announcement (``kind:31725``): serves block templates for chains (SNP-07)."""
+
+    d: str
+    chains: tuple[str, ...]
+    algorithms: tuple[str, ...]
+    url: str
+    fee_ppm: Optional[int] = None
+    content: str = ""
+    meta: _Meta = field(default_factory=_Meta, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "chains", tuple(self.chains))
+        object.__setattr__(self, "algorithms", tuple(self.algorithms))
+        _check(len(self.chains) >= 1, "at least one c tag")
+        _check(all(is_chain_id(c) for c in self.chains), "c is a chain genesis id (64 lowercase hex)")
+        _check(len(self.algorithms) >= 1, "at least one g tag")
+        _check(all(a in snp02.AUX_ALGORITHMS for a in self.algorithms), "g is an SNP-02 algorithm")
+        _check(is_https_url(self.url), "url is an https URL with no trailing slash")
+        if self.fee_ppm is not None:
+            _check(isinstance(self.fee_ppm, int) and 0 <= self.fee_ppm <= 1_000_000, "fee is 0..1000000 parts per million")
+
+    @property
+    def fee(self) -> int:
+        """The fee in parts per million; absent ⇒ 0."""
+        return self.fee_ppm or 0
+
+    def tags(self) -> list[list[str]]:
+        t = [["d", self.d]] + [["c", c] for c in self.chains] + [["g", a] for a in self.algorithms] + [["url", self.url]]
+        if self.fee_ppm is not None:
+            t.append(["fee", str(self.fee_ppm)])
+        return t
+
+    def to_event(self, sk: "int | bytes", created_at: int) -> Event:
+        return sign_event(sk, NSP_KIND, self.tags(), self.content, created_at)
+
+    @classmethod
+    def from_event(cls, ev: Event) -> "Nsp":
+        _signed(ev, NSP_KIND)
+        d = _one(ev, "d")[0]
+        chains = [c[0] for c in _values(ev, "c", 1, at_least=1)]
+        algs = [g[0] for g in _values(ev, "g", 1, at_least=1)]
+        url = _one(ev, "url")[0]
+        fee = _at_most_one(ev, "fee")
+        if fee is not None:
+            _check(len(fee) >= 1 and is_decimal(fee[0]), "fee is decimal without leading zeros")
+        return cls(d, tuple(chains), tuple(algs), url, int(fee[0]) if fee else None, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id))
+
+    @property
+    def address(self) -> str:
+        return _address(NSP_KIND, self.meta, self.d)
+
+
+# ------------------------------------------------------------------------------------------------ pay
+
+
+@dataclass(frozen=True)
+class Destination:
+    """``["pay", method, destination]``."""
+
+    method: str
+    destination: str
+
+    def __post_init__(self) -> None:
+        _check(self.method in PAY_METHODS, "pay method is lightning or onchain")
+        if self.method == "lightning":
+            _check(is_lightning_destination(self.destination), "a lightning destination is a Lightning address or LNURL")
+        else:
+            _check(isinstance(self.destination, str) and self.destination != "", "an onchain destination is an address")
+
+
+@dataclass(frozen=True)
+class Pay:
+    """A pay announcement (``kind:31726``): where its author is paid, for one chain or over Lightning."""
+
+    d: str
+    destinations: tuple[Destination, ...]
+    min: Optional[tuple[int, str]] = None
+    relays: tuple[str, ...] = ()
+    content: str = ""
+    meta: _Meta = field(default_factory=_Meta, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "destinations", tuple(self.destinations))
+        object.__setattr__(self, "relays", tuple(self.relays))
+        _check(self.d == LIGHTNING or is_chain_id(self.d), "d is a chain genesis id or lightning")
+        _check(len(self.destinations) >= 1, "at least one pay tag")
+        if self.d == LIGHTNING:
+            _check(all(x.method == "lightning" for x in self.destinations), "a lightning announcement pays over lightning only")
+        if self.min is not None:
+            _check(isinstance(self.min[0], int) and self.min[0] >= 0 and bool(self.min[1]), "min is an amount and a unit")
+        _check(all(is_relay_url(r) for r in self.relays), "relay is a wss:// URL")
+
+    @property
+    def is_lightning(self) -> bool:
+        return self.d == LIGHTNING
+
+    def tags(self) -> list[list[str]]:
+        t = [["d", self.d]] + [["pay", x.method, x.destination] for x in self.destinations]
+        if self.min is not None:
+            t.append(["min", str(self.min[0]), self.min[1]])
+        return t + [["relay", r] for r in self.relays]
+
+    def to_event(self, sk: "int | bytes", created_at: int) -> Event:
+        return sign_event(sk, PAY_KIND, self.tags(), self.content, created_at)
+
+    @classmethod
+    def from_event(cls, ev: Event) -> "Pay":
+        _signed(ev, PAY_KIND)
+        d = _one(ev, "d")[0]
+        dests = tuple(Destination(p[0], p[1]) for p in _values(ev, "pay", 2, at_least=1))
+        mn = _at_most_one(ev, "min")
+        if mn is not None:
+            _check(len(mn) >= 2 and is_decimal(mn[0]), "min is a decimal amount and a unit")
+        relays = tuple(r[0] for r in _values(ev, "relay", 1))
+        return cls(d, dests, (int(mn[0]), mn[1]) if mn else None, relays, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id))
+
+    @property
+    def address(self) -> str:
+        return _address(PAY_KIND, self.meta, self.d)
+
+
+# ------------------------------------------------------------------------------------------------ addressing, lookup
+
+
+def _address(kind: int, meta: _Meta, d: str) -> str:
+    if meta.pubkey is None:
+        raise AnnouncementError("an address needs the author (parse the announcement from its event)")
+    return f"{kind}:{meta.pubkey}:{d}"
+
+
+def address(ev: Event) -> str:
+    """``<kind>:<pubkey>:<d>`` of an addressable event."""
+    d = ev.first("d")
+    _check(d is not None, "no d tag")
+    return f"{ev.kind}:{ev.pubkey}:{d}"
+
+
+A = TypeVar("A", Provider, Nsp, Pay)
+
+
+def latest(items: Iterable[A]) -> list[A]:
+    """Keep the newest version per address (NIP-01: latest ``created_at``, ties to the lowest id)."""
+    best: dict[str, A] = {}
+    for a in items:
+        k = a.address
+        cur = best.get(k)
+        if cur is None or (a.meta.created_at or 0, _neg(a.meta.event_id)) > (cur.meta.created_at or 0, _neg(cur.meta.event_id)):
+            best[k] = a
+    return list(best.values())
+
+
+def _neg(eid: Optional[str]) -> tuple[int, ...]:
+    return tuple(-ord(c) for c in (eid or ""))
+
+
+def provider_filter(algorithm: str) -> dict:
+    return {"kinds": [PROVIDER_KIND], "#g": [algorithm]}
+
+
+def nsp_filter(chain: str) -> dict:
+    return {"kinds": [NSP_KIND], "#c": [chain]}
+
+
+def pay_filter(identity: str, chain: Optional[str] = None) -> dict:
+    return {"kinds": [PAY_KIND], "authors": [identity], "#d": ([chain] if chain else []) + [LIGHTNING]}
+
+
+def choose_destination(
+    announcements: Iterable[Pay], identity: str, supported: Collection[str], chain: Optional[str] = None
+) -> Optional[tuple[Pay, Destination]]:
+    """Where a payer pays ``identity``: for work on ``chain``, that chain's announcement first, then the
+    ``lightning`` one; for anything not tied to a chain, the ``lightning`` one. In each, the first destination
+    whose method the payer supports. Only announcements authored by ``identity`` count (newest version each)."""
+    mine = {a.d: a for a in latest(a for a in announcements if a.meta.pubkey == identity)}
+    order = ([chain] if chain else []) + [LIGHTNING]
+    for d in order:
+        a = mine.get(d)
+        if a is None:
+            continue
+        for x in a.destinations:
+            if x.method in supported:
+                return a, x
+    return None

@@ -1,0 +1,221 @@
+"""SNP-03: provider, NSP and pay announcements — vectors, every rule, lookup."""
+import pytest
+
+from sharenotelib import snp03
+from sharenotelib.nostr import Event, sign_event
+from sharenotelib.snp01 import ZBit
+from sharenotelib.snp03 import AnnouncementError, Destination, Nsp, Pay, Price, Provider
+
+from conftest import ALICE, BOB, NOW, PROVIDER, SERVICE, pk, vector
+
+V = vector("snp03.json")
+GEN = "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+
+
+def ev(k):
+    return Event.from_dict(V[k])
+
+
+# ------------------------------------------------------------------------------------------------ vectors
+
+
+def test_provider_vector():
+    p = Provider.from_event(ev("provider"))
+    assert (p.d, p.url, p.max_notes) == ("main", "https://prov.example", 100)
+    assert p.algorithms == (("sha256d", ZBit(24)),) and p.largest("sha256d") == ZBit(24) and p.largest("scrypt") is None
+    assert p.price("sha256d") == Price(1, "sat", "sha256d", ZBit(16)) and p.price("scrypt") is None
+    assert p.address == V["addresses"]["provider"] == snp03.address(ev("provider"))
+    assert p.meta.event_id == V["provider"]["id"]
+    assert p.to_event(PROVIDER, NOW).to_dict() | {"sig": None} == V["provider"] | {"sig": None}
+
+
+def test_nsp_vector():
+    n = Nsp.from_event(ev("nsp"))
+    assert n.chains == (GEN,) and n.algorithms == ("scrypt-aux",) and n.fee_ppm == 10000 and n.fee == 10000
+    assert n.address == V["addresses"]["nsp"]
+    assert n.to_event(SERVICE, NOW).id == V["nsp"]["id"]
+
+
+@pytest.mark.parametrize("k", ["pay", "pay_lightning"])
+def test_pay_vectors(k):
+    p = Pay.from_event(ev(k))
+    assert p.address == V["addresses"][k]
+    assert p.destinations == (Destination("lightning", "alice@ln.example"),) and p.relays == ("wss://alice.example",)
+    assert p.is_lightning is (k == "pay_lightning")
+    assert p.to_event(ALICE, NOW).id == V[k]["id"]
+    if k == "pay":
+        assert p.d == GEN and p.min == (100, "sat")
+
+
+# ------------------------------------------------------------------------------------------------ rules
+
+
+def signed(sk, kind, tags, content=""):
+    return sign_event(sk, kind, tags, content, NOW)
+
+
+PROV = [["d", "main"], ["url", "https://prov.example"], ["g", "sha256d", "24z00"], ["max", "100"]]
+
+
+@pytest.mark.parametrize(
+    "tags, msg",
+    [
+        (PROV[1:], "exactly one d"),
+        (PROV + [["d", "x"]], "exactly one d"),
+        (PROV[:1] + PROV[2:], "exactly one url"),
+        (PROV + [["url", "https://b.example"]], "exactly one url"),
+        ([PROV[0], ["url", "http://prov.example"]] + PROV[2:], "https"),
+        ([PROV[0], ["url", "https://prov.example/"]] + PROV[2:], "https"),
+        ([PROV[0], ["url", "https://"]] + PROV[2:], "https"),
+        (PROV[:2] + PROV[3:], "at least 1 g"),
+        (PROV[:2] + [["g", "sha256d"]] + PROV[3:], "needs 2"),
+        (PROV[:2] + [["g", "sha256d", "24Z00"]] + PROV[3:], "canonical"),
+        (PROV[:2] + [["g", "blake3", "24z00"]] + PROV[3:], "registry"),
+        (PROV[:3], "exactly one max"),
+        (PROV[:3] + [["max", "010"]], "max is decimal"),
+        (PROV[:3] + [["max", "-1"]], "max is decimal"),
+        (PROV + [["price", "1", "sat", "sha256d"]], "needs 4"),
+        (PROV + [["price", "x", "sat", "sha256d", "16z00"]], "amount"),
+        (PROV + [["price", "1", "sat", "sha256d", "16z00"], ["price", "2", "sat", "sha256d", "17z00"]], "one price per algorithm"),
+        (PROV + [["price", "1", "", "sha256d", "16z00"]], "unit"),
+        (PROV + [["price", "1", "sat", "blake3", "16z00"]], "registry"),
+    ],
+)
+def test_provider_rules(tags, msg):
+    with pytest.raises(AnnouncementError, match=msg):
+        Provider.from_event(signed(PROVIDER, 31724, tags))
+
+
+def test_provider_extra_tags_ignored_and_aux_allowed():
+    p = Provider.from_event(signed(PROVIDER, 31724, PROV + [["t", "x"], ["g", "scrypt-aux", "12z00"]], "desc"))
+    assert p.largest("scrypt-aux") == ZBit(12) and p.content == "desc"
+
+
+def test_signature_and_kind_checked():
+    e = ev("provider")
+    with pytest.raises(AnnouncementError, match="signature"):
+        Provider.from_event(Event(e.pubkey, e.created_at, e.kind, e.tags, "changed", e.id, e.sig))
+    with pytest.raises(AnnouncementError, match="kind"):
+        Nsp.from_event(e)
+
+
+def test_provider_builder_rules():
+    with pytest.raises(AnnouncementError):
+        Provider("main", "https://p.example", (), 1)
+    with pytest.raises(AnnouncementError):
+        Provider("main", "https://p.example", (("SHA", ZBit(1)),), 1)
+    with pytest.raises(AnnouncementError):
+        Provider("main", "https://p.example", (("sha256d", "1z00"),), 1)
+    with pytest.raises(AnnouncementError):
+        Provider("main", "https://p.example", (("sha256d", ZBit(1)),), -1)
+    with pytest.raises(AnnouncementError):
+        Price(-1, "sat", "sha256d", ZBit(1))
+    with pytest.raises(AnnouncementError, match="author"):
+        Provider("main", "https://p.example", (("sha256d", ZBit(1)),), 1).address
+
+
+NSP = [["d", "main"], ["c", GEN], ["g", "scrypt-aux"], ["url", "https://nsp.example"]]
+
+
+@pytest.mark.parametrize(
+    "tags, msg",
+    [
+        (NSP[:1] + NSP[2:], "at least 1 c"),
+        (NSP[:1] + [["c", GEN.upper()]] + NSP[2:], "genesis"),
+        (NSP[:2] + NSP[3:], "at least 1 g"),
+        (NSP[:2] + [["g", "sha256d"]] + NSP[3:], "SNP-02"),
+        (NSP[:3], "exactly one url"),
+        (NSP + [["fee", "1"], ["fee", "2"]], "at most one fee"),
+        (NSP + [["fee", "01"]], "fee is decimal"),
+        (NSP + [["fee", "1000001"]], "parts per million"),
+    ],
+)
+def test_nsp_rules(tags, msg):
+    with pytest.raises(AnnouncementError, match=msg):
+        Nsp.from_event(signed(SERVICE, 31725, tags))
+
+
+def test_nsp_without_fee():
+    n = Nsp.from_event(signed(SERVICE, 31725, NSP + [["c", "ab" * 32], ["g", "sha256d-aux"]]))
+    assert n.fee_ppm is None and n.fee == 0 and len(n.chains) == 2 and n.algorithms == ("scrypt-aux", "sha256d-aux")
+
+
+PAY = [["d", GEN], ["pay", "lightning", "alice@ln.example"]]
+
+
+@pytest.mark.parametrize(
+    "tags, msg",
+    [
+        (PAY[1:], "exactly one d"),
+        ([["d", "bitcoin"]] + PAY[1:], "genesis id or lightning"),
+        (PAY[:1], "at least 1 pay"),
+        (PAY[:1] + [["pay", "lightning"]], "needs 2"),
+        (PAY[:1] + [["pay", "paypal", "x"]], "lightning or onchain"),
+        (PAY[:1] + [["pay", "lightning", "nostr+walletconnect://abc?secret=1"]], "Lightning address or LNURL"),
+        (PAY[:1] + [["pay", "onchain", ""]], "address"),
+        ([["d", "lightning"], ["pay", "onchain", "bc1qxyz"]], "over lightning only"),
+        (PAY + [["min", "1", "sat"], ["min", "2", "sat"]], "at most one min"),
+        (PAY + [["min", "1"]], "min is a decimal"),
+        (PAY + [["min", "1.5", "sat"]], "min is a decimal"),
+        (PAY + [["relay", "https://r.example"]], "wss"),
+    ],
+)
+def test_pay_rules(tags, msg):
+    with pytest.raises(AnnouncementError, match=msg):
+        Pay.from_event(signed(ALICE, 31726, tags))
+
+
+def test_lightning_destinations():
+    assert snp03.is_lightning_destination("alice@ln.example")
+    assert snp03.is_lightning_destination("LNURL1DP68GURN8GHJ7UM9WFMXJCM99E3K7MF0V9CXJ0M385EKVCENXC6R2C35XVUKXEFCV5MKVV34X5EKZD3EV56NYD3HXQURZEPEXEJXXEPNXSCRVWFNV9NXZCN9XQ6XYEFHVGCXXCMYXYMNSERXFQ5FNS")
+    for bad in ("alice", "nostr+walletconnect://x", "lnbc1...", "@ln.example", 5):
+        assert not snp03.is_lightning_destination(bad)
+
+
+def test_url_helpers():
+    assert snp03.is_https_url("https://a.example/path") and not snp03.is_https_url("https://a.example/path/")
+    assert not snp03.is_https_url("https://a b.example") and not snp03.is_https_url(None)
+    assert snp03.is_relay_url("wss://r.example") and not snp03.is_relay_url("ws://r.example") and not snp03.is_relay_url("wss://")
+    assert snp03.is_decimal("0") and not snp03.is_decimal("00") and not snp03.is_decimal("+1")
+
+
+# ------------------------------------------------------------------------------------------------ lookup
+
+
+def pay(sk, d, dests, at=NOW):
+    return Pay.from_event(Pay(d, dests).to_event(sk, at))
+
+
+def test_choose_destination_order():
+    a = pk(ALICE).hex()
+    ln = pay(ALICE, "lightning", [Destination("lightning", "alice@ln.example")])
+    chain = pay(ALICE, GEN, [Destination("onchain", "addr1"), Destination("lightning", "chain@ln.example")])
+    other = pay(BOB, "lightning", [Destination("lightning", "bob@ln.example")])
+    anns = [ln, chain, other]
+    assert snp03.choose_destination(anns, a, {"onchain", "lightning"}, GEN)[1] == Destination("onchain", "addr1")
+    assert snp03.choose_destination(anns, a, {"lightning"}, GEN)[1] == Destination("lightning", "chain@ln.example")
+    assert snp03.choose_destination(anns, a, {"lightning"})[1] == Destination("lightning", "alice@ln.example")
+    assert snp03.choose_destination([chain], a, {"lightning"}) is None  # not tied to a chain: lightning only
+    assert snp03.choose_destination(anns, a, {"onchain"}) is None
+    assert snp03.choose_destination([other], a, {"lightning"}) is None  # only the identity's own announcements
+
+
+def test_latest_version_wins():
+    a = pk(ALICE).hex()
+    old = pay(ALICE, "lightning", [Destination("lightning", "old@ln.example")], NOW)
+    new = pay(ALICE, "lightning", [Destination("lightning", "new@ln.example")], NOW + 1)
+    assert snp03.latest([new, old]) == [new] and snp03.latest([old, new]) == [new]
+    assert snp03.choose_destination([old, new], a, {"lightning"})[1].destination == "new@ln.example"
+    t1 = pay(ALICE, "lightning", [Destination("lightning", "x@ln.example")], NOW + 5)
+    t2 = pay(ALICE, "lightning", [Destination("lightning", "y@ln.example")], NOW + 5)
+    lowest = min((t1, t2), key=lambda p: p.meta.event_id)
+    assert snp03.latest([t1, t2]) == [lowest] and snp03.latest([t2, t1]) == [lowest]
+
+
+def test_filters():
+    assert snp03.provider_filter("sha256d") == {"kinds": [31724], "#g": ["sha256d"]}
+    assert snp03.nsp_filter(GEN) == {"kinds": [31725], "#c": [GEN]}
+    assert snp03.pay_filter("aa", GEN) == {"kinds": [31726], "authors": ["aa"], "#d": [GEN, "lightning"]}
+    assert snp03.pay_filter("aa") == {"kinds": [31726], "authors": ["aa"], "#d": ["lightning"]}
+    with pytest.raises(AnnouncementError):
+        snp03.address(sign_event(ALICE, 31726, [], "", NOW))
