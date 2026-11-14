@@ -21,10 +21,10 @@ One module per SNP, named after it:
 |---|---|---|
 | `snp01` | Proof of Energy | SN4U record, verdicts (checks 1–6), `ZBit`, target/weight/read-back, `Tally`, `split`, `kind:1723` |
 | `snp02` | Z-Chain | `sha256d-aux`/`scrypt-aux`, z-chain hash, slot, commitment, coinbase, proof, merged-note build/verify |
-| `snp03` | Announcement | `Provider` (31724), `Nsp` (31725), `Pay` (31726); expiration; `Withdrawal` (kind 5), `is_live` |
+| `snp03` | Announcement | `Provider` (31724, no `url`), `Nsp` (31725), `Pay` (31726); expiration; `Withdrawal` (kind 5), `is_live` |
 | `snp04` | Work Offer | `Offer` (1726), `answer`, `contributions`, `reward_split` |
 | `snp05` | Payout Receipts | `Receipt` (1727) with `n` tags, `audit`, `equivocates`, destination requests, BOLT11 amounts |
-| `snp06` | Mining Providers | `Order`, `order_cost`, responses, `QuoteBook`, `Delivery` checks |
+| `snp06` | Mining Providers | `Order`/`Quote`/`Status` rumors (1724/1725/1731), `decide`, `Provider` order book, `check_quote`, `Customer`, `Delivery` checks |
 | `snp07` | Node Service Providers | `Template`, `check_template`, `build_job`, gRPC stubs `snp07_pb2*` |
 | `snp08` | Ask | `Ask`/`Status`/`Report` rumors, the `Rig` state machine |
 | `snp09` | Access Paid in Work | `PriceHeader`, `binding`, caller proof, `Service` (checks 1–10), `Epochs`, MCP |

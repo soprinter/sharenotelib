@@ -75,26 +75,25 @@ def is_decimal(s: object) -> bool:
     return isinstance(s, str) and _DECIMAL.fullmatch(s) is not None
 
 
-def is_https_url(s: object) -> bool:
-    """An ``https`` URL with a host and no trailing slash."""
-    if not isinstance(s, str) or s.endswith("/") or any(c.isspace() for c in s):
+def _is_url(s: object, scheme: str) -> bool:
+    """An absolute URL written ``<scheme>://`` (lowercase), with a host and no user info."""
+    if not isinstance(s, str) or not s.startswith(scheme + "://") or any(c.isspace() for c in s):
         return False
     try:
         u = urlsplit(s)
+        return bool(u.hostname) and u.username is None and u.password is None
     except ValueError:
         return False
-    return u.scheme == "https" and bool(u.hostname)
+
+
+def is_https_url(s: object) -> bool:
+    """An ``https://`` URL with a host and no trailing slash."""
+    return isinstance(s, str) and not s.endswith("/") and _is_url(s, "https")
 
 
 def is_relay_url(s: object) -> bool:
-    """A ``wss://`` URL with a host."""
-    if not isinstance(s, str) or any(c.isspace() for c in s):
-        return False
-    try:
-        u = urlsplit(s)
-    except ValueError:
-        return False
-    return u.scheme == "wss" and bool(u.hostname)
+    """A ``wss://`` URL with a host (``WSS://`` is not one)."""
+    return _is_url(s, "wss")
 
 
 def is_chain_id(s: object) -> bool:
@@ -206,10 +205,10 @@ class Price:
 
 @dataclass(frozen=True)
 class Provider:
-    """A provider announcement (``kind:31724``): mines notes on others' behalf (SNP-06)."""
+    """A provider announcement (``kind:31724``): mines notes on others' behalf (SNP-06). It has no ``url``: a provider
+    is reached at its author's NIP-17 ``kind:10050`` inbox relays, where SNP-06 orders go as gift wraps."""
 
     d: str
-    url: str
     algorithms: tuple[tuple[str, ZBit], ...]
     max_notes: int
     prices: tuple[Price, ...] = ()
@@ -221,7 +220,6 @@ class Provider:
         _check_expiration(self.expiration)
         object.__setattr__(self, "algorithms", tuple(tuple(a) for a in self.algorithms))
         object.__setattr__(self, "prices", tuple(self.prices))
-        _check(is_https_url(self.url), "url is an https URL with no trailing slash")
         _check(len(self.algorithms) >= 1, "at least one g tag")
         for alg, zb in self.algorithms:
             _check(_is_algorithm_id(alg), f"g {alg!r} is not an algorithm id")
@@ -243,7 +241,7 @@ class Provider:
         return next((p for p in self.prices if p.algorithm == algorithm), None)
 
     def tags(self) -> list[list[str]]:
-        t = [["d", self.d], ["url", self.url]]
+        t = [["d", self.d]]
         t += [["g", a, str(z)] for a, z in self.algorithms]
         t.append(["max", str(self.max_notes)])
         t += [["price", str(p.amount), p.unit, p.algorithm, str(p.zbit)] for p in self.prices]
@@ -258,10 +256,11 @@ class Provider:
 
     @classmethod
     def from_event(cls, ev: Event, registry: Registry = snp02.REGISTRY) -> "Provider":
-        """Parse and check a provider announcement; every ``g`` and ``price`` algorithm must be in ``registry``."""
+        """Parse and check a provider announcement; every ``g`` and ``price`` algorithm must be in ``registry``. One
+        with a ``url`` tag is not valid: it announces a transport SNP-06 does not have."""
         _signed(ev, PROVIDER_KIND)
         d = _one(ev, "d")[0]
-        url = _one(ev, "url")[0]
+        _check(ev.count("url") == 0, "a provider has no url: it is reached at its kind:10050 inbox relays")
         algs = [(g[0], _zbit(g[1], "g Z-bit")) for g in _values(ev, "g", 2, at_least=1)]
         for g in [a for a, _ in algs] + [p[2] for p in _values(ev, "price", 4)]:
             _check(g in registry, f"{g!r} is not a registry id")
@@ -271,7 +270,7 @@ class Provider:
         for p in _values(ev, "price", 4):
             _check(is_decimal(p[0]), "price amount is a decimal integer")
             prices.append(Price(int(p[0]), p[1], p[2], _zbit(p[3], "price Z-bit")))
-        return cls(d, url, tuple(algs), int(mx), tuple(prices), ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
+        return cls(d, tuple(algs), int(mx), tuple(prices), ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
 
     @property
     def address(self) -> str:

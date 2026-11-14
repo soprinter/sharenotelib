@@ -11,10 +11,6 @@
     "main"
    ],
    [
-    "url",
-    "https://prov.example"
-   ],
-   [
     "g",
     "sha256d",
     "24z00"
@@ -32,8 +28,8 @@
    ]
   ],
   "content": "",
-  "id": "f994b0f4a500cdd3f49e983aaa51c83af8a513a9aa84afc6c211e2d50ae56294",
-  "sig": "fd538f45e3c3070fa2dc8e6deb82b9558eb48eef94c9d0cc7604cc57820e44bb095b58e972615225cb2e59444cf103d5e963df7a9890788ee21dc90db783d4e6"
+  "id": "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63",
+  "sig": "4c981940ded1fe799478278ae58383f19f2f70666bf2c30f848e64f44d20de0e9c02e4146139eb7c82702240db8e94c3f2101c6c4a4b3c59160bd5404e759768"
  },
  "nsp": {
   "kind": 31725,
@@ -738,10 +734,6 @@
       "main"
      ],
      [
-      "url",
-      "https://prov.example"
-     ],
-     [
       "g",
       "sha256d",
       "24z00"
@@ -759,8 +751,8 @@
      ]
     ],
     "content": "",
-    "id": "f994b0f4a500cdd3f49e983aaa51c83af8a513a9aa84afc6c211e2d50ae56294",
-    "sig": "fd538f45e3c3070fa2dc8e6deb82b9558eb48eef94c9d0cc7604cc57820e44bb095b58e972615225cb2e59444cf103d5e963df7a9890788ee21dc90db783d4e6"
+    "id": "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63",
+    "sig": "4c981940ded1fe799478278ae58383f19f2f70666bf2c30f848e64f44d20de0e9c02e4146139eb7c82702240db8e94c3f2101c6c4a4b3c59160bd5404e759768"
    },
    "deletions": [
     {
@@ -1466,10 +1458,6 @@
       "main"
      ],
      [
-      "url",
-      "https://prov.example"
-     ],
-     [
       "g",
       "sha256d",
       "24z00"
@@ -1491,8 +1479,8 @@
      ]
     ],
     "content": "",
-    "id": "437fd17f6ef5bd3cb0ad0e41c1e1760a6392d4988a04f0462338f67b66826680",
-    "sig": "77136bc5eda65a7b75ef8e1f05af616ab1170c3294c9d3809c52c87e35578501f119ae764795030bb85fb650ee8ba982265975aca709dbdcdfbb0e867f3d6d4a"
+    "id": "36318dd3416174638ff6d9cba9a81262936a7ac58e624f8bcee6127271e7aee2",
+    "sig": "e6ebb17e2886ef261d1dff20b4298c3c7f57d5cb74df084aed88d5dd9ded76083394a122fedc61f84e4e87ee8d00cd8e8ab0a26d03a61005b7fab59d24fb2fb0"
    },
    "valid": true
   },
@@ -1544,10 +1532,6 @@
       "main"
      ],
      [
-      "url",
-      "https://prov.example"
-     ],
-     [
       "g",
       "sha256d",
       "24z00"
@@ -1569,8 +1553,8 @@
      ]
     ],
     "content": "",
-    "id": "89ecf7c78ced97c162592569eebb02c3e286b0d58dedfa7770289b144032827d",
-    "sig": "d39c5f19a7ac468cc90e98e8a42df0613f9f3caecf591b0c7a5be012194aaea18ed96037e1d018012e69a387c070b4b5202134980f066168899b2e78b7eb7c23"
+    "id": "f9a7ad6746223b657d5535b2909ef292193894ee7e6f22edc9b636a5835ea116",
+    "sig": "463f35edf9de92951bbbdc52d7443d315d0e07ce2cb4ee3fdeb34240b144bb2c4ed973d10d173c9fb0cd7bfb68ee34f1ed2a615f8daf831750a50c3d2993721c"
    },
    "valid": false
   },
@@ -1615,5 +1599,189 @@
    "valid": false
   }
  ],
- "expiration_edges_note": "announcements whose expiration tag is at the edges of the rule (one tag, a decimal without leading zeros, at most 2^53 - 1), each valid or not"
+ "expiration_edges_note": "announcements whose expiration tag is at the edges of the rule (one tag, a decimal without leading zeros, at most 2^53 - 1), each valid or not",
+ "provider_url": [
+  {
+   "case": "provider without url: reached at its kind:10050 inbox",
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ]
+    ],
+    "content": "",
+    "id": "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63",
+    "sig": "4c981940ded1fe799478278ae58383f19f2f70666bf2c30f848e64f44d20de0e9c02e4146139eb7c82702240db8e94c3f2101c6c4a4b3c59160bd5404e759768"
+   },
+   "valid": true
+  },
+  {
+   "case": "provider with a url tag (SNP-06 has no HTTP transport)",
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "url",
+      "https://prov.example"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ]
+    ],
+    "content": "",
+    "id": "f994b0f4a500cdd3f49e983aaa51c83af8a513a9aa84afc6c211e2d50ae56294",
+    "sig": "fd538f45e3c3070fa2dc8e6deb82b9558eb48eef94c9d0cc7604cc57820e44bb095b58e972615225cb2e59444cf103d5e963df7a9890788ee21dc90db783d4e6"
+   },
+   "valid": false
+  },
+  {
+   "case": "provider with an empty url tag",
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ],
+     [
+      "url",
+      ""
+     ]
+    ],
+    "content": "",
+    "id": "58084020c5738bd9c0a41dd8cc87d60980e715222fea9bd7bd310e8879db8b1c",
+    "sig": "403aaffc75db6c9922c6bea13ad32e2bf4441babc1bc1b8b9deaafd30670033540ed1b11c9752ad4f9a89ffcb7b34cb520736d8f6a756e15257ae140807d9982"
+   },
+   "valid": false
+  },
+  {
+   "case": "provider with a url tag without a value",
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ],
+     [
+      "url"
+     ]
+    ],
+    "content": "",
+    "id": "ac0f0324ac011dd03f469c908f0d9d90829084e799108e11b7122b5e5fbaef5f",
+    "sig": "d1f79f4ac41656ec85b43821f88eeaac09aec8edc70a8457a6255ef73610a28be880ac9ce0b39d097c708981fbdf36d3ee9a0c78ecb45a4ec83dded1e3f5f202"
+   },
+   "valid": false
+  },
+  {
+   "case": "NSP with its url (SNP-07): valid",
+   "announcement": {
+    "kind": 31725,
+    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "c",
+      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "url",
+      "https://nsp.example"
+     ],
+     [
+      "fee",
+      "10000"
+     ]
+    ],
+    "content": "",
+    "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
+    "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+   },
+   "valid": true
+  }
+ ],
+ "provider_url_note": "a provider announcement has no url (it is reached at its author's kind:10050 inbox relays): one with a url tag is not valid; an NSP keeps its url"
 }

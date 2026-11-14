@@ -21,7 +21,7 @@ def ev(k):
 
 def test_provider_vector():
     p = Provider.from_event(ev("provider"))
-    assert (p.d, p.url, p.max_notes) == ("main", "https://prov.example", 100)
+    assert (p.d, p.max_notes) == ("main", 100) and not hasattr(p, "url")
     assert p.algorithms == (("sha256d", ZBit(24)),) and p.largest("sha256d") == ZBit(24) and p.largest("scrypt") is None
     assert p.price("sha256d") == Price(1, "sat", "sha256d", ZBit(16)) and p.price("scrypt") is None
     assert p.address == V["addresses"]["provider"] == snp03.address(ev("provider"))
@@ -54,7 +54,7 @@ def signed(sk, kind, tags, content=""):
     return sign_event(sk, kind, tags, content, NOW)
 
 
-PROV = [["d", "main"], ["url", "https://prov.example"], ["g", "sha256d", "24z00"], ["max", "100"]]
+PROV = [["d", "main"], ["g", "sha256d", "24z00"], ["max", "100"]]
 
 
 @pytest.mark.parametrize(
@@ -62,19 +62,17 @@ PROV = [["d", "main"], ["url", "https://prov.example"], ["g", "sha256d", "24z00"
     [
         (PROV[1:], "exactly one d"),
         (PROV + [["d", "x"]], "exactly one d"),
-        (PROV[:1] + PROV[2:], "exactly one url"),
-        (PROV + [["url", "https://b.example"]], "exactly one url"),
-        ([PROV[0], ["url", "http://prov.example"]] + PROV[2:], "https"),
-        ([PROV[0], ["url", "https://prov.example/"]] + PROV[2:], "https"),
-        ([PROV[0], ["url", "https://"]] + PROV[2:], "https"),
-        (PROV[:2] + PROV[3:], "at least 1 g"),
-        (PROV[:2] + [["g", "sha256d"]] + PROV[3:], "needs 2"),
-        (PROV[:2] + [["g", "sha256d", "24Z00"]] + PROV[3:], "canonical"),
-        (PROV[:2] + [["g", "blake3", "24z00"]] + PROV[3:], "registry"),
-        (PROV[:3], "exactly one max"),
-        (PROV[:3] + [["max", "010"]], "max is decimal"),
-        (PROV[:3] + [["max", "-1"]], "max is decimal"),
-        (PROV[:3] + [["max", "0"]], "at least 1"),
+        (PROV + [["url", "https://prov.example"]], "no url"),
+        (PROV + [["url", ""]], "no url"),
+        (PROV + [["url"]], "no url"),
+        (PROV[:1] + PROV[2:], "at least 1 g"),
+        (PROV[:1] + [["g", "sha256d"]] + PROV[2:], "needs 2"),
+        (PROV[:1] + [["g", "sha256d", "24Z00"]] + PROV[2:], "canonical"),
+        (PROV[:1] + [["g", "blake3", "24z00"]] + PROV[2:], "registry"),
+        (PROV[:2], "exactly one max"),
+        (PROV[:2] + [["max", "010"]], "max is decimal"),
+        (PROV[:2] + [["max", "-1"]], "max is decimal"),
+        (PROV[:2] + [["max", "0"]], "at least 1"),
         (PROV + [["price", "1", "sat", "scrypt", "16z00"]], "no g tag lists"),
         (PROV + [["price", "1", "sat", "sha256d"]], "needs 4"),
         (PROV + [["price", "x", "sat", "sha256d", "16z00"]], "amount"),
@@ -86,6 +84,26 @@ PROV = [["d", "main"], ["url", "https://prov.example"], ["g", "sha256d", "24z00"
 def test_provider_rules(tags, msg):
     with pytest.raises(AnnouncementError, match=msg):
         Provider.from_event(signed(PROVIDER, 31724, tags))
+
+
+def test_provider_url_vectors():
+    """SNP-03 §Provider: a provider has no url; one with a url tag is not valid. Other kinds keep theirs."""
+    assert V["provider_url"]
+    for c in V["provider_url"]:
+        e = Event.from_dict(c["announcement"])
+        parse = Provider.from_event if e.kind == snp03.PROVIDER_KIND else Nsp.from_event
+        try:
+            parse(e)
+            got = True
+        except AnnouncementError:
+            got = False
+        assert got is c["valid"], c["case"]
+
+
+def test_provider_builds_no_url():
+    p = Provider("main", (("sha256d", ZBit(24)),), 100)
+    assert [t[0] for t in p.to_event(PROVIDER, NOW).tags] == ["d", "g", "max"]
+    assert Provider.from_event(p.to_event(PROVIDER, NOW)) == p
 
 
 def test_provider_extra_tags_ignored_and_aux_allowed():
@@ -103,21 +121,21 @@ def test_signature_and_kind_checked():
 
 def test_provider_builder_rules():
     with pytest.raises(AnnouncementError):
-        Provider("main", "https://p.example", (), 1)
+        Provider("main", (), 1)
     with pytest.raises(AnnouncementError):
-        Provider("main", "https://p.example", (("SHA", ZBit(1)),), 1)
+        Provider("main", (("SHA", ZBit(1)),), 1)
     with pytest.raises(AnnouncementError):
-        Provider("main", "https://p.example", (("sha256d", "1z00"),), 1)
+        Provider("main", (("sha256d", "1z00"),), 1)
     with pytest.raises(AnnouncementError):
-        Provider("main", "https://p.example", (("sha256d", ZBit(1)),), -1)
+        Provider("main", (("sha256d", ZBit(1)),), -1)
     with pytest.raises(AnnouncementError, match="at least 1"):
-        Provider("main", "https://p.example", (("sha256d", ZBit(1)),), 0)
+        Provider("main", (("sha256d", ZBit(1)),), 0)
     with pytest.raises(AnnouncementError, match="no g tag lists"):
-        Provider("main", "https://p.example", (("sha256d", ZBit(1)),), 1, (Price(1, "sat", "scrypt", ZBit(1)),))
+        Provider("main", (("sha256d", ZBit(1)),), 1, (Price(1, "sat", "scrypt", ZBit(1)),))
     with pytest.raises(AnnouncementError):
         Price(-1, "sat", "sha256d", ZBit(1))
     with pytest.raises(AnnouncementError, match="author"):
-        Provider("main", "https://p.example", (("sha256d", ZBit(1)),), 1).address
+        Provider("main", (("sha256d", ZBit(1)),), 1).address
 
 
 NSP = [["d", "main"], ["c", GEN], ["g", "scrypt-aux"], ["url", "https://nsp.example"]]
@@ -198,6 +216,8 @@ def test_url_helpers():
     assert snp03.is_https_url("https://a.example/path") and not snp03.is_https_url("https://a.example/path/")
     assert not snp03.is_https_url("https://a b.example") and not snp03.is_https_url(None)
     assert snp03.is_relay_url("wss://r.example") and not snp03.is_relay_url("ws://r.example") and not snp03.is_relay_url("wss://")
+    assert snp03.is_relay_url("wss://r.example/x") and not snp03.is_relay_url("WSS://r.example") and not snp03.is_relay_url("wss://u@r.example")
+    assert not snp03.is_https_url("HTTPS://a.example") and not snp03.is_https_url("https://u:p@a.example")
     assert snp03.is_decimal("0") and not snp03.is_decimal("00") and not snp03.is_decimal("+1")
 
 
@@ -317,7 +337,7 @@ def test_expiration_round_trip():
     assert back.expiration == NOW + 1000 and not back.is_expired(NOW + 999) and back.is_expired(NOW + 1000)
     assert snp03.is_live(e, [], NOW + 999) and not snp03.is_live(e, [], NOW + 1000)
     p = Provider.from_event(ev("provider"))
-    assert Provider.from_event(Provider(p.d, p.url, p.algorithms, p.max_notes, p.prices, expiration=0).to_event(PROVIDER, NOW)).expiration == 0
+    assert Provider.from_event(Provider(p.d, p.algorithms, p.max_notes, p.prices, expiration=0).to_event(PROVIDER, NOW)).expiration == 0
     for bad in (snp03.MAX_EXPIRATION + 1, -1, True, "1"):
         with pytest.raises(AnnouncementError):
             Pay(GEN, (Destination("lightning", "alice@ln.example"),), expiration=bad)

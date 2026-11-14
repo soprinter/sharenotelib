@@ -120,7 +120,7 @@ def _provider(ev: Mapping[str, Any]) -> Obj:
         p = snp03.Provider.from_event(_event(ev))
     except snp03.AnnouncementError:
         return {"valid": False}
-    return {"valid": True, "address": p.address, "url": p.url, "max": p.max_notes,
+    return {"valid": True, "address": p.address, "max": p.max_notes,
             "g": [[a, str(z)] for a, z in p.algorithms],
             "price": [[str(pr.amount), pr.unit, pr.algorithm, str(pr.zbit)] for pr in p.prices]}
 
@@ -167,7 +167,8 @@ def _withdrawal(ev: Mapping[str, Any], deletions: list, now: int) -> Obj:
 def snp03_file(v: Mapping[str, Any]) -> Obj:
     return {"provider": _provider(v["provider"]), "nsp": _nsp(v["nsp"]), "pay": _pay(v["pay"]), "pay_lightning": _pay(v["pay_lightning"]),
             "withdrawal": [{"case": c["case"], **_withdrawal(c["announcement"], c["deletions"], c["now"])} for c in v["withdrawal"]],
-            "expiration_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["expiration_edges"]]}
+            "expiration_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["expiration_edges"]],
+            "provider_url": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["provider_url"]]}
 
 
 # ------------------------------------------------------------------------------------------------ snp04
@@ -247,48 +248,125 @@ def snp05_file(v: Mapping[str, Any]) -> Obj:
 # ------------------------------------------------------------------------------------------------ snp06
 
 
-def _delivery_check(d: snp06.Delivery, raw: bytes) -> Union[int, str, None]:
-    """The failing delivery check, None when the note passes and counts, ``"filled"`` when it passes after ``count``
-    passing notes."""
-    [(_, failed)] = d.receive([raw])
-    if failed is not None:
-        return int(failed)
-    key = snp01.verify(raw, d.registry).note.key
-    return None if any(n.key == key for n in d.counted) else "filled"
+def _terms(ev: Mapping[str, Any]) -> snp06.Terms:
+    return snp06.Terms.of(snp03.Provider.from_event(_event(ev)))
+
+
+def _check_out(res: snp06.NoteResult) -> Union[int, str, None]:
+    """A delivery result as the vectors write it: the failing check (1–4), ``"filled"``, or None when counted."""
+    return int(res) if isinstance(res, snp06.DeliveryCheck) else res
+
+
+def _decision(d: snp06.Decision) -> Obj:
+    return {"action": d.action.value, "reason": d.reason.value if d.reason else None}
+
+
+def _message(m: snp06.Message) -> Obj:
+    if isinstance(m, snp06.Quote):
+        return {"kind": snp06.QUOTE_KIND, "e": m.order, "invoice": m.invoice, "expiration": m.expiration}
+    out: Obj = {"kind": snp06.STATUS_KIND, "e": m.order, "state": m.state.value, "notes": list(m.notes)}
+    if m.reason is not None:
+        out["reason"] = m.reason.value
+    return out
+
+
+def _quote_out(check: Callable[[], Any]) -> Obj:
+    try:
+        check()
+        return {"pay": True, "reason": None}
+    except snp06.QuoteRejected as e:
+        return {"pay": False, "reason": e.reason.value}
+
+
+def _provider_step(p: snp06.Provider, i: Mapping[str, Any]) -> list:
+    kind, now = i["kind"], i["now"]
+    if kind == "order":
+        got = p.receive(_rumor(i["rumor"]), now, lambda d: i.get("invoice") or "")
+    elif kind == "paid":
+        got = p.paid(i["order"], now)
+    elif kind == "start":
+        got = p.start(i["order"], now)
+    elif kind == "mined":
+        got = p.mined(i["order"], bytes.fromhex(i["record"]), now)
+    elif kind == "stop":
+        got = p.stop(i["order"], snp06.Reason(i["reason"]), now)
+    elif kind == "tick":
+        got = p.expire(now)
+    elif kind == "forget":
+        p.forget(now)
+        got = []
+    else:
+        raise SharenoteError(f"step kind {kind!r}")
+    return [_message(m) for m in got]
+
+
+def _customer_step(c: snp06.Customer, i: Mapping[str, Any]) -> Optional[Obj]:
+    kind = i["kind"]
+    if kind == "quote":
+        out = _quote_out(lambda: c.quote(_rumor(i["rumor"]), i["now"]))
+        if out["reason"] is None:
+            del out["reason"]
+        return {**out, "state": c.phase.value}
+    if kind == "paid":
+        c.paid()
+        return {"state": c.phase.value}
+    res = c.status(_rumor(i["rumor"]))
+    if res is None:
+        return None
+    m: Obj = {"state": res.phase.value, "checks": [_check_out(r) for _, r in res.notes]}
+    if res.reason is not None:
+        m["reason"] = res.reason.value
+    return m
 
 
 def snp06_file(v: Mapping[str, Any]) -> Obj:
-    provider = snp03.Provider.from_event(_event(v["announcement"]))
-    order = snp06.Order.from_json(v["order"])
+    main, free = _terms(v["announcement"]), _terms(v["announcement_free"])
+    provider = v["provider"]
+    o = snp06.Order.from_rumor(_rumor(v["order"]))
     try:
-        snp06.check_order(order, provider)
+        o.validate(provider, {"main": main})
         valid = True
     except snp06.OrderRefused:
         valid = False
-    price = provider.price(order.g)
-    cost = snp06.order_cost(price, order.z, order.count) if price else None
+    cap = main.cap(o)
+    order = {"id": o.id, "valid": valid, "cost": cap[0] if cap else None, "unit": cap[1] if cap else None}
+    services = {"main": main, "free": free}
+    decisions = [{"case": c["case"], **_decision(snp06.decide(_rumor(c["rumor"]), c["now"], provider, services))}
+                 for c in v["decisions"]]
+    ps = v["provider_script"]
+    p = snp06.Provider(provider, services, ps["max_open"] or None, ps["quote_ttl"])
+    p_steps = [{"case": s["case"], "messages": _provider_step(p, s["input"])} for s in ps["steps"]]
+    quotes = []
+    for c in v["quotes"]:
+        t = _terms(c["announcement"])
+        res = _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), o, t, c["now"], c["margin"], c["network"], c["paid_before"]))
+        quotes.append({"case": c["case"], **res})
+    statuses = [{"case": c["case"], "valid": _status_valid(c["rumor"])} for c in v["statuses"]]
+    cs = v["customer_script"]
     received: set = set()
-    d = snp06.Delivery(order, received)
+    customers = {name: snp06.Customer(snp06.Order.from_rumor(_rumor(r)), main, received, cs["network"], cs["margin"])
+                 for name, r in cs["orders"].items()}
+    c_steps = [{"case": s["case"], "result": _customer_step(customers[s["order"]], s["input"])} for s in cs["steps"]]
+    d_received: set = set()
+    d = snp06.Delivery(o, d_received)
     delivered = []
     for c in v["delivered"]:
         raw = bytes.fromhex(c["record"])
-        check = _delivery_check(d, raw)
-        delivered.append({"passes": check is None, "H": snp01.verify(raw, REGISTRY).h.hex() if check is None else None})  # type: ignore[union-attr]
-    rejected = []
-    for c in v["rejected"]:
-        fresh = snp06.Delivery(dataclasses.replace(order, count=10), received)
-        rejected.append({"case": c["case"], "check": _delivery_check(fresh, bytes.fromhex(c["record"]))})
-    bodies = [{"case": c["case"], "valid": _order_body_valid(c["body"], provider)} for c in v.get("order_bodies", [])]
-    return {"order": {"valid": valid, "cost": cost, "unit": price.unit if price else None}, "delivered": delivered, "rejected": rejected,
-            "order_bodies": bodies}
+        passes = d.check(raw) is None
+        out = snp01.verify(raw, REGISTRY)
+        delivered.append({"passes": passes, "H": (out.h if out.ok and out.h else bytes(32)).hex()})
+    o10 = dataclasses.replace(o, count=10)
+    rejected = [{"case": c["case"], "check": _check_out(snp06.Delivery(o10, d_received).check(bytes.fromhex(c["record"])))}
+                for c in v["rejected"]]
+    return {"order": order, "decisions": decisions, "provider_script": p_steps, "quotes": quotes, "statuses": statuses,
+            "customer_script": c_steps, "delivered": delivered, "rejected": rejected}
 
 
-def _order_body_valid(body: str, provider: snp03.Provider) -> bool:
-    """An order body as sent: parsed (``count`` a JSON integer as written: ``int``, not ``float``) and checked."""
+def _status_valid(r: Mapping[str, Any]) -> bool:
     try:
-        snp06.check_order(snp06.Order.from_json(json.loads(body)), provider)
+        snp06.Status.from_rumor(_rumor(r))
         return True
-    except (ValueError, snp06.OrderRefused, SharenoteError):
+    except snp06.InvalidStatus:
         return False
 
 
@@ -542,8 +620,18 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
         return {"counts": snp04.counts_for_reward(offer, c["first_seen"], c["published"])}
     if kind == "delivery":
         received: set = set()
-        ds = [snp06.Delivery(snp06.Order.from_json(o), received) for o in c["orders"]]
-        return {"checks": [_delivery_check(ds[x["order"]], bytes.fromhex(x["record"])) for x in c["deliveries"]]}
+        ds = [snp06.Delivery(snp06.Order.from_rumor(_rumor(o)), received) for o in c["orders"]]
+        return {"checks": [_check_out(ds[x["order"]].check(bytes.fromhex(x["record"]))) for x in c["deliveries"]]}
+    if kind == "order_decision":
+        ann = _event(c["announcement"])
+        p = snp03.Provider.from_event(ann)
+        return _decision(snp06.decide(_rumor(c["rumor"]), c["now"], ann.pubkey, {p.d: snp06.Terms.of(p)}))
+    if kind == "order_quote":
+        o = snp06.Order.from_rumor(_rumor(c["order"]))
+        t = _terms(c["announcement"])
+        return _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), o, t, c["now"], c["margin"], c["network"], c["paid_before"]))
+    if kind == "order_status":
+        return {"valid": _status_valid(c["rumor"])}
     if kind == "status":
         try:
             snp08.Status.from_rumor(_rumor(c["rumor"]))

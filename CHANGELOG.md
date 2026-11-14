@@ -4,6 +4,53 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0] - 2026-11-14
+
+Follows snps SNP-06 Mining Providers over relays only and SNP-03 §Provider without `url` (M13.1;
+`vectors/snp06.json` rewritten, `vectors/snp03.json` gains `provider_url`): an order is a `kind:1724` rumor from the
+ordering key to the provider, answered with a `kind:1725` quote (a BOLT11 invoice) and `kind:1731` statuses, all
+NIP-59 gift wraps to the recipient's `kind:10050` inbox relays. The HTTP transport is gone. Byte-identical outcomes
+with go-sharenote on every vector file and the parity harness's cases.
+
+### Removed (breaking)
+
+- The SNP-06 HTTP transport: `order_request`, `parse_response`, `Accepted`, `Refused`, `PaymentDue`, `should_pay`,
+  the 402 `Quote` and `QuoteBook`, `OrderView`, the JSON `Order` body (`to_json`, `from_json`, `body`, `terms`),
+  `is_order_id`, `Code`, `check_order`, `order_cost` and the old `Status` enum. The NIP-98 helpers stay in `nostr`
+  (SNP-07 and SNP-09 use them).
+- `snp03.Provider.url`: a provider has no `url` (it is reached at its author's inbox relays); `Provider.from_event`
+  refuses an announcement with a `url` tag and `tags()` writes none. `Provider(d, algorithms, max_notes, ...)`.
+
+### Added
+
+- `snp06.ORDER_KIND`, `QUOTE_KIND`, `STATUS_KIND` (1724, 1725, 1731), `MAX_BINDING`, `MAX_NUMBER` (2^53 − 1),
+  `KEEP` (30 days), `parse_number`, `expiration`, `Reason` (the 12 failed reasons, `REFUSALS` the 9 refusals in
+  check order), `State` / `FINAL`.
+- `snp06.Order` — the order rumor: `rumor()`, `from_rumor()` (check 1: `OrderDropped` for another kind or no valid
+  `expiration`, `OrderRefused` `invalid-tag`), `validate(provider, services)` (checks 2–8), `check_terms`, `id` (the
+  rumor id), `provider`, `identity_key`, `binding_bytes`; `binding` None is unbound, an empty `b` is
+  `invalid-binding` at check 7.
+- `snp06.Terms` (`of(announcement)`, `cap(order)`) and `snp06.cost(amount, count, z, price_z)`.
+- `snp06.Quote` (`rumor`, `from_rumor`), `check_quote(rumor, order, terms, now, margin, network, paid_before)` —
+  the customer's checks before paying, raising `QuoteRejected` with a `QuoteReason` (`not-for-order`, `invalid`,
+  `paid-before`, `expiring`, `invoice`, `unit`, `over-cap`) — and `cap_msat`.
+- `snp06.Status` (`rumor`, `rumors(max_bytes)` splitting into `part`s, `from_rumor`, `records`).
+- `snp06.decide(...)` — pure: what a provider does with one received rumor (`Action` drop, repeat, refuse, quote,
+  take, in a `Decision`) — and `snp06.Provider`, the order book: `receive` (an `issue` callback makes the invoice;
+  `InvoiceError` when it fails), `paid`, `start`, `mined`, `stop`, `expire`, `forget`, `get`, `open_orders`.
+- `snp06.Customer` — one order seen by its customer: `quote`, `paid`, `status` (a `StatusResult`), `phase`
+  (`Phase`), `reason`, `passed`.
+- `snp06.send` / `send_with` — gift-wrap a rumor carrying its `expiration` on the wrap.
+- `vectors_cli`: the new `snp06.json` outcomes, `provider_url` of `snp03.json`, and the `order_decision`,
+  `order_quote` and `order_status` case kinds; `delivery` takes order rumors.
+
+### Changed
+
+- `snp06.Delivery(order, received)` checks one note at a time with `check(raw)`: None when counted, the failing
+  `DeliveryCheck`, or `FILLED`; a record listed again keeps its first result.
+- `snp03.is_relay_url` and `is_https_url` require the scheme written in lowercase (`WSS://` is not a relay URL) and
+  no user info, as go-sharenote does.
+
 ## [5.1.0] - 2026-11-14
 
 Follows snps SNP-03 §Withdrawal (M5.3a; `vectors/snp03.json` gains `withdrawal` and `expiration_edges`): an author

@@ -10,7 +10,7 @@ snp02      Z-Chain                         ``-aux`` algorithms, z-chain hash, sl
 snp03      Announcement                    provider, NSP and pay announcements
 snp04      Work Offer                      offers, answering checks, contributions
 snp05      Payout Receipts                 receipts with ``n`` tags, audit, destination requests
-snp06      Mining Providers                orders, cost, quotes, delivery checks
+snp06      Mining Providers                order/quote/status rumors, order book, customer, delivery checks
 snp07      Node Service Providers          templates, jobs, client checks (gRPC stubs optional)
 snp08      Ask                             ask/status/report rumors, the rig state machine
 snp09      Access Paid in Work             price header, binding, caller proof, service checks, epochs

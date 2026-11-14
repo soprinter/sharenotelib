@@ -1,242 +1,452 @@
-"""SNP-06: orders, cost, quotes, responses, order views and delivery checks."""
-import json
+"""SNP-06 Mining Providers over relays: order, quote and status rumors, the provider's decisions and order book, the
+customer's quote checks and view of an order, and the delivery checks."""
+import dataclasses
 
 import pytest
 from hypothesis import given, strategies as st
 
-from sharenotelib import nostr, snp01, snp06
+from sharenotelib import giftwrap, snp01, snp06
 from sharenotelib.nostr import Event
 from sharenotelib.snp01 import Record, ZBit
-from sharenotelib.snp03 import Price, Provider
-from sharenotelib.snp06 import Accepted, Code, Delivery, DeliveryCheck, Order, OrderRefused, PaymentDue, QuoteBook, Refused
+from sharenotelib.snp03 import Price, Provider as Announcement
+from sharenotelib.snp06 import (
+    Action,
+    Customer,
+    Delivery,
+    DeliveryCheck,
+    Order,
+    OrderDropped,
+    OrderRefused,
+    Phase,
+    Provider,
+    Quote,
+    QuoteReason,
+    QuoteRejected,
+    Reason,
+    State,
+    Status,
+    Terms,
+)
 
-from conftest import ALICE, BOB, NOW, pk, vector
+from conftest import ALICE, BOB, MALLORY, NOW, PROVIDER, pk, vector
 
 V = vector("snp06.json")
-ANN = Provider.from_event(Event.from_dict(V["announcement"]))
-ORDER = Order.from_json(V["order"])
+P = V["provider"]
+A = pk(ALICE).hex()
+
+
+def rumor(d) -> Event:
+    """A vector rumor, its id computed."""
+    return giftwrap.rumor(d["pubkey"], d["kind"], d["tags"], d["content"], d["created_at"])
+
+
+def terms(ev) -> Terms:
+    return Terms.of(Announcement.from_event(Event.from_dict(ev)))
+
+
+MAIN, FREE = terms(V["announcement"]), terms(V["announcement_free"])
+SERVICES = {"main": MAIN, "free": FREE}
+ORDER = Order.from_rumor(rumor(V["order"]))
+
+
+def message(m) -> dict:
+    """A provider message as the vectors write it."""
+    if isinstance(m, Quote):
+        return {"kind": 1725, "e": m.order, "invoice": m.invoice, "expiration": m.expiration}
+    out = {"kind": 1731, "e": m.order, "state": m.state.value, "notes": list(m.notes)}
+    if m.reason is not None:
+        out["reason"] = m.reason.value
+    return out
+
+
+def result(r):
+    return None if r is None else int(r) if isinstance(r, DeliveryCheck) else r
 
 
 # ------------------------------------------------------------------------------------------------ vectors
 
 
-def test_vector_announcement_and_order():
-    assert V["announcement_signature_valid"] and nostr.verify_event(Event.from_dict(V["announcement"]))
-    assert ORDER == Order("sha256d", ZBit(12), pk(ALICE).hex(), "ab" * 32, 3)
-    assert ORDER.to_json() == V["order"]
-    snp06.check_order(ORDER, ANN)
+def test_vector_order_and_cost():
+    assert ORDER.id == V["order_id"] == V["order"]["id"]
+    assert ORDER.rumor().to_dict() == V["order"]  # the builder writes the same rumor
+    assert (ORDER.provider, ORDER.g, ORDER.z, ORDER.identity, ORDER.binding, ORDER.count) == (P, "sha256d", ZBit(12), A, "ab" * 32, 3)
+    ORDER.validate(P, {"main": MAIN})
+    assert MAIN.cap(ORDER) == (V["cost"]["amount"], V["cost"]["unit"]) == (1, "sat")
 
 
-def test_vector_cost():
-    c = V["cost"]
-    assert snp06.order_cost(ANN.price("sha256d"), ORDER.z, ORDER.count) == c["amount"] == 1 and c["unit"] == "sat"
+def test_vector_decisions():
+    assert V["decisions"]
+    for c in V["decisions"]:
+        d = snp06.decide(rumor(c["rumor"]), c["now"], P, SERVICES)
+        assert {"action": d.action.value, "reason": d.reason.value if d.reason else None} == c["expect"], c["case"]
+
+
+def test_vector_provider_script():
+    s = V["provider_script"]
+    p = Provider(P, {k: SERVICES[k] for k in s["services"]}, s["max_open"], s["quote_ttl"])
+    for step in s["steps"]:
+        i, now = step["input"], step["input"]["now"]
+        kind = i["kind"]
+        if kind == "order":
+            got = p.receive(rumor(i["rumor"]), now, lambda d: i["invoice"])
+        elif kind == "paid":
+            got = p.paid(i["order"], now)
+        elif kind == "start":
+            got = p.start(i["order"], now)
+        elif kind == "mined":
+            got = p.mined(i["order"], bytes.fromhex(i["record"]), now)
+        elif kind == "stop":
+            got = p.stop(i["order"], Reason(i["reason"]), now)
+        elif kind == "tick":
+            got = p.expire(now)
+        else:
+            assert kind == "forget"
+            got = p.forget(now) or []
+        assert [message(m) for m in got] == step["expect"], step["case"]
+        for m in got:  # every message is a valid rumor of its kind, from the provider
+            r = m.rumor()
+            assert r.pubkey == P and type(m).from_rumor(r) == m
+
+
+def test_vector_quotes():
+    assert V["quotes"]
+    for c in V["quotes"]:
+        try:
+            q = snp06.check_quote(rumor(c["quote"]), ORDER, terms(c["announcement"]), c["now"], c["margin"], c["network"], c["paid_before"])
+            got = {"pay": True, "reason": None}
+            assert q.order == ORDER.id
+        except QuoteRejected as e:
+            got = {"pay": False, "reason": e.reason.value}
+        assert got == c["expect"], c["case"]
+
+
+def test_vector_statuses():
+    assert V["statuses"]
+    for c in V["statuses"]:
+        try:
+            s = Status.from_rumor(rumor(c["rumor"]))
+            assert s.rumor().id == rumor(c["rumor"]).id  # round trip
+            valid = True
+        except snp06.InvalidStatus:
+            valid = False
+        assert valid is c["valid"], c["case"]
+
+
+def test_vector_customer_script():
+    s = V["customer_script"]
+    received = set()
+    customers = {k: Customer(Order.from_rumor(rumor(r)), MAIN, received, s["network"], s["margin"]) for k, r in s["orders"].items()}
+    for step in s["steps"]:
+        c, i = customers[step["order"]], step["input"]
+        if i["kind"] == "quote":
+            try:
+                c.quote(rumor(i["rumor"]), i["now"])
+                got = {"pay": True, "state": c.phase.value}
+            except QuoteRejected as e:
+                got = {"pay": False, "reason": e.reason.value, "state": c.phase.value}
+        elif i["kind"] == "paid":
+            c.paid()
+            got = {"state": c.phase.value}
+        else:
+            res = c.status(rumor(i["rumor"]))
+            got = None if res is None else {"state": res.phase.value, "checks": [result(r) for _, r in res.notes]}
+            if res is not None and res.reason is not None:
+                got["reason"] = res.reason.value
+        assert got == step["expect"], step["case"]
+    o = customers["O"]
+    assert o.phase is Phase.DONE and [n.h.hex() for n in o.passed] == [d["H"] for d in V["delivered"]]
 
 
 def test_vector_delivery():
-    d = Delivery(ORDER)
-    res = d.receive(bytes.fromhex(n["record"]) for n in V["delivered"])
-    assert [r for _, r in res] == [None] * 3 and d.complete
+    received = set()
+    d = Delivery(ORDER, received)
+    assert [d.check(bytes.fromhex(n["record"])) for n in V["delivered"]] == [None] * 3 and d.complete
     assert [n.h.hex() for n in d.counted] == [n["H"] for n in V["delivered"]]
     for c in V["rejected"]:
-        failed, _ = d.check(bytes.fromhex(c["record"]))
-        assert failed == c["check"] and not c["passes"], c["case"]
+        fresh = Delivery(dataclasses.replace(ORDER, count=10), received)
+        assert result(fresh.check(bytes.fromhex(c["record"]))) == c["check"] and not c["passes"], c["case"]
 
 
-# ------------------------------------------------------------------------------------------------ order
+# ------------------------------------------------------------------------------------------------ the order
 
 
-@pytest.mark.parametrize(
-    "change, code",
-    [
-        (dict(identity="00" * 32), Code.INVALID_IDENTITY),
-        (dict(identity="AB" * 32), Code.INVALID_IDENTITY),
-        (dict(identity=5), Code.INVALID_IDENTITY),
-        (dict(binding="abc"), Code.INVALID_BINDING),
-        (dict(binding="AB"), Code.INVALID_BINDING),
-        (dict(binding="00" * 1025), Code.INVALID_BINDING),
-        (dict(binding=1), Code.INVALID_BINDING),
-        (dict(relays=["https://r.example"]), Code.INVALID_RELAYS),
-        (dict(relays="wss://r.example"), Code.INVALID_RELAYS),
-        (dict(count=0), Code.COUNT_OUT_OF_RANGE),
-        (dict(count=1.0), Code.COUNT_OUT_OF_RANGE),
-        (dict(count=True), Code.COUNT_OUT_OF_RANGE),
-        (dict(g=5), Code.UNKNOWN_ALGORITHM),
-        (dict(quote="bad quote"), Code.UNKNOWN_QUOTE),
-        (dict(quote=7), Code.UNKNOWN_QUOTE),
-        (dict(z="12Z00"), None),
-    ],
-)
-def test_order_body_refusals(change, code):
-    with pytest.raises(OrderRefused) as e:
-        Order.from_json({**V["order"], **change})
-    assert e.value.code == code
-    assert e.value.body()["error"] and ("code" in e.value.body()) is (code is not None)
+def order(**kw) -> Order:
+    f = dict(customer=A, created_at=NOW, service=f"31724:{P}:main", version=V["announcement"]["id"], g="sha256d", z=ZBit(12),
+             identity=A, count=3, expiration=NOW + 3600, binding="ab" * 32)
+    f.update(kw)
+    return Order(**f)
 
 
-def test_order_body_shape():
-    with pytest.raises(OrderRefused):
-        Order.from_json([])
-    with pytest.raises(OrderRefused, match="missing count"):
-        Order.from_json({k: v for k, v in V["order"].items() if k != "count"})
-    full = Order.from_json({**V["order"], "binding": "", "relays": ["wss://r.example"], "quote": "q7"})
-    assert full.to_json()["relays"] == ["wss://r.example"] and full.quote == "q7" and full.binding == ""
-    assert json.loads(full.body()) == full.to_json()
+def refusal(o: Order):
+    try:
+        o.validate(P, SERVICES)
+    except OrderRefused as e:
+        return e.reason
+    return None
 
 
-@pytest.mark.parametrize(
-    "change, code",
-    [(dict(g="scrypt"), Code.UNKNOWN_ALGORITHM), (dict(z="25z00"), Code.Z_TOO_LARGE), (dict(count=101), Code.COUNT_OUT_OF_RANGE)],
-)
-def test_check_order_against_announcement(change, code):
-    with pytest.raises(OrderRefused) as e:
-        snp06.check_order(Order.from_json({**V["order"], **change}), ANN)
-    assert e.value.code is code
-    snp06.check_order(Order.from_json({**V["order"], "z": "24z00", "count": 100}), ANN)
+def test_order_round_trip():
+    o = order(relays=("wss://r.example",), binding=None)
+    r = o.rumor()
+    back = Order.from_rumor(r)
+    assert back == o and back.id == o.id == r.id and back.binding is None
+    assert [t[0] for t in r.tags] == ["a", "e", "g", "z", "identity", "count", "relay", "expiration"]
+    with_unknown = giftwrap.rumor(A, 1724, [list(t) for t in r.tags] + [["t", "x"]], "", NOW)
+    assert Order.from_rumor(with_unknown).id == with_unknown.id != o.id  # the id is the rumor's, unknown tags included
+
+
+def test_order_binding_edges():
+    assert refusal(order(binding=None)) is None and order(binding=None).binding_bytes() == b""
+    assert refusal(order(binding="")) is Reason.INVALID_BINDING  # an empty b is not unbound: check 7
+    r = order(binding="").rumor()
+    assert Order.from_rumor(r).binding == "" and refusal(Order.from_rumor(r)) is Reason.INVALID_BINDING
+    assert refusal(order(binding="cd" * 1024)) is None and refusal(order(binding="cd" * 1025)) is Reason.INVALID_BINDING
+
+
+def test_order_checks_in_order():
+    # identity, binding and relays all bad: the first failing check answers
+    bad = order(identity="00" * 32, binding="abc", relays=("https://r.example",))
+    assert refusal(bad) is Reason.INVALID_IDENTITY
+    assert refusal(dataclasses.replace(bad, identity=A)) is Reason.INVALID_BINDING
+    assert refusal(dataclasses.replace(bad, identity=A, binding=None)) is Reason.INVALID_RELAYS
+    assert refusal(order(g="scrypt", z=ZBit(30), count=0)) is Reason.UNKNOWN_ALGORITHM
+    assert refusal(order(z=ZBit(30), count=0)) is Reason.Z_TOO_LARGE
+    assert refusal(order(count=0)) is Reason.COUNT_OUT_OF_RANGE
+    assert refusal(order(service=f"31724:{P}:main:extra")) is Reason.UNKNOWN_SERVICE  # d is "main:extra"
+    assert refusal(order(relays=("WSS://r.example",))) is Reason.INVALID_RELAYS
+    assert refusal(order(relays=("wss://u@r.example",))) is Reason.INVALID_RELAYS
+
+
+def test_order_parse_errors():
+    with pytest.raises(OrderDropped):
+        Order.from_rumor(giftwrap.rumor(A, 1728, order().tags(), "", NOW))
+    no_exp = [t for t in order().tags() if t[0] != "expiration"]
+    with pytest.raises(OrderDropped):
+        Order.from_rumor(giftwrap.rumor(A, 1724, no_exp, "", NOW))
+    for tags in (no_exp[1:] + [["expiration", "1"]], order().tags() + [["count", "3"]], order().tags() + [["e"]]):
+        with pytest.raises(OrderRefused) as e:
+            Order.from_rumor(giftwrap.rumor(A, 1724, tags, "", NOW))
+        assert e.value.reason is Reason.INVALID_TAG
+
+
+def test_parse_number():
+    assert snp06.parse_number(str(2**53 - 1)) == 2**53 - 1
+    for bad in (str(2**53), "01", "+1", "-1", "", " 1", "1.0", None, 1, "9" * 40):
+        assert snp06.parse_number(bad) is None
 
 
 def test_cost_examples():
-    p = Price(1, "sat", "sha256d", ZBit(16))
-    assert snp06.order_cost(p, ZBit(12), 3) == 1  # ceil(3 · 2^140 / 2^144)
-    assert snp06.order_cost(p, ZBit(16), 3) == 3
-    assert snp06.order_cost(p, ZBit(20), 1) == 16
+    assert snp06.cost(1, 3, ZBit(12), ZBit(16)) == 1  # ceil(3 · 2^140 / 2^144)
+    assert snp06.cost(1, 3, ZBit(16), ZBit(16)) == 3
+    assert snp06.cost(1, 1, ZBit(20), ZBit(16)) == 16
+    assert snp06.cost(0, 100, ZBit(24), ZBit(16)) == 0
 
 
 @given(st.integers(1, 10**6), st.integers(1, 100), st.integers(1, 60), st.integers(0, 99), st.integers(1, 60))
 def test_cost_is_ceiling(amount, count, z, cc, pz):
-    p = Price(amount, "sat", "sha256d", ZBit(pz))
-    c = snp06.order_cost(p, ZBit(z, cc), count)
+    c = snp06.cost(amount, count, ZBit(z, cc), ZBit(pz))
     exact = amount * count * ZBit(z, cc).weight
-    assert (c - 1) * p.zbit.weight < exact <= c * p.zbit.weight
+    assert (c - 1) * ZBit(pz).weight < exact <= c * ZBit(pz).weight
 
 
-def test_order_request_auth():
-    body, hdr = snp06.order_request(ALICE, "https://prov.example", ORDER, NOW)
-    ev = nostr.decode_auth_event(hdr)
-    nostr.check_http_auth(ev, "https://prov.example/orders", "POST", NOW, payload=body)
+def test_terms_of_announcement():
+    t = Terms.of(Announcement("x", (("sha256d", ZBit(20)), ("sha256d", ZBit(24))), 5, (Price(7, "usd", "sha256d", ZBit(16)),)))
+    assert t.largest == {"sha256d": ZBit(24)} and t.max_notes == 5 and t.cap(order(count=1, z=ZBit(16))) == (7, "usd")
+    assert Terms({"sha256d": ZBit(24)}, 5).cap(order()) is None
 
 
-# ------------------------------------------------------------------------------------------------ responses, quotes
+# ------------------------------------------------------------------------------------------------ decide, the order book
 
 
-def test_parse_responses():
-    assert snp06.parse_response(202, {"order": "abc_-1"}) == Accepted("abc_-1")
-    assert snp06.parse_response(400, {"error": "no", "code": "z-too-large"}) == Refused("no", "z-too-large")
-    assert snp06.parse_response(400, {"error": "no"}) == Refused("no")
-    assert snp06.parse_response(402, {"amount": "1", "unit": "sat", "quote": "q7"}) == PaymentDue(1, "sat", "q7")
-    assert snp06.parse_response(402, {"amount": "1", "unit": "sat", "quote": "q7", "expires": NOW}).expires == NOW
-    for status, body in [(202, {"order": "x" * 65}), (202, {}), (400, {}), (402, {"amount": 1, "unit": "sat", "quote": "q"}),
-                         (402, {"amount": "1", "unit": "sat", "quote": "q", "expires": "1"}), (500, {})]:
-        with pytest.raises(snp06.SharenoteError):
-            snp06.parse_response(status, body)
+def test_decide_edges():
+    r = order().rumor()
+    assert snp06.decide(r, NOW, P, SERVICES).action is Action.QUOTE
+    assert snp06.decide(r, NOW, P, SERVICES, held=True).action is Action.REPEAT
+    assert snp06.decide(r, NOW + 3600, P, SERVICES, held=True).action is Action.REPEAT  # held: answered after expiration
+    busy = snp06.decide(r, NOW, P, SERVICES, open_orders=2, max_open=2)
+    assert (busy.action, busy.reason, busy.order) == (Action.REFUSE, Reason.BUSY, ORDER)
+    # a malformed order received at its expiration is dropped, not refused (§Expiration comes first)
+    expired_bad = giftwrap.rumor(A, 1724, [t for t in order(expiration=NOW).tags() if t[0] != "a"], "", NOW)
+    assert snp06.decide(expired_bad, NOW, P, SERVICES).action is Action.DROP
+    assert snp06.decide(expired_bad, NOW - 1, P, SERVICES).reason is Reason.INVALID_TAG
+    q = snp06.decide(r, NOW, P, SERVICES)
+    assert (q.cap, q.unit) == (1, "sat")
+    free = snp06.decide(order(service=f"31724:{P}:free", count=1).rumor(), NOW, P, SERVICES)
+    assert (free.action, free.cap) == (Action.TAKE, 0)
+    unpriced = snp06.decide(r, NOW, P, {"main": Terms({"sha256d": ZBit(24)}, 100)})
+    assert (unpriced.action, unpriced.cap, unpriced.unit) == (Action.QUOTE, None, None)
 
 
-def test_should_pay():
-    due = PaymentDue(1, "sat", "q7")
-    assert snp06.should_pay(due, ANN, ORDER, NOW)
-    assert not snp06.should_pay(PaymentDue(2, "sat", "q7"), ANN, ORDER, NOW)  # above the cap
-    assert not snp06.should_pay(PaymentDue(1, "msat", "q7"), ANN, ORDER, NOW)  # another unit
-    assert not snp06.should_pay(PaymentDue(1, "sat", "q7", NOW + 30), ANN, ORDER, NOW)  # close to expiry
-    assert snp06.should_pay(PaymentDue(1, "sat", "q7", NOW + 300), ANN, ORDER, NOW)
-    unpriced = Provider("main", "https://p.example", (("sha256d", ZBit(24)),), 100)
-    assert snp06.should_pay(PaymentDue(10**9, "eur", "q"), unpriced, ORDER, NOW)
+def test_provider_invoice_failure_does_not_hold():
+    p = Provider(P, SERVICES, quote_ttl=10)
+    first = order(created_at=NOW - 1).rumor()
+    assert p.receive(first, NOW, lambda d: "lnbc10n1x")[0].expiration == NOW + 10
+
+    def fail(d):
+        raise RuntimeError("wallet down")
+
+    with pytest.raises(snp06.InvoiceError) as e:
+        p.receive(order().rumor(), NOW + 10, fail)
+    assert [m.reason for m in e.value.messages] == [Reason.UNPAID]  # the first quote expired before
+    assert p.get(order().id) is None and p.open_orders == 0
+    seen = []
+    out = p.receive(order().rumor(), NOW + 11, lambda d: seen.append(d) or "lnbc10n1y")
+    assert [type(m) for m in out] == [Quote] and seen[0].cap == 1 and p.get(order().id).quote.invoice == "lnbc10n1y"
 
 
-def test_worked_example_quote_flow():
-    """SNP-06 §Worked example: 402 q7; pay; same 202 forever; count 4 → quote-mismatch."""
-    book = QuoteBook()
-    key = pk(ALICE).hex()
-    q = book.issue("q7", key, ORDER, 1, "sat")
-    assert q.due() == PaymentDue(1, "sat", "q7")
-    resend = Order.from_json({**V["order"], "quote": "q7"})
-    assert book.answer(key, resend, NOW) == (402, {"amount": "1", "unit": "sat", "quote": "q7"})  # not yet matched
-    book.settle("q7", "order-1")
-    assert book.answer(key, resend, NOW) == (202, {"order": "order-1"})
-    assert book.answer(key, resend, NOW + 10**9) == (202, {"order": "order-1"})  # a paid quote never expires
-    book.settle("q7", "order-2")
-    assert book.answer(key, resend, NOW) == (202, {"order": "order-1"})  # one quote, one order
-    assert book.answer(key, Order.from_json({**V["order"], "quote": "q7", "count": 4}), NOW) == (400, {"error": "the quote was issued for other terms or another key", "code": "quote-mismatch"})
-    assert book.answer(pk(BOB).hex(), resend, NOW)[1]["code"] == "quote-mismatch"
-    assert book.answer(key, Order.from_json({**V["order"], "quote": "q8"}), NOW)[1]["code"] == "unknown-quote"
-    relays = Order.from_json({**V["order"], "quote": "q7", "relays": []})
-    assert book.answer(key, relays, NOW)[0] == 202  # absent relays equals []
+def test_provider_stop_and_bounds():
+    p = Provider(P, SERVICES)
+    oid = order(service=f"31724:{P}:free", count=1).id
+    p.receive(order(service=f"31724:{P}:free", count=1).rumor(), NOW, lambda d: "")
+    assert p.stop(oid, Reason.BUSY, NOW) == []  # only stopped or unavailable
+    assert [m.reason for m in p.stop(oid, Reason.UNAVAILABLE, NOW)] == [Reason.UNAVAILABLE]
+    assert p.stop(oid, Reason.STOPPED, NOW) == [] and p.get(oid).state is State.FAILED
+    assert p.paid("ff" * 32, NOW) == p.start("ff" * 32, NOW) == p.mined("ff" * 32, b"x", NOW) == []
+    for bad in (dict(pubkey="ab"), dict(quote_ttl=-1), dict(max_open=-1)):
+        with pytest.raises(ValueError):
+            Provider(**{"pubkey": P, "services": SERVICES, **bad})
 
 
-def test_quote_expiry():
-    book = QuoteBook()
-    key = pk(ALICE).hex()
-    book.issue("q1", key, ORDER, 1, "sat", expires=NOW + 100)
-    resend = Order.from_json({**V["order"], "quote": "q1"})
-    assert book.answer(key, resend, NOW)[1]["expires"] == NOW + 100
-    assert book.answer(key, resend, NOW + 100)[1]["code"] == "unknown-quote"  # expired unpaid
+def test_provider_keeps_taken_orders_until_ended():
+    p = Provider(P, SERVICES)
+    o = order(service=f"31724:{P}:free", count=1, expiration=NOW + 10)
+    p.receive(o.rumor(), NOW, lambda d: "")
+    p.forget(NOW + 10**6)
+    assert p.get(o.id) is not None  # queued, not ended: kept past its expiration
+    p.start(o.id, NOW + 20)
+    p.mined(o.id, b"\x01", NOW + 21)
+    p.forget(NOW + 21 + snp06.KEEP - 1)
+    assert p.get(o.id) is not None
+    p.forget(NOW + 21 + snp06.KEEP)
+    assert p.get(o.id) is None
+
+
+# ------------------------------------------------------------------------------------------------ quotes, statuses
+
+
+def test_quote_round_trip_and_cap_units():
+    q = Quote(P, NOW, ORDER.id, "lnbc10n1x", NOW + 600)
+    assert Quote.from_rumor(q.rumor()) == q
+    for tags in ([["e", ORDER.id], ["invoice", ""], ["expiration", "1"]], [["e", ORDER.id], ["invoice", "x"]]):
+        with pytest.raises(snp06.InvalidQuote):
+            Quote.from_rumor(giftwrap.rumor(P, 1725, tags, "", NOW))
+    assert snp06.cap_msat(MAIN, ORDER) == 1000
+    assert snp06.cap_msat(Terms({"sha256d": ZBit(24)}, 100), ORDER) is None
+    with pytest.raises(QuoteRejected) as e:
+        snp06.cap_msat(Terms({"sha256d": ZBit(24)}, 100, {"sha256d": Price(1, "eur", "sha256d", ZBit(16))}), ORDER)
+    assert e.value.reason is QuoteReason.UNIT
+
+
+def test_check_quote_order_and_network():
+    q = Quote(P, NOW, ORDER.id, "lnbc10n1x", NOW + 600).rumor()  # a bad checksum: invoice
+    with pytest.raises(QuoteRejected) as e:
+        snp06.check_quote(q, ORDER, MAIN, NOW, 60, "lnbc", False)
+    assert e.value.reason is QuoteReason.INVOICE
+    with pytest.raises(QuoteRejected) as e:
+        snp06.check_quote(q, ORDER, MAIN, NOW, 60, "lnbc", True)  # paid-before is checked before the invoice
+    assert e.value.reason is QuoteReason.PAID_BEFORE
+    good = rumor(V["quotes"][0]["quote"])
+    with pytest.raises(QuoteRejected) as e:
+        snp06.check_quote(good, ORDER, MAIN, NOW, 60, "bc", False)  # a network is a BOLT11 prefix
+    assert e.value.reason is QuoteReason.INVOICE
+
+
+def test_status_split_into_parts():
+    notes = tuple(bytes([i]).hex() * 100 for i in range(10))
+    s = Status(P, NOW, ORDER.id, State.MINING, notes=notes)
+    assert s.rumors() == [s.rumor()] and s.rumors(10**6) == [s.rumor()]
+    parts = s.rumors(1000)
+    assert len(parts) > 1 and all(len(r.to_json().encode()) <= 1000 for r in parts)
+    back = [Status.from_rumor(r) for r in parts]
+    assert [b.part for b in back] == [(i + 1, len(parts)) for i in range(len(parts))]
+    assert sum((b.notes for b in back), ()) == notes and {(b.order, b.state) for b in back} == {(ORDER.id, State.MINING)}
     with pytest.raises(snp06.SharenoteError):
-        book.issue("q1", key, ORDER, 1, "sat")
-    with pytest.raises(snp06.SharenoteError):
-        book.settle(book.issue("q2", key, ORDER, 1, "sat").id, "bad id")
+        s.rumors(300)  # one note does not fit
 
 
-# ------------------------------------------------------------------------------------------------ view, delivery
+def test_status_rules():
+    for state in State:
+        reason = Reason.STOPPED if state is State.FAILED else None
+        s = Status(P, NOW, ORDER.id, state, reason, ("ab",), (1, 1))
+        assert Status.from_rumor(s.rumor()) == s
+    assert State.DONE.final and not State.MINING.final
+    with pytest.raises(snp06.InvalidStatus):
+        Status.from_rumor(order().rumor())
 
 
-def test_order_view():
-    notes = [bytes.fromhex(n["record"]) for n in V["delivered"]]
-    view = snp06.OrderView(ORDER, snp06.Status.DONE, tuple(notes))
-    assert snp06.OrderView.from_json(view.to_json()) == view
-    failed = snp06.OrderView.from_json({**V["order"], "status": "failed", "notes": [], "error": "hardware"})
-    assert failed.error == "hardware" and failed.status is snp06.Status.FAILED
-    for bad in ({**V["order"], "status": "pending", "notes": []}, {**V["order"], "status": "done", "notes": ["ZZ"]}):
-        with pytest.raises(snp06.SharenoteError):
-            snp06.OrderView.from_json(bad)
+# ------------------------------------------------------------------------------------------------ the customer, delivery
 
 
 def mine(ident, z, binding, alg="sha256d", start=0):
     return snp01.mine(Record(alg, pk(ident), ZBit(z), binding), start=start).encode()
 
 
+def test_customer_end_to_end_with_provider():
+    """A provider and a customer over gift wraps: order, quote, payment, mining, done."""
+    o = order(z=ZBit(3), binding="cd", count=2)
+    c = Customer(o, MAIN, set(), "lnbc", 60)
+    p = Provider(P, SERVICES)
+    wrap = snp06.send(ALICE, o.rumor(), P, NOW)
+    assert ["expiration", str(o.expiration)] in [list(t) for t in wrap.tags]  # the order's expiration on the wrap
+    got = giftwrap.unwrap(PROVIDER, wrap).rumor
+    inv = V["quotes"][0]["quote"]["tags"][1][1]  # a valid 1 sat invoice; the cap for two 3z00 notes rounds up to 1 sat
+    [quote] = p.receive(got, NOW, lambda d: inv)
+    back = giftwrap.unwrap(ALICE, snp06.send(PROVIDER, quote.rumor(), A, NOW)).rumor
+    assert c.quote(back, NOW).invoice == inv and c.phase is Phase.QUOTED
+    c.paid()
+    assert c.phase is Phase.PAID
+    msgs = p.paid(o.id, NOW + 1) + p.start(o.id, NOW + 2)
+    notes = [mine(ALICE, 3, b"\xcd", start=i << 16) for i in range(2)]
+    for n in notes:
+        msgs += p.mined(o.id, n, NOW + 3)
+    results = [c.status(m.rumor()) for m in msgs]
+    assert [r.phase for r in results] == [Phase.QUEUED, Phase.MINING, Phase.MINING, Phase.DONE]
+    assert results[-1].notes == ((notes[0], None), (notes[1], None)) and len(c.passed) == 2
+    assert c.status(Status(BOB_KEY, NOW, o.id, State.FAILED, Reason.STOPPED).rumor()) is None  # another author
+    assert c.status(Status(P, NOW, o.id, State.FAILED, Reason.STOPPED).rumor()).phase is Phase.DONE  # final
+
+
+BOB_KEY = pk(BOB).hex()
+
+
+def test_customer_failed_reason_and_constructor():
+    c = Customer(order(), MAIN)
+    r = c.status(Status(P, NOW, order().id, State.FAILED, Reason.UNPAID).rumor())
+    assert (r.phase, r.reason, c.reason) == (Phase.FAILED, Reason.UNPAID, Reason.UNPAID)
+    with pytest.raises(snp06.SharenoteError):
+        Customer(order(service="31725:" + P + ":main"), MAIN)
+    with pytest.raises(snp06.SharenoteError):
+        Customer(order(binding=""), MAIN)
+    with pytest.raises(QuoteRejected) as e:
+        c.quote(Quote(pk(MALLORY).hex(), NOW, order().id, "x", NOW + 600).rumor(), NOW)
+    assert e.value.reason is QuoteReason.NOT_FOR_ORDER
+
+
 def test_delivery_rules():
-    order = Order("sha256d", ZBit(3), pk(ALICE).hex(), "cd", 2)
+    o = order(z=ZBit(3), binding="cd", count=2)
     received = set()
-    d = Delivery(order, received)
+    d = Delivery(o, received)
     a, b, c = (mine(ALICE, 3, b"\xcd", start=i << 16) for i in range(3))
     bigger = mine(ALICE, 4, b"\xcd", start=9 << 16)
-    assert d.receive([a]) == [(a, None)]
-    assert d.receive([a, b]) == [(a, None), (b, None)]  # a listed again: checked once, not a re-delivery
-    assert d.complete and len(d.counted) == 2
-    assert d.receive([c]) == [(c, None)] and len(d.counted) == 2  # at most count are counted
-    # a later order for the same identity: earlier notes are re-deliveries
-    d2 = Delivery(Order("sha256d", ZBit(3), pk(ALICE).hex(), "cd", 1), received)
-    assert d2.receive([a, bigger]) == [(a, DeliveryCheck.NEW), (bigger, None)]
-    # gift: credited to Bob
-    gift = Delivery(Order("sha256d", ZBit(3), pk(BOB).hex(), "", 1))
-    assert gift.receive([mine(BOB, 3, b"")])[0][1] is None
-    assert gift.receive([mine(ALICE, 3, b"")])[0][1] is DeliveryCheck.MATCHES_ORDER
-    assert gift.receive([b"junk"])[0][1] is DeliveryCheck.ATTRIBUTED
+    assert d.check(a) is None and d.check(a) is None  # listed again: checked once, not a re-delivery
+    assert d.check(b) is None and d.complete and len(d.counted) == 2
+    assert d.check(c) == snp06.FILLED and len(d.counted) == 2  # at most count are counted
+    d2 = Delivery(dataclasses.replace(o, count=1), received)
+    assert d2.check(a) is DeliveryCheck.NEW and d2.check(bigger) is None
+    gift = Delivery(order(identity=BOB_KEY, z=ZBit(3), binding=None, count=1))
+    assert gift.check(mine(BOB, 3, b"")) is None
+    assert gift.check(mine(ALICE, 3, b"")) is DeliveryCheck.MATCHES_ORDER
+    assert gift.check(b"junk") is DeliveryCheck.ATTRIBUTED
 
 
 def test_received_once_it_passes_check_1():
-    # SNP-06 delivery check 4: a note is received once it passes check 1, whether or not it then counts
     received: set = set()
-    cd = Delivery(Order("sha256d", ZBit(3), pk(ALICE).hex(), "cd", 2), received)
+    cd = Delivery(order(z=ZBit(3), binding="cd", count=2), received)
     wrong_binding = mine(ALICE, 3, b"\xee")
     too_small = mine(ALICE, 1, b"\xcd", start=5 << 16)
     assert snp01.verify(too_small).record.zbit == ZBit(1)
-    assert cd.receive([wrong_binding, too_small]) == [(wrong_binding, DeliveryCheck.MATCHES_ORDER), (too_small, DeliveryCheck.ZBIT)]
+    assert (cd.check(wrong_binding), cd.check(too_small)) == (DeliveryCheck.MATCHES_ORDER, DeliveryCheck.ZBIT)
     assert len(received) == 2  # both ATTRIBUTED, so both received
-    ee = Delivery(Order("sha256d", ZBit(3), pk(ALICE).hex(), "ee", 2), received)
-    assert ee.receive([wrong_binding]) == [(wrong_binding, DeliveryCheck.NEW)]  # failed check 2 earlier: still received
-    small = Delivery(Order("sha256d", ZBit(1), pk(ALICE).hex(), "cd", 2), received)
-    assert small.receive([too_small]) == [(too_small, DeliveryCheck.NEW)]
-    assert cd.receive([b"SN4U"]) == [(b"SN4U", DeliveryCheck.ATTRIBUTED)] and len(received) == 2  # check 1 failed
-
-
-
-def test_order_bodies_vector():
-    """SNP-06: count is a JSON integer as written — ``3``, never ``3.0`` or ``3e0`` (json gives int only then)."""
-    provider = Provider.from_event(Event.from_dict(V["announcement"]))
-    assert V["order_bodies"]
-    for c in V["order_bodies"]:
-        try:
-            snp06.check_order(Order.from_json(json.loads(c["body"])), provider)
-            got = True
-        except OrderRefused:
-            got = False
-        assert got == c["valid"], c["case"]
+    ee = Delivery(order(z=ZBit(3), binding="ee", count=2), received)
+    assert ee.check(wrong_binding) is DeliveryCheck.NEW
+    assert cd.check(b"SN4U") is DeliveryCheck.ATTRIBUTED and len(received) == 2

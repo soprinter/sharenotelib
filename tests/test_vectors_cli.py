@@ -72,6 +72,8 @@ def test_snp03(got):
     assert g["withdrawal"] == [{"case": c["case"], "withdrawn": c["withdrawn"], "expired": c["expired"], "live": not (c["withdrawn"] or c["expired"])}
                                for c in w["withdrawal"]]
     assert g["expiration_edges"] == [{"case": c["case"], "valid": c["valid"]} for c in w["expiration_edges"]]
+    assert w["provider_url"] and g["provider_url"] == [{"case": c["case"], "valid": c["valid"]} for c in w["provider_url"]]
+    assert "url" not in g["provider"]
 
 
 def test_snp04(got):
@@ -98,7 +100,12 @@ def test_snp05(got):
 
 def test_snp06(got):
     g, w = got["snp06"], want("snp06")
-    assert g["order"] == {"valid": True, "cost": w["cost"]["amount"], "unit": w["cost"]["unit"]}
+    assert g["order"] == {"id": w["order_id"], "valid": True, "cost": w["cost"]["amount"], "unit": w["cost"]["unit"]}
+    assert g["decisions"] == [{"case": c["case"], **c["expect"]} for c in w["decisions"]]
+    assert g["provider_script"] == [{"case": s["case"], "messages": s["expect"]} for s in w["provider_script"]["steps"]]
+    assert g["quotes"] == [{"case": c["case"], **c["expect"]} for c in w["quotes"]]
+    assert g["statuses"] == [{"case": c["case"], "valid": c["valid"]} for c in w["statuses"]]
+    assert g["customer_script"] == [{"case": s["case"], "result": s["expect"]} for s in w["customer_script"]["steps"]]
     assert [(d["passes"], d["H"]) for d in g["delivered"]] == [(d["passes"], d["H"]) for d in w["delivered"]]
     assert [r["check"] for r in g["rejected"]] == [r["check"] for r in w["rejected"]]
 
@@ -138,7 +145,14 @@ def test_extra_kinds(tmp_path):
     pay = sign_event(ALICE, 31726, [["d", "lightning"], ["pay", "lightning", "alice@ln.example"]], "a description", NOW).to_dict()
     ev = snp01.note_event(snp01.parse(note), NOW).to_dict()
     del ev["id"]
-    order = {"g": "sha256d", "z": "1z00", "identity": a, "binding": "b1" * 32, "count": 1}
+    order = {"kind": 1724, "pubkey": a, "created_at": NOW, "content": "", "tags": [
+        ["a", "31724:" + a + ":main"], ["e", "e" * 64], ["g", "sha256d"], ["z", "1z00"], ["identity", a], ["b", "b1" * 32],
+        ["count", "1"], ["expiration", str(NOW + 600)]]}
+    ann = sign_event(ALICE, 31724, [["d", "main"], ["g", "sha256d", "24z00"], ["max", "10"]], "", NOW).to_dict()
+    order_id = vectors_cli._rumor(order).id
+    quote = {"kind": 1725, "pubkey": a, "created_at": NOW, "content": "", "tags": [
+        ["e", order_id], ["invoice", "lnbc1x"], ["expiration", str(NOW + 600)]]}
+    order_status = {"kind": 1731, "pubkey": a, "created_at": NOW, "content": "", "tags": [["e", order_id], ["state", "queued"]]}
     cases = [
         {"case": "r", "kind": "record", "hex": "534e3455"},
         {"case": "rb", "kind": "readback", "target": "00" * 31 + "01"},
@@ -152,6 +166,11 @@ def test_extra_kinds(tmp_path):
         {"case": "c", "kind": "counts_for_reward", "closes": None, "first_seen": 100, "published": 100},
         {"case": "d", "kind": "delivery", "orders": [order], "deliveries": [{"order": 0, "record": note.hex()}] * 2},
         {"case": "s", "kind": "status", "rumor": status},
+        {"case": "od", "kind": "order_decision", "rumor": order, "announcement": ann, "now": NOW},
+        {"case": "od-late", "kind": "order_decision", "rumor": order, "announcement": ann, "now": NOW + 600},
+        {"case": "oq", "kind": "order_quote", "quote": quote, "order": order, "announcement": ann, "now": NOW, "network": "lnbc",
+         "margin": 60, "paid_before": False},
+        {"case": "os", "kind": "order_status", "rumor": order_status},
         {"case": "rig", "kind": "rig", "rig": {"algorithms": ["scrypt-aux"], "default_z": "12z00", "max_queue": 1, "owners": {a: 1}},
          "steps": [{"case": "ask", "input": {"kind": "ask", "now": 1000, "rumor": ask}}, {"case": "p", "input": {"kind": "progress", "now": 1001}}]},
         {"case": "i", "kind": "invoice", "hrp": "lnbcrt2220n", "network": "lnbc", "owed_msat": 222000},
@@ -178,6 +197,10 @@ def test_extra_kinds(tmp_path):
     assert out["pay"]["valid"] is True and out["c"]["counts"] is True
     assert out["d"]["checks"] == [None, None]  # listed again: checked once
     assert out["s"]["valid"] is False  # g on a done status
+    assert (out["od"]["action"], out["od"]["reason"]) == ("quote", None)  # unpriced: a quote is due
+    assert (out["od-late"]["action"], out["od-late"]["reason"]) == ("drop", None)  # received at its expiration
+    assert (out["oq"]["pay"], out["oq"]["reason"]) == (False, "invoice")  # not a valid invoice
+    assert out["os"]["valid"] is True
     assert [s["statuses"][-1]["state"] for s in out["rig"]["steps"]] == ["running", "running"]
     assert "progress" not in out["rig"]["steps"][1]["statuses"][0]
     assert out["i"]["pay"] is False
