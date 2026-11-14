@@ -147,7 +147,9 @@ def test_serialize_origin(url, origin):
 
 def test_origin_and_binding_errors():
     for bad in ("ftp://a.example", "https://", "/relative", "https://xn--zz.example", "https://a\u200db.example",
-                "https://a:port"):
+                "https://a:port", "https://under_score.example", "https://-lead.example", "https://ab--cd.example",
+                "https://☃.example", "https://xn--n3h.example", "https://a..b", "https://api.example./",
+                "https://" + "a" * 64 + ".example"):
         with pytest.raises(snp09.SharenoteError):
             snp09.serialize_origin(bad)
     with pytest.raises(ValueError):

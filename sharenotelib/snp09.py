@@ -19,9 +19,7 @@ from enum import Enum
 from typing import Any, Iterable, Mapping, Optional, Protocol, Sequence, Union
 from urllib.parse import urlsplit
 
-import idna
-
-from . import snp01, snp02
+from . import _uts46, snp01, snp02
 from .errors import SharenoteError
 from .nostr import HttpAuthError, check_http_auth, decode_auth_event, http_auth_event, authorization_header
 from .snp01 import Registry, ZBit
@@ -223,8 +221,9 @@ class PriceHeader:
 
 
 def serialize_origin(url: str) -> str:
-    """RFC 6454 §6.2 serialization: lowercase scheme and host, host as an IDNA A-label (UTS #46, non-transitional,
-    via the ``idna`` package), default port omitted. Raises :class:`SharenoteError` when ``url`` has no origin."""
+    """RFC 6454 §6.2 serialization: lowercase scheme and host, host as an IDNA A-label (UTS #46 non-transitional with
+    CheckHyphens, CheckBidi, CheckJoiners, UseSTD3ASCIIRules and VerifyDnsLength; NV8 and XV8 code points refused),
+    default port omitted. Raises :class:`SharenoteError` when ``url`` has no origin."""
     try:
         u = urlsplit(url)
         port = u.port
@@ -242,8 +241,8 @@ def serialize_origin(url: str) -> str:
         host = f"[{host.lower()}]" if ip.version == 6 else host
     else:
         try:
-            host = idna.encode(host, uts46=True, transitional=False).decode("ascii").lower()
-        except idna.IDNAError as e:
+            host = _uts46.to_ascii(host)
+        except _uts46.HostError as e:
             raise SharenoteError(f"the host is not a valid IDNA name: {e}") from None
     default = {"http": 80, "https": 443}[scheme]
     return f"{scheme}://{host}" + (f":{port}" if port is not None and port != default else "")
