@@ -252,6 +252,9 @@ def test_may_pay_invoice():
     assert not snp05.may_pay_invoice(snp05.invoice_answer(BOB, req, good, NOW), req)  # not the identity asked
     assert not snp05.may_pay_invoice(snp05.invoice_answer(CAROL, req, bech32_encode("lnbc2230n", [0] * 10), NOW), req)
     assert not snp05.may_pay_invoice(snp05.invoice_answer(CAROL, req, bech32_encode("lntb2220n", [0] * 10), NOW), req)
+    regtest = snp05.invoice_answer(CAROL, req, bech32_encode("lnbcrt2220n", [0] * 10), NOW)
+    assert not snp05.may_pay_invoice(regtest, req)  # lnbcrt… is not on lnbc: the issuer's network only
+    assert snp05.may_pay_invoice(regtest, req, network="bcrt")
     other = giftwrap.private_message(CAROL, [pk(ISSUER).hex()], good, NOW, [["e", "00" * 32]])
     assert not snp05.may_pay_invoice(other, req)
     # the full round trip over NIP-17 gift wraps
