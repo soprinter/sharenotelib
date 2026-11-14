@@ -226,6 +226,15 @@ def test_refusals():
     assert states(r.receive(ask_rumor(d="6" * 64, b="x"), NOW)) == [("6", "refused", "invalid-tag")]
 
 
+def test_ask_without_valid_d_is_dropped():
+    r = rig()
+    for d in (None, "", "abc", "A" * 64, "a" * 63, "g" * 64):
+        assert r.receive(ask_rumor(d=d), NOW) == []
+    assert r.receive(giftwrap.rumor(A, 1728, [["d"], ["expiration", str(NOW + 3600)], ["b", "cd" * 32]], "", NOW), NOW) == []
+    assert r.receive(ask_rumor(d="abc", b=None), NOW) == []  # invalid otherwise too: still no status
+    assert r.queue() == []
+
+
 def test_refused_first_version_is_final():
     r = rig(max_ahead=60)
     first = r.receive(ask_rumor(), NOW)

@@ -587,6 +587,130 @@
      "state": "done"
     }
    ]
+  },
+  {
+   "case": "Bob asks E1, expiring at +200",
+   "input": {
+    "kind": "ask",
+    "now": 1731000100,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000100,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "5555555555555555555555555555555555555555555555555555555555555555"
+      ],
+      [
+       "expiration",
+       "1731000200"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "5555555555555555555555555555555555555555555555555555555555555555",
+     "e": "786fa35efd736f953b2571585235cdc19f06becb32af1f17e22a90e71f52e457",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 1
+    },
+    {
+     "d": "5555555555555555555555555555555555555555555555555555555555555555",
+     "e": "786fa35efd736f953b2571585235cdc19f06becb32af1f17e22a90e71f52e457",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "Bob asks E2, same expiration: queued behind E1",
+   "input": {
+    "kind": "ask",
+    "now": 1731000101,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000101,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "6666666666666666666666666666666666666666666666666666666666666666"
+      ],
+      [
+       "expiration",
+       "1731000200"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "6666666666666666666666666666666666666666666666666666666666666666",
+     "e": "7afc0c9c7cf51855c58fd35d956c0f4969694b9fc84562e5650aa4a9049929f8",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 2
+    }
+   ]
+  },
+  {
+   "case": "At +200 both end together: E2 is never started",
+   "input": {
+    "kind": "tick",
+    "now": 1731000200
+   },
+   "expect": [
+    {
+     "d": "5555555555555555555555555555555555555555555555555555555555555555",
+     "e": "786fa35efd736f953b2571585235cdc19f06becb32af1f17e22a90e71f52e457",
+     "state": "done"
+    },
+    {
+     "d": "6666666666666666666666666666666666666666666666666666666666666666",
+     "e": "7afc0c9c7cf51855c58fd35d956c0f4969694b9fc84562e5650aa4a9049929f8",
+     "state": "done"
+    }
+   ]
+  },
+  {
+   "case": "A rumor without d: dropped, no status can name it",
+   "input": {
+    "kind": "ask",
+    "now": 1731000201,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000201,
+     "kind": 1728,
+     "tags": [
+      [
+       "expiration",
+       "1731003600"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": []
   }
  ]
 }

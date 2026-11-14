@@ -545,7 +545,7 @@ class Rig:
         if held is not None:  # a refused later version leaves the ask as it was
             return [Status(d, vid, State.REFUSED, reason=reason)]
         a = _Held(owner, d, None, State.REFUSED, (created_at, vid), reason=reason)
-        if is_hex64(d) and reason is not Reason.QUEUE_FULL:
+        if reason is not Reason.QUEUE_FULL:
             self._asks[(owner, d)] = a  # a refused first version is final, except queue-full (the owner may retry)
         return [Status(d, vid, State.REFUSED, reason=reason)]  # names the refused rumor in e
 
@@ -560,7 +560,9 @@ class Rig:
     def _receive(self, r: Event, now: int) -> list[Status]:
         if r.pubkey not in self.owners or r.kind != ASK_KIND:
             return []  # not an owner: dropped without answer
-        d = r.first("d") or ""
+        d = r.first("d")
+        if d is None or not is_hex64(d):
+            return []  # no valid d: no status could name it, dropped without answer
         exp_s = r.first("expiration")
         exp = int(exp_s) if exp_s is not None and is_decimal(exp_s) else None
         held = self._asks.get((r.pubkey, d))
