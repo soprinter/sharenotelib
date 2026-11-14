@@ -437,7 +437,18 @@ def snp09_file(v: Mapping[str, Any]) -> Obj:
         payments.append({"case": c["case"], **_payment(svc.check(c["notes"], c["now_epoch"]))})
     sched = [_schedule_edge(c) for c in v.get("schedule_edges", [])]
     return {"price": price, "price_edges": edges, "schedule_edges": sched, "binding": snp09.binding(v["binding"]["origin"], v["binding"]["epoch"]).hex(),
-            "origin": snp09.serialize_origin(v["origin"] + "/v1/call?x=1"), "payments": payments}
+            "origin": snp09.serialize_origin(v["origin"] + "/v1/call?x=1"), "payments": payments, "no_price": _no_price(v["no_price"], v["origin"])}
+
+
+def _no_price(np: Mapping[str, Any], origin: str) -> Obj:
+    """A service past its last epoch: calls in order through Service.handle on one epoch state and spent-set."""
+    pr = np["price"]
+    svc = snp09.Service(origin, [snp09.Price(pr["g"], snp01.ZBit.parse(pr["z"]))], snp09.Epochs(np["e0"], np["period"]), pr["max"])
+    calls = []
+    for c in np["calls"]:
+        res = svc.handle(c["notes"], c["now"])
+        calls.append({"case": c["case"], "status": res.status, "price_header": res.headers.get(snp09.PRICE_HEADER) if res.status == 402 else None})
+    return {"status": snp09.NO_PRICE_STATUS, "mcp": snp09.mcp_no_price(), "calls": calls}
 
 
 # ------------------------------------------------------------------------------------------------ extra.json
@@ -515,6 +526,14 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
             return {"valid": False, "steps": []}
         e = snp09.Epochs(c["e0"], c["period"])
         return {"valid": True, "steps": [_epoch_step(e, st) for st in c["steps"]]}
+    if kind == "mcp_error":
+        try:
+            snp09.parse_mcp_payment_required(c["error"])
+            return {"no_price": False, "valid": True}
+        except snp09.NoPriceError:
+            return {"no_price": True, "valid": False}
+        except snp09.PriceError:
+            return {"no_price": False, "valid": False}
     if kind == "unpaid":
         h = snp09.PriceHeader.parse(c["price_header"])
         res = _service(c["origin"], h, h.terms.size, snp09.MemorySpentSet()).check([], h.terms.epoch)

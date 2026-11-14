@@ -377,11 +377,32 @@ def test_epoch_range_refused_where_advertised():
 
 
 def test_service_without_an_epoch_has_no_price():
-    svc = service(epochs=Epochs(0, 1))
+    svc = service(epochs=Epochs(0, 1), session=600)
     with pytest.raises(snp09.EpochRangeError):
         svc.price_header(2**32)
-    with pytest.raises(snp09.EpochRangeError):
-        svc.handle([], 2**32)
+    tok = svc.handle([note(12, epoch=2**32 - 1, start=11 << 20).hex()], 2**32 - 1).session
+    n = note(12, epoch=2**32 - 1, start=12 << 20).hex()
+    for notes, token in (([], None), ([n], None), ([], "nope"), ([n], "nope")):
+        res = svc.handle(notes, 2**32, session_token=token)
+        assert res == snp09.Result(snp09.NO_PRICE_STATUS) and res.headers == {}, (notes, token)
+    assert svc.handle([n], 2**32, session_token=tok).served  # a session already bought stays served
+    assert svc.handle([n], 2**32 + 600, session_token=tok).status == 503  # once expired, no price
+    assert not svc.spent.contains_any([snp09.spent_key(bytes.fromhex(n))])
+    assert svc.epochs.highest == 2**32 - 1
+
+
+def test_no_price_vector():
+    np = V["no_price"]
+    assert np["status"] == snp09.NO_PRICE_STATUS and snp09.mcp_no_price() == np["mcp"]
+    with pytest.raises(snp09.NoPriceError):
+        snp09.parse_mcp_payment_required(np["mcp"])
+    pr = np["price"]
+    svc = Service(V["origin"], [Price(pr["g"], ZBit.parse(pr["z"]))], Epochs(np["e0"], np["period"]), pr["max"])
+    assert np["calls"]
+    for c in np["calls"]:
+        res = svc.handle(c["notes"], c["now"])
+        assert res.status == c["status"], c["case"]
+        assert res.headers.get(snp09.PRICE_HEADER) == c["price_header"], c["case"]
 
 
 def test_schedule_vector_edges():
@@ -479,6 +500,17 @@ def test_mcp_error_and_parse():
                 {"code": 402, "data": {"origin": ORIGIN, "error": "weird", "prices": err["data"]["prices"]}}):
         with pytest.raises(PriceError):
             snp09.parse_mcp_payment_required(bad)
+
+
+def test_mcp_no_price():
+    assert snp09.mcp_no_price() == {"code": 503, "message": "Service Unavailable"}
+    for e in (snp09.mcp_no_price(), {"code": 503, "message": "x", "data": {"prices": "x"}}):
+        with pytest.raises(snp09.NoPriceError):
+            snp09.parse_mcp_payment_required(e)
+    for e in ({"code": "503"}, {"code": 500}, {"message": "Service Unavailable"}, {"code": True}):
+        with pytest.raises(PriceError) as exc:
+            snp09.parse_mcp_payment_required(e)
+        assert not isinstance(exc.value, snp09.NoPriceError), e
 
 
 def test_mcp_notes_and_origin_rule():

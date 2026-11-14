@@ -1,6 +1,6 @@
 {
  "snp": "SNP-09",
- "about": "the price header, price headers at the edges of the number rules, epoch schedules at their edges, the payment binding, and service answers in order against one spent-set, each naming the check (1-10) that answered",
+ "about": "the price header, price headers at the edges of the number rules, epoch schedules at their edges, the payment binding, service answers in order against one spent-set, each naming the check (1-10) that answered, and the answers of a service past its last epoch (503)",
  "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16",
  "price_edges": [
   {
@@ -581,5 +581,63 @@
    "size": 256
   }
  ],
- "note": "cases run in order against one spent-set; the epoch only moves forward (7, then 8, then 9); each case states now_epoch and size"
+ "note": "cases run in order against one spent-set; the epoch only moves forward (7, then 8, then 9); each case states now_epoch and size",
+ "no_price": {
+  "status": 503,
+  "mcp": {
+   "code": 503,
+   "message": "Service Unavailable"
+  },
+  "e0": 0,
+  "period": 1,
+  "price": {
+   "g": "sha256d",
+   "z": "12z00",
+   "max": 16
+  },
+  "calls": [
+   {
+    "case": "epoch 2^32 - 1, the last: an unpaid call gets the price",
+    "now": 4294967295,
+    "notes": [],
+    "status": 402,
+    "price_header": "g=sha256d;z=12z00;epoch=4294967295;until=4294967296;period=1;max=16"
+   },
+   {
+    "case": "epoch 2^32 - 1: a note for it is served",
+    "now": 4294967295,
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667ffffffff0004005b9ad2"
+    ],
+    "status": 200,
+    "price_header": null
+   },
+   {
+    "case": "epoch 2^32: an unpaid call gets 503",
+    "now": 4294967296,
+    "notes": [],
+    "status": 503,
+    "price_header": null
+   },
+   {
+    "case": "epoch 2^32: a note for epoch 2^32 - 1, the previous, gets 503 and is not spent",
+    "now": 4294967296,
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667ffffffff0004006ad729"
+    ],
+    "status": 503,
+    "price_header": null
+   },
+   {
+    "case": "the clock steps back into epoch 2^32 - 1: that note is served",
+    "now": 4294967295,
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667ffffffff0004006ad729"
+    ],
+    "status": 200,
+    "price_header": null
+   }
+  ],
+  "note": "a service with no epoch to advertise answers status (no Sharenote-Price; over MCP the mcp error, without data) to each charged call no session covers; calls run in order on one epoch state (e0, period, price; origin and binding as above), each with its status and, for a 402, the price header"
+ }
 }

@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.7.0] - 2026-11-14
+
+Follows snps SNP-09 answer past the last epoch (M0.19; `vectors/snp09.json` gains `no_price`): a service with no
+epoch to advertise answers each charged call that no session covers `503 Service Unavailable`, without
+`Sharenote-Price`; over MCP `{"code": 503, "message": "Service Unavailable"}`. Byte-identical outcomes with
+go-sharenote and sharenotejs on every vector file and the parity harness's cases.
+
+### Added
+
+- `snp09.NO_PRICE_STATUS` (503) and `snp09.mcp_no_price()`: the answer of a service with no price, over HTTP (no
+  headers) and MCP (no `data`).
+- `snp09.NoPriceError` (a `PriceError`): `parse_mcp_payment_required` raises it for a JSON-RPC error whose code is
+  503, so a client tells "no price" from a malformed 402; code catching `PriceError` still catches it.
+- `vectors_cli`: the `no_price` outcome of `snp09.json` and the `mcp_error` case kind.
+
+### Changed
+
+- `Service.handle` answers `Result(503)` once no epoch can be advertised, paid or not, spending nothing, and still
+  serves a call a valid session token covers (was: raised `EpochRangeError` out of the handler). It reads the epoch
+  window once per call. `Service.price_header` still raises `EpochRangeError`: there is no price to send.
+
 ## [4.6.0] - 2026-11-14
 
 Follows snps SNP-09 epoch schedule (M0.18; `vectors/snp09.json` gains `schedule_edges`). Byte-identical outcomes

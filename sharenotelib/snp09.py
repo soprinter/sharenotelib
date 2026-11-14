@@ -34,8 +34,10 @@ __all__ = [
     "MIN_AUX_SIZE",
     "MAX_NUMBER",
     "MAX_SESSION",
+    "NO_PRICE_STATUS",
     "Refusal",
     "PriceError",
+    "NoPriceError",
     "Price",
     "Terms",
     "PriceHeader",
@@ -58,6 +60,7 @@ __all__ = [
     "Result",
     "Service",
     "mcp_payment_required",
+    "mcp_no_price",
     "parse_mcp_payment_required",
     "mcp_notes",
     "mcp_may_pay",
@@ -75,6 +78,8 @@ MAX_NUMBER = 2**53 - 1
 """The largest number of a price field: 2^53 - 1, which every common integer type holds exactly."""
 MAX_SESSION = 2**32 - 1
 """The largest ``session``, in seconds: below 2^32, so it adds to a time without overflow in any language."""
+NO_PRICE_STATUS = 503
+"""The status of a service with no price (SNP-09 §Epochs): ``503 Service Unavailable``, without ``Sharenote-Price``."""
 _U32 = 1 << 32
 _NUM = re.compile(r"0|[1-9][0-9]*")
 
@@ -96,6 +101,10 @@ class Refusal(str, Enum):
 
 class PriceError(SharenoteError):
     """A ``Sharenote-Price`` header with no usable price."""
+
+
+class NoPriceError(PriceError):
+    """The ``503`` of a service with no price (SNP-09 §Epochs): no epoch left to advertise; the client does not pay."""
 
 
 # ------------------------------------------------------------------------------------------------ price header
@@ -514,7 +523,8 @@ class Sessions:
 
 @dataclass(frozen=True)
 class Result:
-    """A service answer: ``200`` (served) or ``402`` with a refusal (None for an unpaid call)."""
+    """A service answer: ``200`` (served), ``402`` with a refusal (None for an unpaid call), or ``503``
+    (:data:`NO_PRICE_STATUS`) when the service has no price, without headers."""
 
     status: int
     error: Optional[Refusal] = None
@@ -624,16 +634,21 @@ class Service:
 
     def handle(self, notes: Sequence[str], now: int, call: Optional[Call] = None, session_token: Optional[str] = None) -> Result:
         """A charged call at ``now``: a valid session token serves it (notes ignored, not spent); otherwise the notes
-        go through :meth:`check`; no notes gives ``402`` (with ``session`` when a token was sent). Raises
-        :class:`EpochRangeError` when the service has no epoch left to advertise: it then has no price and must not
-        accept payments (SNP-09 §Epochs)."""
+        go through :meth:`check`; no notes gives ``402`` (with ``session`` when a token was sent). When the service
+        has no epoch left to advertise, it has no price: ``503`` without headers, paid or not, nothing spent
+        (SNP-09 §Epochs)."""
         if self.sessions is not None and self.sessions.valid(session_token, now):
             return Result(200, session=session_token)
+        try:
+            current, epoch, until, accepting = self.epochs._window(now)
+        except EpochRangeError:
+            return Result(NO_PRICE_STATUS)
+        header = self._header(epoch, until)
         if not notes:
             if session_token is not None:
-                return self._refuse(Refusal.SESSION, None, self.price_header(now))
-            return Result(402, headers={PRICE_HEADER: self.price_header(now).format()})
-        res = self._check(notes, self.epochs.current(now), not self.epochs.refusing(now), self.price_header(now), call)
+                return self._refuse(Refusal.SESSION, None, header)
+            return Result(402, headers={PRICE_HEADER: header.format()})
+        res = self._check(notes, current, accepting, header, call)
         if res.served and self.sessions is not None:
             tok = self.sessions.issue(now)
             return Result(200, spent=res.spent, session=tok, headers={SESSION_HEADER: tok})
@@ -662,8 +677,17 @@ def mcp_payment_required(origin: str, header: PriceHeader, error: Optional[Refus
     return {"code": 402, "message": "Payment Required", "data": data}
 
 
+def mcp_no_price() -> dict:
+    """The JSON-RPC error of a service with no price (SNP-09 §Epochs): code and message, without ``data``."""
+    return {"code": NO_PRICE_STATUS, "message": "Service Unavailable"}
+
+
 def parse_mcp_payment_required(err: Mapping[str, Any]) -> tuple[str, PriceHeader, Optional[Refusal]]:
-    """(``data.origin``, prices and terms, ``data.error``). Raises :class:`PriceError`."""
+    """(``data.origin``, prices and terms, ``data.error``). Raises :class:`NoPriceError` for the ``503`` of a service
+    with no price (by its code), else :class:`PriceError` when there is no usable price."""
+    code = err.get("code")
+    if type(code) is int and code == NO_PRICE_STATUS:
+        raise NoPriceError("503: the service has no price")
     if err.get("code") != 402 or not isinstance(err.get("data"), Mapping):
         raise PriceError("not a 402 payment-required error")
     data = err["data"]
