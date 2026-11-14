@@ -441,10 +441,15 @@ class _Held:
     progress_weight: int = 0
     progress_notes: int = 0
     reason: Optional[Reason] = None
+    expiration: int = 0  # the rig keeps the ask until then, a refused first version too
 
     @property
-    def expiration(self) -> Optional[int]:
-        return self.ask.expiration if self.ask else None
+    def progress(self) -> Optional[tuple[int, ZBit]]:
+        """The progress tag: notes mined and their total read back as a Z-bit; none before the first note."""
+        return (self.progress_notes, ZBit.from_weight(self.progress_weight)) if self.progress_notes else None
+
+
+_MIN_NOTE_WEIGHT = ZBit(1, 0).weight  # 1z00, the smallest note (SNP-01: z >= 1)
 
 
 class Rig:
@@ -494,8 +499,9 @@ class Rig:
         return Mining.ASK if self.head is not None else self.usual
 
     def _status(self, a: _Held, state: State, version_id: Optional[str] = None, reason: Optional[Reason] = None) -> Status:
-        """A state-change status: ``g``/``z`` only while queued or running, ``queue`` only while queued (its place
-        in the queue order, the running ask being 1); never ``progress`` or ``rate`` (see :meth:`progress`)."""
+        """A status for ``a``: ``g``/``z`` only while queued or running, ``queue`` only while queued (its place in
+        the queue order, the running ask being 1), and ``progress`` on every status once it has notes; never ``rate``
+        (see :meth:`progress`)."""
         live = state in (State.QUEUED, State.RUNNING)
         return Status(
             a.d,
@@ -504,6 +510,7 @@ class Rig:
             a.g if live else None,
             a.z if live else None,
             self.queue().index(a) + 1 if state is State.QUEUED else None,
+            a.progress,
             reason=reason,
         )
 
@@ -535,18 +542,18 @@ class Rig:
         once — so an expired ask is never started or resumed (SNP-08 §Expiration)."""
         ended = False
         for a in sorted(self._asks.values(), key=lambda a: a.arrival or 0):
-            if a.state in (State.QUEUED, State.RUNNING) and a.expiration is not None and a.expiration <= now:
+            if a.state in (State.QUEUED, State.RUNNING) and a.expiration <= now:
                 self._end(a, State.DONE if a.ask and a.ask.want is None else State.EXPIRED, out, reschedule=False)
                 ended = True
         if ended:
             self._reschedule(out)
 
-    def _refuse(self, owner: str, d: str, vid: str, created_at: int, held: Optional[_Held], reason: Reason) -> list[Status]:
-        if held is not None:  # a refused later version leaves the ask as it was
-            return [Status(d, vid, State.REFUSED, reason=reason)]
-        a = _Held(owner, d, None, State.REFUSED, (created_at, vid), reason=reason)
+    def _refuse(self, owner: str, d: str, vid: str, created_at: int, exp: int, held: Optional[_Held], reason: Reason) -> list[Status]:
+        if held is not None:  # a refused later version leaves the ask as it was; its status carries the ask's progress
+            return [self._status(held, State.REFUSED, vid, reason)]
+        a = _Held(owner, d, None, State.REFUSED, (created_at, vid), reason=reason, expiration=exp)
         if reason is not Reason.QUEUE_FULL:
-            self._asks[(owner, d)] = a  # a refused first version is final, except queue-full (the owner may retry)
+            self._asks[(owner, d)] = a  # final until its expiration, except queue-full (the owner may retry)
         return [Status(d, vid, State.REFUSED, reason=reason)]  # names the refused rumor in e
 
     # -- inputs
@@ -564,10 +571,12 @@ class Rig:
         if d is None or not is_hex64(d):
             return []  # no valid d: no status could name it, dropped without answer
         exp_s = r.first("expiration")
-        exp = int(exp_s) if exp_s is not None and is_decimal(exp_s) else None
+        if exp_s is None or not is_decimal(exp_s):
+            return []  # no valid expiration: nothing would bound keeping it, dropped without answer
+        exp = int(exp_s)
         held = self._asks.get((r.pubkey, d))
         version = (r.created_at, r.id)
-        if held is None and exp is not None and exp <= now:
+        if held is None and exp <= now:
             return []  # received expired: dropped (a replayed wrap does nothing)
         if held is not None and (held.state in FINAL or held.state is State.REFUSED):
             # final (done, expired, failed, or a refused first version): any rumor, even an older or equal
@@ -578,27 +587,28 @@ class Rig:
         try:
             ask = Ask.from_rumor(r)
         except InvalidAsk:
-            return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.INVALID_TAG)
+            return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.INVALID_TAG)
         g = ask.g
         if g is None:
             if len(self.algorithms) != 1:
-                return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.AMBIGUOUS_ALGORITHM)
+                return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.AMBIGUOUS_ALGORITHM)
             g = self.algorithms[0]
         if g not in self.algorithms:
-            return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.UNSUPPORTED_ALGORITHM)
+            return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.UNSUPPORTED_ALGORITHM)
         identity = ask.identity or r.pubkey
         if held is not None and held.ask is not None and (ask.binding, g, identity) != (held.ask.binding, held.g, held.identity):
-            return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.IMMUTABLE)
+            return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.IMMUTABLE)
         if self.max_ahead is not None and ask.expiration - now > self.max_ahead:
-            return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.OVER_LIMIT)
+            return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.OVER_LIMIT)
         if held is None and self.max_queue is not None and len(self.queue()) >= self.max_queue:
-            return self._refuse(r.pubkey, d, r.id, r.created_at, held, Reason.QUEUE_FULL)
+            return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.QUEUE_FULL)
         out: list[Status] = []
         if held is None:
             self._arrivals += 1
             held = _Held(r.pubkey, d, self._arrivals, State.QUEUED, version)
             self._asks[(r.pubkey, d)] = held
         held.version, held.ask, held.g, held.z, held.identity = version, ask, g, ask.z or self.default_z, identity
+        held.expiration = ask.expiration
         if ask.expiration <= now:
             self._end(held, State.EXPIRED, out)  # a cancel: the version's expiration has passed
             return out
@@ -613,12 +623,13 @@ class Rig:
         return out
 
     def mined(self, weight: int, now: int, notes: int = 1) -> list[Status]:
-        """The running ask's new notes (each proof once) add ``weight``; reaching ``want`` makes it done. Asks whose
-        expiration has passed end first."""
+        """The running ask's new notes (each proof once) add ``weight``; reaching ``want`` makes it done. ``notes``
+        notes weigh at least ``notes`` x 1z00's weight (SNP-01: z >= 1); less, or ``notes`` < 1, is no notes and adds
+        nothing. Asks whose expiration has passed end first."""
         out: list[Status] = []
         self._tick(now, out)
         a = self.head
-        if a is not None and a.ask is not None:
+        if a is not None and a.ask is not None and notes >= 1 and weight >= notes * _MIN_NOTE_WEIGHT:
             a.progress_weight += weight
             a.progress_notes += notes
             if a.ask.want is not None and a.progress_weight >= a.ask.want.weight:
@@ -627,12 +638,12 @@ class Rig:
 
     def progress(self, rate: Optional[int] = None) -> list[Status]:
         """The running ask's periodic status (sent at an interval of the rig's choice): ``running`` with ``g``,
-        ``z``, ``rate`` when given, and ``progress`` once the ask has notes; none when nothing runs."""
+        ``z``, ``rate`` when given, and, like every status, ``progress`` once the ask has notes; none when nothing
+        runs."""
         a = self.head
         if a is None:
             return []
-        prog = (a.progress_notes, ZBit.from_weight(a.progress_weight)) if a.progress_notes else None
-        return [replace(self._status(a, State.RUNNING), progress=prog, rate=rate)]
+        return [replace(self._status(a, State.RUNNING), rate=rate)]
 
     def stop(self, owner: str, d: str, now: int) -> list[Status]:
         """The operator stops an ask: ``failed``, ``stopped``."""
@@ -653,7 +664,7 @@ class Rig:
     def prune(self, now: int) -> None:
         """Forget asks past their expiration (a rig keeps each ask's state until then)."""
         for k, a in list(self._asks.items()):
-            if a.state not in (State.QUEUED, State.RUNNING) and (a.expiration is None or a.expiration <= now):
+            if a.state not in (State.QUEUED, State.RUNNING) and a.expiration <= now:
                 del self._asks[k]
 
     # -- reports

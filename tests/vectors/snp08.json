@@ -12,7 +12,7 @@
   "default_z": "12z00",
   "max_queue": 8
  },
- "note": "rumors are shown unwrapped (NIP-59 gift wrap is NIP-59's); `weight` is an SNP-01 weight; `e` in a status is the rumor id of the version applied",
+ "note": "rumors are shown unwrapped (NIP-59 gift wrap is NIP-59's); a `mined` step is one note of SNP-01 `weight`; `e` in a status is the rumor id of the version applied; `progress` is [notes, read-back Z-bit of their summed weight]",
  "steps": [
   {
    "case": "Alice asks A: queued, then running (queue empty)",
@@ -230,7 +230,11 @@
     {
      "d": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
      "e": "8231d61916ecb899b97d3b06b41a84329914b349826fcd0dd2e363d809e5f810",
-     "state": "expired"
+     "state": "expired",
+     "progress": [
+      1,
+      "12z00"
+     ]
     },
     {
      "d": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -313,17 +317,30 @@
    ]
   },
   {
-   "case": "A mines two 12z00 notes: 13z00 reached, done; B runs",
+   "case": "A mines a 12z00 note: below want, keeps running",
+   "input": {
+    "kind": "mined",
+    "now": 1731000029,
+    "weight": "1393796574908163946345982392040522594123776"
+   },
+   "expect": []
+  },
+  {
+   "case": "A mines another: 13z00 reached, done with its progress; B runs",
    "input": {
     "kind": "mined",
     "now": 1731000030,
-    "weight": "2787593149816327892691964784081045188247552"
+    "weight": "1393796574908163946345982392040522594123776"
    },
    "expect": [
     {
      "d": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
      "e": "441b65bdd3ee63401452b9aae172eeb83ccb21467a768332a18e9e48e2205e09",
-     "state": "done"
+     "state": "done",
+     "progress": [
+      2,
+      "13z00"
+     ]
     },
     {
      "d": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -368,7 +385,11 @@
     {
      "d": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
      "e": "441b65bdd3ee63401452b9aae172eeb83ccb21467a768332a18e9e48e2205e09",
-     "state": "done"
+     "state": "done",
+     "progress": [
+      2,
+      "13z00"
+     ]
     }
    ]
   },
@@ -711,6 +732,215 @@
     }
    },
    "expect": []
+  },
+  {
+   "case": "Bob's ask whose expiration is not a decimal: dropped, nothing kept",
+   "input": {
+    "kind": "ask",
+    "now": 1731000202,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000202,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "7777777777777777777777777777777777777777777777777777777777777777"
+      ],
+      [
+       "expiration",
+       "soon"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "g",
+       "sha256d-aux"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": []
+  },
+  {
+   "case": "Bob sends it again with a valid expiration: a first version, refused and final",
+   "input": {
+    "kind": "ask",
+    "now": 1731000203,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000203,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "7777777777777777777777777777777777777777777777777777777777777777"
+      ],
+      [
+       "expiration",
+       "1731003600"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "g",
+       "sha256d-aux"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "7777777777777777777777777777777777777777777777777777777777777777",
+     "e": "0fb9846e06a97df9f6aedcf654527b786789e0f34ad9f12b0d80c6c64fdc63cb",
+     "state": "refused",
+     "reason": "unsupported-algorithm"
+    }
+   ]
+  },
+  {
+   "case": "Bob asks F until +300",
+   "input": {
+    "kind": "ask",
+    "now": 1731000204,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000204,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "8888888888888888888888888888888888888888888888888888888888888888"
+      ],
+      [
+       "expiration",
+       "1731000300"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "8888888888888888888888888888888888888888888888888888888888888888",
+     "e": "68b9ea9bbe90f621c6a6461644c0fe2902ffa569367d479a07784f81a93e5dbf",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 1
+    },
+    {
+     "d": "8888888888888888888888888888888888888888888888888888888888888888",
+     "e": "68b9ea9bbe90f621c6a6461644c0fe2902ffa569367d479a07784f81a93e5dbf",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "F, newer, with an expiration not a decimal: dropped, F runs as it was",
+   "input": {
+    "kind": "ask",
+    "now": 1731000205,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000205,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "8888888888888888888888888888888888888888888888888888888888888888"
+      ],
+      [
+       "expiration",
+       "+300"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": []
+  },
+  {
+   "case": "F mines a 12z00 note",
+   "input": {
+    "kind": "mined",
+    "now": 1731000206,
+    "weight": "1393796574908163946345982392040522594123776"
+   },
+   "expect": []
+  },
+  {
+   "case": "F, newer, changing the binding: refused, with F's progress",
+   "input": {
+    "kind": "ask",
+    "now": 1731000207,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000207,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "8888888888888888888888888888888888888888888888888888888888888888"
+      ],
+      [
+       "expiration",
+       "1731000300"
+      ],
+      [
+       "b",
+       "0000000000000000000000000000000000000000000000000000000000000000"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "8888888888888888888888888888888888888888888888888888888888888888",
+     "e": "8ed072c4e2baf48ef7e8c5358c16af247d3b68e1781ca33cd1fc0a0737c26abf",
+     "state": "refused",
+     "reason": "immutable",
+     "progress": [
+      1,
+      "12z00"
+     ]
+    }
+   ]
+  },
+  {
+   "case": "At +300 F is done (no want), with its progress",
+   "input": {
+    "kind": "tick",
+    "now": 1731000300
+   },
+   "expect": [
+    {
+     "d": "8888888888888888888888888888888888888888888888888888888888888888",
+     "e": "68b9ea9bbe90f621c6a6461644c0fe2902ffa569367d479a07784f81a93e5dbf",
+     "state": "done",
+     "progress": [
+      1,
+      "12z00"
+     ]
+    }
+   ]
   }
  ]
 }

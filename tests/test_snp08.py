@@ -18,7 +18,6 @@ A, B = pk(ALICE).hex(), pk(BOB).hex()
 def test_vector_replay():
     cfg = V["rig"]
     rig = Rig(cfg["owners"], cfg["algorithms"], ZBit.parse(cfg["default_z"]), max_queue=cfg["max_queue"])
-    w12 = ZBit(12).weight
     for step in V["steps"]:
         i = step["input"]
         if i["kind"] == "ask":
@@ -26,12 +25,13 @@ def test_vector_replay():
         elif i["kind"] == "tick":
             got = rig.tick(i["now"])
         elif i["kind"] == "mined":
-            got = rig.mined(int(i["weight"]), i["now"], notes=int(i["weight"]) // w12)
+            got = rig.mined(int(i["weight"]), i["now"])  # one note
         else:
             got = rig.stop(i["owner"], i["d"], i["now"])
         assert len(got) == len(step["expect"]), step["case"]
         for g, want in zip(got, step["expect"]):
             assert g.to_dict() == want, step["case"]  # exactly the tags of the state, no more
+            assert Status.from_rumor(g.rumor(B, NOW)) == g, step["case"]
 
 
 def test_vector_rumor_ids():
@@ -309,8 +309,62 @@ def test_progress_and_want():
     p = r.progress(rate=500)
     assert p[0].progress == (1, ZBit.from_weight(ZBit(12).weight)) and p[0].rate == 500 and p[0].state is State.RUNNING
     out = r.mined(ZBit(12).weight, NOW + 2)
-    assert states(out) == [("a", "done", None)] and out[0].progress is None  # state changes carry no progress
+    assert states(out) == [("a", "done", None)] and out[0].progress == (2, ZBit(13))  # state changes carry it too
     assert rig().progress() == [] and rig().mined(5, NOW) == []
+
+
+def test_progress_on_every_status_once_it_has_notes():
+    r = rig()
+    r.receive(ask_rumor(B, want="14z00"), NOW)
+    r.mined(ZBit(12).weight, NOW + 1)
+    pre = r.receive(ask_rumor(d="b" * 64), NOW + 2)  # Alice outranks Bob: his ask is preempted
+    assert states(pre) == [("b", "queued", None), ("a", "queued", None), ("b", "running", None)]
+    assert [s.progress for s in pre] == [None, (1, ZBit(12)), None]
+    refused = r.receive(ask_rumor(B, at=NOW + 3, want="14z00", identity=A), NOW + 3)
+    assert states(refused) == [("a", "refused", "immutable")] and refused[0].progress == (1, ZBit(12))
+    resumed = r.stop(A, "b" * 64, NOW + 4)
+    assert states(resumed) == [("b", "failed", "stopped"), ("a", "running", None)] and resumed[1].progress == (1, ZBit(12))
+    failed = r.fail(B, "a" * 64, NOW + 5)
+    assert states(failed) == [("a", "failed", "unavailable")] and failed[0].progress == (1, ZBit(12))
+    assert r.receive(ask_rumor(B, at=NOW + 6), NOW + 6) == failed  # the final status again, with its progress
+    for st in pre + refused + resumed + failed:
+        assert Status.from_rumor(st.rumor(B, NOW)) == st
+
+
+def test_weight_below_1z00_is_no_note():
+    r = rig()
+    w1 = ZBit(1).weight
+    r.receive(ask_rumor(), NOW)
+    for weight, notes in ((1, 1), (w1 - 1, 1), (2 * w1 - 1, 2), (w1, 0), (w1, -1)):
+        assert r.mined(weight, NOW, notes) == []
+    assert r.progress()[0].progress is None
+    r.mined(w1, NOW)
+    r.mined(2 * w1, NOW, 2)
+    assert r.progress()[0].progress == (3, ZBit(2, 58))
+
+
+def test_ask_without_valid_expiration_is_dropped():
+    r = rig()
+    for exp in ("soon", "+100", "0100", "-1", "", "1.5", " 100"):
+        assert r.receive(ask_rumor(expiration=exp), NOW) == [], exp
+    assert r.receive(ask_rumor(expiration=None), NOW) == []
+    assert r.state(A, "a" * 64) is None  # nothing kept
+    assert states(r.receive(ask_rumor(at=NOW + 1, expiration=str(NOW + 10)), NOW + 1))[-1] == ("a", "running", None)
+    assert r.receive(ask_rumor(at=NOW + 2, expiration="later", identity=B), NOW + 2) == []  # dropped, not refused
+    assert states(r.tick(NOW + 10)) == [("a", "done", None)]
+    assert r.receive(ask_rumor(at=NOW + 11, expiration="x"), NOW + 11) == []  # even a final ask is not answered
+
+
+def test_refused_first_version_kept_until_its_expiration():
+    r = rig()
+    rumor = giftwrap.rumor(A, 1728, [["d", "a" * 64], ["want", "x"], ["expiration", str(NOW + 50)], ["b", "cd" * 32]], "", NOW)
+    first = r.receive(rumor, NOW)
+    assert states(first) == [("a", "refused", "invalid-tag")] and first[0].e == rumor.id
+    r.prune(NOW + 49)
+    assert r.state(A, "a" * 64) is State.REFUSED
+    assert r.receive(ask_rumor(at=NOW + 1), NOW + 1) == first
+    r.prune(NOW + 50)
+    assert r.state(A, "a" * 64) is None
 
 
 def test_fail_unavailable_and_stop_unknown():

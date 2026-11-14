@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.3.0] - 2026-11-14
+
+Follows snps SNP-08 progress and expiration (M6.3, from hashub's asks engine; `vectors/snp08.json` updated).
+Byte-identical outcomes with go-sharenote and sharenotejs on every vector file and the parity harness's cases.
+
+### Changed
+
+- `snp08.Rig`: once an ask has notes every status it returns carries `progress` — queued after preemption, refused
+  later version, done, expired, failed, and a final status answered again — not only `Rig.progress()`.
+- `snp08.Rig.receive`: an ask without a valid `expiration` (a decimal) is dropped without a status, like one without
+  a valid `d`, whatever the ask's state; it was refused `invalid-tag`.
+- `snp08.Rig.mined`: `notes` notes weigh at least `notes` x 1z00's weight (SNP-01: z >= 1); less, or `notes` < 1, is
+  no notes and adds nothing (`Rig.progress()` raised `ValueError` on a total below 1z00).
+
+### Fixed
+
+- A refused first version was forgotten by `Rig.prune` at once (it had no expiration); it is kept, final, until its
+  expiration.
+
 ## [4.2.0] - 2026-11-14
 
 Follows the snps clarifications "batch 4" and SNP-07 time rolling (snps `main` 9d22a4e, 3b50fac). Byte-identical
