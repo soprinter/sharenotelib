@@ -22,6 +22,7 @@ from .nostr import Event, EventError, event_id, is_lower_hex, make_event
 
 __all__ = [
     "TAG",
+    "valid_algorithm_id",
     "MAX_READBACK_Z",
     "VERSION",
     "KIND",
@@ -203,6 +204,12 @@ def _is_lower_ascii(b: bytes) -> bool:
     """Check 3's "lowercase ASCII": visible ASCII (0x21–0x7E) with no uppercase letter (the empty id passes, and is
     in no registry)."""
     return all(0x21 <= c <= 0x7E and not 0x41 <= c <= 0x5A for c in b)
+
+
+def valid_algorithm_id(s: str) -> bool:
+    """Whether ``s`` is lowercase ASCII as check 3 reads it: every character 0x21–0x7E, none in ``A``–``Z`` (the
+    registry decides whether it is known)."""
+    return isinstance(s, str) and s.isascii() and _is_lower_ascii(s.encode("ascii"))
 
 
 @dataclass(frozen=True)

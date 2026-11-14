@@ -68,6 +68,11 @@ class Reason(str, Enum):
     UNAVAILABLE = "unavailable"
     STOPPED = "stopped"
 
+    def valid_for(self, state: "State") -> bool:
+        """Whether this is a code of ``state``: refusal codes for ``refused``, ``unavailable``/``stopped`` for
+        ``failed``."""
+        return state is (State.FAILED if self in (Reason.UNAVAILABLE, Reason.STOPPED) else State.REFUSED)
+
 
 class InvalidAsk(SharenoteError):
     """An ask whose tags break SNP-08 §The ask (refused ``invalid-tag``)."""
@@ -204,24 +209,77 @@ class Status:
 
     @classmethod
     def from_rumor(cls, r: Event) -> "Status":
+        """Parse a status rumor, enforcing its shape (SNP-08 §Status): ``d``, ``e`` (64 hex) and ``state`` required;
+        ``g`` and ``z`` present exactly while queued or running; ``queue`` (≥ 1) exactly while queued; ``progress``
+        in any state, with at least one note and a Z-bit; ``rate`` only while running; ``reason`` exactly for
+        refused and failed, a code of that state. Raises :class:`SharenoteError`."""
         if r.kind != STATUS_KIND:
             raise SharenoteError("not kind 1729")
+
+        def bad(why: str) -> SharenoteError:
+            return SharenoteError(f"malformed status: {why}")
+
+        def one(name: str) -> Optional[str]:
+            return r.first(name) if r.count(name) == 1 else None
+
+        for name in ("g", "z", "queue", "progress", "rate", "reason"):
+            if r.count(name) > 1:
+                raise bad(f"{name} repeated")
+        d, e, st = one("d"), one("e"), one("state")
+        if d is None:
+            raise bad("d")
+        if e is None or not is_hex64(e):
+            raise bad("e")
         try:
-            prog = r.all("progress")
-            q, rate, reason = r.first("queue"), r.first("rate"), r.first("reason")
-            return cls(
-                r.first("d") or "",
-                r.first("e") or "",
-                State(r.first("state")),
-                r.first("g"),
-                ZBit.parse(r.first("z") or "") if r.first("z") is not None else None,
-                int(q) if q is not None else None,
-                (int(prog[0][0]), ZBit.parse(prog[0][1])) if prog else None,
-                int(rate) if rate is not None else None,
-                Reason(reason) if reason is not None else None,
-            )
-        except (ValueError, IndexError) as e:
-            raise SharenoteError(f"malformed status: {e}") from None
+            state = State(st)
+        except ValueError:
+            raise bad("state") from None
+        live = state in (State.QUEUED, State.RUNNING)
+        g, zs = one("g"), one("z")
+        if (g is not None) != live or (zs is not None) != live:
+            raise bad("g and z are sent exactly while queued or running")
+        z = None
+        if live:
+            assert g is not None and zs is not None
+            if not g or not snp01.valid_algorithm_id(g):
+                raise bad("g")
+            try:
+                z = ZBit.parse(zs)
+            except ValueError:
+                raise bad("z") from None
+        q = one("queue")
+        if (q is not None) != (state is State.QUEUED):
+            raise bad("queue is sent exactly while queued")
+        if q is not None and (not is_decimal(q) or not 1 <= int(q) <= 1 << 31):
+            raise bad("queue")
+        progress = None
+        prog = r.all("progress")
+        if prog:
+            if len(prog[0]) < 2:
+                raise bad("progress")
+            if not is_decimal(prog[0][0]) or int(prog[0][0]) == 0:
+                raise bad("progress: at least one note")
+            try:
+                progress = (int(prog[0][0]), ZBit.parse(prog[0][1]))
+            except ValueError:
+                raise bad("progress Z-bit") from None
+        if r.count("rate") and state is not State.RUNNING:
+            raise bad("rate is sent only while running")
+        rate = one("rate")
+        if rate is not None and not is_decimal(rate):
+            raise bad("rate")
+        rs = one("reason")
+        if (rs is not None) != (state in (State.REFUSED, State.FAILED)):
+            raise bad("reason is sent exactly when refused or failed")
+        reason = None
+        if rs is not None:
+            try:
+                reason = Reason(rs)
+            except ValueError:
+                raise bad("reason") from None
+            if not reason.valid_for(state):
+                raise bad(f"reason {rs} is not a code of {state.value}")
+        return cls(d, e, state, g, z, int(q) if q is not None else None, progress, int(rate) if rate is not None else None, reason)
 
     def to_dict(self) -> dict:
         """A plain dict of the fields that are set (``z`` and ``progress`` as text)."""
@@ -347,8 +405,11 @@ class Report:
     def from_rumor(cls, r: Event) -> "Report":
         if r.kind != REPORT_KIND or r.first("e") is None:
             raise SharenoteError("not a report")
+        part = r.all("part")
+        if part and (len(part) != 1 or len(part[0]) < 2 or not is_decimal(part[0][0]) or not is_decimal(part[0][1])
+                     or not 1 <= int(part[0][0]) <= int(part[0][1])):
+            raise SharenoteError("part is one [i, n] with 1 <= i <= n")
         try:
-            part = r.all("part")
             return cls(
                 r.first("e") or "",
                 tuple((x[0], int(x[1])) for x in r.all("rate")),
@@ -432,33 +493,23 @@ class Rig:
     def mining(self) -> Mining:
         return Mining.ASK if self.head is not None else self.usual
 
-    def _status(self, a: _Held, state: State, version_id: Optional[str] = None, reason: Optional[Reason] = None, rate: Optional[int] = None) -> Status:
-        prog = (a.progress_notes, ZBit.from_weight(a.progress_weight)) if a.progress_notes else None
+    def _status(self, a: _Held, state: State, version_id: Optional[str] = None, reason: Optional[Reason] = None) -> Status:
+        """A state-change status: ``g``/``z`` only while queued or running, ``queue`` only while queued (its place
+        in the queue order, the running ask being 1); never ``progress`` or ``rate`` (see :meth:`progress`)."""
+        live = state in (State.QUEUED, State.RUNNING)
         return Status(
             a.d,
             version_id or a.version[1],
             state,
-            a.g if state is not State.REFUSED else None,
-            a.z if state is not State.REFUSED else None,
+            a.g if live else None,
+            a.z if live else None,
             self.queue().index(a) + 1 if state is State.QUEUED else None,
-            prog if state is not State.REFUSED else None,
-            rate if state is State.RUNNING else None,
-            reason,
+            reason=reason,
         )
 
     # -- transitions
-    def _end(self, a: _Held, state: State, out: list[Status], reason: Optional[Reason] = None) -> None:
-        a.state, a.reason = state, reason
-        if self.head is a:
-            self.head = None
-        out.append(self._status(a, state, reason=reason))
-
-    def _settle(self, now: int, out: list[Status]) -> None:
-        """End asks at their expiration (done without ``want``, else expired), then put the queue's head on the
-        hardware — never an expired ask."""
-        for a in sorted(self._asks.values(), key=lambda a: a.arrival or 0):
-            if a.state in (State.QUEUED, State.RUNNING) and a.expiration is not None and a.expiration <= now:
-                self._end(a, State.DONE if a.ask and a.ask.want is None else State.EXPIRED, out)
+    def _reschedule(self, out: list[Status]) -> None:
+        """Put the queue's head on the hardware: the preempted ask is queued again, the new head runs."""
         q = self.queue()
         new = q[0] if q else None
         if new is self.head:
@@ -471,21 +522,40 @@ class Rig:
             new.state = State.RUNNING
             out.append(self._status(new, State.RUNNING))
 
+    def _end(self, a: _Held, state: State, out: list[Status], reason: Optional[Reason] = None, reschedule: bool = True) -> None:
+        a.state, a.reason = state, reason
+        out.append(self._status(a, state, reason=reason))
+        if self.head is a:
+            self.head = None
+        if reschedule:
+            self._reschedule(out)
+
+    def _tick(self, now: int, out: list[Status]) -> None:
+        """End asks at their expiration, in arrival order (done without ``want``, else expired), then reschedule
+        once — so an expired ask is never started or resumed (SNP-08 §Expiration)."""
+        ended = False
+        for a in sorted(self._asks.values(), key=lambda a: a.arrival or 0):
+            if a.state in (State.QUEUED, State.RUNNING) and a.expiration is not None and a.expiration <= now:
+                self._end(a, State.DONE if a.ask and a.ask.want is None else State.EXPIRED, out, reschedule=False)
+                ended = True
+        if ended:
+            self._reschedule(out)
+
     def _refuse(self, owner: str, d: str, vid: str, created_at: int, held: Optional[_Held], reason: Reason) -> list[Status]:
         if held is not None:  # a refused later version leaves the ask as it was
-            return [self._status(held, State.REFUSED, vid, reason)]
+            return [Status(d, vid, State.REFUSED, reason=reason)]
         a = _Held(owner, d, None, State.REFUSED, (created_at, vid), reason=reason)
         if is_hex64(d) and reason is not Reason.QUEUE_FULL:
             self._asks[(owner, d)] = a  # a refused first version is final, except queue-full (the owner may retry)
-        return [self._status(a, State.REFUSED, vid, reason)]
+        return [Status(d, vid, State.REFUSED, reason=reason)]  # names the refused rumor in e
 
     # -- inputs
     def receive(self, r: Event, now: int) -> list[Status]:
         """An ask rumor (already unwrapped, its seal checked) received at ``now``. Asks whose expiration has passed
-        are ended first."""
-        ended: list[Status] = []
-        self._settle(now, ended)
-        return ended + self._receive(r, now)
+        end first, before the rumor is handled."""
+        out: list[Status] = []
+        self._tick(now, out)
+        return out + self._receive(r, now)
 
     def _receive(self, r: Event, now: int) -> list[Status]:
         if r.pubkey not in self.owners or r.kind != ASK_KIND:
@@ -497,10 +567,12 @@ class Rig:
         version = (r.created_at, r.id)
         if held is None and exp is not None and exp <= now:
             return []  # received expired: dropped (a replayed wrap does nothing)
+        if held is not None and (held.state in FINAL or held.state is State.REFUSED):
+            # final (done, expired, failed, or a refused first version): any rumor, even an older or equal
+            # version, gets the final status again, with its reason
+            return [self._status(held, held.state, reason=held.reason)]
         if held is not None and version <= held.version:
             return []  # an older version, or the same one again: ignored
-        if held is not None and (held.state in FINAL or (held.state is State.REFUSED and held.arrival is None)):
-            return [self._status(held, held.state, reason=held.reason)]  # final: the final status again
         try:
             ask = Ask.from_rumor(r)
         except InvalidAsk:
@@ -527,32 +599,38 @@ class Rig:
         held.version, held.ask, held.g, held.z, held.identity = version, ask, g, ask.z or self.default_z, identity
         if ask.expiration <= now:
             self._end(held, State.EXPIRED, out)  # a cancel: the version's expiration has passed
-        else:
-            out.append(self._status(held, held.state))
-        self._settle(now, out)
+            return out
+        out.append(self._status(held, held.state))
+        self._reschedule(out)
         return out
 
     def tick(self, now: int) -> list[Status]:
-        """Time passes."""
+        """Time passes: asks at their expiration end."""
         out: list[Status] = []
-        self._settle(now, out)
+        self._tick(now, out)
         return out
 
     def mined(self, weight: int, now: int, notes: int = 1) -> list[Status]:
-        """The running ask's new notes (each proof once) add ``weight``; reaching ``want`` makes it done."""
+        """The running ask's new notes (each proof once) add ``weight``; reaching ``want`` makes it done. Asks whose
+        expiration has passed end first."""
         out: list[Status] = []
+        self._tick(now, out)
         a = self.head
         if a is not None and a.ask is not None:
             a.progress_weight += weight
             a.progress_notes += notes
             if a.ask.want is not None and a.progress_weight >= a.ask.want.weight:
                 self._end(a, State.DONE, out)
-        self._settle(now, out)
         return out
 
     def progress(self, rate: Optional[int] = None) -> list[Status]:
-        """The running ask's progress status (sent at an interval of the rig's choice)."""
-        return [self._status(self.head, State.RUNNING, rate=rate)] if self.head is not None else []
+        """The running ask's periodic status (sent at an interval of the rig's choice): ``running`` with ``g``,
+        ``z``, ``rate`` when given, and ``progress`` once the ask has notes; none when nothing runs."""
+        a = self.head
+        if a is None:
+            return []
+        prog = (a.progress_notes, ZBit.from_weight(a.progress_weight)) if a.progress_notes else None
+        return [replace(self._status(a, State.RUNNING), progress=prog, rate=rate)]
 
     def stop(self, owner: str, d: str, now: int) -> list[Status]:
         """The operator stops an ask: ``failed``, ``stopped``."""
@@ -564,10 +642,10 @@ class Rig:
 
     def _fail(self, owner: str, d: str, now: int, reason: Reason) -> list[Status]:
         out: list[Status] = []
+        self._tick(now, out)  # an ask whose expiration has passed ends first
         a = self._asks.get((owner, d))
         if a is not None and a.state in (State.QUEUED, State.RUNNING):
             self._end(a, State.FAILED, out, reason)
-        self._settle(now, out)
         return out
 
     def prune(self, now: int) -> None:

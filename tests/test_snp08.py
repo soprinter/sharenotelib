@@ -31,9 +31,7 @@ def test_vector_replay():
             got = rig.stop(i["owner"], i["d"], i["now"])
         assert len(got) == len(step["expect"]), step["case"]
         for g, want in zip(got, step["expect"]):
-            gd = g.to_dict()
-            assert {k: gd.get(k) for k in want} == want, step["case"]
-            assert set(gd) - set(want) <= {"g", "z", "progress", "rate"}, step["case"]
+            assert g.to_dict() == want, step["case"]  # exactly the tags of the state, no more
 
 
 def test_vector_rumor_ids():
@@ -103,6 +101,77 @@ def test_status_roundtrip():
         Status.from_rumor(giftwrap.rumor(B, 1729, [["state", "weird"]], "", NOW))
     with pytest.raises(snp08.SharenoteError):
         Status.from_rumor(giftwrap.rumor(B, 1728, [], "", NOW))
+
+
+def status_rumor(state, **tags):
+    t = {"d": "a" * 64, "e": "e" * 64, "state": state}
+    t.update(tags)
+    return giftwrap.rumor(B, 1729, [[k, *v] if isinstance(v, list) else [k, v] for k, v in t.items() if v is not None], "", NOW)
+
+
+LIVE = dict(g="scrypt-aux", z="12z00")
+
+
+@pytest.mark.parametrize(
+    "state, tags",
+    [
+        ("queued", dict(LIVE, queue="1")),
+        ("queued", dict(LIVE, queue="3", progress=["2", "13z00"])),
+        ("running", LIVE),
+        ("running", dict(LIVE, progress=["1", "12z00"], rate="5000")),
+        ("done", {}),
+        ("done", dict(progress=["4", "14z00"])),
+        ("expired", {}),
+        ("failed", dict(reason="stopped")),
+        ("failed", dict(reason="unavailable")),
+        ("refused", dict(reason="queue-full")),
+        ("refused", dict(reason="invalid-tag")),
+    ],
+)
+def test_status_shape_valid(state, tags):
+    st = Status.from_rumor(status_rumor(state, **tags))
+    assert st.state.value == state and Status.from_rumor(st.rumor(B, NOW)) == st
+
+
+@pytest.mark.parametrize(
+    "state, tags",
+    [
+        ("queued", LIVE),  # no queue
+        ("queued", dict(LIVE, queue="0")),
+        ("queued", dict(LIVE, queue="01")),
+        ("queued", dict(g="scrypt-aux", queue="1")),  # no z
+        ("running", dict(z="12z00")),  # no g
+        ("running", dict(LIVE, queue="1")),
+        ("running", dict(LIVE, g="Scrypt-aux")),
+        ("running", dict(LIVE, z="12Z00")),
+        ("queued", dict(LIVE, queue="1", rate="5")),  # rate only while running
+        ("running", dict(LIVE, rate="x")),
+        ("done", LIVE),  # g and z only while queued or running
+        ("done", dict(progress=["0", "12z00"])),  # progress has at least one note
+        ("done", dict(progress=["1", "nope"])),
+        ("done", dict(progress=["1"])),
+        ("expired", dict(reason="stopped")),
+        ("failed", dict(reason="queue-full")),  # a refusal code
+        ("failed", {}),
+        ("refused", {}),
+        ("refused", dict(reason="stopped")),
+        ("refused", dict(reason="weird")),
+        ("refused", dict(reason="invalid-tag", g="scrypt-aux")),
+        ("done", dict(e="E" * 64)),
+        ("done", dict(e=None)),
+        ("done", dict(d=None)),
+        ("paused", {}),
+    ],
+)
+def test_status_shape_invalid(state, tags):
+    with pytest.raises(snp08.SharenoteError):
+        Status.from_rumor(status_rumor(state, **tags))
+
+
+def test_status_tags_repeated():
+    r = giftwrap.rumor(B, 1729, [["d", "a" * 64], ["e", "e" * 64], ["state", "done"], ["progress", "1", "1z00"], ["progress", "1", "1z00"]], "", NOW)
+    with pytest.raises(snp08.SharenoteError):
+        Status.from_rumor(r)
 
 
 def test_report_request_rules():
@@ -231,7 +300,7 @@ def test_progress_and_want():
     p = r.progress(rate=500)
     assert p[0].progress == (1, ZBit.from_weight(ZBit(12).weight)) and p[0].rate == 500 and p[0].state is State.RUNNING
     out = r.mined(ZBit(12).weight, NOW + 2)
-    assert states(out) == [("a", "done", None)] and out[0].progress[0] == 2
+    assert states(out) == [("a", "done", None)] and out[0].progress is None  # state changes carry no progress
     assert rig().progress() == [] and rig().mined(5, NOW) == []
 
 
@@ -242,7 +311,8 @@ def test_fail_unavailable_and_stop_unknown():
     assert r.stop(A, "a" * 64, NOW) == [] and r.stop(B, "f" * 64, NOW) == []
     out = r.receive(ask_rumor(at=NOW + 1), NOW + 1)
     assert states(out) == [("a", "failed", "unavailable")]
-    assert r.receive(ask_rumor(at=NOW - 1), NOW + 1) == []  # an older version of a final ask: ignored
+    again = r.receive(ask_rumor(at=NOW - 1), NOW + 1)  # even an older version of a final ask gets the final status
+    assert states(again) == [("a", "failed", "unavailable")]
 
 
 def test_cancel_queued_and_received_expired_update():
@@ -320,3 +390,68 @@ def test_count_progress():
     t = snp08.count_progress(good + good + [small, other, b"junk"], A, "cd" * 4, "sha256d", ZBit(3))
     assert t.count == 2 and t.weight == ZBit(3).weight + ZBit(4).weight
     assert snp08.progress_filter(A, "cd") == {"kinds": [1723], "authors": [A], "#b": ["cd"]}
+
+
+def test_status_tags_by_state():
+    r = rig(max_queue=8)
+    first = r.receive(ask_rumor(d="1" * 64, owner=B), NOW)
+    assert [st.to_dict() for st in first] == [
+        {"d": "1" * 64, "e": first[0].e, "state": "queued", "g": "scrypt-aux", "z": "12z00", "queue": 1},
+        {"d": "1" * 64, "e": first[0].e, "state": "running", "g": "scrypt-aux", "z": "12z00"},
+    ]
+    second = r.receive(ask_rumor(d="2" * 64, owner=B), NOW)
+    assert second[0].queue == 2  # its place in the queue order, the running ask being 1
+    done = r.stop(B, "1" * 64, NOW)
+    assert done[0].to_dict() == {"d": "1" * 64, "e": first[0].e, "state": "failed", "reason": "stopped"}
+
+
+def test_refused_first_status_names_the_refused_rumor():
+    r = rig(max_ahead=60)
+    rumor = ask_rumor()
+    out = r.receive(rumor, NOW)
+    assert out[0].e == rumor.id and out[0].to_dict() == {"d": "a" * 64, "e": rumor.id, "state": "refused", "reason": "over-limit"}
+    older = r.receive(ask_rumor(at=NOW - 5), NOW)  # final: even an older version gets the final status, its reason
+    assert older[0].to_dict() == out[0].to_dict()
+
+
+def test_inputs_end_expired_asks_first():
+    r = rig()
+    r.receive(ask_rumor(d="1" * 64, expiration=str(NOW + 10), want="30z00"), NOW)
+    out = r.mined(ZBit(40).weight, NOW + 10)  # the ask ended expired before the note could count
+    assert states(out) == [("1", "expired", None)] and r.state(A, "1" * 64) is State.EXPIRED
+    r.receive(ask_rumor(d="2" * 64, expiration=str(NOW + 20)), NOW + 10)
+    assert states(r.stop(A, "2" * 64, NOW + 20)) == [("2", "done", None)]  # done at its expiration, not stopped
+    r.receive(ask_rumor(d="3" * 64, expiration=str(NOW + 30)), NOW + 20)
+    r.receive(ask_rumor(d="4" * 64, expiration=str(NOW + 40)), NOW + 20)
+    assert r.progress() and r.head is not None and r.head.d == "3" * 64
+    assert states(r.tick(NOW + 30)) == [("3", "done", None), ("4", "running", None)]
+
+
+def test_two_expired_asks_none_started():
+    # SNP-08 §Expiration: never start or resume an expired ask — all expired asks end before rescheduling
+    r = rig()
+    r.receive(ask_rumor(d="1" * 64, expiration=str(NOW + 10), want="20z00"), NOW)
+    r.receive(ask_rumor(d="2" * 64, expiration=str(NOW + 5)), NOW)
+    assert states(r.tick(NOW + 10)) == [("1", "expired", None), ("2", "done", None)] and r.head is None
+
+
+def test_progress_status():
+    r = rig()
+    r.receive(ask_rumor(), NOW)
+    p = r.progress()
+    assert p[0].progress is None and p[0].rate is None and p[0].state is State.RUNNING  # no notes yet: no progress
+    assert r.progress(rate=10)[0].to_dict() == {"d": "a" * 64, "e": p[0].e, "state": "running", "g": "scrypt-aux", "z": "12z00", "rate": 10}
+    r.mined(ZBit(12).weight, NOW + 1)
+    assert r.progress()[0].progress == (1, ZBit.from_weight(ZBit(12).weight))
+    assert Status.from_rumor(r.progress(rate=10)[0].rumor(B, NOW)).progress == (1, ZBit.from_weight(ZBit(12).weight))
+
+
+def test_report_part_is_one_based():
+    rep = Report("e" * 64, (("scrypt-aux", 1),), (), Mining.ASK, 0)
+    for part in (["0", "2"], ["3", "2"], ["x", "2"], ["1"]):
+        tags = [list(t) for t in rep.tags()] + [["part", *part]]
+        with pytest.raises(snp08.SharenoteError):
+            Report.from_rumor(giftwrap.rumor(B, 1730, tags, "", NOW))
+    ok = [list(t) for t in rep.tags()] + [["part", "2", "2"]]
+    assert Report.from_rumor(giftwrap.rumor(B, 1730, ok, "", NOW)).part == (2, 2)
+
