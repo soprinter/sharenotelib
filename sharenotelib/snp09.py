@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Iterable, Mapping, Optional, Protocol, Sequence, Union
 
-from . import _uts46, snp01, snp02
+from . import _json, _uts46, snp01, snp02
+from ._json import JsonNumber
 from .errors import SharenoteError
 from .nostr import HttpAuthError, check_http_auth, decode_auth_event, http_auth_event, authorization_header
 from .snp01 import Registry, ZBit
@@ -195,7 +196,7 @@ class PriceHeader:
     def parse(cls, value: Union[str, Sequence[str]]) -> "PriceHeader":
         """Parse one header value, or several header lines (combined as an HTTP list). Raises :class:`PriceError`."""
         text = value if isinstance(value, str) else ",".join(value)
-        prices, terms_seen = [], None
+        items = []
         for item in (x.strip() for x in text.split(",")):
             if not item:
                 continue
@@ -212,30 +213,47 @@ class PriceHeader:
                 if k in kv:
                     raise PriceError(f"{k} given twice in one price")
                 kv[k] = v
-            for k in ("g", "z", "epoch", "until", "period", "max"):
-                if k not in kv:
-                    raise PriceError(f"{k} is required")
-            for k in ("epoch", "until", "period", "max", "size", "session"):
-                # at most 16 digits (2^53 - 1 has 16), so a huge decimal is refused, not converted
-                if k in kv and (len(kv[k]) > 16 or not _NUM.fullmatch(kv[k])):
-                    raise PriceError(f"{k} is a decimal without sign or leading zeros, at most 2^53 - 1")
-            if "keyed" in kv and kv["keyed"] != "1":
-                raise PriceError("keyed is 1")
-            terms = Terms(
-                int(kv["epoch"]), int(kv["until"]), int(kv["period"]), int(kv["max"]),
-                int(kv["size"]) if "size" in kv else DEFAULT_SIZE, "keyed" in kv,
-                int(kv["session"]) if "session" in kv else None,
-            )
-            if terms_seen is not None and terms != terms_seen:
-                raise PriceError("service fields differ between prices (compared after defaults)")
-            terms_seen = terms
-            try:
-                prices.append(Price(kv["g"], ZBit.parse(kv["z"])))
-            except ValueError:
-                raise PriceError("z is not a Z-bit") from None
-        if terms_seen is None:
-            raise PriceError("no price")
-        return cls(tuple(prices), terms_seen)
+            items.append(kv)
+        return _price_header(items)
+
+
+def _read_price(kv: Mapping[str, str]) -> tuple[Price, Terms]:
+    """One price from its fields, each value as the header writes it. Raises :class:`PriceError`."""
+    for k in ("g", "z", "epoch", "until", "period", "max"):
+        if k not in kv:
+            raise PriceError(f"{k} is required")
+    g = kv["g"]
+    if not g or not snp01.valid_algorithm_id(g) or any(c in g for c in ",;="):
+        raise PriceError("g is an algorithm id: lowercase ASCII, without ',', ';' or '='")
+    for k in ("epoch", "until", "period", "max", "size", "session"):
+        # at most 16 digits (2^53 - 1 has 16), so a huge decimal is refused, not converted
+        if k in kv and (len(kv[k]) > 16 or not _NUM.fullmatch(kv[k])):
+            raise PriceError(f"{k} is a decimal without sign or leading zeros, at most 2^53 - 1")
+    if "keyed" in kv and kv["keyed"] != "1":
+        raise PriceError("keyed is 1")
+    terms = Terms(
+        int(kv["epoch"]), int(kv["until"]), int(kv["period"]), int(kv["max"]),
+        int(kv["size"]) if "size" in kv else DEFAULT_SIZE, "keyed" in kv,
+        int(kv["session"]) if "session" in kv else None,
+    )
+    try:
+        return Price(g, ZBit.parse(kv["z"])), terms
+    except ValueError:
+        raise PriceError("z is not a Z-bit") from None
+
+
+def _price_header(items: Iterable[Mapping[str, str]]) -> PriceHeader:
+    """The prices of ``items`` (each a price's fields), service fields identical after defaults."""
+    prices, terms_seen = [], None
+    for kv in items:
+        price, terms = _read_price(kv)
+        if terms_seen is not None and terms != terms_seen:
+            raise PriceError("service fields differ between prices (compared after defaults)")
+        terms_seen = terms
+        prices.append(price)
+    if terms_seen is None:
+        raise PriceError("no price")
+    return PriceHeader(tuple(prices), terms_seen)
 
 
 # ------------------------------------------------------------------------------------------------ binding, notes header
@@ -682,32 +700,61 @@ def mcp_no_price() -> dict:
     return {"code": NO_PRICE_STATUS, "message": "Service Unavailable"}
 
 
-def parse_mcp_payment_required(err: Mapping[str, Any]) -> tuple[str, PriceHeader, Optional[Refusal]]:
-    """(``data.origin``, prices and terms, ``data.error``). Raises :class:`NoPriceError` for the ``503`` of a service
-    with no price (by its code), else :class:`PriceError` when there is no usable price."""
-    code = err.get("code")
-    if type(code) is int and code == NO_PRICE_STATUS:
-        raise NoPriceError("503: the service has no price")
-    if err.get("code") != 402 or not isinstance(err.get("data"), Mapping):
-        raise PriceError("not a 402 payment-required error")
-    data = err["data"]
-    origin, prices = data.get("origin"), data.get("prices")
-    if not isinstance(origin, str) or not isinstance(prices, list) or not prices:
-        raise PriceError("data needs origin and prices")
-    lines = []
-    for p in prices:
-        if not isinstance(p, Mapping) or not all(isinstance(p.get(k), str) for k in ("g", "z")):
-            raise PriceError("g and z are strings")
-        nums = [k for k in ("epoch", "until", "period", "max", "size") if k in p]
-        if any(not isinstance(p[k], int) or isinstance(p[k], bool) for k in nums):
-            raise PriceError("epoch, until, period, max and size are numbers")
-        lines.append(";".join([f"g={p['g']}", f"z={p['z']}"] + [f"{k}={p[k]}" for k in nums]))
-    e = data.get("error")
+def _is_code(v: object, digits: str) -> bool:
+    """Whether ``v`` is the number token written exactly ``digits`` (SNP-09 §MCP: a code written otherwise is not it)."""
+    return isinstance(v, JsonNumber) and v.source == digits
+
+
+def parse_mcp_payment_required(text: Union[str, bytes]) -> tuple[str, PriceHeader, Optional[Refusal]]:
+    """(``data.origin``, prices and terms, ``data.error``) of a JSON-RPC error, read from its JSON text. Raises
+    :class:`NoPriceError` for the ``503`` of a service with no price (by its code), else :class:`PriceError` when
+    there is no usable price.
+
+    Its numbers, ``code`` included, count only as JSON integers in digits — ``7``, never ``7.0``, ``7e0`` or ``-0`` —
+    and go through the header's number rule as written (SNP-09 §MCP). A price field absent, ``null`` or of another
+    type, or a ``data.error`` that is not a ``Sharenote-Error`` value, leaves no usable price; ``keyed``, ``session``
+    and unknown keys are ignored."""
     try:
-        refusal = Refusal(e) if e is not None else None
+        err = _json.loads(text, tokens=True)
     except ValueError:
-        raise PriceError("unknown error") from None
-    return origin, PriceHeader.parse(",".join(lines)), refusal
+        raise PriceError("not JSON") from None
+    if not isinstance(err, dict):
+        raise PriceError("a JSON-RPC error is an object")
+    if _is_code(err.get("code"), "503"):
+        raise NoPriceError("503: the service has no price")
+    data = err.get("data")
+    if not _is_code(err.get("code"), "402") or not isinstance(data, dict):
+        raise PriceError("not a 402 payment-required error")
+    origin, prices = data.get("origin"), data.get("prices")
+    if not isinstance(origin, str) or not isinstance(prices, list):
+        raise PriceError("data needs origin and prices")
+    refusal = None
+    if "error" in data:
+        try:
+            refusal = Refusal(data["error"]) if isinstance(data["error"], str) else None
+        except ValueError:
+            pass
+        if refusal is None:
+            raise PriceError("data.error is a Sharenote-Error value")
+    items = []
+    for p in prices:
+        if not isinstance(p, dict):
+            raise PriceError("a price is an object")
+        kv: dict[str, str] = {}
+        for k in ("g", "z", "epoch", "until", "period", "max", "size"):
+            if k not in p:
+                continue
+            v = p[k]
+            if k in ("g", "z"):
+                if type(v) is not str:
+                    raise PriceError("g and z are strings")
+                kv[k] = v
+            elif isinstance(v, JsonNumber):
+                kv[k] = v.source  # the token as written: a fraction, exponent or sign fails the number rule
+            else:
+                raise PriceError("epoch, until, period, max and size are numbers")
+        items.append(kv)
+    return origin, _price_header(items), refusal
 
 
 def mcp_notes(params: Mapping[str, Any]) -> list[str]:

@@ -70,6 +70,18 @@ def test_from_json_rejects_garbage():
         Event.from_json("{")
 
 
+def test_from_json_numbers_as_written():
+    """kind and created_at are JSON integers as written; NaN and Infinity are not JSON, even in an unknown field."""
+    ok = '{"pubkey": "a", "created_at": 1, "kind": 1, "tags": [], "content": "", "id": "x"%s}'
+    assert Event.from_json(ok % "").kind == 1
+    for bad in ('"kind": 1.0', '"kind": 1e0', '"created_at": 1.0'):
+        with pytest.raises(EventError):
+            Event.from_json(ok.replace(bad.split(":")[0] + ": 1", bad) % "")
+    for extra in (', "x": NaN', ', "x": Infinity', ', "x": -Infinity'):
+        with pytest.raises(EventError):
+            Event.from_json(ok % extra)
+
+
 def test_hex_helpers():
     assert nostr.is_hex64("ab" * 32) and not nostr.is_hex64("AB" * 32) and not nostr.is_hex64(5)
     assert nostr.is_lower_hex("") and nostr.is_lower_hex("0a") and not nostr.is_lower_hex("0") and not nostr.is_lower_hex("0A")

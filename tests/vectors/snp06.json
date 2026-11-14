@@ -102,5 +102,63 @@
    "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab000400000285",
    "passes": false
   }
- ]
+ ],
+ "order_bodies": [
+  {
+   "case": "count 3",
+   "body": "{\"g\": \"sha256d\", \"z\": \"12z00\", \"identity\": \"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\", \"binding\": \"abababababababababababababababababababababababababababababababab\", \"count\": 3}",
+   "valid": true
+  },
+  {
+   "case": "count 3.0",
+   "body": "{\"g\": \"sha256d\", \"z\": \"12z00\", \"identity\": \"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\", \"binding\": \"abababababababababababababababababababababababababababababababab\", \"count\": 3.0}",
+   "valid": false
+  },
+  {
+   "case": "count 3e0",
+   "body": "{\"g\": \"sha256d\", \"z\": \"12z00\", \"identity\": \"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\", \"binding\": \"abababababababababababababababababababababababababababababababab\", \"count\": 3e0}",
+   "valid": false
+  },
+  {
+   "case": "count 0.3e1",
+   "body": "{\"g\": \"sha256d\", \"z\": \"12z00\", \"identity\": \"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\", \"binding\": \"abababababababababababababababababababababababababababababababab\", \"count\": 0.3e1}",
+   "valid": false
+  },
+  {
+   "case": "count -3",
+   "body": "{\"g\": \"sha256d\", \"z\": \"12z00\", \"identity\": \"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\", \"binding\": \"abababababababababababababababababababababababababababababababab\", \"count\": -3}",
+   "valid": false
+  },
+  {
+   "case": "count 3 as a string",
+   "body": "{\"g\": \"sha256d\", \"z\": \"12z00\", \"identity\": \"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\", \"binding\": \"abababababababababababababababababababababababababababababababab\", \"count\": \"3\"}",
+   "valid": false
+  },
+  {
+   "case": "count 1, the smallest",
+   "body": "{\"g\": \"sha256d\", \"z\": \"12z00\", \"identity\": \"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\", \"binding\": \"abababababababababababababababababababababababababababababababab\", \"count\": 1}",
+   "valid": true
+  },
+  {
+   "case": "count 100, the provider's max",
+   "body": "{\"g\": \"sha256d\", \"z\": \"12z00\", \"identity\": \"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\", \"binding\": \"abababababababababababababababababababababababababababababababab\", \"count\": 100}",
+   "valid": true
+  },
+  {
+   "case": "count 101",
+   "body": "{\"g\": \"sha256d\", \"z\": \"12z00\", \"identity\": \"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\", \"binding\": \"abababababababababababababababababababababababababababababababab\", \"count\": 101}",
+   "valid": false
+  },
+  {
+   "case": "count 100.0",
+   "body": "{\"g\": \"sha256d\", \"z\": \"12z00\", \"identity\": \"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\", \"binding\": \"abababababababababababababababababababababababababababababababab\", \"count\": 100.0}",
+   "valid": false
+  },
+  {
+   "case": "count 0",
+   "body": "{\"g\": \"sha256d\", \"z\": \"12z00\", \"identity\": \"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\", \"binding\": \"abababababababababababababababababababababababababababababababab\", \"count\": 0}",
+   "valid": false
+  }
+ ],
+ "order_bodies_note": "order bodies as sent, differing only in how count is written, each valid or not against the announcement"
 }

@@ -1,6 +1,6 @@
 {
  "snp": "SNP-09",
- "about": "the price header, price headers at the edges of the number rules, epoch schedules at their edges, the payment binding, service answers in order against one spent-set, each naming the check (1-10) that answered, and the answers of a service past its last epoch (503)",
+ "about": "the price header, price headers at the edges of the number rules, epoch schedules at their edges, the payment binding, service answers in order against one spent-set, each naming the check (1-10) that answered, and the answers of a service past its last epoch (503), and MCP errors as a client reads them",
  "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16",
  "price_edges": [
   {
@@ -639,5 +639,344 @@
    }
   ],
   "note": "a service with no epoch to advertise answers status (no Sharenote-Price; over MCP the mcp error, without data) to each charged call no session covers; calls run in order on one epoch state (e0, period, price; origin and binding as above), each with its status and, for a 402, the price header"
- }
+ },
+ "mcp_errors": [
+  {
+   "case": "code 503",
+   "json": "{\"code\": 503, \"message\": \"Service Unavailable\"}",
+   "no_price": true,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code 503 with whitespace around it",
+   "json": "{\"code\":  503 , \"message\": \"Service Unavailable\"}",
+   "no_price": true,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code 503.0",
+   "json": "{\"code\": 503.0, \"message\": \"Service Unavailable\"}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code 5.03e2",
+   "json": "{\"code\": 5.03e2, \"message\": \"Service Unavailable\"}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code 503e0",
+   "json": "{\"code\": 503e0, \"message\": \"Service Unavailable\"}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code 5030e-1",
+   "json": "{\"code\": 5030e-1, \"message\": \"Service Unavailable\"}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code -503",
+   "json": "{\"code\": -503, \"message\": \"Service Unavailable\"}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code 503 as a string",
+   "json": "{\"code\": \"503\", \"message\": \"Service Unavailable\"}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code 503 and a space, as a string",
+   "json": "{\"code\": \"503 \", \"message\": \"Service Unavailable\"}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code 0503, not JSON",
+   "json": "{\"code\": 0503, \"message\": \"Service Unavailable\"}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code NaN, not JSON",
+   "json": "{\"code\": NaN, \"message\": \"Service Unavailable\"}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code 503 with data: still no price",
+   "json": "{\"code\": 503, \"message\": \"Service Unavailable\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": true,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "Code 503: another key",
+   "json": "{\"Code\": 503, \"message\": \"Service Unavailable\"}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with a price",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16",
+   "error": null
+  },
+  {
+   "case": "a 402 with whitespace around its numbers",
+   "json": "{\"code\":  402 , \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\":  7 , \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16",
+   "error": null
+  },
+  {
+   "case": "a 402 refusing with amount",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16}], \"error\": \"amount\"}}",
+   "no_price": false,
+   "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16",
+   "error": "amount"
+  },
+  {
+   "case": "code 402.0",
+   "json": "{\"code\": 402.0, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code 4.02e2",
+   "json": "{\"code\": 4.02e2, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code -402",
+   "json": "{\"code\": -402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "code 402 as a string",
+   "json": "{\"code\": \"402\", \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "Code 402: another key",
+   "json": "{\"Code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with epoch 7.0",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7.0, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with epoch 7e0",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7e0, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with epoch -0",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": -0, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with epoch -7",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": -7, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with epoch 7 as a string",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": \"7\", \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with epoch null",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": null, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with no epoch",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with epoch 2^32 - 1",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 4294967295, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": "g=sha256d;z=12z00;epoch=4294967295;until=1731003600;period=3600;max=16",
+   "error": null
+  },
+  {
+   "case": "a 402 with epoch 2^32",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 4294967296, \"until\": 1731003600, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with until 1.7310036e9",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1.7310036e9, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with until 2^53 - 1",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 9007199254740991, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": "g=sha256d;z=12z00;epoch=7;until=9007199254740991;period=3600;max=16",
+   "error": null
+  },
+  {
+   "case": "a 402 with until 2^53",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 9007199254740992, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with until of 30 digits",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 999999999999999999999999999999, \"period\": 3600, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with period 3600.5",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600.5, \"max\": 16}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with max 16.0",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16.0}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with max 1.6e1",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 1.6e1}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with size 2048",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16, \"size\": 2048}]}}",
+   "no_price": false,
+   "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;size=2048",
+   "error": null
+  },
+  {
+   "case": "a 402 with size 256, the default, sent",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16, \"size\": 256}]}}",
+   "no_price": false,
+   "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16",
+   "error": null
+  },
+  {
+   "case": "a 402 with size 0",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16, \"size\": 0}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with size 2048.0",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16, \"size\": 2048.0}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with size null",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16, \"size\": null}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with EPOCH for epoch",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"until\": 1731003600, \"period\": 3600, \"max\": 16, \"EPOCH\": 7}]}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 refusing with a reason SNP-09 does not name",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16}], \"error\": \"bogus\"}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with data.error null",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": [{\"g\": \"sha256d\", \"z\": \"12z00\", \"epoch\": 7, \"until\": 1731003600, \"period\": 3600, \"max\": 16}], \"error\": null}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 without data",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\"}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "a 402 with no prices",
+   "json": "{\"code\": 402, \"message\": \"Payment Required\", \"data\": {\"origin\": \"https://api.example\", \"prices\": []}}",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  },
+  {
+   "case": "not an object",
+   "json": "[402]",
+   "no_price": false,
+   "price_header": null,
+   "error": null
+  }
+ ],
+ "mcp_errors_note": "JSON-RPC errors as a client receives them (json, the text), each read as: no_price (the 503 of a service with no price), or price_header (the usable price of a 402, formatted as the header, size only when not 256) and error (its data.error), or neither; numbers count only as JSON integers in digits only, within the header's number rule"
 }

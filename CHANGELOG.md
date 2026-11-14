@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.0] - 2026-11-14
+
+Follows snps SNP-09 §MCP and SNP-06 numbers as written (M0.20; `vectors/snp09.json` gains `mcp_errors`,
+`vectors/snp06.json` gains `order_bodies`): the MCP error's numbers, `code` included, count only as JSON integers in
+digits — `7`, never `7.0`, `7e0` or `-0` — and a `code` written otherwise is neither `402` nor `503`. On a parsed
+dict this SDK took a `402.0` code as payment required (`402.0 == 402`) and an `epoch` of `-0` as `0`, where
+go-sharenote did not. Byte-identical outcomes with go-sharenote and sharenotejs on every vector file and the parity
+harness's cases.
+
+### Changed (breaking)
+
+- `snp09.parse_mcp_payment_required(text)` takes the JSON-RPC error as JSON text, `str` or `bytes` (was: a parsed
+  mapping), and reads each number as written: a code counts only written `402` or `503`, a `data.prices` number goes
+  through the header's number rule as written. A `data.error` of `null` is refused (was: read as absent); `NaN` and
+  `Infinity` are not JSON.
+
+### Fixed
+
+- `snp09.PriceHeader.parse` requires `g` to be an algorithm id — non-empty lowercase visible ASCII, without `,`, `;`
+  or `=` — as go-sharenote and sharenotejs (was: any value, `g=SHA256D` and `g=` included); the MCP reader shares
+  the rule.
+- `nostr.Event.from_json` (and so the NIP-98 and gift-wrap readers) refuses `NaN` and `Infinity`, which are not
+  JSON, in any field (was: accepted outside `kind` and `created_at`).
+- `vectors_cli`: the `mcp_errors` outcome of `snp09.json`, `order_bodies` of `snp06.json`, and the `mcp_error` case
+  kind as JSON text (`json`) with `no_price`, `price_header`, `error`.
+
 ## [4.7.0] - 2026-11-14
 
 Follows snps SNP-09 answer past the last epoch (M0.19; `vectors/snp09.json` gains `no_price`): a service with no

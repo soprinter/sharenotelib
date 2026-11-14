@@ -254,7 +254,18 @@ def snp06_file(v: Mapping[str, Any]) -> Obj:
     for c in v["rejected"]:
         fresh = snp06.Delivery(dataclasses.replace(order, count=10), received)
         rejected.append({"case": c["case"], "check": _delivery_check(fresh, bytes.fromhex(c["record"]))})
-    return {"order": {"valid": valid, "cost": cost, "unit": price.unit if price else None}, "delivered": delivered, "rejected": rejected}
+    bodies = [{"case": c["case"], "valid": _order_body_valid(c["body"], provider)} for c in v.get("order_bodies", [])]
+    return {"order": {"valid": valid, "cost": cost, "unit": price.unit if price else None}, "delivered": delivered, "rejected": rejected,
+            "order_bodies": bodies}
+
+
+def _order_body_valid(body: str, provider: snp03.Provider) -> bool:
+    """An order body as sent: parsed (``count`` a JSON integer as written: ``int``, not ``float``) and checked."""
+    try:
+        snp06.check_order(snp06.Order.from_json(json.loads(body)), provider)
+        return True
+    except (ValueError, snp06.OrderRefused, SharenoteError):
+        return False
 
 
 # ------------------------------------------------------------------------------------------------ snp07
@@ -437,7 +448,19 @@ def snp09_file(v: Mapping[str, Any]) -> Obj:
         payments.append({"case": c["case"], **_payment(svc.check(c["notes"], c["now_epoch"]))})
     sched = [_schedule_edge(c) for c in v.get("schedule_edges", [])]
     return {"price": price, "price_edges": edges, "schedule_edges": sched, "binding": snp09.binding(v["binding"]["origin"], v["binding"]["epoch"]).hex(),
-            "origin": snp09.serialize_origin(v["origin"] + "/v1/call?x=1"), "payments": payments, "no_price": _no_price(v["no_price"], v["origin"])}
+            "origin": snp09.serialize_origin(v["origin"] + "/v1/call?x=1"), "payments": payments, "no_price": _no_price(v["no_price"], v["origin"]),
+            "mcp_errors": [{"case": c["case"], **_mcp_error(c["json"])} for c in v.get("mcp_errors", [])]}
+
+
+def _mcp_error(text: str) -> Obj:
+    """A JSON-RPC error read from its text as a client does: no_price, or the usable price as a header and data.error."""
+    try:
+        _, h, e = snp09.parse_mcp_payment_required(text)
+        return {"no_price": False, "price_header": h.format(), "error": e.value if e else None}
+    except snp09.NoPriceError:
+        return {"no_price": True, "price_header": None, "error": None}
+    except snp09.PriceError:
+        return {"no_price": False, "price_header": None, "error": None}
 
 
 def _no_price(np: Mapping[str, Any], origin: str) -> Obj:
@@ -527,13 +550,7 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
         e = snp09.Epochs(c["e0"], c["period"])
         return {"valid": True, "steps": [_epoch_step(e, st) for st in c["steps"]]}
     if kind == "mcp_error":
-        try:
-            snp09.parse_mcp_payment_required(c["error"])
-            return {"no_price": False, "valid": True}
-        except snp09.NoPriceError:
-            return {"no_price": True, "valid": False}
-        except snp09.PriceError:
-            return {"no_price": False, "valid": False}
+        return _mcp_error(c["json"])
     if kind == "unpaid":
         h = snp09.PriceHeader.parse(c["price_header"])
         res = _service(c["origin"], h, h.terms.size, snp09.MemorySpentSet()).check([], h.terms.epoch)

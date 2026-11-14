@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional, Sequence, Tuple
 
-from . import secp256k1
+from . import _json, secp256k1
 from .errors import SharenoteError
 
 __all__ = [
@@ -137,7 +137,7 @@ class Event:
     @classmethod
     def from_json(cls, s: str) -> "Event":
         try:
-            d = json.loads(s)
+            d = _json.loads(s)  # strict: NaN and Infinity are not JSON
         except ValueError as e:
             raise EventError(f"not JSON: {e}") from None
         return cls.from_dict(d)

@@ -227,3 +227,16 @@ def test_received_once_it_passes_check_1():
     assert small.receive([too_small]) == [(too_small, DeliveryCheck.NEW)]
     assert cd.receive([b"SN4U"]) == [(b"SN4U", DeliveryCheck.ATTRIBUTED)] and len(received) == 2  # check 1 failed
 
+
+
+def test_order_bodies_vector():
+    """SNP-06: count is a JSON integer as written — ``3``, never ``3.0`` or ``3e0`` (json gives int only then)."""
+    provider = Provider.from_event(Event.from_dict(V["announcement"]))
+    assert V["order_bodies"]
+    for c in V["order_bodies"]:
+        try:
+            snp06.check_order(Order.from_json(json.loads(c["body"])), provider)
+            got = True
+        except OrderRefused:
+            got = False
+        assert got == c["valid"], c["case"]

@@ -1,4 +1,5 @@
 """SNP-09: price header, binding, caller proof, service checks 1-10, spent-set, epochs, sessions, MCP."""
+import json
 import threading
 
 import pytest
@@ -395,7 +396,7 @@ def test_no_price_vector():
     np = V["no_price"]
     assert np["status"] == snp09.NO_PRICE_STATUS and snp09.mcp_no_price() == np["mcp"]
     with pytest.raises(snp09.NoPriceError):
-        snp09.parse_mcp_payment_required(np["mcp"])
+        snp09.parse_mcp_payment_required(json.dumps(np["mcp"]))
     pr = np["price"]
     svc = Service(V["origin"], [Price(pr["g"], ZBit.parse(pr["z"]))], Epochs(np["e0"], np["period"]), pr["max"])
     assert np["calls"]
@@ -488,26 +489,73 @@ def test_mcp_error_and_parse():
     err = snp09.mcp_payment_required(ORIGIN, h)
     assert err == {"code": 402, "message": "Payment Required", "data": {"origin": ORIGIN, "prices": [
         {"g": "sha256d", "z": "12z00", "epoch": 7, "until": 1731003600, "period": 3600, "max": 16}]}}
-    origin, back, e = snp09.parse_mcp_payment_required(err)
+    origin, back, e = snp09.parse_mcp_payment_required(json.dumps(err))
     assert (origin, back, e) == (ORIGIN, h, None)
+    assert snp09.parse_mcp_payment_required(json.dumps(err).encode()) == (ORIGIN, h, None)
     keyed = PriceHeader(h.prices, Terms(7, 1, 3600, 16, 512, True, 60))
     err2 = snp09.mcp_payment_required(ORIGIN, keyed, Refusal.SPENT)
     assert err2["data"]["error"] == "spent" and err2["data"]["prices"][0]["size"] == 512
     assert "keyed" not in err2["data"]["prices"][0] and "session" not in err2["data"]["prices"][0]
-    assert snp09.parse_mcp_payment_required(err2)[2] is Refusal.SPENT
+    assert snp09.parse_mcp_payment_required(json.dumps(err2))[2] is Refusal.SPENT
     for bad in ({"code": 400}, {"code": 402, "data": {"prices": []}}, {"code": 402, "data": {"origin": ORIGIN, "prices": [{"g": 1, "z": "1z00"}]}},
                 {"code": 402, "data": {"origin": ORIGIN, "prices": [{"g": "sha256d", "z": "1z00", "epoch": "7"}]}},
-                {"code": 402, "data": {"origin": ORIGIN, "error": "weird", "prices": err["data"]["prices"]}}):
+                {"code": 402, "data": {"origin": ORIGIN, "error": "weird", "prices": err["data"]["prices"]}},
+                {"code": 402, "data": {"origin": ORIGIN, "error": None, "prices": err["data"]["prices"]}},
+                {"code": 402, "data": {"origin": ORIGIN, "prices": [{**err["data"]["prices"][0], "g": "sha256d;x=1"}]}},
+                {"code": 402, "data": {"origin": ORIGIN, "prices": [{**err["data"]["prices"][0], "g": "SHA256D"}]}},
+                {"code": 402, "data": {"origin": ORIGIN, "prices": [{**err["data"]["prices"][0], "z": "12z00 "}]}}):
+        with pytest.raises(PriceError):
+            snp09.parse_mcp_payment_required(json.dumps(bad))
+
+
+def test_mcp_numbers_as_written():
+    """SNP-09 §MCP: the error's numbers, code included, count only as JSON integers in digits."""
+    price = '{"g": "sha256d", "z": "12z00", "epoch": 7, "until": 1731003600, "period": 3600, "max": 16}'
+    err = lambda code="402", p=price: f'{{"code": {code}, "message": "Payment Required", "data": {{"origin": "{ORIGIN}", "prices": [{p}]}}}}'
+    h = PriceHeader.parse(V["price_header"])
+    assert snp09.parse_mcp_payment_required(err(" 402 ")) == (ORIGIN, h, None)
+    for code in ("402.0", "4.02e2", "-402", '"402"', "NaN"):
+        with pytest.raises(PriceError):
+            snp09.parse_mcp_payment_required(err(code))
+    for frm, to in (('"epoch": 7', '"epoch": 7.0'), ('"epoch": 7', '"epoch": 7e0'), ('"epoch": 7', '"epoch": -0'),
+                    ('"epoch": 7', '"epoch": null'), ('"epoch": 7,', ""), ('"epoch"', '"EPOCH"'),
+                    ('"until": 1731003600', '"until": 1.7310036e9'), ('"max": 16', '"max": 16.0'),
+                    ('"max": 16', '"max": 16, "size": 0'), ('"max": 16', '"max": 16, "size": 2048.0'),
+                    ('"max": 16', '"max": 16, "size": null'), ('"max": 16', '"max": Infinity')):
+        with pytest.raises(PriceError):
+            snp09.parse_mcp_payment_required(err(p=price.replace(frm, to)))
+    assert snp09.parse_mcp_payment_required(err(p=price.replace('"max": 16', '"max": 16, "size": 256, "session": 1.5')))[1] == h
+    for bad in ("[402]", "not json", "[" * 100000):
         with pytest.raises(PriceError):
             snp09.parse_mcp_payment_required(bad)
 
 
+def test_mcp_errors_vector():
+    assert V["mcp_errors"]
+    for c in V["mcp_errors"]:
+        try:
+            _, h, e = snp09.parse_mcp_payment_required(c["json"])
+            got = (False, h.format(), e.value if e else None)
+        except snp09.NoPriceError:
+            got = (True, None, None)
+        except PriceError:
+            got = (False, None, None)
+        assert got == (c["no_price"], c["price_header"], c["error"]), c["case"]
+
+
+def test_header_g_is_an_algorithm_id():
+    for g in ("", "SHA256D", "a=b", "sha256d\x7f"):
+        with pytest.raises(PriceError):
+            PriceHeader.parse(f"g={g};z=12z00;epoch=7;until=1;period=1;max=16")
+
+
 def test_mcp_no_price():
     assert snp09.mcp_no_price() == {"code": 503, "message": "Service Unavailable"}
-    for e in (snp09.mcp_no_price(), {"code": 503, "message": "x", "data": {"prices": "x"}}):
+    for e in (json.dumps(snp09.mcp_no_price()), '{"code": 503, "message": "x", "data": {"prices": "x"}}', '{"code" :\n 503 }'):
         with pytest.raises(snp09.NoPriceError):
             snp09.parse_mcp_payment_required(e)
-    for e in ({"code": "503"}, {"code": 500}, {"message": "Service Unavailable"}, {"code": True}):
+    for e in ('{"code": "503"}', '{"code": 500}', '{"message": "Service Unavailable"}', '{"code": true}', '{"code": 503.0}',
+              '{"code": 5.03e2}', '{"code": -503}', '{"code": "503 "}', '{"code": NaN}', "503", "null"):
         with pytest.raises(PriceError) as exc:
             snp09.parse_mcp_payment_required(e)
         assert not isinstance(exc.value, snp09.NoPriceError), e
