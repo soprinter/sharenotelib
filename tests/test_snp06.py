@@ -210,3 +210,20 @@ def test_delivery_rules():
     assert gift.receive([mine(BOB, 3, b"")])[0][1] is None
     assert gift.receive([mine(ALICE, 3, b"")])[0][1] is DeliveryCheck.MATCHES_ORDER
     assert gift.receive([b"junk"])[0][1] is DeliveryCheck.ATTRIBUTED
+
+
+def test_received_once_it_passes_check_1():
+    # SNP-06 delivery check 4: a note is received once it passes check 1, whether or not it then counts
+    received: set = set()
+    cd = Delivery(Order("sha256d", ZBit(3), pk(ALICE).hex(), "cd", 2), received)
+    wrong_binding = mine(ALICE, 3, b"\xee")
+    too_small = mine(ALICE, 1, b"\xcd", start=5 << 16)
+    assert snp01.verify(too_small).record.zbit == ZBit(1)
+    assert cd.receive([wrong_binding, too_small]) == [(wrong_binding, DeliveryCheck.MATCHES_ORDER), (too_small, DeliveryCheck.ZBIT)]
+    assert len(received) == 2  # both ATTRIBUTED, so both received
+    ee = Delivery(Order("sha256d", ZBit(3), pk(ALICE).hex(), "ee", 2), received)
+    assert ee.receive([wrong_binding]) == [(wrong_binding, DeliveryCheck.NEW)]  # failed check 2 earlier: still received
+    small = Delivery(Order("sha256d", ZBit(1), pk(ALICE).hex(), "cd", 2), received)
+    assert small.receive([too_small]) == [(too_small, DeliveryCheck.NEW)]
+    assert cd.receive([b"SN4U"]) == [(b"SN4U", DeliveryCheck.ATTRIBUTED)] and len(received) == 2  # check 1 failed
+

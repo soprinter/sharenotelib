@@ -353,8 +353,8 @@ class DeliveryCheck(IntEnum):
 class Delivery:
     """The customer's view of one order's deliveries.
 
-    ``received`` — the keys already received for the order's identity, across orders and ordering keys; shared by
-    the caller between orders and updated here.
+    ``received`` — the keys already received, across orders and ordering keys (a note is received once it passes
+    check 1); shared by the caller between orders and updated here.
     """
 
     order: Order
@@ -380,7 +380,8 @@ class Delivery:
 
     def receive(self, notes: Iterable[bytes]) -> list[tuple[bytes, Optional[DeliveryCheck]]]:
         """Check the notes of a ``GET`` (listed again or not); a note already seen in this order is checked once.
-        Passing notes are recorded as received; at most ``count`` are counted."""
+        A note is recorded as received once it passes check 1 (ATTRIBUTED), whether or not it then passes checks 2–4
+        or counts; at most ``count`` passing notes are counted."""
         results = []
         for raw in notes:
             raw = bytes(raw)
@@ -388,8 +389,9 @@ class Delivery:
                 results.append((raw, self._checked[raw]))
                 continue
             failed, out = self.check(raw)
-            if failed is None:
+            if out.ok:
                 self.received.add(out.note.key)
+            if failed is None:
                 if len(self.counted) < self.order.count:
                     self.counted.append(out.note)
             self._checked[raw] = failed
