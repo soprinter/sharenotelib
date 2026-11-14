@@ -142,8 +142,32 @@ def _pay(ev: Mapping[str, Any]) -> Obj:
             "min": [str(p.min[0]), p.min[1]] if p.min else None, "relays": list(p.relays), "content": p.content}
 
 
+_ANNOUNCEMENTS: dict[int, Callable[[Event], Any]] = {snp03.PROVIDER_KIND: snp03.Provider.from_event, snp03.NSP_KIND: snp03.Nsp.from_event}
+
+
+def _announcement_valid(ev: Mapping[str, Any]) -> bool:
+    try:
+        e = _event(ev)
+        _ANNOUNCEMENTS.get(e.kind, snp03.Pay.from_event)(e)
+        return True
+    except snp03.AnnouncementError:
+        return False
+
+
+def _withdrawal(ev: Mapping[str, Any], deletions: list, now: int) -> Obj:
+    e = _event(ev)
+    dels = [_event(d) for d in deletions]
+    try:
+        at = snp03.expiration(e)
+    except snp03.AnnouncementError:
+        at = None
+    return {"withdrawn": snp03.is_withdrawn(e, dels), "expired": at is not None and now >= at, "live": snp03.is_live(e, dels, now)}
+
+
 def snp03_file(v: Mapping[str, Any]) -> Obj:
-    return {"provider": _provider(v["provider"]), "nsp": _nsp(v["nsp"]), "pay": _pay(v["pay"]), "pay_lightning": _pay(v["pay_lightning"])}
+    return {"provider": _provider(v["provider"]), "nsp": _nsp(v["nsp"]), "pay": _pay(v["pay"]), "pay_lightning": _pay(v["pay_lightning"]),
+            "withdrawal": [{"case": c["case"], **_withdrawal(c["announcement"], c["deletions"], c["now"])} for c in v["withdrawal"]],
+            "expiration_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["expiration_edges"]]}
 
 
 # ------------------------------------------------------------------------------------------------ snp04
@@ -505,6 +529,14 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
             return {"valid": True}
         except snp03.AnnouncementError:
             return {"valid": False}
+    if kind == "withdrawal":
+        return _withdrawal(c["announcement"], c["deletions"] or [], c["now"])
+    if kind == "deletion":
+        try:
+            w = snp03.Withdrawal.from_event(_event(c["event"]))
+        except snp03.AnnouncementError:
+            return {"valid": False, "addresses": None}
+        return {"valid": True, "addresses": list(w.addresses)}
     if kind == "counts_for_reward":
         offer = snp04.Offer("sha256d", ZBit(1), ("wss://relay.example",), closes=c["closes"])
         return {"counts": snp04.counts_for_reward(offer, c["first_seen"], c["published"])}

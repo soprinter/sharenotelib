@@ -241,3 +241,85 @@ def test_filters():
     assert snp03.pay_filter("aa") == {"kinds": [31726], "authors": ["aa"], "#d": ["lightning"]}
     with pytest.raises(AnnouncementError):
         snp03.address(sign_event(ALICE, 31726, [], "", NOW))
+
+
+# ------------------------------------------------------------------------------------------------ withdrawal, expiration
+
+_PARSE = {31724: Provider.from_event, 31725: Nsp.from_event, 31726: Pay.from_event}
+
+
+@pytest.mark.parametrize("c", V["withdrawal"], ids=lambda c: c["case"])
+def test_withdrawal_vectors(c):
+    e = Event.from_dict(c["announcement"])
+    dels = [Event.from_dict(d) for d in c["deletions"]]
+    a = _PARSE[e.kind](e)
+    assert snp03.is_withdrawn(e, dels) is c["withdrawn"]
+    assert a.is_expired(c["now"]) is c["expired"]
+    assert snp03.is_live(e, dels, c["now"]) is (not c["withdrawn"] and not c["expired"])
+
+
+@pytest.mark.parametrize("c", V["expiration_edges"], ids=lambda c: c["case"])
+def test_expiration_edges(c):
+    e = Event.from_dict(c["announcement"])
+    if c["valid"]:
+        _PARSE[e.kind](e)
+        snp03.expiration(e)
+    else:
+        with pytest.raises(AnnouncementError, match="expiration"):
+            _PARSE[e.kind](e)
+        with pytest.raises(AnnouncementError):
+            snp03.expiration(e)
+
+
+def _addr(kind, sk, d="main"):
+    return f"{kind}:{pk(sk).hex()}:{d}"
+
+
+def test_withdrawal_round_trip():
+    nsp = V["addresses"]["nsp"]
+    w = snp03.Withdrawal((nsp, _addr(31725, SERVICE, "other"), _addr(31724, SERVICE)), "closed")
+    e = w.to_event(SERVICE, NOW + 10)
+    assert e.kind == snp03.DELETION_KIND
+    assert [list(t) for t in e.tags] == [["a", nsp], ["a", _addr(31725, SERVICE, "other")], ["a", _addr(31724, SERVICE)], ["k", "31725"], ["k", "31724"]]
+    back = snp03.Withdrawal.from_event(e)
+    assert back.addresses == w.addresses and back.content == "closed" and back.meta.pubkey == pk(SERVICE).hex()
+    assert back.withdraws(nsp, NOW) and back.withdraws(nsp, NOW + 10) and not back.withdraws(nsp, NOW + 11)
+    assert not w.withdraws(nsp, NOW)  # not parsed from an event: no created_at
+    assert snp03.is_withdrawn(ev("nsp"), [e]) and not snp03.is_live(ev("nsp"), [e], NOW)
+    assert snp03.is_announcement_kind(31726) and not snp03.is_announcement_kind(30023)
+
+
+def test_withdrawal_ignores():
+    nsp = V["addresses"]["nsp"]
+    e = sign_event(SERVICE, 5, [["a", nsp]], "", NOW + 10)
+    tampered = Event(e.pubkey, e.created_at, e.kind, e.tags, e.content, e.id, ("1" if e.sig[0] == "0" else "0") + e.sig[1:])
+    with pytest.raises(AnnouncementError):
+        snp03.Withdrawal.from_event(tampered)
+    assert not snp03.is_withdrawn(ev("nsp"), [tampered])
+    k1 = sign_event(SERVICE, 1, [["a", nsp]], "", NOW + 10)
+    with pytest.raises(AnnouncementError):
+        snp03.Withdrawal.from_event(k1)
+    svc = pk(SERVICE).hex()
+    mixed = sign_event(SERVICE, 5, [["a", _addr(31725, PROVIDER)], ["a", f"30023:{svc}:main"], ["a", f"031725:{svc}:main"], ["a", f"31725:{svc}"],
+                                    ["a"], ["e", V["nsp"]["id"]], ["a", nsp, "wss://relay.example"], ["a", nsp]], "", NOW + 10)
+    assert snp03.Withdrawal.from_event(mixed).addresses == (nsp,)
+    for addrs in ((), (_addr(31725, PROVIDER),), (f"30023:{svc}:main",)):
+        with pytest.raises(AnnouncementError):
+            snp03.Withdrawal(addrs).to_event(SERVICE, NOW)
+
+
+def test_expiration_round_trip():
+    n = Nsp.from_event(ev("nsp"))
+    assert n.expiration is None and not n.is_expired(snp03.MAX_EXPIRATION)
+    e = Nsp(n.d, n.chains, n.algorithms, n.url, n.fee_ppm, expiration=NOW + 1000).to_event(SERVICE, NOW)
+    assert list(e.tags[-1]) == ["expiration", str(NOW + 1000)]
+    back = Nsp.from_event(e)
+    assert back.expiration == NOW + 1000 and not back.is_expired(NOW + 999) and back.is_expired(NOW + 1000)
+    assert snp03.is_live(e, [], NOW + 999) and not snp03.is_live(e, [], NOW + 1000)
+    p = Provider.from_event(ev("provider"))
+    assert Provider.from_event(Provider(p.d, p.url, p.algorithms, p.max_notes, p.prices, expiration=0).to_event(PROVIDER, NOW)).expiration == 0
+    for bad in (snp03.MAX_EXPIRATION + 1, -1, True, "1"):
+        with pytest.raises(AnnouncementError):
+            Pay(GEN, (Destination("lightning", "alice@ln.example"),), expiration=bad)
+    broken = sign_event(SERVICE, 31725, [list(t) for t in ev("nsp").tags] + [["expiration", "01"]], "", NOW)
+    assert not snp03.is_live(broken, [], 0)

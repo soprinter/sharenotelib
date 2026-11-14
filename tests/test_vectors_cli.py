@@ -69,6 +69,9 @@ def test_snp03(got):
     g, w = got["snp03"], want("snp03")
     for k in ("provider", "nsp", "pay", "pay_lightning"):
         assert g[k]["valid"] and g[k]["address"] == w["addresses"][k], k
+    assert g["withdrawal"] == [{"case": c["case"], "withdrawn": c["withdrawn"], "expired": c["expired"], "live": not (c["withdrawn"] or c["expired"])}
+                               for c in w["withdrawal"]]
+    assert g["expiration_edges"] == [{"case": c["case"], "valid": c["valid"]} for c in w["expiration_edges"]]
 
 
 def test_snp04(got):

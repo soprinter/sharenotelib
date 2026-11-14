@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.1.0] - 2026-11-14
+
+Follows snps SNP-03 §Withdrawal (M5.3a; `vectors/snp03.json` gains `withdrawal` and `expiration_edges`): an author
+withdraws an announcement with a NIP-09 deletion (`kind:5`) naming its address in an `a` tag, every version whose
+`created_at` is at most the deletion's; an announcement may carry one NIP-40 `expiration`. Byte-identical outcomes
+with go-sharenote and sharenotejs on every vector file and the parity harness's cases.
+
+### Added
+
+- `snp03.Withdrawal` (`tags`, `to_event`, `from_event`, `withdraws`), `snp03.DELETION_KIND` and
+  `snp03.is_announcement_kind`: the deletion that withdraws announcements of its own key; `a` tags naming another
+  key's address, another kind or a malformed address withdraw nothing.
+- `snp03.is_withdrawn(ev, deletions)` and `snp03.is_live(ev, deletions, now)`: whether a client still lists an
+  announcement — neither withdrawn by a validly signed deletion it holds nor expired.
+- `snp03.expiration(ev)`, `snp03.MAX_EXPIRATION` (2^53 − 1); an `expiration` field (keyword, after `meta`) and
+  `is_expired(now)` on `Provider`, `Nsp` and `Pay`, written by `tags()` as the last tag.
+- `vectors_cli`: the `withdrawal` and `expiration_edges` outcomes of `snp03.json`; the `withdrawal` and `deletion`
+  case kinds.
+
+### Changed
+
+- `Provider.from_event`, `Nsp.from_event` and `Pay.from_event` refuse an announcement with more than one
+  `expiration` tag or one that is not a decimal without leading zeros of at most 2^53 − 1; such a tag was ignored
+  before.
+
 ## [5.0.0] - 2026-11-14
 
 Follows snps SNP-09 §MCP and SNP-06 numbers as written (M0.20; `vectors/snp09.json` gains `mcp_errors`,

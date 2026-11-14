@@ -21,7 +21,7 @@ One module per SNP, named after it:
 |---|---|---|
 | `snp01` | Proof of Energy | SN4U record, verdicts (checks 1–6), `ZBit`, target/weight/read-back, `Tally`, `split`, `kind:1723` |
 | `snp02` | Z-Chain | `sha256d-aux`/`scrypt-aux`, z-chain hash, slot, commitment, coinbase, proof, merged-note build/verify |
-| `snp03` | Announcement | `Provider` (31724), `Nsp` (31725), `Pay` (31726) |
+| `snp03` | Announcement | `Provider` (31724), `Nsp` (31725), `Pay` (31726); expiration; `Withdrawal` (kind 5), `is_live` |
 | `snp04` | Work Offer | `Offer` (1726), `answer`, `contributions`, `reward_split` |
 | `snp05` | Payout Receipts | `Receipt` (1727) with `n` tags, `audit`, `equivocates`, destination requests, BOLT11 amounts |
 | `snp06` | Mining Providers | `Order`, `order_cost`, responses, `QuoteBook`, `Delivery` checks |

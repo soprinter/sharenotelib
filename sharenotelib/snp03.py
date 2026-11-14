@@ -2,7 +2,9 @@
 
 Each announcement type is a frozen dataclass whose constructor enforces the value rules; ``to_event`` signs it and
 ``from_event`` parses a signed event, enforcing the tag counts and the signature. Parsed announcements carry their
-author, ``created_at`` and event id, since whoever relies on one names its version by id.
+author, ``created_at`` and event id, since whoever relies on one names its version by id. An announcement may carry
+an ``expiration``; a :class:`Withdrawal` is the NIP-09 deletion that withdraws announcements, and :func:`is_live`
+tells whether a client still lists one against the deletions it holds.
 """
 from __future__ import annotations
 
@@ -11,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Collection, Iterable, Optional, TypeVar
 from urllib.parse import urlsplit
 
-from . import snp02
+from . import secp256k1, snp02
 from .errors import SharenoteError
 from .nostr import Event, is_hex64, sign_event, verify_event
 from .snp01 import Registry, ZBit
@@ -20,6 +22,8 @@ __all__ = [
     "PROVIDER_KIND",
     "NSP_KIND",
     "PAY_KIND",
+    "DELETION_KIND",
+    "MAX_EXPIRATION",
     "LIGHTNING",
     "AnnouncementError",
     "is_https_url",
@@ -39,11 +43,18 @@ __all__ = [
     "nsp_filter",
     "pay_filter",
     "choose_destination",
+    "is_announcement_kind",
+    "expiration",
+    "Withdrawal",
+    "is_withdrawn",
+    "is_live",
 ]
 
 PROVIDER_KIND = 31724
 NSP_KIND = 31725
 PAY_KIND = 31726
+DELETION_KIND = 5
+MAX_EXPIRATION = 2**53 - 1
 LIGHTNING = "lightning"
 PAY_METHODS = ("lightning", "onchain")
 
@@ -143,6 +154,30 @@ def _zbit(s: str, what: str) -> ZBit:
         raise AnnouncementError(f"{what} is not a canonical Z-bit") from None
 
 
+def expiration(ev: Event) -> Optional[int]:
+    """The announcement's optional NIP-40 ``expiration`` (SNP-03 §Common rules), or None. Raises
+    :class:`AnnouncementError` for more than one, or one that is not a decimal without leading zeros of at most
+    2^53 − 1. From that second on the announcement is expired."""
+    t = _at_most_one(ev, "expiration")
+    if t is None:
+        return None
+    _check(len(t) >= 1 and is_decimal(t[0]) and int(t[0]) <= MAX_EXPIRATION, "expiration is a decimal of at most 2^53 - 1")
+    return int(t[0])
+
+
+def _check_expiration(at: Optional[int]) -> None:
+    if at is not None:
+        _check(isinstance(at, int) and not isinstance(at, bool) and 0 <= at <= MAX_EXPIRATION, "expiration is 0..2^53 - 1")
+
+
+def _expired(at: Optional[int], now: int) -> bool:
+    return at is not None and now >= at
+
+
+def _with_expiration(tags: list[list[str]], at: Optional[int]) -> list[list[str]]:
+    return tags + [["expiration", str(at)]] if at is not None else tags
+
+
 @dataclass(frozen=True)
 class _Meta:
     """Set on announcements parsed from an event."""
@@ -180,8 +215,10 @@ class Provider:
     prices: tuple[Price, ...] = ()
     content: str = ""
     meta: _Meta = field(default_factory=_Meta, compare=False)
+    expiration: Optional[int] = None  # Unix seconds; None ⇒ never
 
     def __post_init__(self) -> None:
+        _check_expiration(self.expiration)
         object.__setattr__(self, "algorithms", tuple(tuple(a) for a in self.algorithms))
         object.__setattr__(self, "prices", tuple(self.prices))
         _check(is_https_url(self.url), "url is an https URL with no trailing slash")
@@ -210,7 +247,11 @@ class Provider:
         t += [["g", a, str(z)] for a, z in self.algorithms]
         t.append(["max", str(self.max_notes)])
         t += [["price", str(p.amount), p.unit, p.algorithm, str(p.zbit)] for p in self.prices]
-        return t
+        return _with_expiration(t, self.expiration)
+
+    def is_expired(self, now: int) -> bool:
+        """Whether the announcement is expired at ``now``, Unix seconds."""
+        return _expired(self.expiration, now)
 
     def to_event(self, sk: "int | bytes", created_at: int) -> Event:
         return sign_event(sk, PROVIDER_KIND, self.tags(), self.content, created_at)
@@ -230,7 +271,7 @@ class Provider:
         for p in _values(ev, "price", 4):
             _check(is_decimal(p[0]), "price amount is a decimal integer")
             prices.append(Price(int(p[0]), p[1], p[2], _zbit(p[3], "price Z-bit")))
-        return cls(d, url, tuple(algs), int(mx), tuple(prices), ev.content, _Meta(ev.pubkey, ev.created_at, ev.id))
+        return cls(d, url, tuple(algs), int(mx), tuple(prices), ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
 
     @property
     def address(self) -> str:
@@ -251,8 +292,10 @@ class Nsp:
     fee_ppm: Optional[int] = None
     content: str = ""
     meta: _Meta = field(default_factory=_Meta, compare=False)
+    expiration: Optional[int] = None  # Unix seconds; None ⇒ never
 
     def __post_init__(self) -> None:
+        _check_expiration(self.expiration)
         object.__setattr__(self, "chains", tuple(self.chains))
         object.__setattr__(self, "algorithms", tuple(self.algorithms))
         _check(len(self.chains) >= 1, "at least one c tag")
@@ -272,7 +315,11 @@ class Nsp:
         t = [["d", self.d]] + [["c", c] for c in self.chains] + [["g", a] for a in self.algorithms] + [["url", self.url]]
         if self.fee_ppm is not None:
             t.append(["fee", str(self.fee_ppm)])
-        return t
+        return _with_expiration(t, self.expiration)
+
+    def is_expired(self, now: int) -> bool:
+        """Whether the announcement is expired at ``now``, Unix seconds."""
+        return _expired(self.expiration, now)
 
     def to_event(self, sk: "int | bytes", created_at: int) -> Event:
         return sign_event(sk, NSP_KIND, self.tags(), self.content, created_at)
@@ -287,7 +334,7 @@ class Nsp:
         fee = _at_most_one(ev, "fee")
         if fee is not None:
             _check(len(fee) >= 1 and is_decimal(fee[0]), "fee is decimal without leading zeros")
-        return cls(d, tuple(chains), tuple(algs), url, int(fee[0]) if fee else None, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id))
+        return cls(d, tuple(chains), tuple(algs), url, int(fee[0]) if fee else None, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
 
     @property
     def address(self) -> str:
@@ -323,8 +370,10 @@ class Pay:
     relays: tuple[str, ...] = ()
     content: str = ""
     meta: _Meta = field(default_factory=_Meta, compare=False)
+    expiration: Optional[int] = None  # Unix seconds; None ⇒ never
 
     def __post_init__(self) -> None:
+        _check_expiration(self.expiration)
         object.__setattr__(self, "destinations", tuple(self.destinations))
         object.__setattr__(self, "relays", tuple(self.relays))
         _check(self.d == LIGHTNING or is_chain_id(self.d), "d is a chain genesis id or lightning")
@@ -343,7 +392,11 @@ class Pay:
         t = [["d", self.d]] + [["pay", x.method, x.destination] for x in self.destinations]
         if self.min is not None:
             t.append(["min", str(self.min[0]), self.min[1]])
-        return t + [["relay", r] for r in self.relays]
+        return _with_expiration(t + [["relay", r] for r in self.relays], self.expiration)
+
+    def is_expired(self, now: int) -> bool:
+        """Whether the announcement is expired at ``now``, Unix seconds."""
+        return _expired(self.expiration, now)
 
     def to_event(self, sk: "int | bytes", created_at: int) -> Event:
         return sign_event(sk, PAY_KIND, self.tags(), self.content, created_at)
@@ -357,7 +410,7 @@ class Pay:
         if mn is not None:
             _check(len(mn) >= 2 and is_decimal(mn[0]), "min is a decimal amount and a unit")
         relays = tuple(r[0] for r in _values(ev, "relay", 1))
-        return cls(d, dests, (int(mn[0]), mn[1]) if mn else None, relays, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id))
+        return cls(d, dests, (int(mn[0]), mn[1]) if mn else None, relays, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
 
     @property
     def address(self) -> str:
@@ -426,3 +479,79 @@ def choose_destination(
             if x.method in supported:
                 return a, x
     return None
+
+
+# ------------------------------------------------------------------------------------------------ withdrawal
+
+
+def is_announcement_kind(kind: int) -> bool:
+    """Whether ``kind`` is one of the SNP-03 announcement kinds."""
+    return kind in (PROVIDER_KIND, NSP_KIND, PAY_KIND)
+
+
+def _own_announcement(a: str, pubkey: str) -> bool:
+    """Whether ``a`` is the address ``<kind>:<pubkey>:<d>`` of an announcement of ``pubkey`` (``d`` may hold colons)."""
+    parts = a.split(":", 2)
+    return len(parts) == 3 and is_decimal(parts[0]) and is_announcement_kind(int(parts[0])) and parts[1] == pubkey
+
+
+@dataclass(frozen=True)
+class Withdrawal:
+    """A withdrawal (SNP-03 §Withdrawal): a NIP-09 deletion (``kind:5``) whose ``a`` tags name announcements of its
+    author. It withdraws every version of each address whose ``created_at`` is at most its own."""
+
+    addresses: tuple[str, ...]
+    content: str = ""
+    meta: _Meta = field(default_factory=_Meta, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "addresses", tuple(self.addresses))
+
+    def tags(self) -> list[list[str]]:
+        """An ``a`` tag per address, then a ``k`` tag per kind they name (NIP-09)."""
+        kinds = list(dict.fromkeys(a.split(":", 1)[0] for a in self.addresses))
+        return [["a", a] for a in self.addresses] + [["k", k] for k in kinds]
+
+    def to_event(self, sk: "int | bytes", created_at: int) -> Event:
+        """Sign the deletion; every address must be an announcement of ``sk``'s key, and there must be one."""
+        pk = secp256k1.xonly_public_key(sk).hex()
+        _check(len(self.addresses) >= 1 and all(_own_announcement(a, pk) for a in self.addresses), "a withdrawal names announcements of its own key")
+        return sign_event(sk, DELETION_KIND, self.tags(), self.content, created_at)
+
+    @classmethod
+    def from_event(cls, ev: Event) -> "Withdrawal":
+        """Read a signed ``kind:5`` event. Its addresses are those of its ``a`` tags naming an announcement of its own
+        key, deduplicated, in order; any other tag, and an ``a`` tag naming anything else, withdraws nothing (so
+        ``addresses`` may be empty)."""
+        _signed(ev, DELETION_KIND)
+        addrs = dict.fromkeys(t[0] for t in ev.all("a") if len(t) >= 1 and _own_announcement(t[0], ev.pubkey))
+        return cls(tuple(addrs), ev.content, _Meta(ev.pubkey, ev.created_at, ev.id))
+
+    def withdraws(self, address: str, created_at: int) -> bool:
+        """Whether this withdraws the version of ``address`` created at ``created_at``."""
+        return self.meta.created_at is not None and created_at <= self.meta.created_at and address in self.addresses
+
+
+def is_withdrawn(ev: Event, deletions: Iterable[Event]) -> bool:
+    """Whether any of ``deletions`` withdraws the announcement ``ev`` (SNP-03 §Withdrawal). A deletion that is not a
+    validly signed ``kind:5`` event is ignored."""
+    a = address(ev)
+    for d in deletions:
+        try:
+            w = Withdrawal.from_event(d)
+        except AnnouncementError:
+            continue
+        if w.withdraws(a, ev.created_at):
+            return True
+    return False
+
+
+def is_live(ev: Event, deletions: Iterable[Event], now: int) -> bool:
+    """Whether a client still lists the announcement ``ev`` at ``now``: neither withdrawn by any of ``deletions`` nor
+    expired. An announcement with a malformed ``expiration`` is broken, so not live; the rest of ``ev`` is not checked
+    (parse it with ``from_event`` first)."""
+    try:
+        at = expiration(ev)
+    except AnnouncementError:
+        return False
+    return not _expired(at, now) and not is_withdrawn(ev, deletions)
