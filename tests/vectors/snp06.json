@@ -1,0 +1,106 @@
+{
+ "snp": "SNP-06",
+ "about": "a provider announcement (SNP-03), an order and its cost, and delivery checks",
+ "announcement": {
+  "kind": 31724,
+  "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+  "created_at": 1731000000,
+  "tags": [
+   [
+    "d",
+    "main"
+   ],
+   [
+    "url",
+    "https://prov.example"
+   ],
+   [
+    "g",
+    "sha256d",
+    "24z00"
+   ],
+   [
+    "max",
+    "100"
+   ],
+   [
+    "price",
+    "1",
+    "sat",
+    "sha256d",
+    "16z00"
+   ]
+  ],
+  "content": "",
+  "id": "f994b0f4a500cdd3f49e983aaa51c83af8a513a9aa84afc6c211e2d50ae56294",
+  "sig": "fd538f45e3c3070fa2dc8e6deb82b9558eb48eef94c9d0cc7604cc57820e44bb095b58e972615225cb2e59444cf103d5e963df7a9890788ee21dc90db783d4e6"
+ },
+ "announcement_signature_valid": true,
+ "order": {
+  "g": "sha256d",
+  "z": "12z00",
+  "identity": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+  "binding": "abababababababababababababababababababababababababababababababab",
+  "count": 3
+ },
+ "cost": {
+  "formula": "ceil(amount * count * w(z) / w(price Z-bit))",
+  "amount": 1,
+  "unit": "sat"
+ },
+ "delivered": [
+  {
+   "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab000400000285",
+   "H": "000b03a7dbfd793e42555ea9a56e362d63e7de787967d26948c20b641aa97d25",
+   "passes": true
+  },
+  {
+   "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004000f447c",
+   "H": "00036b667ec162519b0908c0c8e6e053d7d738310e44515153d6ad1dc6feff42",
+   "passes": true
+  },
+  {
+   "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004001e9640",
+   "H": "000631c0837126ac8fdb7d75a234631f9e152c1e4345f78eeb8505b5a86b5eb8",
+   "passes": true
+  }
+ ],
+ "rejected": [
+  {
+   "case": "not real work (forged 30z00 claim)",
+   "check": 1,
+   "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91021e000020abababababababababababababababababababababababababababababababab000100",
+   "passes": false
+  },
+  {
+   "case": "wrong algorithm (scrypt)",
+   "check": 2,
+   "record": "534e3455010006736372797074a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004000001a3",
+   "passes": false
+  },
+  {
+   "case": "bound to another binding",
+   "check": 2,
+   "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c0000200101010101010101010101010101010101010101010101010101010101010101000400001f06",
+   "passes": false
+  },
+  {
+   "case": "credited to another identity",
+   "check": 2,
+   "record": "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae50c000020abababababababababababababababababababababababababababababababab0004000000d8",
+   "passes": false
+  },
+  {
+   "case": "smaller than ordered (11z00)",
+   "check": 3,
+   "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020b000020abababababababababababababababababababababababababababababababab0004004c5003",
+   "passes": false
+  },
+  {
+   "case": "re-delivery of an earlier note",
+   "check": 4,
+   "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab000400000285",
+   "passes": false
+  }
+ ]
+}

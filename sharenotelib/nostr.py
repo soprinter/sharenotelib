@@ -1,0 +1,265 @@
+"""Nostr plumbing the SNPs build on: NIP-01 events and ids, BIP-340 event signatures, NIP-98 HTTP auth.
+
+An :class:`Event` is immutable; ``tags`` is a tuple of tuples of strings. :func:`Event.from_dict` checks the
+NIP-01 shape (types only); whether the id and signature are right is :func:`verify_event`'s job.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Any, Iterable, Mapping, Optional, Sequence, Tuple
+
+from . import secp256k1
+from .errors import SharenoteError
+
+__all__ = [
+    "Event",
+    "EventError",
+    "Tags",
+    "serialize_for_id",
+    "event_id",
+    "make_event",
+    "sign_event",
+    "id_matches",
+    "verify_event",
+    "HEX64",
+    "is_hex64",
+    "is_lower_hex",
+    "HTTP_AUTH_KIND",
+    "HttpAuthError",
+    "http_auth_event",
+    "authorization_header",
+    "decode_auth_event",
+    "check_http_auth",
+]
+
+Tags = Tuple[Tuple[str, ...], ...]
+HEX64 = re.compile(r"[0-9a-f]{64}")
+_LOWER_HEX = re.compile(r"(?:[0-9a-f]{2})*")
+
+
+def is_hex64(s: object) -> bool:
+    """True for a string of exactly 64 lowercase hex characters."""
+    return isinstance(s, str) and HEX64.fullmatch(s) is not None
+
+
+def is_lower_hex(s: object) -> bool:
+    """True for a string of lowercase hex characters of even length (empty included)."""
+    return isinstance(s, str) and _LOWER_HEX.fullmatch(s) is not None
+
+
+class EventError(SharenoteError):
+    """An object is not a NIP-01 event."""
+
+
+def _freeze_tags(tags: Iterable[Sequence[str]]) -> Tags:
+    out = []
+    for t in tags:
+        t = tuple(t)
+        if not all(isinstance(x, str) for x in t):
+            raise EventError("every tag element must be a string")
+        out.append(t)
+    return tuple(out)
+
+
+@dataclass(frozen=True)
+class Event:
+    """A NIP-01 event. ``sig`` is None for unsigned events (SNP-01 ``kind:1723`` notes, NIP-59 rumors)."""
+
+    pubkey: str
+    created_at: int
+    kind: int
+    tags: Tags
+    content: str
+    id: str
+    sig: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", _freeze_tags(self.tags))
+
+    # -- tags
+    def all(self, name: str) -> list[Tuple[str, ...]]:
+        """Every tag named ``name``, without the name."""
+        return [t[1:] for t in self.tags if t and t[0] == name]
+
+    def first(self, name: str) -> Optional[str]:
+        """The first value of the first tag named ``name``, or None."""
+        for t in self.tags:
+            if len(t) >= 2 and t[0] == name:
+                return t[1]
+        return None
+
+    def count(self, name: str) -> int:
+        return sum(1 for t in self.tags if t and t[0] == name)
+
+    # -- JSON
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {
+            "id": self.id,
+            "pubkey": self.pubkey,
+            "created_at": self.created_at,
+            "kind": self.kind,
+            "tags": [list(t) for t in self.tags],
+            "content": self.content,
+        }
+        if self.sig is not None:
+            d["sig"] = self.sig
+        return d
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), separators=(",", ":"), ensure_ascii=False)
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> "Event":
+        """Check the NIP-01 field types and build an Event. Raises :class:`EventError`."""
+        if not isinstance(d, Mapping):
+            raise EventError("an event is a JSON object")
+        try:
+            pubkey, created_at, kind, tags, content = d["pubkey"], d["created_at"], d["kind"], d["tags"], d["content"]
+        except KeyError as e:
+            raise EventError(f"missing field {e.args[0]}") from None
+        eid = d.get("id")
+        sig = d.get("sig")
+        if not isinstance(pubkey, str) or not isinstance(content, str) or not isinstance(eid, str):
+            raise EventError("pubkey, content and id are strings")
+        for name, v in (("created_at", created_at), ("kind", kind)):
+            if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+                raise EventError(f"{name} is a non-negative integer")
+        if not isinstance(tags, list) or not all(isinstance(t, list) for t in tags):
+            raise EventError("tags is an array of arrays")
+        if sig is not None and not isinstance(sig, str):
+            raise EventError("sig is a string")
+        return cls(pubkey, created_at, kind, _freeze_tags(tags), content, eid, sig)
+
+    @classmethod
+    def from_json(cls, s: str) -> "Event":
+        try:
+            d = json.loads(s)
+        except ValueError as e:
+            raise EventError(f"not JSON: {e}") from None
+        return cls.from_dict(d)
+
+
+# NIP-01: escape only these characters in strings when serializing for the id.
+_ESC = {"\n": "\\n", '"': '\\"', "\\": "\\\\", "\r": "\\r", "\t": "\\t", "\b": "\\b", "\f": "\\f"}
+_ESC_RE = re.compile(r'[\n"\\\r\t\b\f]')
+
+
+def _jstr(s: str) -> str:
+    return '"' + _ESC_RE.sub(lambda m: _ESC[m.group(0)], s) + '"'
+
+
+def serialize_for_id(pubkey: str, created_at: int, kind: int, tags: Iterable[Sequence[str]], content: str) -> str:
+    """The NIP-01 serialization ``[0,pubkey,created_at,kind,tags,content]`` with NIP-01 string escaping."""
+    tag_s = ",".join("[" + ",".join(_jstr(x) for x in t) + "]" for t in tags)
+    return f"[0,{_jstr(pubkey)},{int(created_at)},{int(kind)},[{tag_s}],{_jstr(content)}]"
+
+
+def event_id(pubkey: str, created_at: int, kind: int, tags: Iterable[Sequence[str]], content: str) -> str:
+    """NIP-01 event id: lowercase hex SHA-256 of the serialization."""
+    return hashlib.sha256(serialize_for_id(pubkey, created_at, kind, tags, content).encode()).hexdigest()
+
+
+def make_event(pubkey: str, kind: int, tags: Iterable[Sequence[str]], content: str, created_at: int) -> Event:
+    """An unsigned event with its id computed."""
+    ftags = _freeze_tags(tags)
+    return Event(pubkey, created_at, kind, ftags, content, event_id(pubkey, created_at, kind, ftags, content))
+
+
+def sign_event(
+    sk: "int | bytes", kind: int, tags: Iterable[Sequence[str]], content: str, created_at: int, aux: Optional[bytes] = None
+) -> Event:
+    """A signed event by secret key ``sk``."""
+    pk = secp256k1.xonly_public_key(sk).hex()
+    ev = make_event(pk, kind, tags, content, created_at)
+    sig = secp256k1.sign(sk, bytes.fromhex(ev.id), aux).hex()
+    return Event(ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content, ev.id, sig)
+
+
+def id_matches(ev: Event) -> bool:
+    """True when ``ev.id`` is the NIP-01 hash of its fields."""
+    return ev.id == event_id(ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content)
+
+
+def verify_event(ev: Event) -> bool:
+    """True when the id is right and ``sig`` is a valid BIP-340 signature of it by ``pubkey``."""
+    if not (is_hex64(ev.pubkey) and is_hex64(ev.id) and isinstance(ev.sig, str)):
+        return False
+    if not re.fullmatch(r"[0-9a-f]{128}", ev.sig) or not id_matches(ev):
+        return False
+    return secp256k1.verify(bytes.fromhex(ev.pubkey), bytes.fromhex(ev.id), bytes.fromhex(ev.sig))
+
+
+# ---------------------------------------------------------------------------------------------- NIP-98 HTTP auth
+
+HTTP_AUTH_KIND = 27235
+
+
+class HttpAuthError(SharenoteError):
+    """A NIP-98 authorization does not hold for this request."""
+
+
+def http_auth_event(
+    sk: "int | bytes",
+    url: str,
+    method: str,
+    created_at: int,
+    payload: Optional[bytes] = None,
+    extra_tags: Iterable[Sequence[str]] = (),
+) -> Event:
+    """A signed NIP-98 ``kind:27235`` event for one request; ``payload`` adds the ``payload`` tag (SHA-256 of the body)."""
+    tags: list[Sequence[str]] = [("u", url), ("method", method)]
+    if payload is not None:
+        tags.append(("payload", hashlib.sha256(payload).hexdigest()))
+    tags.extend(extra_tags)
+    return sign_event(sk, HTTP_AUTH_KIND, tags, "", created_at)
+
+
+def authorization_header(ev: Event, scheme: bool = True) -> str:
+    """The header value: ``Nostr <base64 event JSON>`` (or the bare padded base64 when ``scheme`` is False)."""
+    b64 = base64.b64encode(ev.to_json().encode()).decode()
+    return f"Nostr {b64}" if scheme else b64
+
+
+def decode_auth_event(value: str, scheme: bool = True) -> Event:
+    """Decode an authorization value back to its event. Raises :class:`HttpAuthError`."""
+    if scheme:
+        if not value.startswith("Nostr "):
+            raise HttpAuthError("scheme is not Nostr")
+        value = value[len("Nostr ") :]
+    try:
+        raw = base64.b64decode(value.encode("ascii"), validate=True)
+        return Event.from_json(raw.decode("utf-8"))
+    except (ValueError, UnicodeError, EventError) as e:
+        raise HttpAuthError(f"not a base64 event: {e}") from None
+
+
+def check_http_auth(
+    ev: Event,
+    url: str,
+    method: str,
+    now: int,
+    payload: Optional[bytes] = None,
+    window: int = 60,
+    pubkey: Optional[str] = None,
+) -> None:
+    """Check a NIP-98 event for a request: kind, signature, time window, ``u`` (byte for byte), ``method`` and,
+    when ``payload`` is given, the ``payload`` tag. ``pubkey`` additionally requires that signer.
+    Raises :class:`HttpAuthError` naming the failure."""
+    if ev.kind != HTTP_AUTH_KIND:
+        raise HttpAuthError("kind is not 27235")
+    if not verify_event(ev):
+        raise HttpAuthError("signature does not verify")
+    if pubkey is not None and ev.pubkey != pubkey:
+        raise HttpAuthError("signed by another key")
+    if abs(now - ev.created_at) > window:
+        raise HttpAuthError("created_at outside the time window")
+    if ev.first("u") != url:
+        raise HttpAuthError("u does not match the request URL")
+    if ev.first("method") != method:
+        raise HttpAuthError("method does not match")
+    if payload is not None and ev.first("payload") != hashlib.sha256(payload).hexdigest():
+        raise HttpAuthError("payload does not match the body")

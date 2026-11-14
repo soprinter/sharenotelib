@@ -5,21 +5,27 @@ build-backend = "hatchling.build"
 [project]
 name = "sharenotelib"
 dynamic = ["version"]
-description = "Reference Python SDK for Sharenote clients"
+description = "Python SDK for the Sharenote Proposals (SNP-01 … SNP-09): proof-of-energy notes on Nostr"
 readme = "README.md"
 authors = [
   { name = "Soprinter" }
 ]
 license = { text = "CC0-1.0" }
-requires-python = ">=3.9"
-keywords = ["sharenote", "proof-of-work", "nostr", "sdk"]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["sharenote", "proof-of-work", "proof-of-energy", "nostr", "merged-mining", "sdk"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
   "License :: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication",
   "Intended Audience :: Developers",
-  "Topic :: Software Development :: Libraries"
+  "Topic :: Software Development :: Libraries",
+  "Typing :: Typed"
 ]
+
+[project.optional-dependencies]
+# The generated SNP-07 gRPC stubs (sharenotelib.snp07.snp07_pb2*) need the protobuf and grpc runtimes.
+grpc = ["grpcio>=1.66", "protobuf>=5.27"]
 
 [project.urls]
 Homepage = "https://github.com/soprinter/sharenotelib"
@@ -33,12 +39,20 @@ packages = ["sharenotelib"]
 
 [tool.hatch.envs.default]
 dependencies = [
-  "pytest>=8.0.0"
+  "pytest>=8.0.0",
+  "hypothesis>=6.100",
+  "grpcio>=1.66",
+  "grpcio-tools>=1.66",
+  "protobuf>=5.27",
 ]
 
 [tool.hatch.envs.default.scripts]
 test = "pytest"
+# Regenerate the SNP-07 stubs from sharenotelib/snp07/snp07.proto (a copy of snps/proto/snp07.proto).
+protos = "python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. sharenotelib/snp07/snp07.proto"
 
 [tool.hatch.version]
-# Store the version in a Python file that hatch can read/write
 path = "sharenotelib/__about__.py"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

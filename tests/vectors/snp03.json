@@ -1,0 +1,125 @@
+{
+ "snp": "SNP-03",
+ "about": "one signed announcement of each kind: provider, NSP and pay (for a chain, and over Lightning)",
+ "provider": {
+  "kind": 31724,
+  "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+  "created_at": 1731000000,
+  "tags": [
+   [
+    "d",
+    "main"
+   ],
+   [
+    "url",
+    "https://prov.example"
+   ],
+   [
+    "g",
+    "sha256d",
+    "24z00"
+   ],
+   [
+    "max",
+    "100"
+   ],
+   [
+    "price",
+    "1",
+    "sat",
+    "sha256d",
+    "16z00"
+   ]
+  ],
+  "content": "",
+  "id": "f994b0f4a500cdd3f49e983aaa51c83af8a513a9aa84afc6c211e2d50ae56294",
+  "sig": "fd538f45e3c3070fa2dc8e6deb82b9558eb48eef94c9d0cc7604cc57820e44bb095b58e972615225cb2e59444cf103d5e963df7a9890788ee21dc90db783d4e6"
+ },
+ "nsp": {
+  "kind": 31725,
+  "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
+  "created_at": 1731000000,
+  "tags": [
+   [
+    "d",
+    "main"
+   ],
+   [
+    "c",
+    "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+   ],
+   [
+    "g",
+    "scrypt-aux"
+   ],
+   [
+    "url",
+    "https://nsp.example"
+   ],
+   [
+    "fee",
+    "10000"
+   ]
+  ],
+  "content": "",
+  "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
+  "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+ },
+ "pay": {
+  "kind": 31726,
+  "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+  "created_at": 1731000000,
+  "tags": [
+   [
+    "d",
+    "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+   ],
+   [
+    "pay",
+    "lightning",
+    "alice@ln.example"
+   ],
+   [
+    "min",
+    "100",
+    "sat"
+   ],
+   [
+    "relay",
+    "wss://alice.example"
+   ]
+  ],
+  "content": "",
+  "id": "5eacb2dc243f7cf90686b14961c0ad8827c4cefb4d83414630f905350f859c9e",
+  "sig": "b7461beaea094860336d748fc1b31a4c3941263aca8a9e669eae63a00fd5b87a25fb1f841d6aab09c25346ab93bef355dfb6e98b0165b054974a1f388b3c3e23"
+ },
+ "pay_lightning": {
+  "kind": 31726,
+  "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+  "created_at": 1731000000,
+  "tags": [
+   [
+    "d",
+    "lightning"
+   ],
+   [
+    "pay",
+    "lightning",
+    "alice@ln.example"
+   ],
+   [
+    "relay",
+    "wss://alice.example"
+   ]
+  ],
+  "content": "",
+  "id": "50a166620623aa498a7f76712a4ee0c826f233a57f3474ae8da9e70be2a61c9c",
+  "sig": "fb954de66459ec96f234667c653da915dd4e6708f89d27bb180fecb02b763b882a3a8a39bdf7e3eefa1625d4baed7b0e91a976b2c0ec1bd6c766870280947762"
+ },
+ "addresses": {
+  "provider": "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main",
+  "nsp": "31725:9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee:main",
+  "pay": "31726:a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102:12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2",
+  "pay_lightning": "31726:a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102:lightning"
+ }
+}

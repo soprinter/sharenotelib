@@ -1,0 +1,549 @@
+{
+ "snp": "SNP-08",
+ "about": "a rig's answers to a scripted sequence of asks, time, mined work and an operator stop: the statuses it sends after each step",
+ "rig": {
+  "owners": {
+   "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102": 2,
+   "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5": 1
+  },
+  "algorithms": [
+   "scrypt-aux"
+  ],
+  "default_z": "12z00",
+  "max_queue": 8
+ },
+ "note": "rumors are shown unwrapped (NIP-59 gift wrap is NIP-59's); `weight` is an SNP-01 weight; `e` in a status is the rumor id of the version applied",
+ "steps": [
+  {
+   "case": "Alice asks A: queued, then running (queue empty)",
+   "input": {
+    "kind": "ask",
+    "now": 1731000000,
+    "rumor": {
+     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+     "created_at": 1731000000,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      [
+       "expiration",
+       "1731086400"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "want",
+       "13z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "e": "441b65bdd3ee63401452b9aae172eeb83ccb21467a768332a18e9e48e2205e09",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 1
+    },
+    {
+     "d": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "e": "441b65bdd3ee63401452b9aae172eeb83ccb21467a768332a18e9e48e2205e09",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "Bob asks B with priority 9: waits behind Alice's rank",
+   "input": {
+    "kind": "ask",
+    "now": 1731000001,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000001,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ],
+      [
+       "expiration",
+       "1731003600"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "priority",
+       "9"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "e": "37ea0d47c2ae4bf4ab2e3648bd9098875d0c5f7e770199afa9b17581d4c7b3e1",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 2
+    }
+   ]
+  },
+  {
+   "case": "Mallory is not an owner: silence",
+   "input": {
+    "kind": "ask",
+    "now": 1731000002,
+    "rumor": {
+     "pubkey": "777d2994da1f514a0800240e59b743cc748eb42f4572ac93a2e42e3701d3392a",
+     "created_at": 1731000002,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      ],
+      [
+       "expiration",
+       "1731003600"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": []
+  },
+  {
+   "case": "Alice asks C with priority 5: preempts her A",
+   "input": {
+    "kind": "ask",
+    "now": 1731000003,
+    "rumor": {
+     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+     "created_at": 1731000003,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      ],
+      [
+       "expiration",
+       "1731086400"
+      ],
+      [
+       "b",
+       "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+      ],
+      [
+       "priority",
+       "5"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "e": "54cf37286a75350288c42796ad857aafc3dddc9611c2b7725a7c57642a8ed968",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 1
+    },
+    {
+     "d": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "e": "441b65bdd3ee63401452b9aae172eeb83ccb21467a768332a18e9e48e2205e09",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 2
+    },
+    {
+     "d": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "e": "54cf37286a75350288c42796ad857aafc3dddc9611c2b7725a7c57642a8ed968",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "C mines one 12z00 note: no want, keeps running",
+   "input": {
+    "kind": "mined",
+    "now": 1731000010,
+    "weight": "1393796574908163946345982392040522594123776"
+   },
+   "expect": []
+  },
+  {
+   "case": "Alice cancels C: a newer version whose expiration has passed; A runs again",
+   "input": {
+    "kind": "ask",
+    "now": 1731000020,
+    "rumor": {
+     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+     "created_at": 1731000020,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      ],
+      [
+       "expiration",
+       "1731000020"
+      ],
+      [
+       "b",
+       "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+      ],
+      [
+       "priority",
+       "5"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "e": "8231d61916ecb899b97d3b06b41a84329914b349826fcd0dd2e363d809e5f810",
+     "state": "expired"
+    },
+    {
+     "d": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "e": "441b65bdd3ee63401452b9aae172eeb83ccb21467a768332a18e9e48e2205e09",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "A's first version replayed: ignored",
+   "input": {
+    "kind": "ask",
+    "now": 1731000021,
+    "rumor": {
+     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+     "created_at": 1731000000,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      [
+       "expiration",
+       "1731086400"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "want",
+       "13z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": []
+  },
+  {
+   "case": "A newer version changing the binding: refused, A keeps running",
+   "input": {
+    "kind": "ask",
+    "now": 1731000022,
+    "rumor": {
+     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+     "created_at": 1731000022,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      [
+       "expiration",
+       "1731086400"
+      ],
+      [
+       "b",
+       "0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      [
+       "want",
+       "13z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "e": "e5a7d399476d9ecf576cbee8001b527727f8d5af02170f925432e8459552a28a",
+     "state": "refused",
+     "reason": "immutable"
+    }
+   ]
+  },
+  {
+   "case": "A mines two 12z00 notes: 13z00 reached, done; B runs",
+   "input": {
+    "kind": "mined",
+    "now": 1731000030,
+    "weight": "2787593149816327892691964784081045188247552"
+   },
+   "expect": [
+    {
+     "d": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "e": "441b65bdd3ee63401452b9aae172eeb83ccb21467a768332a18e9e48e2205e09",
+     "state": "done"
+    },
+    {
+     "d": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "e": "37ea0d47c2ae4bf4ab2e3648bd9098875d0c5f7e770199afa9b17581d4c7b3e1",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "Any later version of A: answered with done again",
+   "input": {
+    "kind": "ask",
+    "now": 1731000031,
+    "rumor": {
+     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+     "created_at": 1731000031,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      [
+       "expiration",
+       "1731086400"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "want",
+       "14z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "e": "441b65bdd3ee63401452b9aae172eeb83ccb21467a768332a18e9e48e2205e09",
+     "state": "done"
+    }
+   ]
+  },
+  {
+   "case": "The operator stops B: failed, stopped",
+   "input": {
+    "kind": "stop",
+    "now": 1731000032,
+    "owner": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "d": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "expect": [
+    {
+     "d": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "e": "37ea0d47c2ae4bf4ab2e3648bd9098875d0c5f7e770199afa9b17581d4c7b3e1",
+     "state": "failed",
+     "reason": "stopped"
+    }
+   ]
+  },
+  {
+   "case": "Bob asks in an algorithm the rig does not mine: refused",
+   "input": {
+    "kind": "ask",
+    "now": 1731000033,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000033,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "1111111111111111111111111111111111111111111111111111111111111111"
+      ],
+      [
+       "expiration",
+       "1731003600"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "g",
+       "sha256d-aux"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "1111111111111111111111111111111111111111111111111111111111111111",
+     "e": "3d0a2accabebf04f4c78ab85425b0127399f2f4e7276a7c7a35a8718e2ed2300",
+     "state": "refused",
+     "reason": "unsupported-algorithm"
+    }
+   ]
+  },
+  {
+   "case": "Bob's ask received already expired: dropped",
+   "input": {
+    "kind": "ask",
+    "now": 1731000034,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000034,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "2222222222222222222222222222222222222222222222222222222222222222"
+      ],
+      [
+       "expiration",
+       "1731000030"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": []
+  },
+  {
+   "case": "Bob's ask without a binding: refused",
+   "input": {
+    "kind": "ask",
+    "now": 1731000035,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000035,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "3333333333333333333333333333333333333333333333333333333333333333"
+      ],
+      [
+       "expiration",
+       "1731003600"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "3333333333333333333333333333333333333333333333333333333333333333",
+     "e": "f378f66c780ccc6b238a4820ecd587c09e91eee537797c54e752a4f51fdfc617",
+     "state": "refused",
+     "reason": "invalid-tag"
+    }
+   ]
+  },
+  {
+   "case": "Bob asks D for one minute, no want",
+   "input": {
+    "kind": "ask",
+    "now": 1731000036,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000036,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "4444444444444444444444444444444444444444444444444444444444444444"
+      ],
+      [
+       "expiration",
+       "1731000060"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "4444444444444444444444444444444444444444444444444444444444444444",
+     "e": "8554943fcebc25056a4bcd2f5b1d5211701ad78bc5bea592db69417c0756be87",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 1
+    },
+    {
+     "d": "4444444444444444444444444444444444444444444444444444444444444444",
+     "e": "8554943fcebc25056a4bcd2f5b1d5211701ad78bc5bea592db69417c0756be87",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "A minute later: D is done (no want, expiration reached)",
+   "input": {
+    "kind": "tick",
+    "now": 1731000096
+   },
+   "expect": [
+    {
+     "d": "4444444444444444444444444444444444444444444444444444444444444444",
+     "e": "8554943fcebc25056a4bcd2f5b1d5211701ad78bc5bea592db69417c0756be87",
+     "state": "done"
+    }
+   ]
+  }
+ ]
+}

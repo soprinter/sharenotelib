@@ -1,0 +1,651 @@
+{
+ "snp": "SNP-05",
+ "about": "payout receipts listing their counted notes (n tags), and the audit outcome of each receipt",
+ "offer": {
+  "kind": 1726,
+  "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+  "created_at": 1731000000,
+  "tags": [
+   [
+    "g",
+    "sha256d"
+   ],
+   [
+    "z",
+    "8z00"
+   ],
+   [
+    "reward",
+    "1000",
+    "sat"
+   ],
+   [
+    "relay",
+    "wss://relay.example"
+   ],
+   [
+    "method",
+    "lightning"
+   ]
+  ],
+  "content": "count words in a text",
+  "id": "56d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114",
+  "sig": "e52ec90392c3f6e2a61a1eef3430a80e998996ff10e82437ac8a4607719c4d203929df4b19d90468dc0dbf267080355485694b704d04ff4156f40297149e03b0"
+ },
+ "relay_notes": [
+  "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020800002056d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114000400000048",
+  "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020900002056d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f71140004000f42a2",
+  "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae50a00002056d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f711400040000010c",
+  "534e345501000773686132353664c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd6130900002056d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114000400000315"
+ ],
+ "receipts": [
+  {
+   "case": "counts all four notes",
+   "receipt": {
+    "kind": 1727,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731003600,
+    "tags": [
+     [
+      "e",
+      "56d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "pay",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "333",
+      "261336857795280739939871698507597986398208",
+      "0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "pay",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+      "445",
+      "348449143727040986586495598010130648530944",
+      "001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "pay",
+      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+      "222",
+      "174224571863520493293247799005065324265472",
+      "002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ],
+     [
+      "n",
+      "sha256d:009b637500b33f0621304fe47089f141e75779d6647a0aa5dbb79afe1a20c4c3"
+     ],
+     [
+      "n",
+      "sha256d:0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "n",
+      "sha256d:001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "n",
+      "sha256d:002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ]
+    ],
+    "content": "",
+    "id": "1ddabd82fa40dfbcd441305a6f70a251c1ff825952d7dcf9d01d67e4e28f13f4",
+    "sig": "b1d196457db2e5b7a21bedb0dd7c7cae71ef93bed6a95fa816606778c2e0e1013c74ac39d8268be52bec4521d7921b83083f4208c5f289dbf3cf34428581f415"
+   },
+   "expect": [
+    "consistent"
+   ]
+  },
+  {
+   "case": "counts Alice and Bob only",
+   "receipt": {
+    "kind": 1727,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731003600,
+    "tags": [
+     [
+      "e",
+      "56d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "pay",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "429",
+      "261336857795280739939871698507597986398208",
+      "0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "pay",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+      "571",
+      "348449143727040986586495598010130648530944",
+      "001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "n",
+      "sha256d:009b637500b33f0621304fe47089f141e75779d6647a0aa5dbb79afe1a20c4c3"
+     ],
+     [
+      "n",
+      "sha256d:0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "n",
+      "sha256d:001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ]
+    ],
+    "content": "",
+    "id": "c40e95b51a19c98b09c5d0fd1fbba367bfffaee9e51159bde9aea29132d054da",
+    "sig": "2c4758eb80f0b4286e78b3f8181f461edc4f6c80eb7e71f83c3eac2bd6586cbbcf798f1c29beeb6914da195840031d1c2705152adf9d1351e4b3dd53b600de15"
+   },
+   "expect": [
+    "omission"
+   ],
+   "omitted": [
+    "sha256d:002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+   ]
+  },
+  {
+   "case": "amounts do not follow the weights",
+   "receipt": {
+    "kind": 1727,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731003600,
+    "tags": [
+     [
+      "e",
+      "56d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "pay",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "383",
+      "261336857795280739939871698507597986398208",
+      "0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "pay",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+      "395",
+      "348449143727040986586495598010130648530944",
+      "001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "pay",
+      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+      "222",
+      "174224571863520493293247799005065324265472",
+      "002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ],
+     [
+      "n",
+      "sha256d:009b637500b33f0621304fe47089f141e75779d6647a0aa5dbb79afe1a20c4c3"
+     ],
+     [
+      "n",
+      "sha256d:0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "n",
+      "sha256d:001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "n",
+      "sha256d:002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ]
+    ],
+    "content": "",
+    "id": "f72b3e653221d71c9923ac2782ce23b81cdc273ad75e34b3746518900abf8146",
+    "sig": "4e091e3c6171b5c0158613675de18ac2f4e441221f2114b5a5c6c545b8a3850e18511d265dd9ac6f5f7925c196e383092970f41d7203af6517ee7e89d98d879e"
+   },
+   "expect": [
+    "provably false: amounts"
+   ]
+  },
+  {
+   "case": "reward differs from the offer's",
+   "receipt": {
+    "kind": 1727,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731003600,
+    "tags": [
+     [
+      "e",
+      "56d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114"
+     ],
+     [
+      "reward",
+      "999",
+      "sat"
+     ],
+     [
+      "pay",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "333",
+      "261336857795280739939871698507597986398208",
+      "0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "pay",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+      "445",
+      "348449143727040986586495598010130648530944",
+      "001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "pay",
+      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+      "222",
+      "174224571863520493293247799005065324265472",
+      "002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ],
+     [
+      "n",
+      "sha256d:009b637500b33f0621304fe47089f141e75779d6647a0aa5dbb79afe1a20c4c3"
+     ],
+     [
+      "n",
+      "sha256d:0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "n",
+      "sha256d:001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "n",
+      "sha256d:002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ]
+    ],
+    "content": "",
+    "id": "1c058c1729a93ce6a2f805230987f6b0cade044f63b602e26625929c8c357c28",
+    "sig": "6f970a867127cc91ebd24531d323b939ee82d83b5e12d147c355c2c4de05ce036ad3a54d1792108dc6f96cea9d9d8bf64ee733698fb3760045771417f3e2ba30"
+   },
+   "expect": [
+    "provably false: reward",
+    "provably false: amounts"
+   ]
+  },
+  {
+   "case": "a weight differs from the notes",
+   "receipt": {
+    "kind": 1727,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731003600,
+    "tags": [
+     [
+      "e",
+      "56d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "pay",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "333",
+      "348449143727040986586495598010130648530944",
+      "0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "pay",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+      "445",
+      "348449143727040986586495598010130648530944",
+      "001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "pay",
+      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+      "222",
+      "174224571863520493293247799005065324265472",
+      "002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ],
+     [
+      "n",
+      "sha256d:009b637500b33f0621304fe47089f141e75779d6647a0aa5dbb79afe1a20c4c3"
+     ],
+     [
+      "n",
+      "sha256d:0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "n",
+      "sha256d:001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "n",
+      "sha256d:002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ]
+    ],
+    "content": "",
+    "id": "2d8b66dafbc1be6c22f6ec8712fe9c7f334a08739bbb895a6b01d98780a82e8a",
+    "sig": "1626a6552ba44b8f3678e68afaed83a20766a5ec628f6b505d4da030f7843c5fc2f28705c76dc76918290ab04cf83a12f5f896cebade8844f277d785cebc8239"
+   },
+   "expect": [
+    "provably false: amounts",
+    "provably false: pay"
+   ]
+  },
+  {
+   "case": "a key is listed twice",
+   "receipt": {
+    "kind": 1727,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731003600,
+    "tags": [
+     [
+      "e",
+      "56d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "pay",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "333",
+      "261336857795280739939871698507597986398208",
+      "0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "pay",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+      "445",
+      "348449143727040986586495598010130648530944",
+      "001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "pay",
+      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+      "222",
+      "174224571863520493293247799005065324265472",
+      "002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ],
+     [
+      "n",
+      "sha256d:009b637500b33f0621304fe47089f141e75779d6647a0aa5dbb79afe1a20c4c3"
+     ],
+     [
+      "n",
+      "sha256d:0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "n",
+      "sha256d:001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "n",
+      "sha256d:002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ],
+     [
+      "n",
+      "sha256d:009b637500b33f0621304fe47089f141e75779d6647a0aa5dbb79afe1a20c4c3"
+     ]
+    ],
+    "content": "",
+    "id": "37188eda1306605d76e3fd491f2f47717121369e44587eb9f6f7038dd09aa9e2",
+    "sig": "323ffd7c51e94566513b276416b3618a17a13d229d1736f9c709e8e896d6ce43c2f25ff7f7b1671a336745ab07e2235a68f14a4adc962e7eac76b335a92be23a"
+   },
+   "expect": [
+    "provably false: notes"
+   ]
+  },
+  {
+   "case": "a listed note is found nowhere",
+   "receipt": {
+    "kind": 1727,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731003600,
+    "tags": [
+     [
+      "e",
+      "56d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "pay",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "333",
+      "261336857795280739939871698507597986398208",
+      "0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "pay",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+      "445",
+      "348449143727040986586495598010130648530944",
+      "001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "pay",
+      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+      "222",
+      "174224571863520493293247799005065324265472",
+      "002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ],
+     [
+      "n",
+      "sha256d:009b637500b33f0621304fe47089f141e75779d6647a0aa5dbb79afe1a20c4c3"
+     ],
+     [
+      "n",
+      "sha256d:0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "n",
+      "sha256d:001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "n",
+      "sha256d:002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ],
+     [
+      "n",
+      "sha256d:0000abababababababababababababababababababababababababababababab"
+     ]
+    ],
+    "content": "",
+    "id": "21ce60c846476511cb5ce7361a4de7d3ea3fde302dbeb9dd30c0d9152730d648",
+    "sig": "80ee64cea2aa78b3c6400aa6333328f4e67801629fde3ae6a19c7ff42b061c4ae2f69fa9b8267b0fec06a09313ba579d4ca594d435bf4c2af2a0a3bcd2316b8d"
+   },
+   "expect": [
+    "unverified"
+   ]
+  }
+ ],
+ "equivocation": {
+  "case": "two receipts for one offer whose pay tags differ; the second also pays 334/444/222 against weights that give 333/445/222",
+  "receipts": [
+   {
+    "kind": 1727,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731003600,
+    "tags": [
+     [
+      "e",
+      "56d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "pay",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "333",
+      "261336857795280739939871698507597986398208",
+      "0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "pay",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+      "445",
+      "348449143727040986586495598010130648530944",
+      "001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "pay",
+      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+      "222",
+      "174224571863520493293247799005065324265472",
+      "002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ],
+     [
+      "n",
+      "sha256d:009b637500b33f0621304fe47089f141e75779d6647a0aa5dbb79afe1a20c4c3"
+     ],
+     [
+      "n",
+      "sha256d:0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "n",
+      "sha256d:001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "n",
+      "sha256d:002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ]
+    ],
+    "content": "",
+    "id": "1ddabd82fa40dfbcd441305a6f70a251c1ff825952d7dcf9d01d67e4e28f13f4",
+    "sig": "b1d196457db2e5b7a21bedb0dd7c7cae71ef93bed6a95fa816606778c2e0e1013c74ac39d8268be52bec4521d7921b83083f4208c5f289dbf3cf34428581f415"
+   },
+   {
+    "kind": 1727,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731007200,
+    "tags": [
+     [
+      "e",
+      "56d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "pay",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "334",
+      "261336857795280739939871698507597986398208",
+      "0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "pay",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+      "444",
+      "348449143727040986586495598010130648530944",
+      "001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "pay",
+      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+      "222",
+      "174224571863520493293247799005065324265472",
+      "002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ],
+     [
+      "n",
+      "sha256d:009b637500b33f0621304fe47089f141e75779d6647a0aa5dbb79afe1a20c4c3"
+     ],
+     [
+      "n",
+      "sha256d:0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f"
+     ],
+     [
+      "n",
+      "sha256d:001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027"
+     ],
+     [
+      "n",
+      "sha256d:002617cf306052f533c4d027088c0822728a5863558b0a07aca2d47c770cbb7f"
+     ]
+    ],
+    "content": "",
+    "id": "1c98009e6d7643926ce3e640f483c25d6468bb5680840f17819ad44d1d01b3a4",
+    "sig": "6aec55c134aa30f1b0f02e141ba44bb516d8075665b63395c44dcac4d51a4064f46ed737ae8c5e5757e157269bc9c8f370956300587747a5e17d244417cfba30"
+   }
+  ],
+  "expect": "equivocated",
+  "second_receipt_alone": [
+   "provably false: amounts"
+  ]
+ },
+ "destination_request": {
+  "request": {
+   "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "created_at": 1731004000,
+   "kind": 14,
+   "content": "You earned 222 sat on this offer; reply with an invoice.",
+   "tags": [
+    [
+     "p",
+     "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613"
+    ],
+    [
+     "e",
+     "1ddabd82fa40dfbcd441305a6f70a251c1ff825952d7dcf9d01d67e4e28f13f4"
+    ],
+    [
+     "amount",
+     "222",
+     "sat"
+    ]
+   ]
+  },
+  "owed_msat": 222000,
+  "invoices": [
+   {
+    "case": "exactly 222 sat",
+    "hrp": "lnbc2220n",
+    "pay": true
+   },
+   {
+    "case": "exactly 222 sat, in pico units",
+    "hrp": "lnbc2220000p",
+    "pay": true
+   },
+   {
+    "case": "223 sat",
+    "hrp": "lnbc2230n",
+    "pay": false
+   },
+   {
+    "case": "no amount",
+    "hrp": "lnbc",
+    "pay": false
+   },
+   {
+    "case": "testnet invoice, same amount",
+    "hrp": "lntb2220n",
+    "pay": false
+   }
+  ]
+ }
+}

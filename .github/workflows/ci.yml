@@ -18,6 +18,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The SNP specs and vectors: tests/vectors must equal snps/vectors byte for byte.
+      - uses: actions/checkout@v4
+        with:
+          repository: soprinter/snps
+          ref: main
+          path: snps
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -26,4 +33,6 @@ jobs:
         run: pip install hatch
 
       - name: Test
+        env:
+          SNPS_DIR: ${{ github.workspace }}/snps
         run: hatch run test

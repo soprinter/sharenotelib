@@ -1,0 +1,617 @@
+{
+ "snp": "SNP-04",
+ "about": "a work offer; one invalid offer per validity condition; notes that answer it, and one that fails each answer check; a duplicate; contributions and the reward split; an offer on a target event; an offer on events of a via kind that reference it, with a note that answers and one that fails each event check",
+ "offer": {
+  "kind": 1726,
+  "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+  "created_at": 1731000000,
+  "tags": [
+   [
+    "g",
+    "sha256d"
+   ],
+   [
+    "z",
+    "8z00"
+   ],
+   [
+    "reward",
+    "1000",
+    "sat"
+   ],
+   [
+    "relay",
+    "wss://relay.example"
+   ],
+   [
+    "method",
+    "lightning"
+   ]
+  ],
+  "content": "count words in a text",
+  "id": "56d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114",
+  "sig": "e52ec90392c3f6e2a61a1eef3430a80e998996ff10e82437ac8a4607719c4d203929df4b19d90468dc0dbf267080355485694b704d04ff4156f40297149e03b0"
+ },
+ "offer_sig_valid": true,
+ "invalid_offers": [
+  {
+   "rule": "a signed kind:1726 event",
+   "case": "signature does not verify",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "7d61a8312cae10cc1cb1c86b4b8b137fc5a0c132bc9816d58bf5a21eb33198bf",
+    "sig": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "rule": "a signed kind:1726 event",
+   "case": "not kind 1726",
+   "offer": {
+    "kind": 1,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "33a9bdc4bb403cba3602909e566154c7b90738bd04cf896430364b8f120debba",
+    "sig": "166b67cde361748a6bf718854b0d5d1242c02236aefa0b401f98a83ed4750cceb18f2eee591cb13b24857590cb19716fb3ad89a6d5c450c28bf43dd7a8c72ce7"
+   }
+  },
+  {
+   "rule": "exactly one g",
+   "case": "no g tag",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "08ff732529c74c6ad79957c49eb4e018a96007ab6c19c31463d884598cce6919",
+    "sig": "9672d0669327c7f59237b7d6a3979d1352a5b4de8b7fa0e18670eef3363874add2861955637b9ad33338a0987a4ee1f8e9b2c6a38a32d1e25b2654691c3b02d9"
+   }
+  },
+  {
+   "rule": "exactly one z",
+   "case": "two z tags",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "z",
+      "9z00"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "e6c3c8f805c9bccc232392c305cc71fc7b66b9b4f0d0208f57aee584261a87ef",
+    "sig": "52a166da2ebfda52d9b340096052340eb6bb4c7e9587e642dc3bd3df5e8f13a8e9c47d2c6866ffcfc38839a3e1806c00897d6f296b3e50dd2fac28586b029783"
+   }
+  },
+  {
+   "rule": "at least one relay",
+   "case": "no relay",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "1d227087ba16b99f75f865083021d1f59e2acb586395b931b17e279eeca0dd42",
+    "sig": "847ff78e94028858bf4a3e8789cd8f1a9f916a270e63a5b509a877cb6598c62bdd6448ec245f2cc1494eeee4efc53d144ed4605bbe14e5559fc38d3f0e71f9ed"
+   }
+  },
+  {
+   "rule": "at most one reward",
+   "case": "two rewards",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "reward",
+      "5",
+      "sat"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "a6cb08fab1471d5ee609980a350204fde7286c5d67b051f32d5b537ab9016cdc",
+    "sig": "bd50d2c30201aa447d522e80682cc56444249ceb1f745cccbf146396edb31733b922eb83e9f6dc68ec51cb198d726adb989b3555d45980f8984fdc18cf880fba"
+   }
+  },
+  {
+   "rule": "at most one closes",
+   "case": "two closes",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "closes",
+      "1731003600"
+     ],
+     [
+      "closes",
+      "1731007200"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "34894174aea0784cfff754d1f0dd6e6c4cf0c6fdce3e21fd7cb68e60fa52b2d0",
+    "sig": "1d7dd60daf0c816226560c598f2fafdecd333d897107ce783dbee90cceaec785a3d3e1745c87afbe2963810ce9a73f80fe1295b0b2088421bfd3e9ec2f243b29"
+   }
+  },
+  {
+   "rule": "every listed tag well-formed",
+   "case": "reward not a positive integer",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "0",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "90c6ba2a642b809a606677ce72bf2075d3adeb80155ba64fb531080a2c5028f0",
+    "sig": "28834ec79122582a753b750bdcf112ffa13b0928f17b2c2f0cd7a38bd22aeb591b35c760cdd75d6d3954f857568e723075f24fc8c27806636f31857e2631f3a4"
+   }
+  },
+  {
+   "rule": "every listed tag well-formed",
+   "case": "method not lightning or onchain",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "method",
+      "paypal"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "c1cf76623ed7a835a80925f07284e0dd0d7235962468e0c57d9a5072a39e9e66",
+    "sig": "9c58a14869dd23fd007d675794d8be188f3f2deec517b581370b0e0d03321b31f88285a77a4e2698e051fe47ffb9b1da45548988ae74775b12e71e5217a3db3a"
+   }
+  },
+  {
+   "rule": "method with reward only",
+   "case": "method without reward",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "method",
+      "lightning"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "45a46bf52e5e01191db84c13519871c0f6788f15d3b0a6d5f8b89358d8aeaa16",
+    "sig": "83b01f23be6ee2dc4401623b8a5621fbc18428afce516abefd979a6dc30a4f5e2e6da3c42d164a8b51773a86e5f3874917c7a4a54e872fabcd871fa050ddf506"
+   }
+  }
+ ],
+ "notes": [
+  {
+   "worker": "alice",
+   "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020800002056d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114000400000048",
+   "H": "009b637500b33f0621304fe47089f141e75779d6647a0aa5dbb79afe1a20c4c3",
+   "answers": true
+  },
+  {
+   "worker": "alice",
+   "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020900002056d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f71140004000f42a2",
+   "H": "0060e2a99d814e696f8175c78fbfbcb31187aaa8aa8913be0624bed5ab44503f",
+   "answers": true
+  },
+  {
+   "worker": "bob",
+   "record": "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae50a00002056d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f711400040000010c",
+   "H": "001c6f8b7e6ee84e459b6276df062d8179d46db66fb6f71c479ac4d92bb71027",
+   "answers": true
+  }
+ ],
+ "not_answering": [
+  {
+   "case": "not real work (forged 30z00 claim)",
+   "fails_check": "verifies ATTRIBUTED",
+   "record": "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae51e00002056d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114000100",
+   "answers": false
+  },
+  {
+   "case": "wrong algorithm (scrypt)",
+   "fails_check": "algorithm equals g",
+   "record": "534e34550100067363727970745d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae50800002056d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114000400000352",
+   "answers": false
+  },
+  {
+   "case": "bound to another offer",
+   "fails_check": "binding is the offer id",
+   "record": "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5080000200101010101010101010101010101010101010101010101010101010101010101000400000003",
+   "answers": false
+  },
+  {
+   "case": "below the offer's z (7z00 < 8z00)",
+   "fails_check": "target at most the z target",
+   "record": "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae50700002056d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114000400000038",
+   "answers": false
+  }
+ ],
+ "duplicate": {
+  "case": "the same note published twice counts once",
+  "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020800002056d85ea9ce6d0db11e5de86fd677c9245bd0255e90041defa3c29456099f7114000400000048"
+ },
+ "contributions": {
+  "alice": {
+   "identity": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+   "weight": "261336857795280739939871698507597986398208",
+   "zbit": "9z58"
+  },
+  "bob": {
+   "identity": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+   "weight": "348449143727040986586495598010130648530944",
+   "zbit": "10z00"
+  }
+ },
+ "split": {
+  "reward": 1000,
+  "amounts": {
+   "alice": 429,
+   "bob": 571
+  },
+  "note": "largest remainder; ties by smaller min H"
+ },
+ "on_target": {
+  "target": {
+   "kind": 1,
+   "pubkey": "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+   "created_at": 1731000000,
+   "tags": [],
+   "content": "the target event",
+   "id": "708d34ccd81c9b445d8f17ed420ae71291a0ecb6f13ad655a6fc2660e3b11a2c",
+   "sig": "d232dca884d3a2f6f8a7da421a1647161debe381324e447d351d1e1c21cfb79612eccf2bd800ba15e454e7fca879b65e36c553752db55068f0e129db15699985"
+  },
+  "offer": {
+   "kind": 1726,
+   "pubkey": "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+   "created_at": 1731000010,
+   "tags": [
+    [
+     "g",
+     "sha256d"
+    ],
+    [
+     "z",
+     "8z00"
+    ],
+    [
+     "reward",
+     "1000",
+     "sat"
+    ],
+    [
+     "target",
+     "708d34ccd81c9b445d8f17ed420ae71291a0ecb6f13ad655a6fc2660e3b11a2c"
+    ],
+    [
+     "relay",
+     "wss://relay.example"
+    ]
+   ],
+   "content": "the description",
+   "id": "9b3709796f0a9d19587923453e91a3154ae32d23fe5663e5cf3f605636ce4830",
+   "sig": "925be87f2c08cd88474a33187efde195d5f520ddae617cdfa68a432ecf50f43357ed9abfb959e2c4683bedd4b07dcb54e4253d978b4a2d822d42de656842108a"
+  },
+  "answering": [
+   {
+    "record": "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae508000020708d34ccd81c9b445d8f17ed420ae71291a0ecb6f13ad655a6fc2660e3b11a2c0004005b8ed5",
+    "answers": true
+   }
+  ]
+ },
+ "via_events": {
+  "target": {
+   "kind": 1,
+   "pubkey": "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+   "created_at": 1731000000,
+   "tags": [],
+   "content": "the target event",
+   "id": "708d34ccd81c9b445d8f17ed420ae71291a0ecb6f13ad655a6fc2660e3b11a2c",
+   "sig": "d232dca884d3a2f6f8a7da421a1647161debe381324e447d351d1e1c21cfb79612eccf2bd800ba15e454e7fca879b65e36c553752db55068f0e129db15699985"
+  },
+  "offer": {
+   "kind": 1726,
+   "pubkey": "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613",
+   "created_at": 1731000020,
+   "tags": [
+    [
+     "g",
+     "sha256d"
+    ],
+    [
+     "z",
+     "8z00"
+    ],
+    [
+     "reward",
+     "1000",
+     "sat"
+    ],
+    [
+     "via",
+     "7"
+    ],
+    [
+     "target",
+     "708d34ccd81c9b445d8f17ed420ae71291a0ecb6f13ad655a6fc2660e3b11a2c"
+    ],
+    [
+     "relay",
+     "wss://relay.example"
+    ]
+   ],
+   "content": "the description",
+   "id": "b08a6ff381374ff8ad131bfc3688ec1a42c8144db074ad538c1126ce37d1820c",
+   "sig": "3f986c7f624666de1fd0fd41c4edcd05e5093fecee5bfcf67db38ffc2e6486e6709b1766cb2c2c168a4143182e783d30bd713be403ef970242593a8ab3132920"
+  },
+  "answering": [
+   {
+    "event": {
+     "kind": 7,
+     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+     "created_at": 1731000060,
+     "tags": [
+      [
+       "e",
+       "708d34ccd81c9b445d8f17ed420ae71291a0ecb6f13ad655a6fc2660e3b11a2c"
+      ],
+      [
+       "p",
+       "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613"
+      ]
+     ],
+     "content": "",
+     "id": "c1e2c2c3e80d44a39e6f2ae1d7af98c1f4319be04344c5360d72d6417c691b4c",
+     "sig": "e051c0b748e42fa938317e6faa8ba54504552217f5fae654754e738bccda543fb34c2ece7a9841ffbe8586771ddf17ae91806a16ada16f924cf08f836ffccb75"
+    },
+    "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa910208000020c1e2c2c3e80d44a39e6f2ae1d7af98c1f4319be04344c5360d72d6417c691b4c0004006acfea",
+    "answers": true
+   }
+  ],
+  "not_answering": [
+   {
+    "case": "event signed by another key than the note's identity",
+    "fails": "event signed by the note's identity",
+    "event": {
+     "kind": 7,
+     "pubkey": "777d2994da1f514a0800240e59b743cc748eb42f4572ac93a2e42e3701d3392a",
+     "created_at": 1731000060,
+     "tags": [
+      [
+       "e",
+       "708d34ccd81c9b445d8f17ed420ae71291a0ecb6f13ad655a6fc2660e3b11a2c"
+      ]
+     ],
+     "content": "",
+     "id": "ac2cc15064da0eeef42fdb99038153db62f80805627145323dbaec1bfe7292dc",
+     "sig": "d82790b3224450f4c7536ea02e72b9f69b9013676d206942cb8bebc28380ce5b0faa5f6b2ba75012bc2cad14ffc5b7250b50520cfe482fd303b3ee0274c3277c"
+    },
+    "record": "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae508000020ac2cc15064da0eeef42fdb99038153db62f80805627145323dbaec1bfe7292dc0004007a12b3",
+    "answers": false
+   },
+   {
+    "case": "event kind not in via (kind 1)",
+    "fails": "event kind in via",
+    "event": {
+     "kind": 1,
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000060,
+     "tags": [
+      [
+       "e",
+       "708d34ccd81c9b445d8f17ed420ae71291a0ecb6f13ad655a6fc2660e3b11a2c"
+      ]
+     ],
+     "content": "",
+     "id": "8b01c05eac5f5bb4649dfe310e8825f1ebe53a0e20758c3f9e70d8eec271d38d",
+     "sig": "86618d8fb43a9c4078762f71fed1d060520daa098b8295d817169ad3839faad8240f897e41663f3ebfea6eee0b5b51ffc68dc6e058665676c24ff1340091f891"
+    },
+    "record": "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5080000208b01c05eac5f5bb4649dfe310e8825f1ebe53a0e20758c3f9e70d8eec271d38d0004008954b3",
+    "answers": false
+   },
+   {
+    "case": "event without an e tag to the target",
+    "fails": "event references the target",
+    "event": {
+     "kind": 7,
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000060,
+     "tags": [
+      [
+       "e",
+       "0000000000000000000000000000000000000000000000000000000000000000"
+      ]
+     ],
+     "content": "",
+     "id": "2a79cc67a94889699556ba9502174f2fa1527e3b95b3783288017701d2cfbfab",
+     "sig": "c9fdd19850ef91609d5dbaaffbe38423b6cb4baf99b61f17aa22401ff87f67be0d7ff97a0090d0ce63071adde7f2b76a8764e5424593c92fb7c49c13621fc890"
+    },
+    "record": "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5080000202a79cc67a94889699556ba9502174f2fa1527e3b95b3783288017701d2cfbfab000400989690",
+    "answers": false
+   },
+   {
+    "case": "a note bound to the offer's id, for an offer with via",
+    "fails": "binding is an event of a via kind",
+    "event": null,
+    "record": "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae508000020b08a6ff381374ff8ad131bfc3688ec1a42c8144db074ad538c1126ce37d1820c000400a7d91c",
+    "answers": false
+   }
+  ]
+ }
+}
