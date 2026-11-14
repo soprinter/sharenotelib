@@ -1,0 +1,329 @@
+"""SNP-09: price header, binding, caller proof, service checks 1-10, spent-set, epochs, sessions, MCP."""
+import threading
+
+import pytest
+from hypothesis import given, settings, strategies as st
+
+from sharenotelib import nostr, snp01, snp09
+from sharenotelib.snp01 import Record, ZBit
+from sharenotelib.snp09 import Call, Epochs, Price, PriceError, PriceHeader, Refusal, Service, Terms
+
+from conftest import ALICE, BOB, NOW, pk, vector
+
+V = vector("snp09.json")
+ORIGIN = "https://api.example"
+E0 = 1731003600 - 8 * 3600  # epoch 7 ends at the vector's until
+
+
+def service(**kw):
+    args = dict(origin=ORIGIN, prices=[Price("sha256d", ZBit(12))], epochs=Epochs(E0, 3600))
+    args.update(kw)
+    return Service(**args)
+
+
+# ------------------------------------------------------------------------------------------------ vectors
+
+
+def test_price_header_vector():
+    h = PriceHeader.parse(V["price_header"])
+    assert h.prices == (Price("sha256d", ZBit(12)),) and h.terms == Terms(7, 1731003600, 3600, 16)
+    assert h.format() == V["price_header"]
+    assert service().price_header(E0 + 7 * 3600 + 5).format() == V["price_header"]
+
+
+def test_binding_vector():
+    b = V["binding"]
+    assert snp09.binding(b["origin"], b["epoch"]).hex() == b["hex"]
+    assert snp09.serialize_origin(V["origin"]) == V["origin"]
+
+
+def test_payments_vector_in_order():
+    svc = service()
+    for c in V["payments"]:
+        assert c["size"] == 256
+        res = svc.check(c["notes"], c["now_epoch"])
+        assert res.status == c["status"], c["case"]
+        assert (res.error.value if res.error else None) == c["error"], c["case"]
+        if c["status"] == 402:
+            assert res.check == c["check"] and res.headers[snp09.ERROR_HEADER] == c["error"], c["case"]
+            assert snp09.PRICE_HEADER in res.headers
+        else:
+            assert c["check"] is None and len(res.spent) == len(c["notes"])
+
+
+# ------------------------------------------------------------------------------------------------ price header
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600",
+        "g=sha256d;z=12z00;epoch=07;until=1;period=3600;max=16",
+        "g=sha256d;z=12z00;epoch=+7;until=1;period=3600;max=16",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=0;max=16",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=15",
+        "g=sha256d;z=12z00;epoch=4294967296;until=1;period=3600;max=16",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;size=255",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;keyed=yes",
+        "g=sha256d;z=12Z00;epoch=7;until=1;period=3600;max=16",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;max=17",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;bare",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16,g=scrypt;z=12z00;epoch=8;until=1;period=3600;max=16",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16,g=sha256d;z=13z00;epoch=7;until=1;period=3600;max=16",
+        "g=sha256d-aux;z=12z00;epoch=7;until=1;period=3600;max=16",
+        "g=sha256d-aux;z=12z00;epoch=7;until=1;period=3600;max=16;size=2047",
+    ],
+)
+def test_price_header_rejects(value):
+    with pytest.raises(PriceError):
+        PriceHeader.parse(value)
+
+
+def test_price_header_http_list_rules():
+    lines = [" g = sha256d ; z=12z00;epoch=7;until=10;period=3600;max=16;size=2048;keyed=1;session=60;x-unknown=1 ",
+             "g=sha256d-aux;size=2048;z=11z00;max=16;epoch=7;until=10;period=3600;keyed=1;session=60"]
+    h = PriceHeader.parse(lines)
+    assert [p.g for p in h.prices] == ["sha256d", "sha256d-aux"] and h.terms.keyed and h.terms.session == 60 and h.terms.size == 2048
+    assert PriceHeader.parse(h.format()) == h and h.price("sha256d-aux").z == ZBit(11) and h.price("scrypt") is None
+    assert PriceHeader.parse(",," + V["price_header"] + ",").prices == (Price("sha256d", ZBit(12)),)
+    assert h.terms.record_size == 2048 and Terms(1, 1, 1, 16).record_size == 256
+
+
+def test_terms_rules():
+    for kw in (dict(until=-1), dict(session=-1)):
+        with pytest.raises(PriceError):
+            Terms(**{**dict(epoch=1, until=1, period=1, max=16), **kw})
+    with pytest.raises(PriceError):
+        PriceHeader((), Terms(1, 1, 1, 16))
+
+
+# ------------------------------------------------------------------------------------------------ origin, binding, headers
+
+
+@pytest.mark.parametrize(
+    "url, origin",
+    [
+        ("https://api.example", "https://api.example"),
+        ("HTTPS://API.Example/path?q=1", "https://api.example"),
+        ("https://api.example:443/x", "https://api.example"),
+        ("https://api.example:8443", "https://api.example:8443"),
+        ("http://api.example:80", "http://api.example"),
+        ("https://bücher.example", "https://xn--bcher-kva.example"),
+    ],
+)
+def test_serialize_origin(url, origin):
+    assert snp09.serialize_origin(url) == origin
+
+
+def test_origin_and_binding_errors():
+    for bad in ("ftp://a.example", "https://"):
+        with pytest.raises(snp09.SharenoteError):
+            snp09.serialize_origin(bad)
+    with pytest.raises(ValueError):
+        snp09.binding(ORIGIN, 1 << 32)
+    with pytest.raises(snp09.SharenoteError):
+        service(origin="https://API.example")
+
+
+def test_payment_header():
+    recs = [b"\x01\x02", b"\xab"]
+    h = snp09.payment_header(recs)
+    assert h == "0102,ab" and snp09.parse_payment_header(h) == ["0102", "ab"]
+    assert snp09.parse_payment_header([" 0102 , ", "ab"]) == ["0102", "ab"]
+
+
+# ------------------------------------------------------------------------------------------------ service checks units
+
+
+def note(z, epoch=7, ident=ALICE, origin=ORIGIN, alg="sha256d", start=0):
+    return snp01.mine(Record(alg, pk(ident), ZBit(z), snp09.binding(origin, epoch)), start=start).encode()
+
+
+@pytest.fixture(scope="module")
+def notes():
+    return {k: note(z, start=i << 18) for i, (k, z) in enumerate([("n12", 12), ("a11", 11), ("b11", 11), ("c11", 11), ("d12", 12)])}
+
+
+def test_heaviest_first_and_partial_record(notes):
+    svc = service()
+    forged = Record("sha256d", pk(ALICE), ZBit(13), snp09.binding(ORIGIN, 7), b"\0").encode()
+    res = svc.check([notes["a11"].hex(), forged.hex(), notes["b11"].hex()], 7)
+    # 13z00 (forged) is checked first and fails: nothing passed before it, nothing recorded
+    assert (res.error, res.check, res.spent) == (Refusal.PROOF, 10, ())
+    forged_small = Record("sha256d", pk(ALICE), ZBit(11), snp09.binding(ORIGIN, 7), b"\0").encode()
+    res = svc.check([notes["a11"].hex(), notes["d12"].hex(), forged_small.hex()], 7)
+    # 12z00 then 11z00 (header order) pass, then the forged 11z00 fails: the two genuine notes are recorded
+    assert res.error is Refusal.PROOF and res.spent == (snp09.spent_key(notes["d12"]), snp09.spent_key(notes["a11"]))
+    assert svc.check([notes["d12"].hex()], 7).error is Refusal.SPENT
+
+
+def test_nothing_recorded_on_checks_1_to_9(notes):
+    svc = service()
+    assert svc.check([notes["c11"].hex()], 7).error is Refusal.AMOUNT
+    assert len(svc.spent) == 0
+    assert svc.check([notes["c11"].hex(), notes["c11"].hex()], 7).error is Refusal.DUPLICATE
+
+
+def test_skip_and_uppercase_fail_proof(notes):
+    svc = service()
+    unknown = Record("blake3", pk(ALICE), ZBit(12), snp09.binding(ORIGIN, 7)).encode()
+    assert svc.check([unknown.hex()], 7).check == 3
+    assert svc.check([notes["n12"].hex().upper()], 7).check == 3
+    assert svc.check([""], 7).check == 3
+
+
+def test_mixed_and_unpriced_algorithms(notes):
+    svc = service(prices=[Price("sha256d", ZBit(12)), Price("scrypt", ZBit(2))])
+    sc = note(2, alg="scrypt")
+    assert svc.check([notes["a11"].hex(), sc.hex()], 7).error is Refusal.ALGORITHM
+    assert svc.check([sc.hex()], 7).served
+
+
+def test_epoch_zero_has_no_previous():
+    svc = service(prices=[Price("sha256d", ZBit(1))])
+    assert svc.check([note(1, epoch=0).hex()], 0).served
+    assert svc.check([note(1, epoch=1).hex()], 0).error is Refusal.BINDING  # the next epoch, too early
+
+
+def test_concurrent_spend_fails_whole_payment(notes):
+    class Racy(snp09.MemorySpentSet):
+        def add_all(self, keys, epoch):
+            return False  # a concurrent call took one of them
+
+    res = service(spent=Racy()).check([notes["n12"].hex()], 7)
+    assert (res.error, res.check) == (Refusal.SPENT, 7)
+
+
+def test_memory_spent_set_atomic_and_prune():
+    s = snp09.MemorySpentSet()
+    assert s.add_all([b"a", b"b"], 7) and not s.add_all([b"b", b"c"], 8) and b"c" not in s and len(s) == 2
+    assert s.contains_any([b"x", b"a"]) and not s.contains_any([b"x"])
+    s.add_all([b"c"], 9)
+    s.drop_through(7)
+    assert len(s) == 1 and b"c" in s
+    results = []
+    k = [bytes([i]) for i in range(50)]
+    ts = [threading.Thread(target=lambda: results.append(s.add_all(k, 10))) for _ in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert results.count(True) == 1
+
+
+def test_service_prune():
+    svc = service()
+    svc.spent.add_all([b"x"], 5)
+    svc.prune(7)
+    assert len(svc.spent) == 0
+
+
+# ------------------------------------------------------------------------------------------------ keyed
+
+
+def test_keyed_caller_proof(notes):
+    svc = service(keyed=True)
+    assert svc.price_header(NOW).terms.keyed
+    rec = note(12, ident=BOB, start=1 << 22)
+    recs = [rec]
+    auth = snp09.caller_auth(BOB, ORIGIN, "/v1/chat?x=1", "POST", recs, NOW, body=b"{}")
+    assert not auth.startswith("Nostr")
+    good = Call(auth, "/v1/chat?x=1", "POST", NOW, b"{}")
+    assert snp09.check_caller(good, ORIGIN, pk(BOB).hex(), recs)
+    for bad in (Call(auth, "/v1/chat", "POST", NOW, b"{}"), Call(auth, "/v1/chat?x=1", "GET", NOW, b"{}"),
+                Call(auth, "/v1/chat?x=1", "POST", NOW + 120, b"{}"), Call(auth, "/v1/chat?x=1", "POST", NOW, b"[]"),
+                Call(None, "/v1/chat?x=1", "POST", NOW, b"{}"), Call("garbage", "/v1/chat?x=1", "POST", NOW, b"{}")):
+        assert not snp09.check_caller(bad, ORIGIN, pk(BOB).hex(), recs)
+    assert not snp09.check_caller(good, ORIGIN, pk(ALICE).hex(), recs)  # signed by another identity
+    assert not snp09.check_caller(good, ORIGIN, pk(BOB).hex(), [notes["n12"]])  # covers other notes
+    no_payload = snp09.caller_auth(BOB, ORIGIN, "/v1/chat?x=1", "POST", recs, NOW)
+    assert not snp09.check_caller(Call(no_payload, "/v1/chat?x=1", "POST", NOW, b"{}"), ORIGIN, pk(BOB).hex(), recs)
+    # through the service: two identities fail check 9; the right proof is served
+    assert svc.check([notes["a11"].hex(), note(11, ident=BOB, start=3 << 22).hex()], 7, good).check == 9
+    assert svc.check([rec.hex()], 7, None).check == 9
+    assert svc.check([rec.hex()], 7, good).served
+
+
+# ------------------------------------------------------------------------------------------------ epochs, sessions, handle
+
+
+def test_epochs():
+    e = Epochs(1000, 100)
+    assert e.current(1000) == 0 and e.current(1099) == 0 and e.current(1100) == 1 and e.until(1) == 1200
+    assert e.current(5000) == 40 and e.current(1100) == 40  # the clock stepped back: the epoch holds
+    assert e.advertised(1100) == (40, e.until(40))
+    e.lost_entries(40)
+    assert e.refusing(5000) and e.advertised(5000) == (42, 1000 + 43 * 100)
+    assert e.refusing(1000 + 41 * 100)
+    assert not e.refusing(1000 + 42 * 100) and e.recovering_from is None
+    with pytest.raises(ValueError):
+        Epochs(0, 0)
+
+
+def test_handle_recovery_refuses_with_binding():
+    svc = service()
+    now = E0 + 7 * 3600 + 1
+    n = note(12, epoch=7, start=5 << 20)
+    svc.epochs.lost_entries(7)
+    res = svc.handle([n.hex()], now)
+    assert res.error is Refusal.BINDING and "epoch=9;until=%d" % (E0 + 10 * 3600) in res.headers[snp09.PRICE_HEADER]
+    later = E0 + 9 * 3600 + 1
+    assert svc.handle([note(12, epoch=9, start=6 << 20).hex()], later).served
+    assert svc.handle([n.hex()], later).error is Refusal.BINDING  # epoch 7 notes are void
+
+
+def test_handle_unpaid_and_sessions():
+    svc = service(session=600)
+    now = E0 + 7 * 3600
+    unpaid = svc.handle([], now)
+    assert unpaid.status == 402 and unpaid.error is None and "session=600" in unpaid.headers[snp09.PRICE_HEADER]
+    assert svc.handle([], now, session_token="nope").error is Refusal.SESSION
+    n = note(12, start=7 << 20)
+    paid = svc.handle([n.hex()], now)
+    tok = paid.session
+    assert paid.served and tok and paid.headers[snp09.SESSION_HEADER] == tok and all(33 <= ord(c) <= 126 for c in tok)
+    other = note(12, start=8 << 20)
+    covered = svc.handle([other.hex()], now + 10, session_token=tok)
+    assert covered.served and covered.spent == () and snp09.spent_key(other) not in svc.spent  # ignored, not spent
+    expired = svc.handle([other.hex()], now + 600, session_token=tok)
+    assert expired.served and expired.spent  # expired token: the notes go through the checks
+    assert service().handle([note(12, start=9 << 20).hex()], now).session is None
+
+
+# ------------------------------------------------------------------------------------------------ MCP
+
+
+def test_mcp_error_and_parse():
+    h = PriceHeader.parse(V["price_header"])
+    err = snp09.mcp_payment_required(ORIGIN, h)
+    assert err == {"code": 402, "message": "Payment Required", "data": {"origin": ORIGIN, "prices": [
+        {"g": "sha256d", "z": "12z00", "epoch": 7, "until": 1731003600, "period": 3600, "max": 16}]}}
+    origin, back, e = snp09.parse_mcp_payment_required(err)
+    assert (origin, back, e) == (ORIGIN, h, None)
+    keyed = PriceHeader(h.prices, Terms(7, 1, 3600, 16, 512, True, 60))
+    err2 = snp09.mcp_payment_required(ORIGIN, keyed, Refusal.SPENT)
+    assert err2["data"]["error"] == "spent" and err2["data"]["prices"][0]["size"] == 512
+    assert "keyed" not in err2["data"]["prices"][0] and "session" not in err2["data"]["prices"][0]
+    assert snp09.parse_mcp_payment_required(err2)[2] is Refusal.SPENT
+    for bad in ({"code": 400}, {"code": 402, "data": {"prices": []}}, {"code": 402, "data": {"origin": ORIGIN, "prices": [{"g": 1, "z": "1z00"}]}},
+                {"code": 402, "data": {"origin": ORIGIN, "prices": [{"g": "sha256d", "z": "1z00", "epoch": "7"}]}},
+                {"code": 402, "data": {"origin": ORIGIN, "error": "weird", "prices": err["data"]["prices"]}}):
+        with pytest.raises(PriceError):
+            snp09.parse_mcp_payment_required(bad)
+
+
+def test_mcp_notes_and_origin_rule():
+    assert snp09.mcp_notes({"_meta": {"sharenote": ["ab"]}}) == ["ab"] and snp09.mcp_notes({}) == []
+    with pytest.raises(snp09.SharenoteError):
+        snp09.mcp_notes({"_meta": {"sharenote": "ab"}})
+    assert snp09.mcp_may_pay("https://API.example/", ORIGIN)
+    assert not snp09.mcp_may_pay(None, ORIGIN) and not snp09.mcp_may_pay("https://evil.example", ORIGIN)
+
+
+@settings(max_examples=200)
+@given(st.text(alphabet="gz=;,0123456789abcdehmnpstuxyikrvl -", max_size=80))
+def test_price_header_fuzz(s):
+    try:
+        h = PriceHeader.parse(s)
+    except PriceError:
+        return
+    assert PriceHeader.parse(h.format()) == h

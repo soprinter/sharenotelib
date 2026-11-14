@@ -1,0 +1,580 @@
+"""SNP-09 Access Paid in Work: a service charges for a call in Sharenotes bound to its origin and epoch.
+
+* :class:`PriceHeader` — the ``Sharenote-Price`` header (format / parse, HTTP list rules).
+* :func:`serialize_origin`, :func:`binding` — the payment binding ``SHA-256(origin) ‖ epoch``.
+* :func:`payment_header` / :func:`parse_payment_header` — the ``Sharenote`` header.
+* :func:`caller_auth` / :func:`check_caller` — the keyed caller proof (``Sharenote-Auth``).
+* :class:`Service` — service checks 1–10 against a :class:`SpentSet`, epochs (:class:`Epochs`) and sessions.
+* :func:`mcp_payment_required`, :func:`parse_mcp_payment_required`, :func:`mcp_notes`, :func:`mcp_may_pay` — MCP.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import secrets
+import threading
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Iterable, Mapping, Optional, Protocol, Sequence, Union
+from urllib.parse import urlsplit
+
+from . import snp01, snp02
+from .errors import SharenoteError
+from .nostr import Event, HttpAuthError, check_http_auth, decode_auth_event, http_auth_event, authorization_header
+from .snp01 import Registry, ZBit
+
+__all__ = [
+    "PRICE_HEADER",
+    "PAYMENT_HEADER",
+    "ERROR_HEADER",
+    "AUTH_HEADER",
+    "SESSION_HEADER",
+    "DEFAULT_SIZE",
+    "MIN_MAX",
+    "MIN_AUX_SIZE",
+    "Refusal",
+    "PriceError",
+    "Price",
+    "Terms",
+    "PriceHeader",
+    "serialize_origin",
+    "binding",
+    "payment_header",
+    "parse_payment_header",
+    "notes_digest",
+    "caller_auth",
+    "check_caller",
+    "Call",
+    "spent_key",
+    "SpentSet",
+    "MemorySpentSet",
+    "Epochs",
+    "Sessions",
+    "Result",
+    "Service",
+    "mcp_payment_required",
+    "parse_mcp_payment_required",
+    "mcp_notes",
+    "mcp_may_pay",
+]
+
+PRICE_HEADER = "Sharenote-Price"
+PAYMENT_HEADER = "Sharenote"
+ERROR_HEADER = "Sharenote-Error"
+AUTH_HEADER = "Sharenote-Auth"
+SESSION_HEADER = "Sharenote-Session"
+DEFAULT_SIZE = 256
+MIN_MAX = 16
+MIN_AUX_SIZE = 2048
+_U32 = 1 << 32
+_NUM = re.compile(r"0|[1-9][0-9]*")
+
+
+class Refusal(str, Enum):
+    """``Sharenote-Error`` reasons."""
+
+    COUNT = "count"
+    SIZE = "size"
+    PROOF = "proof"
+    BINDING = "binding"
+    ALGORITHM = "algorithm"
+    DUPLICATE = "duplicate"
+    SPENT = "spent"
+    AMOUNT = "amount"
+    CALLER = "caller"
+    SESSION = "session"
+
+
+class PriceError(SharenoteError):
+    """A ``Sharenote-Price`` header with no usable price."""
+
+
+# ------------------------------------------------------------------------------------------------ price header
+
+
+@dataclass(frozen=True)
+class Price:
+    """One price: ``z`` in algorithm ``g``."""
+
+    g: str
+    z: ZBit
+
+
+@dataclass(frozen=True)
+class Terms:
+    """The service fields, identical in every price. ``size`` None means the default 256 (and is not sent)."""
+
+    epoch: int
+    until: int
+    period: int
+    max: int
+    size: Optional[int] = None
+    keyed: bool = False
+    session: Optional[int] = None
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.epoch < _U32:
+            raise PriceError("epoch is below 2^32")
+        if self.period < 1:
+            raise PriceError("period is at least 1")
+        if self.max < MIN_MAX:
+            raise PriceError("max is at least 16")
+        if self.size is not None and self.size < DEFAULT_SIZE:
+            raise PriceError("size is at least 256")
+        if self.until < 0 or (self.session is not None and self.session < 0):
+            raise PriceError("numbers are non-negative")
+
+    @property
+    def record_size(self) -> int:
+        return DEFAULT_SIZE if self.size is None else self.size
+
+    def fields(self) -> list[tuple[str, str]]:
+        f = [("epoch", self.epoch), ("until", self.until), ("period", self.period), ("max", self.max)]
+        if self.size is not None:
+            f.append(("size", self.size))
+        if self.keyed:
+            f.append(("keyed", 1))
+        if self.session is not None:
+            f.append(("session", self.session))
+        return [(k, str(v)) for k, v in f]
+
+
+_SERVICE_KEYS = ("epoch", "until", "period", "max", "size", "keyed", "session")
+
+
+@dataclass(frozen=True)
+class PriceHeader:
+    prices: tuple[Price, ...]
+    terms: Terms
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "prices", tuple(self.prices))
+        if not self.prices:
+            raise PriceError("at least one price")
+        gs = [p.g for p in self.prices]
+        if len(set(gs)) != len(gs):
+            raise PriceError("one price per algorithm")
+        if any(g in snp02.AUX_ALGORITHMS for g in gs) and (self.terms.size is None or self.terms.size < MIN_AUX_SIZE):
+            raise PriceError("a service pricing an -aux algorithm sends size, at least 2048")
+
+    def price(self, g: str) -> Optional[Price]:
+        return next((p for p in self.prices if p.g == g), None)
+
+    def format(self) -> str:
+        """``g=…;z=…;epoch=…;until=…;period=…;max=…[;size=…][;keyed=1][;session=…]``, prices joined by ``,``."""
+        tail = ";".join(f"{k}={v}" for k, v in self.terms.fields())
+        return ",".join(f"g={p.g};z={p.z};{tail}" for p in self.prices)
+
+    @classmethod
+    def parse(cls, value: Union[str, Sequence[str]]) -> "PriceHeader":
+        """Parse one header value, or several header lines (combined as an HTTP list). Raises :class:`PriceError`."""
+        text = value if isinstance(value, str) else ",".join(value)
+        prices, terms_seen = [], None
+        for item in (x.strip() for x in text.split(",")):
+            if not item:
+                continue
+            kv: dict[str, str] = {}
+            for part in (y.strip() for y in item.split(";")):
+                if not part:
+                    continue
+                k, sep, v = part.partition("=")
+                k, v = k.strip(), v.strip()
+                if not sep or not k:
+                    raise PriceError(f"not key=value: {part!r}")
+                if k in kv:
+                    raise PriceError(f"{k} given twice in one price")
+                kv[k] = v
+            for k in ("g", "z", "epoch", "until", "period", "max"):
+                if k not in kv:
+                    raise PriceError(f"{k} is required")
+            for k in ("epoch", "until", "period", "max", "size", "session"):
+                if k in kv and not _NUM.fullmatch(kv[k]):
+                    raise PriceError(f"{k} is a decimal without sign or leading zeros")
+            if "keyed" in kv and kv["keyed"] != "1":
+                raise PriceError("keyed is 1")
+            service = tuple(kv.get(k) for k in _SERVICE_KEYS)
+            if terms_seen is not None and service != terms_seen:
+                raise PriceError("service fields differ between prices")
+            terms_seen = service
+            try:
+                prices.append(Price(kv["g"], ZBit.parse(kv["z"])))
+            except ValueError:
+                raise PriceError("z is not a Z-bit") from None
+        if terms_seen is None:
+            raise PriceError("no price")
+        e, u, p, m, s, k, ses = terms_seen
+        terms = Terms(int(e), int(u), int(p), int(m), int(s) if s else None, k == "1", int(ses) if ses else None)  # type: ignore[arg-type]
+        return cls(tuple(prices), terms)
+
+
+# ------------------------------------------------------------------------------------------------ binding, notes header
+
+
+def serialize_origin(url: str) -> str:
+    """RFC 6454 §6.2 serialization: lowercase scheme and host, host as an IDNA A-label, default port omitted."""
+    u = urlsplit(url)
+    scheme = u.scheme.lower()
+    if scheme not in ("http", "https") or not u.hostname:
+        raise SharenoteError("an origin needs an http(s) scheme and a host")
+    host = u.hostname.encode("idna").decode("ascii").lower()
+    port = u.port
+    default = {"http": 80, "https": 443}[scheme]
+    return f"{scheme}://{host}" + (f":{port}" if port is not None and port != default else "")
+
+
+def binding(origin: str, epoch: int) -> bytes:
+    """``SHA-256(origin) ‖ epoch`` (4 bytes, big-endian): the 36-byte payment binding."""
+    if not 0 <= epoch < _U32:
+        raise ValueError("epoch is below 2^32")
+    return hashlib.sha256(origin.encode()).digest() + epoch.to_bytes(4, "big")
+
+
+def payment_header(records: Iterable[bytes]) -> str:
+    """The ``Sharenote`` header: lowercase hex records separated by ``,``."""
+    return ",".join(r.hex() for r in records)
+
+
+def parse_payment_header(value: Union[str, Sequence[str]]) -> list[str]:
+    """The records' hex strings, in header order (repeated lines combined, whitespace and empty elements ignored)."""
+    text = value if isinstance(value, str) else ",".join(value)
+    return [x.strip() for x in text.split(",") if x.strip()]
+
+
+def notes_digest(records: Sequence[bytes]) -> str:
+    """SHA-256 of the records' bytes concatenated in header order, hex: the ``sharenote`` tag."""
+    return hashlib.sha256(b"".join(records)).hexdigest()
+
+
+def spent_key(record: bytes) -> bytes:
+    """The spent-set key: SHA-256 of the record bytes."""
+    return hashlib.sha256(record).digest()
+
+
+# ------------------------------------------------------------------------------------------------ caller proof
+
+
+def caller_auth(
+    sk: "int | bytes", origin: str, target: str, method: str, records: Sequence[bytes], created_at: int, body: Optional[bytes] = None
+) -> str:
+    """``Sharenote-Auth``: the padded base64 of a NIP-98 event (no scheme) signed by the notes' identity, with
+    ``u`` = origin + request target, ``method``, ``["sharenote", <digest>]`` and ``payload`` when there is a body."""
+    ev = http_auth_event(sk, origin + target, method, created_at, payload=body, extra_tags=[["sharenote", notes_digest(records)]])
+    return authorization_header(ev, scheme=False)
+
+
+@dataclass(frozen=True)
+class Call:
+    """What a keyed service needs of the call to check a caller proof."""
+
+    auth: Optional[str]
+    target: str
+    method: str
+    now: int
+    body: Optional[bytes] = None
+
+
+def check_caller(call: Call, origin: str, identity: str, records: Sequence[bytes], window: int = 60) -> bool:
+    """True when ``call.auth`` is a valid caller proof by ``identity`` for this call and these notes."""
+    if call.auth is None:
+        return False
+    try:
+        ev = decode_auth_event(call.auth, scheme=False)
+        check_http_auth(ev, origin + call.target, call.method, call.now, payload=call.body, window=window, pubkey=identity)
+    except HttpAuthError:
+        return False
+    if call.body is not None and ev.first("payload") is None:
+        return False
+    return ev.first("sharenote") == notes_digest(records)
+
+
+# ------------------------------------------------------------------------------------------------ spent-set, epochs, sessions
+
+
+class SpentSet(Protocol):
+    """Shared by every acceptor at one origin."""
+
+    def contains_any(self, keys: Iterable[bytes]) -> bool: ...
+
+    def add_all(self, keys: Sequence[bytes], epoch: int) -> bool:
+        """Record all keys atomically under ``epoch``; False (recording nothing) if any is already present."""
+        ...
+
+    def drop_through(self, epoch: int) -> None:
+        """Forget entries recorded under epochs ≤ ``epoch``."""
+        ...
+
+
+class MemorySpentSet:
+    """An in-process :class:`SpentSet` (thread-safe)."""
+
+    def __init__(self) -> None:
+        self._keys: dict[bytes, int] = {}
+        self._lock = threading.Lock()
+
+    def contains_any(self, keys: Iterable[bytes]) -> bool:
+        with self._lock:
+            return any(k in self._keys for k in keys)
+
+    def add_all(self, keys: Sequence[bytes], epoch: int) -> bool:
+        with self._lock:
+            if any(k in self._keys for k in keys):
+                return False
+            for k in keys:
+                self._keys[k] = epoch
+            return True
+
+    def drop_through(self, epoch: int) -> None:
+        with self._lock:
+            for k in [k for k, e in self._keys.items() if e <= epoch]:
+                del self._keys[k]
+
+    def __len__(self) -> int:
+        return len(self._keys)
+
+    def __contains__(self, k: object) -> bool:
+        return k in self._keys
+
+
+@dataclass
+class Epochs:
+    """Epoch e runs from ``e0 + e·period`` to ``until = e0 + (e+1)·period``. ``highest`` is the highest epoch issued
+    (persist it): the epoch never decreases. ``recovering_from`` = h after a possible loss of spent entries."""
+
+    e0: int
+    period: int
+    highest: int = 0
+    recovering_from: Optional[int] = None
+
+    def __post_init__(self) -> None:
+        if self.period < 1:
+            raise ValueError("period is at least 1")
+
+    def current(self, now: int) -> int:
+        """The current epoch at ``now``, never below the highest issued."""
+        e = max(0, (now - self.e0) // self.period)
+        self.highest = max(self.highest, e)
+        if self.recovering_from is not None and self.highest >= self.recovering_from + 2:
+            self.recovering_from = None
+        return self.highest
+
+    def until(self, epoch: int) -> int:
+        return self.e0 + (epoch + 1) * self.period
+
+    def lost_entries(self, h: int) -> None:
+        """Spent entries may be lost; ``h`` is the highest epoch payments may have been accepted in. Payments are
+        refused until the epoch reaches ``h + 2``."""
+        self.recovering_from = h if self.recovering_from is None else max(self.recovering_from, h)
+
+    def refusing(self, now: int) -> bool:
+        self.current(now)
+        return self.recovering_from is not None
+
+    def advertised(self, now: int) -> tuple[int, int]:
+        """(``epoch``, ``until``) to advertise: during recovery ``h + 2`` and ``e0 + (h+3)·period``."""
+        e = self.current(now)
+        if self.recovering_from is not None:
+            h = self.recovering_from
+            return h + 2, self.until(h + 2)
+        return e, self.until(e)
+
+
+class Sessions:
+    """Session tokens: opaque visible-ASCII strings covering every charged call for ``seconds``."""
+
+    def __init__(self, seconds: int) -> None:
+        self.seconds = seconds
+        self._tokens: dict[str, int] = {}
+
+    def issue(self, now: int) -> str:
+        t = secrets.token_urlsafe(32)
+        self._tokens[t] = now + self.seconds
+        return t
+
+    def valid(self, token: Optional[str], now: int) -> bool:
+        return token is not None and self._tokens.get(token, -1) > now
+
+
+# ------------------------------------------------------------------------------------------------ service
+
+
+@dataclass(frozen=True)
+class Result:
+    """A service answer: ``200`` (served) or ``402`` with a refusal (None for an unpaid call)."""
+
+    status: int
+    error: Optional[Refusal] = None
+    check: Optional[int] = None
+    spent: tuple[bytes, ...] = ()
+    session: Optional[str] = None
+    headers: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def served(self) -> bool:
+        return self.status == 200
+
+
+class Service:
+    """A service charging in work at one origin (SNP-09 §Service checks)."""
+
+    def __init__(
+        self,
+        origin: str,
+        prices: Sequence[Price],
+        epochs: Epochs,
+        max_notes: int = MIN_MAX,
+        size: Optional[int] = None,
+        keyed: bool = False,
+        session: Optional[int] = None,
+        spent: Optional[SpentSet] = None,
+        registry: Registry = snp02.REGISTRY,
+    ):
+        if serialize_origin(origin) != origin:
+            raise SharenoteError("origin must be the serialized origin (RFC 6454)")
+        self.origin = origin
+        self.prices = tuple(prices)
+        self.epochs = epochs
+        self.max_notes = max_notes
+        self.size = size
+        self.keyed = keyed
+        self.spent: SpentSet = spent if spent is not None else MemorySpentSet()
+        self.registry = registry
+        self.sessions = Sessions(session) if session is not None else None
+        self._header(0, epochs.until(0))  # validates the configuration
+
+    def _header(self, epoch: int, until: int) -> PriceHeader:
+        terms = Terms(epoch, until, self.epochs.period, self.max_notes, self.size, self.keyed, self.sessions.seconds if self.sessions else None)
+        return PriceHeader(self.prices, terms)
+
+    def price_header(self, now: int) -> PriceHeader:
+        """The ``Sharenote-Price`` to send at ``now`` (the recovery epoch while refusing)."""
+        return self._header(*self.epochs.advertised(now))
+
+    def _refuse(self, err: Refusal, check: Optional[int], header: PriceHeader, spent: Sequence[bytes] = ()) -> Result:
+        return Result(402, err, check, tuple(spent), None, {PRICE_HEADER: header.format(), ERROR_HEADER: err.value})
+
+    def check(self, notes: Sequence[str], epoch: int, call: Optional[Call] = None) -> Result:
+        """Service checks 1–10 for the hex records of one call, with ``epoch`` the current epoch. Records the notes
+        as spent when every check passes (and the passing ones when check 10 fails)."""
+        header = self._header(epoch, self.epochs.until(epoch))
+        size = DEFAULT_SIZE if self.size is None else self.size
+        if len(notes) > self.max_notes:
+            return self._refuse(Refusal.COUNT, 1, header)
+        if any(len(h) > 2 * size for h in notes):
+            return self._refuse(Refusal.SIZE, 2, header)
+        parsed = []
+        for h in notes:
+            if not re.fullmatch(r"(?:[0-9a-f]{2})+", h):
+                return self._refuse(Refusal.PROOF, 3, header)
+            raw = bytes.fromhex(h)
+            try:
+                parsed.append((raw, snp01.parse(raw, self.registry)))
+            except snp01.RecordError:
+                return self._refuse(Refusal.PROOF, 3, header)
+        ok_bindings = {binding(self.origin, epoch)} | ({binding(self.origin, epoch - 1)} if epoch >= 1 else set())
+        if any(rec.binding not in ok_bindings for _, rec in parsed):
+            return self._refuse(Refusal.BINDING, 4, header)
+        algs = {rec.algorithm for _, rec in parsed}
+        price = next((p for p in self.prices if algs == {p.g}), None)
+        if len(algs) != 1 or price is None:
+            return self._refuse(Refusal.ALGORITHM, 5, header)
+        keys = [spent_key(raw) for raw, _ in parsed]
+        if len(set(keys)) != len(keys):
+            return self._refuse(Refusal.DUPLICATE, 6, header)
+        if self.spent.contains_any(keys):
+            return self._refuse(Refusal.SPENT, 7, header)
+        if sum(rec.weight for _, rec in parsed) < price.z.weight:
+            return self._refuse(Refusal.AMOUNT, 8, header)
+        if self.keyed:
+            idents = {rec.identity for _, rec in parsed}
+            if call is None or len(idents) != 1 or not check_caller(call, self.origin, next(iter(idents)).hex(), [r for r, _ in parsed]):
+                return self._refuse(Refusal.CALLER, 9, header)
+        order = sorted(range(len(parsed)), key=lambda i: -parsed[i][1].weight)  # stable: ties in header order
+        passed: list[bytes] = []
+        for i in order:
+            if not snp01.verify(parsed[i][0], self.registry).ok:
+                self.spent.add_all(passed, epoch)
+                return self._refuse(Refusal.PROOF, 10, header, passed)
+            passed.append(keys[i])
+        if not self.spent.add_all(keys, epoch):
+            return self._refuse(Refusal.SPENT, 7, header)  # taken by a concurrent call
+        return Result(200, spent=tuple(keys))
+
+    def handle(self, notes: Sequence[str], now: int, call: Optional[Call] = None, session_token: Optional[str] = None) -> Result:
+        """A charged call at ``now``: a valid session token serves it (notes ignored, not spent); otherwise the notes
+        go through :meth:`check`; no notes gives ``402`` (with ``session`` when a token was sent)."""
+        if self.sessions is not None and self.sessions.valid(session_token, now):
+            return Result(200, session=session_token)
+        if not notes:
+            if session_token is not None:
+                return self._refuse(Refusal.SESSION, None, self.price_header(now))
+            return Result(402, headers={PRICE_HEADER: self.price_header(now).format()})
+        if self.epochs.refusing(now):
+            return self._refuse(Refusal.BINDING, 4, self.price_header(now))
+        res = self.check(notes, self.epochs.current(now), call)
+        if res.served and self.sessions is not None:
+            tok = self.sessions.issue(now)
+            return Result(200, spent=res.spent, session=tok, headers={SESSION_HEADER: tok})
+        return res
+
+    def prune(self, lowest_acceptor_epoch: int) -> None:
+        """Drop spent entries of epochs every acceptor has left behind (``e`` once all reach ``e + 2``)."""
+        self.spent.drop_through(lowest_acceptor_epoch - 2)
+
+
+# ------------------------------------------------------------------------------------------------ MCP
+
+
+def mcp_payment_required(origin: str, header: PriceHeader, error: Optional[Refusal] = None) -> dict:
+    """The JSON-RPC error of an unpaid (or refused) MCP call: §Price fields except ``keyed`` and ``session``."""
+    t = header.terms
+    prices = []
+    for p in header.prices:
+        d: dict[str, Any] = {"g": p.g, "z": str(p.z), "epoch": t.epoch, "until": t.until, "period": t.period, "max": t.max}
+        if t.size is not None:
+            d["size"] = t.size
+        prices.append(d)
+    data: dict[str, Any] = {"origin": origin, "prices": prices}
+    if error is not None:
+        data["error"] = error.value
+    return {"code": 402, "message": "Payment Required", "data": data}
+
+
+def parse_mcp_payment_required(err: Mapping[str, Any]) -> tuple[str, PriceHeader, Optional[Refusal]]:
+    """(``data.origin``, prices and terms, ``data.error``). Raises :class:`PriceError`."""
+    if err.get("code") != 402 or not isinstance(err.get("data"), Mapping):
+        raise PriceError("not a 402 payment-required error")
+    data = err["data"]
+    origin, prices = data.get("origin"), data.get("prices")
+    if not isinstance(origin, str) or not isinstance(prices, list) or not prices:
+        raise PriceError("data needs origin and prices")
+    lines = []
+    for p in prices:
+        if not isinstance(p, Mapping) or not all(isinstance(p.get(k), str) for k in ("g", "z")):
+            raise PriceError("g and z are strings")
+        nums = [k for k in ("epoch", "until", "period", "max", "size") if k in p]
+        if any(not isinstance(p[k], int) or isinstance(p[k], bool) for k in nums):
+            raise PriceError("epoch, until, period, max and size are numbers")
+        lines.append(";".join([f"g={p['g']}", f"z={p['z']}"] + [f"{k}={p[k]}" for k in nums]))
+    e = data.get("error")
+    try:
+        refusal = Refusal(e) if e is not None else None
+    except ValueError:
+        raise PriceError("unknown error") from None
+    return origin, PriceHeader.parse(",".join(lines)), refusal
+
+
+def mcp_notes(params: Mapping[str, Any]) -> list[str]:
+    """``params._meta.sharenote``: the hex records of a retried MCP request (empty when absent)."""
+    meta = params.get("_meta")
+    notes = meta.get("sharenote") if isinstance(meta, Mapping) else None
+    if notes is None:
+        return []
+    if not isinstance(notes, list) or not all(isinstance(n, str) for n in notes):
+        raise SharenoteError("_meta.sharenote is an array of hex records")
+    return list(notes)
+
+
+def mcp_may_pay(configured_origin: Optional[str], reported_origin: str) -> bool:
+    """A stdio MCP client pays only the backend origin in its own configuration: never without one, never on a
+    mismatch with ``data.origin``."""
+    return configured_origin is not None and serialize_origin(configured_origin) == reported_origin
