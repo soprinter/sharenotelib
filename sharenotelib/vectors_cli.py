@@ -263,6 +263,15 @@ _TEMPLATE_BYTES = ("prev_block", "coinbase_head", "coinbase_middle", "coinbase_t
 _TEMPLATE_BRANCHES = ("coinbase_branch", "aux_branch")
 
 
+# The fields of a template that carries only a time (extra.json's time_roll).
+_ZERO_TEMPLATE: dict[str, Any] = {
+    "id": "", "announcement": "", "height": 0, "version": 0, "prev_block": bytes(32), "time": 0, "bits": 0,
+    "version_mask": 0, "clean": False, "coinbase_head": b"", "coinbase_middle": b"", "coinbase_tail": b"",
+    "extranonce_size": snp07.MIN_EXTRANONCE, "coinbase_branch": (), "tree_size": 1, "merkle_nonce": 0, "slot": 0,
+    "aux_branch": (),
+}
+
+
 def _template(d: Mapping[str, Any]) -> snp07.Template:
     f = dict(d)
     for k in _TEMPLATE_BYTES:
@@ -434,6 +443,19 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
         if not network.startswith("ln"):
             raise SharenoteError(f"network {network!r} is not a BOLT11 prefix")
         return {"pay": snp05.hrp_amount_msat(c["hrp"], network[2:]) == c["owed_msat"]}
+    if kind == "block_zbit":
+        try:
+            mx: Optional[str] = str(snp07.max_zbit_for_bits(c["bits"]))
+            clamped: Optional[str] = str(snp07.clamp_zbit(ZBit.parse(c["zbit"]), c["bits"]))
+        except snp07.BitsTargetError:
+            mx = clamped = None
+        return {"max": mx, "clamped": clamped}
+    if kind == "time_roll":
+        try:
+            snp07.check_time(snp07.Template(**{**_ZERO_TEMPLATE, "time": c["template_time"]}), c["time"])
+            return {"in_range": True}
+        except snp07.TimeRollError:
+            return {"in_range": False}
     if kind == "unpaid":
         h = snp09.PriceHeader.parse(c["price_header"])
         res = _service(c["origin"], h, h.terms.size, snp09.MemorySpentSet()).check([], h.terms.epoch)

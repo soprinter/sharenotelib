@@ -149,6 +149,10 @@ def test_extra_kinds(tmp_path):
         {"case": "rig", "kind": "rig", "rig": {"algorithms": ["scrypt-aux"], "default_z": "12z00", "max_queue": 1, "owners": {a: 1}},
          "steps": [{"case": "ask", "input": {"kind": "ask", "now": 1000, "rumor": ask}}, {"case": "p", "input": {"kind": "progress", "now": 1001}}]},
         {"case": "i", "kind": "invoice", "hrp": "lnbcrt2220n", "network": "lnbc", "owed_msat": 222000},
+        {"case": "bz", "kind": "block_zbit", "bits": 0x207FFFFF, "zbit": "20z00"},
+        {"case": "bz0", "kind": "block_zbit", "bits": 0, "zbit": "1z00"},
+        {"case": "t600", "kind": "time_roll", "template_time": 1000, "time": 1600},
+        {"case": "t601", "kind": "time_roll", "template_time": 1000, "time": 1601},
         {"case": "u", "kind": "unpaid", "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16", "origin": "https://api.example"},
     ]
     path = tmp_path / "extra.json"
@@ -170,6 +174,8 @@ def test_extra_kinds(tmp_path):
     assert "progress" not in out["rig"]["steps"][1]["statuses"][0]
     assert out["i"]["pay"] is False
     assert (out["u"]["status"], out["u"]["error"]) == (402, None)
+    assert (out["bz"]["max"], out["bz"]["clamped"]) == ("1z00", "1z00") and out["bz0"]["max"] is out["bz0"]["clamped"] is None
+    assert out["t600"]["in_range"] is True and out["t601"]["in_range"] is False
 
 
 def test_unknown_file_and_usage(tmp_path):
