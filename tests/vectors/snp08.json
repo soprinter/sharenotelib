@@ -1,6 +1,6 @@
 {
  "snp": "SNP-08",
- "about": "a rig's answers to a scripted sequence of asks, time, mined work and an operator stop: the statuses it sends after each step",
+ "about": "a rig's answers to a scripted sequence of asks, time, mined work, an operator stop and forgetting: the statuses it sends after each step",
  "rig": {
   "owners": {
    "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102": 2,
@@ -12,7 +12,7 @@
   "default_z": "12z00",
   "max_queue": 8
  },
- "note": "rumors are shown unwrapped (NIP-59 gift wrap is NIP-59's); a `mined` step is one note of SNP-01 `weight`; `e` in a status is the rumor id of the version applied; `progress` is [notes, read-back Z-bit of their summed weight]",
+ "note": "rumors are shown unwrapped (NIP-59 gift wrap is NIP-59's); a `mined` step is one note of SNP-01 `weight`; a `forget` step drops every ended ask whose expiration has come (none is answered); `e` in a status is the rumor id of the version applied; `progress` is [notes, read-back Z-bit of their summed weight]",
  "steps": [
   {
    "case": "Alice asks A: queued, then running (queue empty)",
@@ -941,6 +941,269 @@
      ]
     }
    ]
+  },
+  {
+   "case": "Bob's ask expiring at 2^53: not a valid expiration, dropped",
+   "input": {
+    "kind": "ask",
+    "now": 1731000301,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000301,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "9999999999999999999999999999999999999999999999999999999999999999"
+      ],
+      [
+       "expiration",
+       "9007199254740992"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": []
+  },
+  {
+   "case": "Bob asks G expiring at 2^53 - 1, the largest valid expiration",
+   "input": {
+    "kind": "ask",
+    "now": 1731000302,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000302,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "9999999999999999999999999999999999999999999999999999999999999999"
+      ],
+      [
+       "expiration",
+       "9007199254740991"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "9999999999999999999999999999999999999999999999999999999999999999",
+     "e": "cd839d2c498b360bcbc96a36e3c82ccf0d2030643ed51a0ccc0efa1a371733cc",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 1
+    },
+    {
+     "d": "9999999999999999999999999999999999999999999999999999999999999999",
+     "e": "cd839d2c498b360bcbc96a36e3c82ccf0d2030643ed51a0ccc0efa1a371733cc",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "Bob cancels G",
+   "input": {
+    "kind": "ask",
+    "now": 1731000303,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000303,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "9999999999999999999999999999999999999999999999999999999999999999"
+      ],
+      [
+       "expiration",
+       "1731000303"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "9999999999999999999999999999999999999999999999999999999999999999",
+     "e": "feb24c6df46440f965109ec0625feff77d5e9ec06bfd80b7fd4827a336586e77",
+     "state": "expired"
+    }
+   ]
+  },
+  {
+   "case": "Bob asks H until +400, wanting 12z00",
+   "input": {
+    "kind": "ask",
+    "now": 1731000310,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000310,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      [
+       "expiration",
+       "1731000400"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "want",
+       "12z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "0000000000000000000000000000000000000000000000000000000000000000",
+     "e": "45e82a841c36c475a881cd1816bf3ce43237da338e1894bf20c5ffc45d84762c",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 1
+    },
+    {
+     "d": "0000000000000000000000000000000000000000000000000000000000000000",
+     "e": "45e82a841c36c475a881cd1816bf3ce43237da338e1894bf20c5ffc45d84762c",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "H mines a 12z00 note: done",
+   "input": {
+    "kind": "mined",
+    "now": 1731000350,
+    "weight": "1393796574908163946345982392040522594123776"
+   },
+   "expect": [
+    {
+     "d": "0000000000000000000000000000000000000000000000000000000000000000",
+     "e": "45e82a841c36c475a881cd1816bf3ce43237da338e1894bf20c5ffc45d84762c",
+     "state": "done",
+     "progress": [
+      1,
+      "12z00"
+     ]
+    }
+   ]
+  },
+  {
+   "case": "At +399 the rig forgets ended asks whose expiration has come: H is kept",
+   "input": {
+    "kind": "forget",
+    "now": 1731000399
+   },
+   "expect": []
+  },
+  {
+   "case": "H, newer: answered with done again",
+   "input": {
+    "kind": "ask",
+    "now": 1731000399,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000399,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      [
+       "expiration",
+       "1731000400"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "want",
+       "12z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "0000000000000000000000000000000000000000000000000000000000000000",
+     "e": "45e82a841c36c475a881cd1816bf3ce43237da338e1894bf20c5ffc45d84762c",
+     "state": "done",
+     "progress": [
+      1,
+      "12z00"
+     ]
+    }
+   ]
+  },
+  {
+   "case": "At +400, H's expiration, the rig forgets it",
+   "input": {
+    "kind": "forget",
+    "now": 1731000400
+   },
+   "expect": []
+  },
+  {
+   "case": "H, newer, expiring at +400: received expired and not held, dropped",
+   "input": {
+    "kind": "ask",
+    "now": 1731000400,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000400,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      [
+       "expiration",
+       "1731000400"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "want",
+       "12z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": []
   }
  ]
 }

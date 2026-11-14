@@ -1,7 +1,8 @@
 """SNP-08 Ask: the ``kind:1728`` ask, ``1729`` status and ``1730`` report rumors, and the rig's state machine.
 
 * :class:`Ask`, :class:`Status`, :class:`ReportRequest`, :class:`Report` — build rumors (``rumor``) and parse them
-  (``from_rumor``). Rumors travel as NIP-59 gift wraps: :func:`send` / :func:`open_wrap`.
+  (``from_rumor``). Rumors travel as NIP-59 gift wraps: :func:`send` / :func:`open_wrap`, or with a
+  :class:`~sharenotelib.giftwrap.Sealer` that keeps its secret, :func:`send_with` / :func:`open_wrap_with`.
 * :class:`Rig` — versions, lifecycle, queue (rank, priority, arrival), expiration and the statuses a rig sends.
 * :func:`count_progress` — the owner's own count of an ask's notes (§Checking).
 """
@@ -24,6 +25,8 @@ __all__ = [
     "STATUS_KIND",
     "REPORT_KIND",
     "MIN_EVERY",
+    "MAX_EXPIRATION",
+    "parse_expiration",
     "State",
     "FINAL",
     "Reason",
@@ -36,14 +39,32 @@ __all__ = [
     "Mining",
     "Rig",
     "send",
+    "send_with",
     "open_wrap",
+    "open_wrap_with",
     "progress_filter",
     "count_progress",
 ]
 
 ASK_KIND, STATUS_KIND, REPORT_KIND = 1728, 1729, 1730
 MIN_EVERY = 60
+MAX_EXPIRATION = 2**53 - 1
+"""The largest valid expiration, of an ask or a report request: exact in every common integer type (SNP-08
+§Expiration)."""
 _INT = re.compile(r"0|-?[1-9][0-9]*")
+
+
+def parse_expiration(s: Optional[str]) -> Optional[int]:
+    """An ``expiration`` tag value: Unix seconds as a decimal without leading zeros, at most :data:`MAX_EXPIRATION`;
+    else None."""
+    if s is None or not is_decimal(s) or len(s) > 16:  # 2^53 - 1 has 16 digits; longer is never parsed
+        return None
+    n = int(s)
+    return n if n <= MAX_EXPIRATION else None
+
+
+def _valid_expiration(n: object) -> bool:
+    return isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= MAX_EXPIRATION
 
 
 class State(str, Enum):
@@ -119,8 +140,8 @@ class Ask:
         object.__setattr__(self, "relays", tuple(self.relays))
         if not is_hex64(self.d):
             raise InvalidAsk("d is 64 lowercase hex")
-        if not isinstance(self.expiration, int) or self.expiration < 0:
-            raise InvalidAsk("expiration is Unix seconds")
+        if not _valid_expiration(self.expiration):
+            raise InvalidAsk("expiration is Unix seconds, at most 2^53 - 1")
         if not is_lower_hex(self.binding):
             raise InvalidAsk("b is lowercase hex")
         if not all(is_relay_url(r) for r in self.relays):
@@ -153,8 +174,8 @@ class Ask:
         d = _single(r, "d", True)
         exp = _single(r, "expiration", True)
         b = _single(r, "b", True)
-        if not is_decimal(exp):
-            raise InvalidAsk("expiration is decimal Unix seconds")
+        if parse_expiration(exp) is None:
+            raise InvalidAsk("expiration is decimal Unix seconds, at most 2^53 - 1")
         prio = _single(r, "priority", False)
         if prio is not None and not _INT.fullmatch(prio):
             raise InvalidAsk("priority is an integer")
@@ -303,6 +324,8 @@ class ReportRequest:
     every: Optional[int] = None
 
     def __post_init__(self) -> None:
+        if not _valid_expiration(self.expiration):
+            raise SharenoteError("expiration is Unix seconds, at most 2^53 - 1")
         if self.every is not None and self.every < MIN_EVERY:
             raise SharenoteError("every is at least 60 seconds")
 
@@ -318,8 +341,8 @@ class ReportRequest:
     @classmethod
     def from_rumor(cls, r: Event) -> "ReportRequest":
         exp, every = r.all("expiration"), r.all("every")
-        if r.kind != REPORT_KIND or len(exp) != 1 or len(every) > 1 or not exp[0] or not is_decimal(exp[0][0]):
-            raise SharenoteError("a report request has one expiration and at most one every")
+        if r.kind != REPORT_KIND or len(exp) != 1 or len(every) > 1 or not exp[0] or parse_expiration(exp[0][0]) is None:
+            raise SharenoteError("a report request has one valid expiration and at most one every")
         if every and (not every[0] or not is_decimal(every[0][0])):
             raise SharenoteError("every is decimal seconds")
         return cls(int(exp[0][0]), int(every[0][0]) if every else None)
@@ -570,10 +593,9 @@ class Rig:
         d = r.first("d")
         if d is None or not is_hex64(d):
             return []  # no valid d: no status could name it, dropped without answer
-        exp_s = r.first("expiration")
-        if exp_s is None or not is_decimal(exp_s):
+        exp = parse_expiration(r.first("expiration"))
+        if exp is None:
             return []  # no valid expiration: nothing would bound keeping it, dropped without answer
-        exp = int(exp_s)
         held = self._asks.get((r.pubkey, d))
         version = (r.created_at, r.id)
         if held is None and exp <= now:
@@ -662,7 +684,8 @@ class Rig:
         return out
 
     def prune(self, now: int) -> None:
-        """Forget asks past their expiration (a rig keeps each ask's state until then)."""
+        """Forget ended asks whose expiration has come (at or before ``now``): a rig keeps each ask's state until its
+        expiration and may forget it from then on."""
         for k, a in list(self._asks.items()):
             if a.state not in (State.QUEUED, State.RUNNING) and a.expiration <= now:
                 del self._asks[k]
@@ -706,14 +729,26 @@ class Rig:
 # ------------------------------------------------------------------------------------------------ transport, checking
 
 
-def send(sender_sk: "int | bytes", rumor_: Event, recipient: str, now: int) -> Event:
-    """Gift-wrap a rumor to ``recipient``, carrying the rumor's ``expiration`` tag on the wrap (NIP-40)."""
+def send_with(sender: giftwrap.Sealer, rumor_: Event, recipient: str, now: int) -> Event:
+    """Gift-wrap a rumor from ``sender`` to ``recipient``, carrying the rumor's ``expiration`` tag on the wrap
+    (NIP-40)."""
     exp = rumor_.first("expiration")
-    return giftwrap.wrap(sender_sk, rumor_, recipient, now, [["expiration", exp]] if exp else [])
+    return giftwrap.wrap_with(sender, rumor_, recipient, now, [["expiration", exp]] if exp else [])
+
+
+def send(sender_sk: "int | bytes", rumor_: Event, recipient: str, now: int) -> Event:
+    """:func:`send_with` for a sender's secret key."""
+    return send_with(giftwrap.SecretKey(sender_sk), rumor_, recipient, now)
+
+
+def open_wrap_with(recipient: giftwrap.Sealer, wrap: Event) -> Event:
+    """Unwrap a message addressed to ``recipient`` and return its rumor; raises
+    :class:`~sharenotelib.giftwrap.GiftWrapError` when the seal's pubkey differs from the rumor's."""
+    return giftwrap.unwrap_with(recipient, wrap).rumor
 
 
 def open_wrap(recipient_sk: "int | bytes", wrap: Event) -> Event:
-    """Unwrap a message and return its rumor; raises when the seal's pubkey differs from the rumor's."""
+    """:func:`open_wrap_with` for a recipient's secret key."""
     return giftwrap.unwrap(recipient_sk, wrap).rumor
 
 

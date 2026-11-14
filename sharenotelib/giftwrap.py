@@ -12,11 +12,11 @@ import json
 import secrets
 import struct
 from dataclasses import dataclass
-from typing import Iterable, Optional, Sequence
+from typing import Iterable, Optional, Protocol, Sequence
 
 from . import secp256k1
 from .errors import SharenoteError
-from .nostr import Event, EventError, make_event, sign_event, verify_event
+from .nostr import Event, EventError, is_hex64, make_event, sign_event, verify_event
 
 __all__ = [
     "Nip44Error",
@@ -30,10 +30,15 @@ __all__ = [
     "WRAP_KIND",
     "DM_KIND",
     "GiftWrapError",
+    "Sealer",
+    "SecretKey",
     "rumor",
     "seal",
+    "seal_with",
     "wrap",
+    "wrap_with",
     "unwrap",
+    "unwrap_with",
     "Unwrapped",
     "private_message",
 ]
@@ -197,11 +202,77 @@ def _jitter(now: int) -> int:
     return now - secrets.randbelow(_TWO_DAYS)
 
 
-def seal(sender_sk: "int | bytes", r: Event, recipient: str, now: int, randomize: bool = True) -> Event:
-    """``kind:13``: the rumor encrypted to ``recipient`` and signed by the sender; ``created_at`` is tweaked into
+class Sealer(Protocol):
+    """A key that signs and holds NIP-44 v2 conversations: what a gift wrap needs of its sender (to seal) and of its
+    recipient (to open). Its secret need not leave it — a keyring or a NIP-46 remote signer can be one;
+    :class:`SecretKey` is one for a plain secret key. A failure (such as a locked key) raises its own error."""
+
+    @property
+    def public_key(self) -> str:
+        """The key's x-only public key, 64 lowercase hex."""
+        ...
+
+    def sign(self, kind: int, tags: Iterable[Sequence[str]], content: str, created_at: int) -> Event:
+        """The event signed by the key."""
+        ...
+
+    def encrypt(self, peer: str, plaintext: str) -> str:
+        """``plaintext`` encrypted for ``peer`` under the NIP-44 v2 conversation key of this key and ``peer``'s."""
+        ...
+
+    def decrypt(self, peer: str, ciphertext: str) -> str:
+        """A NIP-44 v2 payload ``peer`` sent to this key, opened. Raises :class:`Nip44Error` when it does not open."""
+        ...
+
+
+class SecretKey:
+    """The :class:`Sealer` of a plain secret key, for tests and simple callers."""
+
+    def __init__(self, sk: "int | bytes") -> None:
+        self._sk = sk
+        self._pub = secp256k1.xonly_public_key(sk).hex()
+
+    @property
+    def public_key(self) -> str:
+        return self._pub
+
+    def sign(self, kind: int, tags: Iterable[Sequence[str]], content: str, created_at: int) -> Event:
+        return sign_event(self._sk, kind, tags, content, created_at)
+
+    def encrypt(self, peer: str, plaintext: str) -> str:
+        return encrypt(plaintext, conversation_key(self._sk, bytes.fromhex(peer)))
+
+    def decrypt(self, peer: str, ciphertext: str) -> str:
+        return decrypt(ciphertext, conversation_key(self._sk, bytes.fromhex(peer)))
+
+
+def seal_with(sender: Sealer, r: Event, recipient: str, now: int, randomize: bool = True) -> Event:
+    """``kind:13``: the rumor encrypted to ``recipient`` and signed by ``sender``; ``created_at`` is tweaked into
     the past (NIP-59) unless ``randomize`` is False."""
-    ck = conversation_key(sender_sk, bytes.fromhex(recipient))
-    return sign_event(sender_sk, SEAL_KIND, [], encrypt(_rumor_json(r), ck), _jitter(now) if randomize else now)
+    return sender.sign(SEAL_KIND, [], sender.encrypt(recipient, _rumor_json(r)), _jitter(now) if randomize else now)
+
+
+def seal(sender_sk: "int | bytes", r: Event, recipient: str, now: int, randomize: bool = True) -> Event:
+    """:func:`seal_with` for a sender's secret key."""
+    return seal_with(SecretKey(sender_sk), r, recipient, now, randomize)
+
+
+def wrap_with(
+    sender: Sealer,
+    r: Event,
+    recipient: str,
+    now: int,
+    extra_tags: Iterable[Sequence[str]] = (),
+    randomize: bool = True,
+) -> Event:
+    """``kind:1059``: the seal by ``sender`` encrypted to ``recipient`` by a fresh key, tagged ``p`` (plus
+    ``extra_tags``, e.g. an ``expiration``). Raises :class:`GiftWrapError` when ``recipient`` is not an x-only key."""
+    if not (is_hex64(recipient) and secp256k1.is_valid_xonly(bytes.fromhex(recipient))):
+        raise GiftWrapError("the recipient is not an x-only key")
+    s = seal_with(sender, r, recipient, now, randomize)
+    eph = SecretKey(secp256k1.generate_secret_key())
+    tags = [["p", recipient], *[list(t) for t in extra_tags]]
+    return eph.sign(WRAP_KIND, tags, eph.encrypt(recipient, s.to_json()), _jitter(now) if randomize else now)
 
 
 def wrap(
@@ -212,13 +283,8 @@ def wrap(
     extra_tags: Iterable[Sequence[str]] = (),
     randomize: bool = True,
 ) -> Event:
-    """``kind:1059``: the seal encrypted to ``recipient`` by a fresh key, tagged ``p`` (plus ``extra_tags``, e.g.
-    an ``expiration``)."""
-    s = seal(sender_sk, r, recipient, now, randomize)
-    eph = secp256k1.generate_secret_key()
-    ck = conversation_key(eph, bytes.fromhex(recipient))
-    tags = [["p", recipient], *[list(t) for t in extra_tags]]
-    return sign_event(eph, WRAP_KIND, tags, encrypt(s.to_json(), ck), _jitter(now) if randomize else now)
+    """:func:`wrap_with` for a sender's secret key."""
+    return wrap_with(SecretKey(sender_sk), r, recipient, now, extra_tags, randomize)
 
 
 @dataclass(frozen=True)
@@ -228,18 +294,22 @@ class Unwrapped:
     wrap: Event
 
 
-def unwrap(recipient_sk: "int | bytes", w: Event) -> Unwrapped:
-    """Open a gift wrap: check both signatures and drop it when the seal's ``pubkey`` differs from the rumor's.
+def unwrap_with(recipient: Sealer, w: Event) -> Unwrapped:
+    """Open a gift wrap: it must be signed and name ``recipient`` in a ``p`` tag, the seal signed, and it is dropped
+    when the seal's ``pubkey`` differs from the rumor's.
 
-    Raises :class:`GiftWrapError`.
+    Raises :class:`GiftWrapError`; an error of ``recipient`` other than :class:`Nip44Error` (such as a locked key)
+    propagates.
     """
     try:
         if w.kind != WRAP_KIND or not verify_event(w):
             raise GiftWrapError("not a valid kind:1059 gift wrap")
-        s = Event.from_json(decrypt(w.content, conversation_key(recipient_sk, bytes.fromhex(w.pubkey))))
+        if not any(t and t[0] == recipient.public_key for t in w.all("p")):
+            raise GiftWrapError("the gift wrap is not addressed to this key")
+        s = Event.from_json(recipient.decrypt(w.pubkey, w.content))
         if s.kind != SEAL_KIND or not verify_event(s):
             raise GiftWrapError("not a valid kind:13 seal")
-        r = Event.from_json(decrypt(s.content, conversation_key(recipient_sk, bytes.fromhex(s.pubkey))))
+        r = Event.from_json(recipient.decrypt(s.pubkey, s.content))
     except (Nip44Error, EventError, ValueError) as e:
         raise GiftWrapError(str(e)) from None
     if r.pubkey != s.pubkey:
@@ -247,6 +317,15 @@ def unwrap(recipient_sk: "int | bytes", w: Event) -> Unwrapped:
     if r.id != make_event(r.pubkey, r.kind, r.tags, r.content, r.created_at).id:
         raise GiftWrapError("the rumor's id is not its NIP-01 id")
     return Unwrapped(r, s, w)
+
+
+def unwrap(recipient_sk: "int | bytes", w: Event) -> Unwrapped:
+    """:func:`unwrap_with` for a recipient's secret key. Raises :class:`GiftWrapError`."""
+    try:
+        recipient = SecretKey(recipient_sk)
+    except ValueError as e:
+        raise GiftWrapError(str(e)) from None
+    return unwrap_with(recipient, w)
 
 
 def private_message(

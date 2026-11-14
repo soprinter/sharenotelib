@@ -348,6 +348,9 @@ def _run_rig(rig_cfg: Mapping[str, Any], steps: list) -> list:
             got = rig.mined(int(i["weight"]), i["now"])
         elif kind == "stop":
             got = rig.stop(i["owner"], i["d"], i["now"])
+        elif kind == "forget":
+            rig.prune(i["now"])
+            got = []
         elif kind == "progress":
             got = rig.progress()
         else:
@@ -433,6 +436,12 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
     if kind == "status":
         try:
             snp08.Status.from_rumor(_rumor(c["rumor"]))
+            return {"valid": True}
+        except SharenoteError:
+            return {"valid": False}
+    if kind == "report_request":
+        try:
+            snp08.ReportRequest.from_rumor(_rumor(c["rumor"]))
             return {"valid": True}
         except SharenoteError:
             return {"valid": False}

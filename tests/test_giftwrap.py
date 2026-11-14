@@ -89,6 +89,55 @@ def test_wrap_unwrap():
     assert fixed.created_at == NOW
 
 
+class Keyring:
+    """A Sealer that never exposes its secret and can be locked."""
+
+    class Locked(Exception):
+        pass
+
+    def __init__(self, sk):
+        self._key, self.locked = gw.SecretKey(sk), False
+
+    @property
+    def public_key(self):
+        return self._key.public_key
+
+    def _gate(self):
+        if self.locked:
+            raise Keyring.Locked("key locked")
+
+    def sign(self, kind, tags, content, created_at):
+        self._gate()
+        return self._key.sign(kind, tags, content, created_at)
+
+    def encrypt(self, peer, plaintext):
+        self._gate()
+        return self._key.encrypt(peer, plaintext)
+
+    def decrypt(self, peer, ciphertext):
+        self._gate()
+        return self._key.decrypt(peer, ciphertext)
+
+
+def test_wrap_unwrap_with_a_sealer():
+    alice, bob = Keyring(ALICE), Keyring(BOB)
+    r = gw.rumor(alice.public_key, 1728, [["d", "a" * 64]], "", NOW)
+    w = gw.wrap_with(alice, r, bob.public_key, NOW, extra_tags=[["expiration", str(NOW + 60)]])
+    assert w.first("p") == bob.public_key and w.first("expiration") == str(NOW + 60)
+    assert gw.unwrap(BOB, w).rumor == r  # the same construction as the secret-key functions, both ways
+    u = gw.unwrap_with(bob, gw.wrap(ALICE, r, bob.public_key, NOW))
+    assert u.rumor == r and u.seal.pubkey == alice.public_key
+    with pytest.raises(gw.GiftWrapError, match="not addressed"):
+        gw.unwrap_with(alice, w)
+    with pytest.raises(gw.GiftWrapError, match="x-only"):
+        gw.wrap_with(alice, r, "zz", NOW)
+    bob.locked = alice.locked = True
+    with pytest.raises(Keyring.Locked):
+        gw.unwrap_with(bob, w)  # the key's own error, not a malformed wrap
+    with pytest.raises(Keyring.Locked):
+        gw.wrap_with(alice, r, bob.public_key, NOW)
+
+
 def test_unwrap_rejects_impersonation():
     # Mallory seals a rumor claiming to be Alice: the seal pubkey differs from the rumor pubkey
     r = gw.rumor(pk(ALICE).hex(), 1728, [], "", NOW)

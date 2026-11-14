@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.4.0] - 2026-11-14
+
+Follows snps SNP-08 expiration bound and forgetting (M6.4; `vectors/snp08.json` updated), and gift wraps over a key
+that keeps its secret (M6.5). Byte-identical outcomes with go-sharenote and sharenotejs on every vector file and the
+parity harness's cases.
+
+### Added
+
+- `giftwrap.Sealer` (a `Protocol`: `public_key`, `sign`, `encrypt`, `decrypt`) and `giftwrap.SecretKey`;
+  `giftwrap.seal_with` / `wrap_with` / `unwrap_with`, and `snp08.send_with` / `open_wrap_with`. The secret-key
+  functions are thin wrappers over them. A sealer's own error (such as a locked key) propagates.
+- `snp08.MAX_EXPIRATION` (2^53 - 1) and `snp08.parse_expiration`.
+- `vectors_cli`: the `forget` rig step and the `report_request` case kind.
+
+### Changed
+
+- An `expiration` above 2^53 - 1 is not valid (SNP-08 §Expiration): `Ask`, `Ask.from_rumor`, `ReportRequest` and
+  `ReportRequest.from_rumor` reject it and `Rig.receive` drops an ask carrying it; it was unbounded (and a decimal
+  of more than 4300 digits raised `ValueError` from `int`).
+- `giftwrap.unwrap` requires the wrap's `p` tag to name the recipient, and `giftwrap.wrap` refuses a recipient that
+  is not an x-only key.
+
 ## [4.3.0] - 2026-11-14
 
 Follows snps SNP-08 progress and expiration (M6.3, from hashub's asks engine; `vectors/snp08.json` updated).

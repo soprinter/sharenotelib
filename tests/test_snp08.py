@@ -26,6 +26,9 @@ def test_vector_replay():
             got = rig.tick(i["now"])
         elif i["kind"] == "mined":
             got = rig.mined(int(i["weight"]), i["now"])  # one note
+        elif i["kind"] == "forget":
+            rig.prune(i["now"])
+            got = []
         else:
             got = rig.stop(i["owner"], i["d"], i["now"])
         assert len(got) == len(step["expect"]), step["case"]
@@ -74,6 +77,8 @@ def test_ask_roundtrip():
         dict(priority="1.5"),
         dict(priority="01"),
         dict(relay="https://r.example"),
+        dict(expiration=str(2**53)),
+        dict(expiration="9" * 5000),
     ],
 )
 def test_invalid_asks(tags):
@@ -90,6 +95,9 @@ def test_invalid_ask_shapes():
     with pytest.raises(InvalidAsk):
         Ask.from_rumor(giftwrap.rumor(A, 1728, [["d", "a" * 64], ["expiration", "1"], ["b", ""], ["relay"]], "", NOW))
     assert Ask.from_rumor(ask_rumor(priority="-3")).priority == -3
+    assert Ask.from_rumor(ask_rumor(expiration=str(2**53 - 1))).expiration == snp08.MAX_EXPIRATION
+    with pytest.raises(InvalidAsk):
+        Ask("a" * 64, 2**53, "cd")
 
 
 def test_status_roundtrip():
@@ -179,7 +187,10 @@ def test_report_request_rules():
     assert ReportRequest.from_rumor(rr.rumor(A, NOW)) == rr
     with pytest.raises(snp08.SharenoteError):
         ReportRequest(NOW, 59)
-    for tags in ([], [["expiration", "x"]], [["expiration", "1"], ["every", "x"]], [["expiration", "1"], ["expiration", "2"]]):
+    assert ReportRequest.from_rumor(giftwrap.rumor(A, 1730, [["expiration", str(2**53 - 1)]], "", NOW)).expiration == 2**53 - 1
+    with pytest.raises(snp08.SharenoteError):
+        ReportRequest(2**53)
+    for tags in ([], [["expiration", "x"]], [["expiration", str(2**53)]], [["expiration", "1"], ["every", "x"]], [["expiration", "1"], ["expiration", "2"]]):
         with pytest.raises(snp08.SharenoteError):
             ReportRequest.from_rumor(giftwrap.rumor(A, 1730, tags, "", NOW))
 
@@ -345,7 +356,7 @@ def test_weight_below_1z00_is_no_note():
 
 def test_ask_without_valid_expiration_is_dropped():
     r = rig()
-    for exp in ("soon", "+100", "0100", "-1", "", "1.5", " 100"):
+    for exp in ("soon", "+100", "0100", "-1", "", "1.5", " 100", str(2**53), "9" * 5000):
         assert r.receive(ask_rumor(expiration=exp), NOW) == [], exp
     assert r.receive(ask_rumor(expiration=None), NOW) == []
     assert r.state(A, "a" * 64) is None  # nothing kept
@@ -397,8 +408,10 @@ def test_prune():
     r = rig()
     r.receive(ask_rumor(expiration=str(NOW + 10)), NOW)
     r.tick(NOW + 10)
+    r.prune(NOW + 9)
+    assert r.state(A, "a" * 64) is State.DONE  # kept until its expiration
     r.prune(NOW + 10)
-    assert r.state(A, "a" * 64) is None
+    assert r.state(A, "a" * 64) is None  # forgotten once it has come
 
 
 def test_reports():
@@ -443,6 +456,14 @@ def test_send_and_open():
         snp08.open_wrap(BOB, forged)
     assert snp08.send(ALICE, ReportRequest(NOW + 5).rumor(A, NOW), B, NOW).first("expiration") == str(NOW + 5)
     assert snp08.send(ALICE, Status("a" * 64, "e" * 64, State.DONE).rumor(A, NOW), B, NOW).first("expiration") is None
+
+
+def test_send_and_open_with_a_sealer():
+    r = Ask("a" * 64, NOW + 60, "cd").rumor(A, NOW)
+    w = snp08.send_with(giftwrap.SecretKey(ALICE), r, B, NOW)
+    assert w.first("expiration") == str(NOW + 60)
+    assert snp08.open_wrap(BOB, w) == r
+    assert snp08.open_wrap_with(giftwrap.SecretKey(BOB), snp08.send(ALICE, r, B, NOW)) == r
 
 
 def test_count_progress():
