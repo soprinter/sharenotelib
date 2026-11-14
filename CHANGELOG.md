@@ -4,6 +4,47 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - 2026-11-14
+
+A redesign from the Sharenote Proposals SNP-01 … SNP-09 (snps `main`) alone, on the series' new numbering.
+Nothing of 3.x is kept; the API is new. Every module passes the shared conformance vectors
+(`tests/vectors`, byte copies of `snps/vectors`).
+
+### Added
+
+- `snp01` — SN4U record encode/parse, verdicts `ATTRIBUTED`/`REJECT`/`SKIP` with the deciding check (1–6),
+  `ZBit`, the integer scale table, target, weight, read-back, `Tally` (one algorithm, each proof once), the reward
+  split with the min-`H` tie-break, mining, the unsigned `kind:1723` event and relay acceptance, a pluggable
+  algorithm registry (`sha256d`, `scrypt`).
+- `snp02` — `sha256d-aux` / `scrypt-aux` merged notes: z-chain header and hash, the `0x534E` slot, branches,
+  commitment, coinbase parsing, proof pack/unpack, verification steps 5.1–5.4, building (`AuxTree`,
+  `merged_note`), the hashrate estimate.
+- `snp03` — provider (`31724`), NSP (`31725`) and pay (`31726`, incl. `d = "lightning"`) announcements;
+  addresses, newest-version selection, the payer's destination choice.
+- `snp04` — work offers with every validity rule, answering checks (target and `via` events), contributions,
+  the reward split.
+- `snp05` — receipts with `n` tags, the full audit, equivocation, destination-request DMs and the BOLT11
+  exact-amount rule.
+- `snp06` — orders, the cost cap, `402` quotes (`QuoteBook`), order views and delivery checks.
+- `snp07` — templates, client checks 1–4, job assembly, block detection, NIP-98 call metadata; gRPC stubs
+  generated from `proto/snp07.proto` (optional `grpc` extra).
+- `snp08` — ask/status/report rumors and the rig state machine (versions, queue, expiration, refusals, reports).
+- `snp09` — `Sharenote-Price`, the origin binding, the keyed caller proof, service checks 1–10 against an atomic
+  spent-set, epochs with recovery, sessions, MCP.
+- Support modules: `secp256k1` (pure-Python BIP-340), `nostr` (NIP-01 events, NIP-98), `giftwrap` (NIP-44 v2,
+  NIP-59, NIP-17), all stdlib-only.
+- Tests: vectors for every SNP, unit tests for each check and refusal, hypothesis property tests for arithmetic and
+  parsers, upstream BIP-340 and NIP-44 vectors.
+
+### Removed
+
+- The 3.x modules (`arithmetic`, `validate`, `kinds`, the old `snp01` package, old `snp02` identity, `snp03`
+  offer, `snp04` accounting, `snp05` telemetry), the legacy `snip00` and `sdk_edge` suites, and the old vectors.
+
+### Changed
+
+- Python ≥ 3.10.
+
 ## [3.0.0] - 2026-11-12
 
 Ported the SDK from the superseded mining-specific kinds to the modern
