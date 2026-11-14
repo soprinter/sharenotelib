@@ -1,4 +1,6 @@
 """SNP-05: receipts, the audit, equivocation, destination requests and the BOLT11 exact-amount rule."""
+import dataclasses
+
 import pytest
 from hypothesis import given, settings, strategies as st
 
@@ -15,6 +17,15 @@ OFFER = Offer.from_event(Event.from_dict(V["offer"]))
 NOTES = [bytes.fromhex(n) for n in V["relay_notes"]]
 
 
+def found_at(shown):
+    """The relay notes, each shown on the offer's relays at shown[i] (None: unknown)."""
+    assert len(shown) == len(NOTES)
+    return [snp05.Found(n, t) for n, t in zip(NOTES, shown)]
+
+
+FOUND = found_at(V["relay_shown_at"])
+
+
 def parse(ev_dict):
     return Receipt.from_event(Event.from_dict(ev_dict), OFFER)
 
@@ -24,10 +35,56 @@ def parse(ev_dict):
 
 @pytest.mark.parametrize("c", V["receipts"], ids=lambda c: c["case"])
 def test_receipt_audits(c):
-    a = snp05.audit(OFFER, parse(c["receipt"]), NOTES)
+    a = snp05.audit(OFFER, parse(c["receipt"]), FOUND)
     assert a.labels() == sorted(c["expect"])
     if "omitted" in c:
         assert [str(k) for k in a.omitted] == c["omitted"]
+
+
+@pytest.mark.parametrize("c", V["cutoffs"], ids=lambda c: c["case"])
+def test_cutoff_vectors(c):
+    r = parse(c["receipt"])
+    assert snp05.cutoff(OFFER, r) == c["cutoff"]
+    a = snp05.audit(OFFER, r, found_at(c["shown_at"]))
+    assert a.labels() == sorted(c["expect"]) and not a.provably_false
+    assert (len(a.late) == 1) == ("late" in c["expect"]) and (len(a.omitted) == 1) == ("omission" in c["expect"])
+
+
+@pytest.mark.parametrize("c", V["malformed"], ids=lambda c: c["case"])
+def test_malformed_closed_vectors(c):
+    o = Offer.from_event(Event.from_dict(c["offer"])) if "offer" in c else OFFER
+    if c["malformed"]:
+        with pytest.raises(MalformedReceipt):
+            Receipt.from_event(Event.from_dict(c["receipt"]), o)
+    else:
+        assert Receipt.from_event(Event.from_dict(c["receipt"]), o).closed is not None
+
+
+def test_build_receipt_with_closed():
+    c = V["cutoffs"][0]  # counts all four, closed
+    r = snp05.build_receipt(OFFER, snp04.contributions(OFFER, NOTES), closed=c["cutoff"])
+    ev = r.to_event(ISSUER, c["receipt"]["created_at"])
+    assert ev.id == c["receipt"]["id"] and r.tags()[-1] == ["closed", str(c["cutoff"])]
+    assert Receipt.from_event(ev, OFFER).closed == c["cutoff"] == snp05.cutoff(OFFER, r)
+    with pytest.raises(snp05.SharenoteError):
+        snp05.build_receipt(OFFER, snp04.contributions(OFFER, NOTES), closed=snp05.MAX_CLOSED + 1)
+    with_closes = Offer.from_event(Offer("sha256d", ZBit(8), ("wss://relay.example",), reward=Reward(1000, "sat"), closes=NOW).to_event(ISSUER, NOW))
+    with pytest.raises(snp05.SharenoteError):
+        snp05.build_receipt(with_closes, {}, closed=NOW)
+    # With closes, the cutoff is closes, never later than created_at.
+    full = parse(V["receipts"][0]["receipt"])
+    assert snp05.cutoff(with_closes, full) == NOW and snp05.cutoff(with_closes, full, created_at=NOW - 1) == NOW - 1
+    with pytest.raises(snp05.SharenoteError):
+        snp05.cutoff(OFFER, snp05.build_receipt(OFFER, snp04.contributions(OFFER, NOTES)))
+
+
+def test_note_known_at_several_times_counts_by_earliest():
+    c = V["cutoffs"][2]  # closed; Carol's note shown at it
+    r = parse(c["receipt"])
+    assert snp05.audit(OFFER, r, found_at(c["shown_at"])).labels() == ["late"]
+    again = found_at(c["shown_at"]) + [snp05.Found(NOTES[3], c["cutoff"] - 1), NOTES[3]]
+    a = snp05.audit(OFFER, r, again)
+    assert a.labels() == ["omission"] and a.late == ()
 
 
 def test_build_receipt_reproduces_vector():
@@ -45,7 +102,7 @@ def test_equivocation_vector():
     e = V["equivocation"]
     a, b = (Event.from_dict(x) for x in e["receipts"])
     assert e["expect"] == "equivocated" and snp05.equivocates(a, b) and not snp05.equivocates(a, a)
-    assert snp05.audit(OFFER, Receipt.from_event(b, OFFER), NOTES).labels() == e["second_receipt_alone"]
+    assert snp05.audit(OFFER, Receipt.from_event(b, OFFER), FOUND).labels() == e["second_receipt_alone"]
 
 
 def test_destination_request_vector():
@@ -131,8 +188,8 @@ def test_listed_note_not_answering_is_false():
 def test_pay_identity_set_must_match():
     r = parse(V["receipts"][1]["receipt"])  # Alice and Bob only
     extra = snp05.PayLine(pk(CAROL).hex(), 0, 5, "ff" * 32)
-    r2 = Receipt(r.offer_id, r.reward, r.pays + (extra,), r.notes)
-    assert Finding.FALSE_PAY in snp05.audit(OFFER, r2, NOTES).findings
+    r2 = dataclasses.replace(r, pays=r.pays + (extra,))
+    assert Finding.FALSE_PAY in snp05.audit(OFFER, r2, FOUND).findings
     no_notes = snp05.audit(OFFER, r, [])
     assert no_notes.findings == {Finding.UNVERIFIED} and len(no_notes.missing) == len(r.notes)
 

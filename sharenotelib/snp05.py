@@ -2,8 +2,11 @@
 
 * :class:`Receipt` — :func:`build_receipt` from counted contributions, ``to_event``, ``from_event`` (raising
   :class:`MalformedReceipt`; auditors ignore those).
-* :func:`audit` — every finding of SNP-05 §Auditing as a :class:`Finding`, with the omitted keys named;
-  :func:`equivocates` compares two receipts for one offer.
+* :func:`cutoff` — when the issuer stopped counting: the offer's ``closes``, else the receipt's ``closed``, never
+  later than its ``created_at``.
+* :func:`audit` — every finding of SNP-05 §Auditing as a :class:`Finding`, with the omitted and late keys named
+  (a :class:`Found` note carries when it was shown on the offer's relays); :func:`equivocates` compares two receipts
+  for one offer.
 * :func:`destination_request`, :func:`invoice_answer`, :func:`may_pay_invoice` — §Asking for a destination, with the
   BOLT11 exact-amount rule (:func:`invoice_amount_msat`).
 """
@@ -23,10 +26,13 @@ from .snp03 import is_decimal
 
 __all__ = [
     "RECEIPT_KIND",
+    "MAX_CLOSED",
     "PayLine",
     "Receipt",
     "MalformedReceipt",
     "build_receipt",
+    "cutoff",
+    "Found",
     "Finding",
     "Audit",
     "audit",
@@ -45,6 +51,7 @@ __all__ = [
 ]
 
 RECEIPT_KIND = 1727
+MAX_CLOSED = 2**53 - 1  # `closed`: a decimal without leading zeros, at most 2^53 − 1
 _POSITIVE = re.compile(r"[1-9][0-9]*")
 _NKEY = re.compile(r"(.+):([0-9a-f]{64})")
 
@@ -80,10 +87,11 @@ class Receipt:
     pays: tuple[PayLine, ...]
     notes: tuple[NoteKey, ...]
     meta: _Meta = field(default_factory=_Meta, compare=False)
+    closed: Optional[int] = None  # when the issuer stopped counting, Unix seconds; for an offer without closes
 
     def tags(self) -> list[list[str]]:
         return ([["e", self.offer_id], ["reward", str(self.reward.amount), self.reward.unit]] + [p.tag() for p in self.pays]
-                + [["n", str(k)] for k in self.notes])
+                + [["n", str(k)] for k in self.notes] + ([["closed", str(self.closed)]] if self.closed is not None else []))
 
     def to_event(self, sk: "int | bytes", created_at: int) -> Event:
         return sign_event(sk, RECEIPT_KIND, self.tags(), "", created_at)
@@ -130,12 +138,35 @@ class Receipt:
             keys.append(NoteKey(m.group(1), bytes.fromhex(m.group(2))))
         if not keys:
             raise bad("no n tag")
+        closed = None
+        cl = ev.all("closed")
+        if cl:
+            if offer.closes is not None:
+                raise bad("closed while the offer has closes")
+            if len(cl) > 1 or not cl[0] or not is_decimal(cl[0][0]) or int(cl[0][0]) > MAX_CLOSED:
+                raise bad("closed is not one decimal of at most 2^53 - 1")
+            closed = int(cl[0][0])
         r = rewards[0]
-        return cls(offer.id, Reward(int(r[0]), r[1]), tuple(pays), tuple(keys), _Meta(ev.pubkey, ev.created_at, ev.id))
+        return cls(offer.id, Reward(int(r[0]), r[1]), tuple(pays), tuple(keys), _Meta(ev.pubkey, ev.created_at, ev.id), closed)
 
 
-def build_receipt(offer: Offer, counted: Mapping[str, Contribution]) -> Receipt:
-    """A true receipt for the contributions the issuer counted: amounts by the split, one ``n`` per note."""
+def cutoff(offer: Offer, receipt: Receipt, created_at: Optional[int] = None) -> int:
+    """When the issuer stopped counting (SNP-05 §The receipt): the offer's ``closes``, else the receipt's ``closed``,
+    never later than its ``created_at`` (the parsed receipt's, unless given), which is the cutoff when there is
+    neither. A receipt not yet published (no ``created_at``) is cut off at ``closes`` or ``closed`` alone."""
+    at = receipt.meta.created_at if created_at is None else created_at
+    stop = offer.closes if offer.closes is not None else receipt.closed
+    known = [t for t in (at, stop) if t is not None]
+    if not known:
+        raise SharenoteError("the cutoff needs the receipt's created_at, closed or the offer's closes")
+    return min(known)
+
+
+def build_receipt(offer: Offer, counted: Mapping[str, Contribution], closed: Optional[int] = None) -> Receipt:
+    """A true receipt for the contributions the issuer counted: amounts by the split, one ``n`` per note, and — for
+    an offer without ``closes``, when given — ``closed``, when counting stopped (the issuer SHOULD give it)."""
+    if closed is not None and (offer.closes is not None or not isinstance(closed, int) or not 0 <= closed <= MAX_CLOSED):
+        raise SharenoteError("closed is a Unix time of at most 2^53 - 1, for an offer without closes only")
     if offer.reward is None:
         raise SharenoteError("a receipt exists only for an offer with a reward")
     if not counted:
@@ -144,7 +175,7 @@ def build_receipt(offer: Offer, counted: Mapping[str, Contribution]) -> Receipt:
     shares = snp01.split(offer.reward.amount, [Recipient(counted[i].weight, int.from_bytes(counted[i].min_h, "big")) for i in idents])
     pays = tuple(PayLine(i, s, counted[i].weight, counted[i].min_h.hex()) for i, s in zip(idents, shares))
     keys = tuple(k for i in idents for k in counted[i].tally.keys)
-    return Receipt(offer.id, offer.reward, pays, keys)
+    return Receipt(offer.id, offer.reward, pays, keys, closed=closed)
 
 
 def receipt_filter(offer: Offer) -> dict:
@@ -160,7 +191,18 @@ class Finding(str, Enum):
     FALSE_NOTES = "provably false: notes"
     FALSE_PAY = "provably false: pay"
     UNVERIFIED = "unverified"
-    OMISSION = "omission"
+    OMISSION = "omission"  # left out, on the offer's relays before the cutoff
+    LATE = "late"  # left out, not known on the offer's relays before the cutoff
+
+
+@dataclass(frozen=True)
+class Found:
+    """A note an auditor holds, with ``shown``: the earliest time, Unix seconds, it knows the note was on one of the
+    offer's relays (a relay's ``OK`` when it was published there, or a fetch from there); ``None`` when it does not
+    know. A bare record or :class:`Outcome` given to :func:`audit` is one shown at an unknown time."""
+
+    note: Union[bytes, Outcome]
+    shown: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -170,6 +212,7 @@ class Audit:
     not_answering: tuple[NoteKey, ...] = ()
     missing: tuple[NoteKey, ...] = ()
     duplicated: tuple[NoteKey, ...] = ()
+    late: tuple[NoteKey, ...] = ()
 
     @property
     def consistent(self) -> bool:
@@ -187,13 +230,15 @@ class Audit:
 def audit(
     offer: Offer,
     receipt: Receipt,
-    notes: Iterable[Union[bytes, Outcome]] = (),
+    notes: Iterable[Union[bytes, Outcome, Found]] = (),
     events: Iterable[Event] = (),
     registry: Registry = snp02.REGISTRY,
 ) -> Audit:
     """Audit a receipt against its offer and the notes found (the offer's relays plus what workers hold).
 
-    ``events`` — for a ``via`` offer, the events the notes are bound to.
+    ``events`` — for a ``via`` offer, the events the notes are bound to. A note that answers and is not listed is an
+    omission when shown on the offer's relays before the receipt's :func:`cutoff`, else late; a note found several
+    times counts by its earliest ``shown``.
     """
     f: set[Finding] = set()
     assert offer.reward is not None
@@ -209,12 +254,18 @@ def audit(
 
     by_id = {e.id: e for e in events}
     pool: dict[NoteKey, tuple[Outcome, bool]] = {}
+    shown: dict[NoteKey, Optional[int]] = {}
     for n in notes:
+        at = n.shown if isinstance(n, Found) else None
+        n = n.note if isinstance(n, Found) else n
         o = n if isinstance(n, Outcome) else snp01.verify(n, registry)
         if o.record is None or o.h is None:
             continue
         ev = by_id.get(o.record.binding.hex()) if offer.via else None
-        pool.setdefault(NoteKey(o.record.algorithm, o.h), (o, answer(offer, o, ev, registry).ok))
+        k = NoteKey(o.record.algorithm, o.h)
+        pool.setdefault(k, (o, answer(offer, o, ev, registry).ok))
+        prev = shown.get(k)
+        shown[k] = at if prev is None or (at is not None and at < prev) else prev
 
     unique = list(dict.fromkeys(listed))
     found = [k for k in unique if k in pool]
@@ -236,10 +287,15 @@ def audit(
         if stated != per:
             f.add(Finding.FALSE_PAY)
     listed_set = set(unique)
-    omitted = tuple(k for k, (_, ok) in pool.items() if ok and k not in listed_set)
+    left = [k for k, (_, ok) in pool.items() if ok and k not in listed_set]
+    cut = cutoff(offer, receipt) if left else 0
+    omitted = tuple(k for k in left if (t := shown[k]) is not None and t < cut)
+    late = tuple(k for k in left if k not in omitted)
     if omitted:
         f.add(Finding.OMISSION)
-    return Audit(frozenset(f), omitted, not_answering, missing, dups)
+    if late:
+        f.add(Finding.LATE)
+    return Audit(frozenset(f), omitted, not_answering, missing, dups, late)
 
 
 _LISTED = {"reward": 2, "pay": 4, "n": 1}

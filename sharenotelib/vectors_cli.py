@@ -231,17 +231,33 @@ def snp04_file(v: Mapping[str, Any]) -> Obj:
 
 def snp05_file(v: Mapping[str, Any]) -> Obj:
     o = snp04.Offer.from_event(_event(v["offer"]))
-    found = [bytes.fromhex(h) for h in v["relay_notes"]]
 
-    def labels(ev: Event) -> list[str]:
-        return snp05.audit(o, snp05.Receipt.from_event(ev, o), found).labels()
+    def found_at(shown: list) -> list:
+        if len(shown) != len(v["relay_notes"]):
+            raise SharenoteError(f"{len(shown)} shown times for {len(v['relay_notes'])} relay notes")
+        return [snp05.Found(bytes.fromhex(h), t) for h, t in zip(v["relay_notes"], shown)]
+
+    found = found_at(v["relay_shown_at"])
+
+    def labels(ev: Event, notes: Optional[list] = None) -> list[str]:
+        return snp05.audit(o, snp05.Receipt.from_event(ev, o), found if notes is None else notes).labels()
+
+    def malformed(c: Mapping[str, Any]) -> bool:
+        try:
+            snp05.Receipt.from_event(_event(c["receipt"]), snp04.Offer.from_event(_event(c["offer"])) if "offer" in c else o)
+        except snp05.MalformedReceipt:
+            return True
+        return False
 
     receipts = [{"case": c["case"], "findings": labels(_event(c["receipt"]))} for c in v["receipts"]]
+    cutoffs = [{"case": c["case"], "cutoff": snp05.cutoff(o, snp05.Receipt.from_event(_event(c["receipt"]), o)),
+                "findings": labels(_event(c["receipt"]), found_at(c["shown_at"]))} for c in v["cutoffs"]]
     a, b = (_event(x) for x in v["equivocation"]["receipts"][:2])
     req = snp05.DestinationRequest.from_rumor(_rumor(v["destination_request"]["request"]))
     invoices = [{"case": c["case"], "pay": snp05.hrp_amount_msat(c["hrp"], "bc") == req.msat}
                 for c in v["destination_request"]["invoices"]]
-    return {"receipts": receipts, "equivocation": {"equivocated": snp05.equivocates(a, b), "second_receipt_alone": labels(b)},
+    return {"receipts": receipts, "cutoffs": cutoffs, "malformed": [{"case": c["case"], "malformed": malformed(c)} for c in v["malformed"]],
+            "equivocation": {"equivocated": snp05.equivocates(a, b), "second_receipt_alone": labels(b)},
             "destination_request": {"owed_msat": req.msat, "invoices": invoices}}
 
 

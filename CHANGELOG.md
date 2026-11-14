@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.1.0] - 2026-11-14
+
+Follows snps SNP-05's receipt `closed` and late notes (M10.6; `vectors/snp05.json` gains `relay_shown_at`, `cutoffs`
+and `malformed`): a receipt of an offer without `closes` may say when the issuer stopped counting, and a note left
+out is an omission only when shown on the offer's relays before the receipt's cutoff. Byte-identical outcomes with
+go-sharenote 3.1.0 and sharenotejs 5.1.0 on every vector file and go-sharenote's `scripts/parity/extra.json`.
+
+### Added
+
+- `snp05.Receipt.closed` (`closed`, Unix seconds) and `snp05.MAX_CLOSED` ($2^{53}-1$); `build_receipt(offer,
+  counted, closed=None)` writes it as the last tag and raises for an offer with `closes` or a value out of range.
+  `Receipt.from_event` reads it and raises `MalformedReceipt` for a `closed` repeated, without a value, not a decimal
+  without leading zeros of at most `MAX_CLOSED`, or on an offer with `closes`.
+- `snp05.cutoff(offer, receipt, created_at=None)`: the offer's `closes`, else the receipt's `closed`, never later
+  than its `created_at`.
+- `snp05.Found(note, shown)`: `audit` takes it beside bare records and outcomes — `shown` the earliest time the
+  auditor knows the note was on one of the offer's relays; a note found several times counts by its earliest.
+- `Finding.LATE` (`"late"`) and `Audit.late`.
+- `vectors_cli`: the `cutoffs` and `malformed` outcomes of `snp05.json`; `receipts` audited with `relay_shown_at`.
+
+### Changed
+
+- `snp05.audit`: an unlisted note that answers the offer is an `OMISSION` only when its `shown` is before the
+  receipt's `cutoff`; otherwise — at or after it, or unknown (a bare record or outcome) — it is `LATE`. Before, every
+  such note was an omission; callers that passed bare records now get `LATE`.
+
 ## [6.0.0] - 2026-11-14
 
 Follows snps SNP-06 Mining Providers over relays only and SNP-03 §Provider without `url` (M13.1;
