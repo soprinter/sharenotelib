@@ -74,6 +74,8 @@ PROV = [["d", "main"], ["url", "https://prov.example"], ["g", "sha256d", "24z00"
         (PROV[:3], "exactly one max"),
         (PROV[:3] + [["max", "010"]], "max is decimal"),
         (PROV[:3] + [["max", "-1"]], "max is decimal"),
+        (PROV[:3] + [["max", "0"]], "at least 1"),
+        (PROV + [["price", "1", "sat", "scrypt", "16z00"]], "no g tag lists"),
         (PROV + [["price", "1", "sat", "sha256d"]], "needs 4"),
         (PROV + [["price", "x", "sat", "sha256d", "16z00"]], "amount"),
         (PROV + [["price", "1", "sat", "sha256d", "16z00"], ["price", "2", "sat", "sha256d", "17z00"]], "one price per algorithm"),
@@ -108,6 +110,10 @@ def test_provider_builder_rules():
         Provider("main", "https://p.example", (("sha256d", "1z00"),), 1)
     with pytest.raises(AnnouncementError):
         Provider("main", "https://p.example", (("sha256d", ZBit(1)),), -1)
+    with pytest.raises(AnnouncementError, match="at least 1"):
+        Provider("main", "https://p.example", (("sha256d", ZBit(1)),), 0)
+    with pytest.raises(AnnouncementError, match="no g tag lists"):
+        Provider("main", "https://p.example", (("sha256d", ZBit(1)),), 1, (Price(1, "sat", "scrypt", ZBit(1)),))
     with pytest.raises(AnnouncementError):
         Price(-1, "sat", "sha256d", ZBit(1))
     with pytest.raises(AnnouncementError, match="author"):
@@ -166,6 +172,19 @@ PAY = [["d", GEN], ["pay", "lightning", "alice@ln.example"]]
 def test_pay_rules(tags, msg):
     with pytest.raises(AnnouncementError, match=msg):
         Pay.from_event(signed(ALICE, 31726, tags))
+
+
+def test_pay_content_is_a_description():
+    p = Pay.from_event(signed(ALICE, 31726, PAY, "tips welcome"))
+    assert p.content == "tips welcome"
+    again = Pay.from_event(p.to_event(ALICE, NOW))
+    assert again == p and again.content == "tips welcome"
+    assert Pay.from_event(signed(ALICE, 31726, PAY)).content == ""
+
+
+def test_nsp_fee_bounds():
+    assert Nsp.from_event(signed(SERVICE, 31725, NSP + [["fee", "1000000"]])).fee == 1_000_000
+    assert Nsp.from_event(signed(SERVICE, 31725, NSP + [["fee", "0"]])).fee_ppm == 0
 
 
 def test_lightning_destinations():

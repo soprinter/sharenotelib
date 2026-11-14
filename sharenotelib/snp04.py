@@ -355,7 +355,7 @@ def reward_split(offer: Offer, counted: Mapping[str, Contribution]) -> dict[str,
 
 
 def counts_for_reward(offer: Offer, first_seen: int, published_at: Optional[int] = None) -> bool:
-    """Whether the issuer counts a note it first saw at ``first_seen`` for the reward: seen after it published the
+    """Whether the issuer counts a note it first saw at ``first_seen`` for the reward: seen at or after it published the
     offer (``published_at``, default the offer's ``created_at``) and strictly before ``closes``."""
     start = offer.meta.created_at if published_at is None else published_at
     if start is None:

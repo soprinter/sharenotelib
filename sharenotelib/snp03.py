@@ -189,11 +189,13 @@ class Provider:
         for alg, zb in self.algorithms:
             _check(_is_algorithm_id(alg), f"g {alg!r} is not an algorithm id")
             _check(isinstance(zb, ZBit), "g needs a Z-bit")
-        _check(isinstance(self.max_notes, int) and self.max_notes >= 0, "max is a non-negative integer")
+        _check(isinstance(self.max_notes, int) and not isinstance(self.max_notes, bool) and self.max_notes >= 1, "max is an integer, at least 1")
         palgs = [p.algorithm for p in self.prices]
         _check(len(set(palgs)) == len(palgs), "at most one price per algorithm")
+        listed = {a for a, _ in self.algorithms}
         for p in self.prices:
             _check(_is_algorithm_id(p.algorithm), f"price algorithm {p.algorithm!r} is not an algorithm id")
+            _check(p.algorithm in listed, f"a price for {p.algorithm}, which no g tag lists")
 
     def largest(self, algorithm: str) -> Optional[ZBit]:
         """The largest Z-bit announced for ``algorithm`` (the largest if it is announced twice)."""
