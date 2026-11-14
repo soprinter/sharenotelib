@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import re
 import secrets
 import threading
@@ -17,6 +18,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Iterable, Mapping, Optional, Protocol, Sequence, Union
 from urllib.parse import urlsplit
+
+import idna
 
 from . import snp01, snp02
 from .errors import SharenoteError
@@ -102,13 +105,14 @@ class Price:
 
 @dataclass(frozen=True)
 class Terms:
-    """The service fields, identical in every price. ``size`` None means the default 256 (and is not sent)."""
+    """The service fields, identical in every price, defaults resolved: ``size`` 256 unless sent, ``keyed`` false,
+    ``session`` None for one call. The header carries ``size`` exactly when it is not 256."""
 
     epoch: int
     until: int
     period: int
     max: int
-    size: Optional[int] = None
+    size: int = DEFAULT_SIZE
     keyed: bool = False
     session: Optional[int] = None
 
@@ -119,18 +123,22 @@ class Terms:
             raise PriceError("period is at least 1")
         if self.max < MIN_MAX:
             raise PriceError("max is at least 16")
-        if self.size is not None and self.size < DEFAULT_SIZE:
+        if self.size < DEFAULT_SIZE:
             raise PriceError("size is at least 256")
-        if self.until < 0 or (self.session is not None and self.session < 0):
+        if self.session is not None and self.session < 1:
+            raise PriceError("session is at least 1 second (absent: one call)")
+        if self.until < 0:
             raise PriceError("numbers are non-negative")
 
     @property
     def record_size(self) -> int:
-        return DEFAULT_SIZE if self.size is None else self.size
+        return self.size
 
     def fields(self) -> list[tuple[str, str]]:
+        """The service fields as sent: ``size`` only when not 256, ``keyed`` only when true, ``session`` only when
+        set."""
         f = [("epoch", self.epoch), ("until", self.until), ("period", self.period), ("max", self.max)]
-        if self.size is not None:
+        if self.size != DEFAULT_SIZE:
             f.append(("size", self.size))
         if self.keyed:
             f.append(("keyed", 1))
@@ -139,7 +147,7 @@ class Terms:
         return [(k, str(v)) for k, v in f]
 
 
-_SERVICE_KEYS = ("epoch", "until", "period", "max", "size", "keyed", "session")
+_KNOWN_KEYS = frozenset({"g", "z", "epoch", "until", "period", "max", "size", "keyed", "session"})
 
 
 @dataclass(frozen=True)
@@ -154,7 +162,7 @@ class PriceHeader:
         gs = [p.g for p in self.prices]
         if len(set(gs)) != len(gs):
             raise PriceError("one price per algorithm")
-        if any(g in snp02.AUX_ALGORITHMS for g in gs) and (self.terms.size is None or self.terms.size < MIN_AUX_SIZE):
+        if any(g in snp02.AUX_ALGORITHMS for g in gs) and self.terms.size < MIN_AUX_SIZE:
             raise PriceError("a service pricing an -aux algorithm sends size, at least 2048")
 
     def price(self, g: str) -> Optional[Price]:
@@ -181,6 +189,8 @@ class PriceHeader:
                 k, v = k.strip(), v.strip()
                 if not sep or not k:
                     raise PriceError(f"not key=value: {part!r}")
+                if k not in _KNOWN_KEYS:
+                    continue  # unknown keys are ignored
                 if k in kv:
                     raise PriceError(f"{k} given twice in one price")
                 kv[k] = v
@@ -192,32 +202,49 @@ class PriceHeader:
                     raise PriceError(f"{k} is a decimal without sign or leading zeros")
             if "keyed" in kv and kv["keyed"] != "1":
                 raise PriceError("keyed is 1")
-            service = tuple(kv.get(k) for k in _SERVICE_KEYS)
-            if terms_seen is not None and service != terms_seen:
-                raise PriceError("service fields differ between prices")
-            terms_seen = service
+            terms = Terms(
+                int(kv["epoch"]), int(kv["until"]), int(kv["period"]), int(kv["max"]),
+                int(kv["size"]) if "size" in kv else DEFAULT_SIZE, "keyed" in kv,
+                int(kv["session"]) if "session" in kv else None,
+            )
+            if terms_seen is not None and terms != terms_seen:
+                raise PriceError("service fields differ between prices (compared after defaults)")
+            terms_seen = terms
             try:
                 prices.append(Price(kv["g"], ZBit.parse(kv["z"])))
             except ValueError:
                 raise PriceError("z is not a Z-bit") from None
         if terms_seen is None:
             raise PriceError("no price")
-        e, u, p, m, sz, k, ses = (x or "" for x in terms_seen)
-        terms = Terms(int(e), int(u), int(p), int(m), int(sz) if sz else None, k == "1", int(ses) if ses else None)
-        return cls(tuple(prices), terms)
+        return cls(tuple(prices), terms_seen)
 
 
 # ------------------------------------------------------------------------------------------------ binding, notes header
 
 
 def serialize_origin(url: str) -> str:
-    """RFC 6454 §6.2 serialization: lowercase scheme and host, host as an IDNA A-label, default port omitted."""
-    u = urlsplit(url)
+    """RFC 6454 §6.2 serialization: lowercase scheme and host, host as an IDNA A-label (UTS #46, non-transitional,
+    via the ``idna`` package), default port omitted. Raises :class:`SharenoteError` when ``url`` has no origin."""
+    try:
+        u = urlsplit(url)
+        port = u.port
+    except ValueError:
+        raise SharenoteError("not a URL with an origin") from None
     scheme = u.scheme.lower()
     if scheme not in ("http", "https") or not u.hostname:
         raise SharenoteError("an origin needs an http(s) scheme and a host")
-    host = u.hostname.encode("idna").decode("ascii").lower()
-    port = u.port
+    host = u.hostname
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        host = f"[{host.lower()}]" if ip.version == 6 else host
+    else:
+        try:
+            host = idna.encode(host, uts46=True, transitional=False).decode("ascii").lower()
+        except idna.IDNAError as e:
+            raise SharenoteError(f"the host is not a valid IDNA name: {e}") from None
     default = {"http": 80, "https": 443}[scheme]
     return f"{scheme}://{host}" + (f":{port}" if port is not None and port != default else "")
 
@@ -422,7 +449,7 @@ class Service:
         prices: Sequence[Price],
         epochs: Epochs,
         max_notes: int = MIN_MAX,
-        size: Optional[int] = None,
+        size: int = DEFAULT_SIZE,
         keyed: bool = False,
         session: Optional[int] = None,
         spent: Optional[SpentSet] = None,
@@ -454,9 +481,12 @@ class Service:
 
     def check(self, notes: Sequence[str], epoch: int, call: Optional[Call] = None) -> Result:
         """Service checks 1–10 for the hex records of one call, with ``epoch`` the current epoch. Records the notes
-        as spent when every check passes (and the passing ones when check 10 fails)."""
+        as spent when every check passes (and the passing ones when check 10 fails). A call without notes is unpaid,
+        not refused: ``402`` with the price and no ``Sharenote-Error``."""
         header = self._header(epoch, self.epochs.until(epoch))
-        size = DEFAULT_SIZE if self.size is None else self.size
+        if not notes:
+            return Result(402, headers={PRICE_HEADER: header.format()})  # unpaid: the price, no Sharenote-Error
+        size = self.size
         if len(notes) > self.max_notes:
             return self._refuse(Refusal.COUNT, 1, header)
         if any(len(h) > 2 * size for h in notes):
@@ -530,7 +560,7 @@ def mcp_payment_required(origin: str, header: PriceHeader, error: Optional[Refus
     prices = []
     for p in header.prices:
         d: dict[str, Any] = {"g": p.g, "z": str(p.z), "epoch": t.epoch, "until": t.until, "period": t.period, "max": t.max}
-        if t.size is not None:
+        if t.size != DEFAULT_SIZE:
             d["size"] = t.size
         prices.append(d)
     data: dict[str, Any] = {"origin": origin, "prices": prices}

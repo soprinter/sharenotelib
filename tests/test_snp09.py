@@ -66,6 +66,11 @@ def test_payments_vector_in_order():
         "g=sha256d;z=12z00;epoch=4294967296;until=1;period=3600;max=16",
         "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;size=255",
         "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;keyed=yes",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;keyed=0",  # keyed is only 1
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;keyed=2",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;session=0",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;size=256,g=scrypt;z=8z00;epoch=7;until=1;period=3600;max=16;size=512",
+        "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16,g=scrypt;z=8z00;epoch=7;until=1;period=3600;max=16;session=60",
         "g=sha256d;z=12Z00;epoch=7;until=1;period=3600;max=16",
         "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;max=17",
         "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;bare",
@@ -90,8 +95,21 @@ def test_price_header_http_list_rules():
     assert h.terms.record_size == 2048 and Terms(1, 1, 1, 16).record_size == 256
 
 
+def test_service_fields_compared_after_defaults():
+    h = PriceHeader.parse("g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16,g=scrypt;z=8z00;epoch=7;until=1;period=3600;max=16;size=256")
+    assert h.terms.size == 256 and len(h.prices) == 2
+    # the formatter sends size exactly when it is not 256
+    assert "size" not in h.format() and PriceHeader.parse(h.format()) == h
+    big = PriceHeader.parse("g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;size=4096")
+    assert big.format() == "g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;size=4096"
+    assert "size" not in snp09.mcp_payment_required(ORIGIN, h)["data"]["prices"][0]
+    assert snp09.mcp_payment_required(ORIGIN, big)["data"]["prices"][0]["size"] == 4096
+    # unknown keys are ignored, even repeated
+    assert PriceHeader.parse("g=sha256d;z=12z00;epoch=7;until=1;period=3600;max=16;x=1;x=2").terms == h.terms
+
+
 def test_terms_rules():
-    for kw in (dict(until=-1), dict(session=-1)):
+    for kw in (dict(until=-1), dict(session=-1), dict(session=0), dict(size=255)):
         with pytest.raises(PriceError):
             Terms(**{**dict(epoch=1, until=1, period=1, max=16), **kw})
     with pytest.raises(PriceError):
@@ -110,6 +128,17 @@ def test_terms_rules():
         ("https://api.example:8443", "https://api.example:8443"),
         ("http://api.example:80", "http://api.example"),
         ("https://bücher.example", "https://xn--bcher-kva.example"),
+        # UTS #46 non-transitional — every SDK maps these identically
+        ("https://bücher.example/", "https://xn--bcher-kva.example"),
+        ("https://BÜCHER.Example", "https://xn--bcher-kva.example"),
+        ("https://faß.de", "https://xn--fa-hia.de"),
+        ("https://例え.テスト", "https://xn--r8jz45g.xn--zckzah"),
+        ("https://ПРИМЕР.рф:8443", "https://xn--e1afmkfd.xn--p1ai:8443"),
+        ("https://a．example", "https://a.example"),
+        ("https://ﬁ.example", "https://fi.example"),
+        ("https://xn--bcher-kva.example", "https://xn--bcher-kva.example"),
+        ("http://127.0.0.1:8080/x", "http://127.0.0.1:8080"),
+        ("http://[::1]:80/", "http://[::1]"),
     ],
 )
 def test_serialize_origin(url, origin):
@@ -117,7 +146,8 @@ def test_serialize_origin(url, origin):
 
 
 def test_origin_and_binding_errors():
-    for bad in ("ftp://a.example", "https://"):
+    for bad in ("ftp://a.example", "https://", "/relative", "https://xn--zz.example", "https://a\u200db.example",
+                "https://a:port"):
         with pytest.raises(snp09.SharenoteError):
             snp09.serialize_origin(bad)
     with pytest.raises(ValueError):
@@ -327,3 +357,11 @@ def test_price_header_fuzz(s):
     except PriceError:
         return
     assert PriceHeader.parse(h.format()) == h
+
+
+def test_check_without_notes_is_unpaid():
+    svc = service()
+    res = svc.check([], 7)
+    assert res.status == 402 and res.error is None and res.check is None
+    assert snp09.ERROR_HEADER not in res.headers and snp09.PRICE_HEADER in res.headers
+

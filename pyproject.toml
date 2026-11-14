@@ -12,7 +12,8 @@ authors = [
 ]
 license = { text = "CC0-1.0" }
 requires-python = ">=3.10"
-dependencies = []
+# idna: SNP-09 origins map hosts to A-labels by UTS #46 (the stdlib codec is IDNA 2003).
+dependencies = ["idna>=3.7"]
 keywords = ["sharenote", "proof-of-work", "proof-of-energy", "nostr", "merged-mining", "sdk"]
 classifiers = [
   "Programming Language :: Python :: 3",
