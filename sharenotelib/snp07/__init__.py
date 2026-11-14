@@ -4,6 +4,10 @@
 * :func:`check_template` — client checks 1–4, naming the first :class:`TemplateCheck` that fails.
 * :func:`build_job` → :class:`Job` — z-chain header, commitment, coinbase and merkle root for one identity, Z-bit
   and binding; ``Job.header`` / ``Job.note`` / ``Job.is_block``.
+* :func:`max_zbit_for_bits` / :func:`clamp_zbit` — the client mines at a Z-bit whose target is at least the parent
+  target, so every block is also a share.
+* :func:`check_time` — the header time rolls from the template's ``time`` up to ``time`` + 600 s;
+  :func:`check_submission` — the NSP's check of a ``BlockSubmission`` note, which accepts that range.
 * :func:`call_metadata` — the NIP-98 ``authorization`` metadata of a call; :class:`TipTracker` follows
   ``ChainEvents``.
 
@@ -21,7 +25,7 @@ from typing import Any, Mapping, Optional
 from .. import snp02
 from ..errors import SharenoteError
 from ..nostr import authorization_header, http_auth_event
-from ..snp01 import Record, ZBit
+from ..snp01 import Note, Record, ZBit
 from ..snp02 import MARKER, Commitment, Proof, parse_coinbase
 from ..snp03 import Nsp
 
@@ -40,6 +44,17 @@ __all__ = [
     "ChainEvent",
     "TemplateCheck",
     "TemplateRejected",
+    "MAX_TIME_ROLL",
+    "BitsTargetError",
+    "TimeRollError",
+    "MarkerError",
+    "AuxRootMarkerError",
+    "ExtranonceMarkerError",
+    "SubmissionRejected",
+    "max_zbit_for_bits",
+    "clamp_zbit",
+    "check_time",
+    "check_submission",
     "assemble_coinbase",
     "check_template",
     "Job",
@@ -51,6 +66,7 @@ __all__ = [
 SERVICE = "snp07.v1.Templates"
 COMMITMENT_SIZE = 44
 MIN_EXTRANONCE, MAX_EXTRANONCE = 4, 16
+MAX_TIME_ROLL = 600  # seconds past the template's time a client may roll the header time
 
 
 # ------------------------------------------------------------------------------------------------ message types
@@ -162,6 +178,85 @@ class TemplateRejected(SharenoteError):
         self.reason = reason
 
 
+class BitsTargetError(SharenoteError):
+    """Compact bits whose target no Z-bit's target reaches: zero, negative, or above T(1z00) = 2^255."""
+
+
+class TimeRollError(SharenoteError):
+    """A header time outside the template's rolling range, ``time`` to ``time`` + 600 s."""
+
+
+class MarkerError(SharenoteError):
+    """A job input that puts a second FA BE 6D 6D in the coinbase: a note mined on it would fail SNP-02
+    §Verification."""
+
+
+class AuxRootMarkerError(MarkerError):
+    """The aux root puts a second marker in the coinbase; another binding (or Z-bit) gives another root."""
+
+
+class ExtranonceMarkerError(MarkerError):
+    """The extra-nonce puts a second marker in the coinbase; skip that extra-nonce."""
+
+
+class SubmissionRejected(SharenoteError):
+    """A ``BlockSubmission`` note the NSP refuses (``INVALID_ARGUMENT``)."""
+
+
+_MAX_ZBIT = ZBit(255, 99)
+
+
+def max_zbit_for_bits(bits: int) -> ZBit:
+    """The largest Z-bit whose target is at least the parent target of compact ``bits`` — the client rule of
+    SNP-07 §Blocks: a client mines at a Z-bit whose target is at least the parent target, so every block is also a
+    share (``1z00`` on regtest, bits ``0x207fffff``). Raises :class:`BitsTargetError` when no Z-bit reaches it.
+    Clamp a wanted Z-bit with :func:`clamp_zbit` before building the job."""
+    t = snp02.bits_to_target(bits)
+    if t <= 0:
+        raise BitsTargetError("bits encode no positive target")
+    z = 256 - t.bit_length() + (1 if t & (t - 1) == 0 else 0)  # T(z, 0) = 2^(256 - z)
+    if z < 1:
+        raise BitsTargetError("the parent target is above T(1z00) = 2^255")
+    if z > 255:
+        return _MAX_ZBIT
+    return ZBit(z, max(c for c in range(100) if ZBit(z, c).target >= t))
+
+
+def clamp_zbit(z: ZBit, bits: int) -> ZBit:
+    """``z`` when its target is at least the parent target of ``bits``, else :func:`max_zbit_for_bits`: the Z-bit to
+    mine at for a wanted ``z``."""
+    m = max_zbit_for_bits(bits)
+    return m if z > m else z
+
+
+def check_time(t: Template, time: int) -> None:
+    """A header time must lie in the template's rolling range, ``time`` to ``time`` + :data:`MAX_TIME_ROLL`: a client
+    rolls only within it, and an NSP accepts every block within it. Raises :class:`TimeRollError`."""
+    if not t.time <= time <= t.time + MAX_TIME_ROLL:
+        raise TimeRollError("header time outside the template's rolling range (time to time + 600 s)")
+
+
+def check_submission(t: Template, note: bytes) -> Note:
+    """The NSP's check of a ``BlockSubmission`` note for the template ``t`` it names (SNP-07 §Blocks): the note
+    verifies as a merged note, its header clears ``t.bits``, and its header time lies in ``t``'s rolling range, where
+    the NSP MUST accept a block. Raises :class:`SubmissionRejected`; an unknown or expired template is the caller's
+    lookup."""
+    out = snp02.verify(note)
+    if not out.ok:
+        raise SubmissionRejected(f"the note does not verify: {out.reason}")
+    n = out.note
+    if n.record.algorithm not in snp02.AUX_ALGORITHMS:
+        raise SubmissionRejected(f"not a merged note ({n.record.algorithm})")
+    header = Proof.unpack(n.record.nonce).header
+    if int.from_bytes(n.h, "big") > snp02.bits_to_target(t.bits) or snp02.bits_to_target(t.bits) <= 0:
+        raise SubmissionRejected("the header does not clear bits")
+    try:
+        check_time(t, struct.unpack_from("<I", header, 68)[0])
+    except TimeRollError as e:
+        raise SubmissionRejected(str(e)) from None
+    return n
+
+
 def assemble_coinbase(t: Template, commitment: bytes, extranonce: bytes) -> bytes:
     """``coinbase_head ‖ commitment ‖ coinbase_middle ‖ extranonce ‖ coinbase_tail``."""
     if len(commitment) != COMMITMENT_SIZE or len(extranonce) != t.extranonce_size:
@@ -238,11 +333,15 @@ class Job:
     merkle_root: bytes
 
     def header(self, nonce: int, time: Optional[int] = None, version: Optional[int] = None) -> bytes:
-        """An 80-byte parent header; ``version`` may differ from the template's only in ``version_mask`` bits."""
+        """An 80-byte parent header; ``version`` may differ from the template's only in ``version_mask`` bits, and
+        ``time`` (the template's by default) may roll from the template's time up to time + 600 s
+        (:class:`TimeRollError` outside)."""
         t = self.template
         v = t.version if version is None else version
         if (v ^ t.version) & ~t.version_mask & 0xFFFFFFFF:
             raise ValueError("version rolls bits outside version_mask")
+        if time is not None:
+            check_time(t, time)
         return struct.pack("<i", v) + t.prev_block + self.merkle_root + struct.pack(
             "<III", t.time if time is None else time, t.bits, nonce
         )
@@ -271,16 +370,22 @@ class Job:
 
 def build_job(t: Template, identity: bytes, zbit: ZBit, binding: bytes, algorithm: str, extranonce: bytes) -> Job:
     """Build the z-chain header, climb ``aux_branch`` with ``slot`` to the root, write the commitment, assemble the
-    coinbase with ``extranonce`` and get the merkle root (SNP-07 §Building a job)."""
+    coinbase with ``extranonce`` and get the merkle root (SNP-07 §Building a job). ``t`` must have passed
+    :func:`check_template`. Raises :class:`AuxRootMarkerError` or :class:`ExtranonceMarkerError` when the root or
+    the extra-nonce puts a second FA BE 6D 6D in the coinbase."""
     if algorithm not in snp02.AUX_ALGORITHMS:
         raise ValueError("a job is mined in an -aux algorithm")
     rec = Record(algorithm, identity, zbit, binding)
     zh = snp02.zchain_hash(rec)
     root = snp02.branch_root(zh, t.aux_branch, t.slot)
     commitment = Commitment(root, t.tree_size, t.merkle_nonce).encode()
+    # A marker overlapping the root starts after the commitment marker's first byte and ends before the root's end + 3.
+    if MARKER in (commitment + t.coinbase_middle)[1 : 4 + 32 + 3]:
+        raise AuxRootMarkerError("the aux root puts a second FA BE 6D 6D in the coinbase")
     cb = assemble_coinbase(t, commitment, extranonce)
-    if parse_coinbase(cb).first_script.count(MARKER) != 1:
-        raise ValueError("this extra-nonce or root repeats FA BE 6D 6D; choose another extra-nonce")
+    at = len(t.coinbase_head) + COMMITMENT_SIZE + len(t.coinbase_middle)
+    if MARKER in cb[max(at - 3, 0) : at + len(extranonce) + 3]:
+        raise ExtranonceMarkerError("the extra-nonce puts a second FA BE 6D 6D in the coinbase")
     mr = snp02.branch_root(hashlib.sha256(hashlib.sha256(cb).digest()).digest(), t.coinbase_branch, 0)
     return Job(t, rec, zh, root, commitment, extranonce, cb, mr)
 

@@ -249,3 +249,135 @@ def test_grpc_end_to_end():
             assert res.accepted
     finally:
         server.stop(None)
+
+
+# ------------------------------------------------------------------------------------------------ batch 4: Z-bit, time, markers
+
+
+@pytest.mark.parametrize(
+    "bits,want",
+    [
+        (0x207FFFFF, "1z00"),  # regtest
+        (0x1D00FFFF, "32z00"),  # difficulty 1
+        (0x17034219, "78z29"),  # mainnet-like
+        (0x1903A30C, "62z13"),
+        (0x20008000, "9z00"),  # a power of two: T(9z00) = 2^247 exactly
+        (0x21008000, "1z00"),  # 2^255 = T(1z00)
+        (0x01010000, "255z99"),  # target 1: every Z-bit reaches it
+    ],
+)
+def test_max_zbit_for_bits(bits, want):
+    got = snp07.max_zbit_for_bits(bits)
+    assert str(got) == want
+    target = snp02.bits_to_target(bits)
+    assert got.target >= target
+    if got != ZBit(255, 99):
+        nxt = ZBit(got.z + 1, 0) if got.cc == 99 else ZBit(got.z, got.cc + 1)
+        assert nxt.target < target
+
+
+@pytest.mark.parametrize("bits", [0, 0x1D80FFFF, 0x2100FFFF, 0x21010000, 0xFF7FFFFF])
+def test_max_zbit_unreachable(bits):
+    with pytest.raises(snp07.BitsTargetError):
+        snp07.max_zbit_for_bits(bits)
+    with pytest.raises(snp07.BitsTargetError):
+        snp07.clamp_zbit(ZBit(1), bits)
+
+
+def test_clamp_zbit():
+    assert str(snp07.clamp_zbit(ZBit(20), 0x207FFFFF)) == "1z00"
+    assert str(snp07.clamp_zbit(ZBit(1), 0x207FFFFF)) == "1z00"
+    assert snp07.clamp_zbit(ZBit(20), 0x17034219) == ZBit(20)
+    assert str(snp07.clamp_zbit(ZBit(33), 0x1D00FFFF)) == "32z00"
+    assert snp07.clamp_zbit(ZBit(31, 50), 0x1D00FFFF) == ZBit(31, 50)
+
+
+@pytest.mark.parametrize("d,ok", [(-1, False), (0, True), (1, True), (599, True), (600, True), (601, False)])
+def test_time_rolling(d, ok):
+    t = dataclasses.replace(T, bits=0x207FFFFF)  # every share is a block
+    time = t.time + d
+    job = snp07.build_job(t, pk(ALICE), ZBit(1), b"", "sha256d-aux", bytes(t.extranonce_size))
+    if ok:
+        snp07.check_time(t, time)
+        hdr = job.header(7, time=time)
+        assert int.from_bytes(hdr[68:72], "little") == time
+    else:
+        with pytest.raises(snp07.TimeRollError):
+            snp07.check_time(t, time)
+        with pytest.raises(snp07.TimeRollError):
+            job.header(7, time=time)
+    # the NSP accepts a block at every time in the range and refuses one outside it
+    base = job.header(0)
+    hdr = next(h for h in (base[:68] + time.to_bytes(4, "little") + base[72:76] + n.to_bytes(4, "little") for n in range(10_000)) if job.is_share(h))
+    note = snp02.merged_note(job.record, job.proof(hdr)).encode()
+    if ok:
+        assert snp07.check_submission(t, note).raw == note
+    else:
+        with pytest.raises(snp07.SubmissionRejected):
+            snp07.check_submission(t, note)
+
+
+def test_time_rolling_edges():
+    assert snp07.MAX_TIME_ROLL == 600
+    end = dataclasses.replace(T, time=0xFFFFFF00)
+    snp07.check_time(end, 0xFFFFFFFF)
+    with pytest.raises(snp07.TimeRollError):
+        snp07.check_time(end, 0xFFFFFEFF)
+    job = snp07.build_job(T, pk(ALICE), ZBit(1), b"", "sha256d-aux", bytes(T.extranonce_size))
+    assert job.header(0)[68:72] == T.time.to_bytes(4, "little")  # the template's time by default
+
+
+def test_check_submission_refusals():
+    with pytest.raises(snp07.SubmissionRejected):
+        snp07.check_submission(T, b"junk")
+    # a merged note whose header does not clear bits
+    hard = dataclasses.replace(T, bits=0x1D00FFFF)
+    job = snp07.build_job(hard, pk(ALICE), ZBit(1), b"", "sha256d-aux", bytes(T.extranonce_size))
+    hdr = next(job.header(n) for n in range(10_000) if job.is_share(job.header(n)))
+    with pytest.raises(snp07.SubmissionRejected):
+        snp07.check_submission(hard, job.note(hdr).encode())
+    # a plain (not merged) note
+    from sharenotelib import snp01
+    from sharenotelib.snp01 import Record
+
+    plain = snp01.mine(Record("sha256d", pk(ALICE), ZBit(1))).encode()
+    with pytest.raises(snp07.SubmissionRejected):
+        snp07.check_submission(dataclasses.replace(T, bits=0x207FFFFF), plain)
+    # the vector note is a block on its template
+    assert snp07.check_submission(T, H(V["note"]["record"])).h.hex() == V["note"]["H"]
+
+
+def test_extranonce_markers():
+    n = T.extranonce_size
+    args = (pk(ALICE), ZBit(1), b"", "sha256d-aux")
+    for x in (snp02.MARKER + bytes(n - 4), bytes(n - 4) + snp02.MARKER, bytes(2) + snp02.MARKER + bytes(n - 6)):
+        with pytest.raises(snp07.ExtranonceMarkerError):
+            snp07.build_job(T, *args, x)
+    snp07.build_job(T, *args, bytes(n - 3) + H("fabe6d"))  # three marker bytes are no marker
+    edge = dataclasses.replace(T, coinbase_tail=H("6d6d") + T.coinbase_tail)
+    with pytest.raises(snp07.ExtranonceMarkerError):
+        snp07.build_job(edge, *args, bytes(n - 2) + H("fabe"))
+    edge = dataclasses.replace(T, coinbase_middle=T.coinbase_middle + H("fabe"))
+    with pytest.raises(snp07.ExtranonceMarkerError):
+        snp07.build_job(edge, *args, H("6d6d") + bytes(n - 2))
+    assert issubclass(snp07.ExtranonceMarkerError, snp07.MarkerError) and issubclass(snp07.MarkerError, ValueError)
+
+
+@pytest.mark.parametrize("at,piece,refused,tree", [
+    (0, snp02.MARKER, True, 1), (10, snp02.MARKER, True, 1), (28, snp02.MARKER, True, 1),
+    (29, H("fabe6d"), False, 1), (29, H("fabe6d"), True, 0x6D),
+])
+def test_aux_root_markers(monkeypatch, at, piece, refused, tree):
+    flat = dataclasses.replace(T, aux_branch=(), tree_size=tree, slot=0)  # the root is the z-chain hash
+    committed = bytearray(32)
+    committed[at : at + len(piece)] = piece
+    root = bytes(committed)
+    if snp02.Commitment(root, 1, 0).encode()[4:36] != root:  # the commitment carries the root byte-reversed
+        root = root[::-1]
+    monkeypatch.setattr(snp07.snp02, "zchain_hash", lambda rec: root)
+    args = (flat, pk(ALICE), ZBit(1), b"", "sha256d-aux", bytes(T.extranonce_size))
+    if refused:
+        with pytest.raises(snp07.AuxRootMarkerError):
+            snp07.build_job(*args)
+    else:
+        snp07.build_job(*args)
