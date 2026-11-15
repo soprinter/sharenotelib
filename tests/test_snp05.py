@@ -306,7 +306,8 @@ def test_hrp_amounts(hrp, network, msat):
 def test_full_invoice_and_checksum():
     inv = bech32_encode("lnbc2220n", [1, 2, 3, 4, 5, 6, 7, 8])
     assert snp05.invoice_hrp(inv) == "lnbc2220n" and snp05.invoice_amount_msat(inv) == 222000
-    assert snp05.invoice_amount_msat("lightning:" + inv.upper()) == 222000
+    assert snp05.invoice_amount_msat(inv.upper()) == 222000
+    assert snp05.invoice_amount_msat("lightning:" + inv) is None  # a URI, not a BOLT11 invoice (as go and js)
     broken = inv[:-1] + ("q" if inv[-1] != "q" else "p")
     assert snp05.invoice_hrp(broken) is None and snp05.invoice_amount_msat(broken) is None
     for bad in ("", "lnbc", "Lnbc1qqqqqqqq", "lnbc1b" + "q" * 6, "1qqqqqqq"):

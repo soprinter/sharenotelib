@@ -44,6 +44,9 @@ in go-sharenote and sharenotejs.
 - `snp03.Provider`: `max` at most $2^{53}-1$ (R1-A-01); two `g` tags for one algorithm make the announcement invalid,
   and `largest` no longer picks the larger (R1-A-02).
 - `snp04.Offer`: `closes` at most $2^{53}-1$ (R1-A-03).
+- `snp05.invoice_hrp`, `invoice_amount_msat` and `invoice_expiry` no longer accept a `lightning:` prefix: a URI is
+  not a BOLT11 invoice, and go and js already refused it (found by parity; a destination reply or a quote carrying
+  one is not paid).
 - `snp06`: an order with more than 8 `relay` tags is refused `invalid-relays` (R1-A-10); one expiring more than the
   service's horizon after it arrives is refused `over-limit` (R1-A-06); a refused order is forgotten at its
   expiration or 10 minutes after its refusal, whichever first. `Provider` needs `quote_ttl` of at least 1, and

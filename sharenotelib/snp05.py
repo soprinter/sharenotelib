@@ -414,9 +414,8 @@ def bech32_decode(s: str) -> Optional[tuple[str, list[int]]]:
 
 
 def invoice_hrp(invoice: str) -> Optional[str]:
-    """The human-readable part of a BOLT11 invoice with a valid bech32 checksum (``lightning:`` prefix allowed)."""
-    s = invoice[10:] if invoice.lower().startswith("lightning:") else invoice
-    d = bech32_decode(s)
+    """The human-readable part of a BOLT11 invoice with a valid bech32 checksum; a ``lightning:`` URI is not one."""
+    d = bech32_decode(invoice)
     return d[0] if d else None
 
 
@@ -454,8 +453,7 @@ def invoice_expiry(invoice: str) -> Optional[int]:
     field, 3600 seconds without one. None when it is not in form: no valid bech32 checksum (all lower or all upper
     case), a data part shorter than the timestamp and the 104-word signature, or a tagged field overrunning the
     signature. The signature itself is the wallet's to check."""
-    s = invoice[10:] if invoice.lower().startswith("lightning:") else invoice
-    d = bech32_decode(s)
+    d = bech32_decode(invoice)
     if d is None:
         return None
     w = d[1]

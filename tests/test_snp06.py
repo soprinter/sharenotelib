@@ -188,7 +188,7 @@ def test_invoice_expiry_forms():
     assert snp06.snp05.invoice_expiry(bolt11(x=None)) == NOW + 3600
     assert snp06.snp05.invoice_expiry(bolt11(x=2**40)) == NOW + 2**40
     assert snp06.snp05.invoice_expiry(bolt11().upper()) == NOW + 600
-    assert snp06.snp05.invoice_expiry("lightning:" + bolt11()) == NOW + 600
+    assert snp06.snp05.invoice_expiry("lightning:" + bolt11()) is None  # a URI, not a BOLT11 invoice (as go and js)
     for bad in ("", "lnbc", "lnbc1qqqqqq", bolt11()[:-1] + "q", bolt11()[:4].upper() + bolt11()[4:]):
         assert snp06.snp05.invoice_expiry(bad) is None, bad
 
