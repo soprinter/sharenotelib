@@ -6,6 +6,45 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.4.0] - 2026-11-15
+
+Follows snps R3, the spec track (`r3-spec`: SNP-03 Pay and SNP-04 offer relay lists at most 8; SNP-08 no queue
+bound set is unbounded; new vector sections `snp01` `one_algorithm`, `snp07` `share_targets` and `headers`,
+`snp08` `queue_bounds`; `snp06` quotes each with its order). **Breaking**: `snp06.Customer` and `check_quote` raise
+`TermsVersionError` for terms without the order's version and address (use `Terms.of`); `snp08.Rig(max_queue=0)`
+is no bound (it refused every ask); Pay announcements and offers with more than 8 relays are not valid.
+
+### Added
+
+- `snp03.MAX_RELAYS` (8) and `snp03.check_relays(relays)`: the relay bound of a Pay announcement, an offer and an
+  order — at most 8, each `wss://`; raises `AnnouncementError`. A list past it is refused, never truncated
+  (R3-A-03).
+- `snp04.Rule.MAX_RELAYS` ("at most 8 relays"), checked after `Rule.RELAY` (R3-A-03).
+- `snp06.Terms.version` and `address`, set by `Terms.of`; `Terms.for_order(order)` and `TermsVersionError`
+  (R3-A-09).
+- `snp07.share_target(z, bits)`, `Job.share_target` and `snp07.classify_header(h, z, bits)` (`HeaderOutcome`:
+  `share`, `block`, `submit`): a job's share target is the easier of T(z) and the parent target, and every header
+  that clears `bits` is submitted, share or not (R3-A-16).
+- `snp07.Job.merged(header)`: the merged record for any header of the job.
+
+### Changed
+
+- `snp03.Pay` refuses more than 8 relays; `snp04.Offer` more than 8 relays (`Rule.MAX_RELAYS`); `snp06.MAX_RELAYS`
+  is `snp03.MAX_RELAYS` (R3-A-03).
+- `snp06.Customer` and `snp06.check_quote` raise `TermsVersionError` for terms that are not those of the
+  announcement version the order names (its `e` and `a`), before any other check (R3-A-09).
+- `snp08.Rig`: `max_queue` None, 0 or less is no bound, as SNP-08 §Queue now says and as go-sharenote and
+  sharenotejs do (R3-A-15).
+
+### Fixed
+
+- `snp07.Job.submission(header)` submits every header that clears `bits`, a block that is no share included
+  (SNP-07 §Blocks: the client MUST submit it); it raised for a header that clears `bits` but not T(z), so a job at
+  an ask's or order's `z` above the parent's lost its blocks (R3-A-16). `Job.is_block`'s doc no longer calls a
+  block a share.
+- `vectors_cli` covers `snp01` `one_algorithm`, `snp07` `share_targets`, `headers` and `job.share_target`, `snp08`
+  `queue_bounds`, and takes each `snp06` quote's own `order`.
+
 ## [6.3.0] - 2026-11-15
 
 Follows snps R2 part A (`r2-spec`: SNP-07 blocks whatever the Z-bit, template ids unique per NSP, a block sent

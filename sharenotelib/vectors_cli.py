@@ -85,8 +85,21 @@ def snp01_file(v: Mapping[str, Any]) -> Obj:
     for c in v["split"]:
         rs = [snp01.Recipient(ZBit.parse(s).weight, i) for i, s in enumerate(c["notes"])]
         split.append({"shares": snp01.split(c["reward"], rs)})
+    one_algorithm = []
+    for c in v.get("one_algorithm", []):
+        # the notes verified and summed in order in the first note's algorithm: a note in another is mixed-algorithms
+        tally = snp01.Tally()
+        try:
+            for n in c["notes"]:
+                out = snp01.verify(bytes.fromhex(n))
+                if out.note is None:
+                    raise SharenoteError(f"{c['case']}: a note that does not verify")
+                tally.add(out.note)
+            one_algorithm.append({"case": c["case"], "weight": str(tally.weight), "error": None})
+        except snp01.MixedAlgorithms:
+            one_algorithm.append({"case": c["case"], "weight": None, "error": "mixed-algorithms"})
     return {"zbits": zbits, "readback": readback, "adding": adding, "records": records,
-            "worked_example": {"verdict": vd, "H": h}, "events": events, "split": split}
+            "worked_example": {"verdict": vd, "H": h}, "events": events, "split": split, "one_algorithm": one_algorithm}
 
 
 # ------------------------------------------------------------------------------------------------ snp02
@@ -397,7 +410,8 @@ def snp06_file(v: Mapping[str, Any]) -> Obj:
     quotes = []
     for c in v["quotes"]:
         t = _terms(c["announcement"])
-        res = _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), o, t, c["now"], c["margin"], c["network"], c["paid_before"]))
+        qo = snp06.Order.from_rumor(_rumor(c["order"]))
+        res = _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), qo, t, c["now"], c["margin"], c["network"], c["paid_before"]))
         quotes.append({"case": c["case"], **res})
     statuses = [{"case": c["case"], "valid": _status_valid(c["rumor"])} for c in v["statuses"]]
     cs = v["customer_script"]
@@ -483,9 +497,17 @@ def snp07_file(v: Mapping[str, Any]) -> Obj:
         "job": {"zchain_hash": job.zchain_hash.hex(), "aux_root": job.aux_root.hex(), "commitment": job.commitment.hex(),
                 "coinbase": job.coinbase.hex(), "merkle_root": job.merkle_root.hex(), "header": hdr.hex(), "note": note.hex(),
                 "verdict": out.verdict.value, "H": out.h.hex() if out.ok and out.h else None,
-                "is_block": out.ok and job.is_block(hdr)},
+                "is_block": out.ok and job.is_block(hdr), "share_target": format(job.share_target, "064x")},
         "nsp": _nsp_outcomes(v.get("nsp", {}).get("templates", {}), v.get("nsp", {}).get("submissions", [])),
+        "share_targets": [{"case": c["case"], "share_target": format(snp07.share_target(ZBit.parse(c["zbit"]), c["bits"]), "064x"),
+                           "block_target": format(snp02.bits_to_target(c["bits"]), "064x")} for c in v.get("share_targets", [])],
+        "headers": [_header_out(c) for c in v.get("headers", [])],
     }
+
+
+def _header_out(c: Mapping[str, Any]) -> Obj:
+    o = snp07.classify_header(bytes.fromhex(c["H"]), ZBit.parse(c["zbit"]), c["bits"])
+    return {"case": c["case"], "share": o.share, "block": o.block, "submit": o.submit}
 
 
 def _nsp_outcomes(templates: Mapping[str, Any], submissions: list) -> list:
@@ -535,7 +557,8 @@ def _status(s: snp08.Status) -> Obj:
 
 
 def _run_rig(rig_cfg: Mapping[str, Any], steps: list) -> list:
-    rig = snp08.Rig(rig_cfg["owners"], rig_cfg["algorithms"], ZBit.parse(rig_cfg["default_z"]), max_queue=rig_cfg["max_queue"])
+    # max_queue null: no bound
+    rig = snp08.Rig(rig_cfg["owners"], rig_cfg["algorithms"], ZBit.parse(rig_cfg["default_z"]), max_queue=rig_cfg.get("max_queue"))
     out = []
     for s in steps:
         i = s["input"]
@@ -587,7 +610,8 @@ def snp08_file(v: Mapping[str, Any]) -> Obj:
     return {"steps": _run_rig(v["rig"], v["steps"]),
             "ask_edges": [{"case": c["case"], "valid": _ask_valid(c["rumor"])} for c in v.get("ask_edges", [])],
             "report_requests": [{"case": c["case"], "answer": _request_answer(c["rumor"], c["now"])} for c in v.get("report_requests", [])],
-            "reports": [{"case": c["case"], "valid": _report_valid(c["rumor"])} for c in v.get("reports", [])]}
+            "reports": [{"case": c["case"], "valid": _report_valid(c["rumor"])} for c in v.get("reports", [])],
+            "queue_bounds": [{"case": c["case"], "steps": _run_rig(c["rig"], c["steps"])} for c in v.get("queue_bounds", [])]}
 
 
 # ------------------------------------------------------------------------------------------------ snp09
