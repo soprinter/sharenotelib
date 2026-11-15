@@ -4,6 +4,60 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [6.2.0] - 2026-11-15
+
+Follows snps R1 part A (`9c75ec2`): one number rule across the SNPs, the provider `horizon` and `over-limit`, the
+invoice expiry of a quote, equivocation over the cutoff, and caller-supplied stores for every stateful type.
+Stricter: some announcements, offers, asks, reports and caller proofs this SDK accepted before are now refused, as
+in go-sharenote and sharenotejs.
+
+### Added
+
+- `snp03.Provider.horizon` (`["horizon", <seconds>]`, 1 to $2^{53}-1$; `None` absent) and
+  `Provider.effective_horizon` (86400 when absent); `snp03.MAX_NUMBER`, `snp03.DEFAULT_HORIZON`.
+- `snp05.latest_cutoff(offer, receipts)`; `snp05.audit(..., cutoff_at=None)` audits against a given cutoff — the
+  latest of every receipt held; `snp05.equivocates(a, b, offer=None)` with the offer also compares the cutoffs
+  (R1-A-05); `snp05.invoice_expiry(invoice)`: a BOLT11 invoice's timestamp plus its first `x` (3600 without), or
+  `None` when not in form.
+- `snp06`: `Reason.OVER_LIMIT` (check 9; `busy` is check 10), `Terms.horizon`, `MAX_RELAYS` (8), `KEEP_REFUSED`
+  (600 s), `invoice_within(invoice, expiration)`, `Decision.quote_expiration` (set on the decision handed to the
+  invoice issuer), `Entry.forgettable(now)`.
+- Stores, each a `Protocol` with an in-process default; a new instance over the same store resumes exactly
+  (R1-A-12, R1-A-14, hashub M13.2/M13.3):
+  - `snp06.ProviderStore` (`load`, `save`, `delete`), `MemoryProviderStore`; `Provider(..., store=None)`.
+  - `snp06.CheckedStore` (`checked`, `add_checked`), `snp06.CustomerStore` (adds `phase`, `set_phase`),
+    `MemoryCustomerStore`, `CheckedNote`; `Delivery(..., store=None)`, `Customer(..., store=None)`. The received
+    keys stay the caller's `MutableSet`.
+  - `snp08.RigStore` (`load`, `save`, `delete`), `MemoryRigStore`, `RigEntry` (the rig's record of an ask, arrival
+    included); `Rig(..., store=None)` restores the running ask and the arrival order. Report requests are not kept.
+  - `snp09.SessionStore` (`seconds`, `issue`, `valid`): `Sessions` is its in-process implementation;
+    `Service(..., sessions=None)` takes any.
+- `snp08.parse_number`, `snp08.MAX_NUMBER`, `snp08.MAX_BINDING` (65535).
+- `vectors_cli`: `tag_edges` (snp03), `offer_edges` (snp04), `equivocation_pairs` (snp05), `provider_invoices`
+  (snp06), `ask_edges`, `report_requests`, `reports` (snp08), `keyed`, `sessions` (snp09); `extra.json` kinds
+  `offer`, `ask`, `receipt`, `caller_proof`, `report`.
+
+### Changed
+
+- `snp03.Provider`: `max` at most $2^{53}-1$ (R1-A-01); two `g` tags for one algorithm make the announcement invalid,
+  and `largest` no longer picks the larger (R1-A-02).
+- `snp04.Offer`: `closes` at most $2^{53}-1$ (R1-A-03).
+- `snp06`: an order with more than 8 `relay` tags is refused `invalid-relays` (R1-A-10); one expiring more than the
+  service's horizon after it arrives is refused `over-limit` (R1-A-06); a refused order is forgotten at its
+  expiration or 10 minutes after its refusal, whichever first. `Provider` needs `quote_ttl` of at least 1, and
+  raises `InvoiceError` (no quote, the order not held) for an invoice not in BOLT11 form or expiring after the
+  quote; `check_quote` refuses such an invoice with `invoice` (R1-A-11).
+- `snp08`: `priority` is a number, 0 to $2^{53}-1$ — no longer negative (R1-A-04); `b` at most 65535 bytes (R1-A-21);
+  a report request's `every` a number of at least 60, and an `e` tag makes it not a request; `Report.from_rumor`
+  checks every tag (one `e` of 64 hex, rates per algorithm, `workers`, `queue`, last shares and `part` as numbers,
+  `mining`, at most one `d`, `workers` equal to the worker tags or at least them in a part) (R1-A-16); a status
+  `queue` and `progress` notes follow the number rule.
+- `snp09.check_caller`: exactly one `sharenote` tag (R1-A-08).
+- `snp04.contributions` documents that the reward counts only the notes `counts_for_reward` keeps (R1-A-27).
+- Vectors: `tests/vectors` are snps `9c75ec2`'s.
+
 ## [6.1.0] - 2026-11-14
 
 Follows snps SNP-05's receipt `closed` and late notes (M10.6; `vectors/snp05.json` gains `relay_shown_at`, `cutoffs`
