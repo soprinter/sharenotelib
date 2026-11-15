@@ -315,10 +315,23 @@ def test_refused_first_version_is_final():
 
 
 def test_queue_full_is_not_kept():
-    r = rig(max_queue=0)
+    r = rig(max_queue=1)
+    assert states(r.receive(ask_rumor(d="b" * 64), NOW))[-1] == ("b", "running", None)
     assert states(r.receive(ask_rumor(), NOW)) == [("a", "refused", "queue-full")]
     r.max_queue = None
-    assert states(r.receive(ask_rumor(at=NOW + 1), NOW + 1))[-1] == ("a", "running", None)
+    assert states(r.receive(ask_rumor(at=NOW + 1), NOW + 1))[-1] == ("a", "queued", None)
+
+
+@pytest.mark.parametrize("c", V["queue_bounds"], ids=lambda c: c["case"])
+def test_r3_a_15_queue_bounds(c):
+    """R3-A-15: a rig with no queue bound set (None, or 0) takes every ask; one with a bound refuses past it with
+    queue-full (SNP-08 §Queue), as go and js."""
+    cfg = c["rig"]
+    for mq in ([cfg["max_queue"]] if cfg["max_queue"] is not None else [None, 0, -1]):
+        r = Rig(cfg["owners"], cfg["algorithms"], ZBit.parse(cfg["default_z"]), max_queue=mq)
+        for step in c["steps"]:
+            got = r.receive(_rumor(step["input"]["rumor"]), step["input"]["now"])
+            assert [g.to_dict() for g in got] == step["expect"], (mq, step["case"])
 
 
 def test_expired_asks_end_before_a_message():

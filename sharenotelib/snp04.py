@@ -17,7 +17,7 @@ from . import snp01, snp02
 from .errors import SharenoteError
 from .nostr import Event, is_hex64, sign_event, verify_event
 from .snp01 import Note, Outcome, Recipient, Registry, Tally, ZBit
-from .snp03 import is_decimal, is_relay_url
+from .snp03 import MAX_RELAYS, is_decimal, is_relay_url
 
 __all__ = [
     "OFFER_KIND",
@@ -53,6 +53,7 @@ class Rule(str, Enum):
     ONE_G = "exactly one g"
     ONE_Z = "exactly one z"
     RELAY = "at least one relay"
+    MAX_RELAYS = "at most 8 relays"
     ONE_REWARD = "at most one reward"
     ONE_CLOSES = "at most one closes"
     ONE_TARGET = "at most one target"
@@ -118,6 +119,8 @@ class Offer:
             raise InvalidOffer(Rule.WELL_FORMED, "z is a Z-bit")
         if not self.relays:
             raise InvalidOffer(Rule.RELAY)
+        if len(self.relays) > MAX_RELAYS:
+            raise InvalidOffer(Rule.MAX_RELAYS)
         if not all(is_relay_url(r) for r in self.relays):
             raise InvalidOffer(Rule.WELL_FORMED, "relay is a wss:// URL")
         if self.closes is not None and (not isinstance(self.closes, int) or not 0 <= self.closes <= MAX_CLOSES):
@@ -163,6 +166,7 @@ class Offer:
             ("g", Rule.ONE_G, 1, 1),
             ("z", Rule.ONE_Z, 1, 1),
             ("relay", Rule.RELAY, 1, None),
+            ("relay", Rule.MAX_RELAYS, 0, MAX_RELAYS),
             ("reward", Rule.ONE_REWARD, 0, 1),
             ("closes", Rule.ONE_CLOSES, 0, 1),
             ("target", Rule.ONE_TARGET, 0, 1),

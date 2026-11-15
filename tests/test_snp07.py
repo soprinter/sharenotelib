@@ -163,11 +163,11 @@ def test_job_rules():
 def test_note_and_block_rules():
     j = V["job"]
     job = snp07.build_job(T, pk(ALICE), ZBit(30), H(j["binding"]), "scrypt-aux", H(j["extranonce"]))
-    hdr = job.header(0)
+    hdr = next(job.header(n) for n in range(1000) if not job.is_block(job.header(n)))
     with pytest.raises(ValueError):
         job.note(hdr)  # not a share at 30z00
     with pytest.raises(ValueError):
-        job.submission(hdr)
+        job.submission(hdr)  # nor a block
     # a new identity, Z-bit or binding needs no new template
     j2 = snp07.build_job(T, pk(ALICE), ZBit(1), b"", "scrypt-aux", H(j["extranonce"]))
     n = next(i for i in range(1000) if j2.is_share(j2.header(i)))
@@ -416,3 +416,27 @@ def test_overflowing_bits_clear_nothing():
     assert snp02.bits_to_target(0x2200FFFF) == 0
     with pytest.raises(snp07.SubmissionRejected):
         snp07.check_submission(dataclasses.replace(T, bits=0x2200FFFF), H(V["note"]["record"]))
+
+
+def test_r3_a_16_share_targets_and_headers():
+    """R3-A-16: a job's share target is the easier of T(z) and the parent target of bits; a client submits every
+    header that clears bits, a block that is no share included (SNP-07 §Blocks, :92)."""
+    assert V["share_targets"] and V["headers"]
+    for c in V["share_targets"]:
+        assert format(snp07.share_target(ZBit.parse(c["zbit"]), c["bits"]), "064x") == c["share_target"], c["case"]
+        assert format(snp02.bits_to_target(c["bits"]), "064x") == c["block_target"], c["case"]
+    for c in V["headers"]:
+        o = snp07.classify_header(H(c["H"]), ZBit.parse(c["zbit"]), c["bits"])
+        assert (o.share, o.block, o.submit) == (c["share"], c["block"], c["submit"]), c["case"]
+    j = V["job"]
+    job = snp07.build_job(T, H(j["identity"]), ZBit.parse(j["zbit"]), H(j["binding"]), j["algorithm"], H(j["extranonce"]))
+    assert format(job.share_target, "064x") == j["share_target"]
+    with pytest.raises(snp07.BitsTargetError):
+        snp07.share_target(ZBit(8), 0)
+    # a regtest job at 30z00: a header that clears bits but not T(z) is a block that is no share, and is submitted
+    job30 = snp07.build_job(T, pk(ALICE), ZBit(30), H(j["binding"]), "scrypt-aux", H(j["extranonce"]))
+    hdr = next(job30.header(n) for n in range(1000) if job30.is_block(job30.header(n)))
+    assert not job30.is_share(hdr)
+    sub = job30.submission(hdr)
+    b = snp07.check_submission(T, sub.note)
+    assert not b.share and b.note() is None

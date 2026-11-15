@@ -465,3 +465,18 @@ def test_split_independent_of_input_order(reward, rs):
     rev = list(reversed(recips))
     b = dict(zip([r.min_h for r in rev], snp01.split(reward, rev)))
     assert a == b
+
+
+def test_r3_a_14_one_algorithm():
+    """R3-A-14: notes summed in a Tally of the first note's algorithm; a note in another algorithm raises
+    MixedAlgorithms, never left out, and each proof counts once (SNP-01 §Adding notes)."""
+    assert V["one_algorithm"]
+    for c in V["one_algorithm"]:
+        notes = [snp01.verify(bytes.fromhex(n)).note for n in c["notes"]]
+        t = Tally()
+        try:
+            t.extend(notes)
+            got = (str(t.weight), None)
+        except snp01.MixedAlgorithms:
+            got = (None, "mixed-algorithms")
+        assert t.algorithm == c["algorithm"] and got == (c["weight"], c["error"]), c["case"]

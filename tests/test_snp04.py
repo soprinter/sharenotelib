@@ -1,4 +1,6 @@
 """SNP-04: offers, answering, events of a via kind, contributions and the split."""
+import dataclasses
+
 import pytest
 from hypothesis import given, settings, strategies as st
 
@@ -241,3 +243,17 @@ def test_offer_parser_fuzz(tags):
         assert isinstance(e.rule, Rule)
     else:
         assert Offer.from_event(o.to_event(ISSUER, NOW)) == o
+
+
+def test_r3_a_03_offer_relays():
+    """R3-A-03: an offer lists 1 to 8 relays; one with more breaks "at most 8 relays" (never truncated)."""
+    nine = next(c for c in V["invalid_offers"] if c["case"] == "9 relays")
+    with pytest.raises(InvalidOffer) as e:
+        Offer.from_event(Event.from_dict(nine["offer"]))
+    assert e.value.rule is Rule.MAX_RELAYS
+    eight = next(c for c in V["offer_edges"] if c["case"] == "8 relays, the most")
+    o = Offer.from_event(Event.from_dict(eight["offer"]))
+    assert len(o.relays) == 8
+    with pytest.raises(InvalidOffer) as e:
+        dataclasses.replace(o, relays=o.relays + ("wss://r8.example",))
+    assert e.value.rule is Rule.MAX_RELAYS

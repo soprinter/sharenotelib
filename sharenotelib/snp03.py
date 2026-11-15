@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Collection, Iterable, Optional, TypeVar, Union
+from typing import Collection, Iterable, Optional, Sequence, TypeVar, Union
 from urllib.parse import urlsplit
 
 from . import secp256k1, snp02
@@ -31,6 +31,8 @@ __all__ = [
     "AnnouncementError",
     "is_https_url",
     "is_relay_url",
+    "MAX_RELAYS",
+    "check_relays",
     "is_chain_id",
     "is_decimal",
     "is_lightning_destination",
@@ -105,6 +107,18 @@ def is_https_url(s: object) -> bool:
 def is_relay_url(s: object) -> bool:
     """A ``wss://`` URL with a host (``WSS://`` is not one)."""
     return _is_url(s, "wss")
+
+
+#: The most ``relay`` tags a pay announcement may carry; an SNP-04 offer and an SNP-06 order are bounded the same.
+MAX_RELAYS = 8
+
+
+def check_relays(relays: Sequence[str]) -> None:
+    """Check a relay list as a pay announcement's (and an SNP-04 offer's or SNP-06 order's) ``relay`` tags are
+    bounded: at most :data:`MAX_RELAYS`, each a ``wss://`` URL. Raises :class:`AnnouncementError`. An event whose list
+    breaks it is not valid: refuse it, never truncate the list."""
+    _check(len(relays) <= MAX_RELAYS, f"at most {MAX_RELAYS} relay tags")
+    _check(all(is_relay_url(r) for r in relays), "relay is a wss:// URL")
 
 
 def is_chain_id(s: object) -> bool:
@@ -420,7 +434,7 @@ class Pay:
             _check(all(x.method == "lightning" for x in self.destinations), "a lightning announcement pays over lightning only")
         if self.min is not None:
             _check(isinstance(self.min[0], int) and self.min[0] >= 0 and bool(self.min[1]), "min is an amount and a unit")
-        _check(all(is_relay_url(r) for r in self.relays), "relay is a wss:// URL")
+        check_relays(self.relays)
 
     @property
     def is_lightning(self) -> bool:

@@ -1529,6 +1529,606 @@
    ]
   }
  ],
+ "queue_bounds": [
+  {
+   "case": "no bound set: twelve asks, all taken",
+   "rig": {
+    "owners": {
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102": 1
+    },
+    "algorithms": [
+     "scrypt-aux"
+    ],
+    "default_z": "12z00",
+    "max_queue": null
+   },
+   "steps": [
+    {
+     "case": "ask 1",
+     "input": {
+      "kind": "ask",
+      "now": 1731000000,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000000,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000000"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000000",
+       "e": "9bf3449ffa25130b2e274aa19539021f57b500b4eaa5e70957de89759afcefe0",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 1
+      },
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000000",
+       "e": "9bf3449ffa25130b2e274aa19539021f57b500b4eaa5e70957de89759afcefe0",
+       "state": "running",
+       "g": "scrypt-aux",
+       "z": "12z00"
+      }
+     ]
+    },
+    {
+     "case": "ask 2",
+     "input": {
+      "kind": "ask",
+      "now": 1731000001,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000001,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000001"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000001",
+       "e": "d8bedeb041c0b84e6799f0d903d11f92ca172d350805d263c90a4d9ce042ab9b",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 2
+      }
+     ]
+    },
+    {
+     "case": "ask 3",
+     "input": {
+      "kind": "ask",
+      "now": 1731000002,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000002,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000002"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000002",
+       "e": "e21c5381b5c3cc5acf31545cfbd5e91c587852eb5842f9cab6e2827b5faa0668",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 3
+      }
+     ]
+    },
+    {
+     "case": "ask 4",
+     "input": {
+      "kind": "ask",
+      "now": 1731000003,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000003,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000003"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000003",
+       "e": "565e4ac82b08866e00309ccac01b22975d74e85c943ab404af6735ea8a4974ec",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 4
+      }
+     ]
+    },
+    {
+     "case": "ask 5",
+     "input": {
+      "kind": "ask",
+      "now": 1731000004,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000004,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000004"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000004",
+       "e": "edd8923dd3b8c76c31b41b174a018737c6442c9491b2624996b6d6428edcda99",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 5
+      }
+     ]
+    },
+    {
+     "case": "ask 6",
+     "input": {
+      "kind": "ask",
+      "now": 1731000005,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000005,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000005"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000005",
+       "e": "138c08c663b75f5d9c8743cf5181f685c81ca8d20c448f67b9ac10c4a1e37256",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 6
+      }
+     ]
+    },
+    {
+     "case": "ask 7",
+     "input": {
+      "kind": "ask",
+      "now": 1731000006,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000006,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000006"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000006",
+       "e": "e29f34d6b1bdb878fe20d8b2322865965eec3a7ce332aab0f3e1f8a24002b1c1",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 7
+      }
+     ]
+    },
+    {
+     "case": "ask 8",
+     "input": {
+      "kind": "ask",
+      "now": 1731000007,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000007,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000007"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000007",
+       "e": "21f1ea9b1521ac495db39aceeb08f8b691bc315042735264a719b3efa577790a",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 8
+      }
+     ]
+    },
+    {
+     "case": "ask 9",
+     "input": {
+      "kind": "ask",
+      "now": 1731000008,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000008,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000008"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000008",
+       "e": "9b6aab65bf89920a230fb7fe16f125dd82482aa4f1733b301ed0525ceddce902",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 9
+      }
+     ]
+    },
+    {
+     "case": "ask 10",
+     "input": {
+      "kind": "ask",
+      "now": 1731000009,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000009,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000009"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000009",
+       "e": "b6a5210530c7a7adb544af852f15b088e374413956dbbc5f3252878487afb614",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 10
+      }
+     ]
+    },
+    {
+     "case": "ask 11",
+     "input": {
+      "kind": "ask",
+      "now": 1731000010,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000010,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "000000000000000000000000000000000000000000000000000000000000000a"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "000000000000000000000000000000000000000000000000000000000000000a",
+       "e": "ae504c64d76bc04ae7256795ad3ce4fcb733ad02713d0633843431b9462daf95",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 11
+      }
+     ]
+    },
+    {
+     "case": "ask 12",
+     "input": {
+      "kind": "ask",
+      "now": 1731000011,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000011,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "000000000000000000000000000000000000000000000000000000000000000b"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "000000000000000000000000000000000000000000000000000000000000000b",
+       "e": "4a27a2d348a471b0dafe055e2c24a42acf6acf69957a9968a6b2bb62a63333ba",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 12
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "case": "a bound of 2: the third ask is refused queue-full",
+   "rig": {
+    "owners": {
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102": 1
+    },
+    "algorithms": [
+     "scrypt-aux"
+    ],
+    "default_z": "12z00",
+    "max_queue": 2
+   },
+   "steps": [
+    {
+     "case": "ask 1",
+     "input": {
+      "kind": "ask",
+      "now": 1731000000,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000000,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000000"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000000",
+       "e": "9bf3449ffa25130b2e274aa19539021f57b500b4eaa5e70957de89759afcefe0",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 1
+      },
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000000",
+       "e": "9bf3449ffa25130b2e274aa19539021f57b500b4eaa5e70957de89759afcefe0",
+       "state": "running",
+       "g": "scrypt-aux",
+       "z": "12z00"
+      }
+     ]
+    },
+    {
+     "case": "ask 2",
+     "input": {
+      "kind": "ask",
+      "now": 1731000001,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000001,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000001"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000001",
+       "e": "d8bedeb041c0b84e6799f0d903d11f92ca172d350805d263c90a4d9ce042ab9b",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 2
+      }
+     ]
+    },
+    {
+     "case": "ask 3",
+     "input": {
+      "kind": "ask",
+      "now": 1731000002,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000002,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "0000000000000000000000000000000000000000000000000000000000000002"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "0000000000000000000000000000000000000000000000000000000000000002",
+       "e": "e21c5381b5c3cc5acf31545cfbd5e91c587852eb5842f9cab6e2827b5faa0668",
+       "state": "refused",
+       "reason": "queue-full"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "queue_bounds_note": "rigs with and without a queue bound (max_queue: the most asks queued or running; null: no bound set, the queue is unbounded), each with its asks and the statuses after each, as in steps",
  "ask_edges": [
   {
    "case": "priority 0",

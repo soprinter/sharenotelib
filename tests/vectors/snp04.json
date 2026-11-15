@@ -186,6 +186,69 @@
    }
   },
   {
+   "rule": "at most 8 relays",
+   "case": "9 relays",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://r0.example"
+     ],
+     [
+      "relay",
+      "wss://r1.example"
+     ],
+     [
+      "relay",
+      "wss://r2.example"
+     ],
+     [
+      "relay",
+      "wss://r3.example"
+     ],
+     [
+      "relay",
+      "wss://r4.example"
+     ],
+     [
+      "relay",
+      "wss://r5.example"
+     ],
+     [
+      "relay",
+      "wss://r6.example"
+     ],
+     [
+      "relay",
+      "wss://r7.example"
+     ],
+     [
+      "relay",
+      "wss://r8.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "7cb4f31c26d90fe95a9f52d2cfac465f4a7688af99fd7543c45274a966958b21",
+    "sig": "78154434e51d0dbc70a4146dd7659f8c4740da1ca8675f815332c918e2211fe8fb540c283bff4b0b5ef2bbf4517da9551c7fbaf796c57f5bad9ae770557794a4"
+   }
+  },
+  {
    "rule": "at most one reward",
    "case": "two rewards",
    "offer": {
@@ -709,6 +772,65 @@
    "valid": false
   },
   {
+   "case": "8 relays, the most",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://r0.example"
+     ],
+     [
+      "relay",
+      "wss://r1.example"
+     ],
+     [
+      "relay",
+      "wss://r2.example"
+     ],
+     [
+      "relay",
+      "wss://r3.example"
+     ],
+     [
+      "relay",
+      "wss://r4.example"
+     ],
+     [
+      "relay",
+      "wss://r5.example"
+     ],
+     [
+      "relay",
+      "wss://r6.example"
+     ],
+     [
+      "relay",
+      "wss://r7.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "8bd53ec6735389ac42e6558afe9e05257282d0efc87549f808413fd259e730e4",
+    "sig": "2cc6b3fe0f1bdf5c8225dcea5c22b123cda24d7e6c8d347a5cf28655bbb179cacf3d574b1050d1d58de079a68eb913caa0194bd52a20390304006a7478f962d6"
+   },
+   "valid": true
+  },
+  {
    "case": "reward of 30 digits (amounts are unbounded)",
    "offer": {
     "kind": 1726,
@@ -895,7 +1017,7 @@
    "valid": false
   }
  ],
- "offer_edges_note": "offers whose closes (Unix seconds: a decimal without leading zeros, at most 2^53 - 1) or reward (a positive decimal without leading zeros, unbounded) sits at an edge of its rule, each valid or not",
+ "offer_edges_note": "offers whose closes (Unix seconds: a decimal without leading zeros, at most 2^53 - 1), reward (a positive decimal without leading zeros, unbounded) or relay count (1 to 8) sits at an edge of its rule, each valid or not",
  "notes": [
   {
    "worker": "alice",

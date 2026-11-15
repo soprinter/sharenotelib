@@ -42,6 +42,7 @@ __all__ = [
     "State",
     "FINAL",
     "Terms",
+    "TermsVersionError",
     "cost",
     "OrderDropped",
     "OrderRefused",
@@ -88,8 +89,8 @@ KEEP = 30 * 86400
 """How long, in seconds, a provider keeps a quoted or queued order after it is done or failed, at least."""
 KEEP_REFUSED = 600
 """How long, in seconds, a provider keeps a refused order at most (or until its expiration, if sooner)."""
-MAX_RELAYS = 8
-"""The most ``relay`` tags an order may carry."""
+MAX_RELAYS = snp03.MAX_RELAYS
+"""The most ``relay`` tags an order may carry, as for an SNP-03 pay announcement and an SNP-04 offer."""
 
 
 def parse_number(s: object) -> Optional[int]:
@@ -165,22 +166,43 @@ def cost(amount: int, count: int, z: ZBit, price_z: ZBit) -> int:
 class Terms:
     """What a provider announces for one service (SNP-03 ``kind:31724``): the largest Z-bit per algorithm, the most
     notes per order, optionally a price per algorithm, and the ``horizon``: how far ahead of its receipt an order's
-    expiration may be, in seconds."""
+    expiration may be, in seconds.
+
+    ``version`` is the id of the announcement version the terms are read from and ``address`` its address
+    ``31724:<provider>:<d>``; :meth:`of` sets both. An order relies on one version, its ``e`` and ``a``: a customer
+    checks its quotes against that version's terms only, so :class:`Customer` and :func:`check_quote` refuse terms of
+    another (:meth:`for_order`). A provider's own terms need neither."""
 
     largest: Mapping[str, ZBit]
     max_notes: int
     prices: Mapping[str, snp03.Price] = field(default_factory=dict)
     horizon: int = snp03.DEFAULT_HORIZON
+    version: str = ""
+    address: str = ""
 
     @classmethod
     def of(cls, p: snp03.Provider) -> "Terms":
-        return cls(dict(p.algorithms), p.max_notes, {pr.algorithm: pr for pr in p.prices}, p.effective_horizon)
+        """The terms of a parsed provider announcement (:meth:`.snp03.Provider.from_event`), with its version and
+        address."""
+        return cls(dict(p.algorithms), p.max_notes, {pr.algorithm: pr for pr in p.prices}, p.effective_horizon,
+                   p.meta.event_id or "", p.address if p.meta.pubkey else "")
+
+    def for_order(self, order: "Order") -> None:
+        """Raise :class:`TermsVersionError` unless the terms are those of the announcement version ``order`` names:
+        ``version`` is its ``e`` and ``address`` its ``a``."""
+        if self.version != order.version or self.address != order.service:
+            raise TermsVersionError(
+                f"terms of {self.version!r} at {self.address!r}, the order names {order.version!r} at {order.service!r}")
 
     def cap(self, order: "Order") -> Optional[tuple[int, str]]:
         """The order's cost cap and its unit, or None when its algorithm is not priced (the price is then whatever
         the provider's invoice asks)."""
         p = self.prices.get(order.g)
         return None if p is None else (cost(p.amount, order.count, order.z, p.zbit), p.unit)
+
+
+class TermsVersionError(SharenoteError):
+    """Terms that are not those of the announcement version an order names (its ``e`` and ``a``)."""
 
 
 # ------------------------------------------------------------------------------------------------ the order
@@ -404,7 +426,9 @@ def check_quote(r: Event, order: Order, terms: Terms, now: int, margin: int, net
     ``lnbc``, ``lntb``, ``lntbs``, ``lnbcrt``), in BOLT11 form and expiring no later than the quote
     (:func:`.snp05.invoice_expiry`); and, when ``terms`` — those of the announcement version the order names
     — price its algorithm, a price in sat or msat and an amount of at most the cap. Returns the quote to pay; raises
-    :class:`QuoteRejected`."""
+    :class:`QuoteRejected`, or first :class:`TermsVersionError` for terms of another version than the order names
+    (:meth:`Terms.for_order`)."""
+    terms.for_order(order)
     if r.kind != QUOTE_KIND or r.pubkey != order.provider or _one(r, "e") != order.id:
         raise QuoteRejected(QuoteReason.NOT_FOR_ORDER)
     try:
@@ -1004,7 +1028,7 @@ class Customer:
     a quote, the payment, and statuses — from the order's provider only, never moving the order back — checking each
     listed note once (:class:`Delivery`) over ``received``, shared across orders.
 
-    ``terms`` are those of the announcement version the order names; quotes are paid on ``network`` (a BOLT11
+    ``terms`` are those of the announcement version the order names (else :class:`TermsVersionError`); quotes are paid on ``network`` (a BOLT11
     prefix: ``lnbc``, ``lntb``, ``lntbs``, ``lnbcrt``) only when not within ``margin`` seconds of their expiration.
     ``store`` (default :class:`MemoryCustomerStore`) keeps the order's phase and checked notes: a customer over a
     store another one used resumes the order.
@@ -1022,6 +1046,7 @@ class Customer:
     ):
         if order.provider is None:
             raise SharenoteError("an order of a provider service")
+        terms.for_order(order)
         self.order = order
         self.terms = terms
         self.network = network

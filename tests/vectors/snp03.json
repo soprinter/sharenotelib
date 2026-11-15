@@ -3509,6 +3509,130 @@
     "sig": "2272036ac153c2ef8e84fd41c3693e569c465c576400fb8cc80df2e141358087e2469ed2d99a2d7dcdff0d53f9c8121b086437ecfff9eb258a47247ab3dc7027"
    },
    "valid": false
+  },
+  {
+   "case": "pay: 8 relays, the most",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "min",
+      "100",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://r0.example"
+     ],
+     [
+      "relay",
+      "wss://r1.example"
+     ],
+     [
+      "relay",
+      "wss://r2.example"
+     ],
+     [
+      "relay",
+      "wss://r3.example"
+     ],
+     [
+      "relay",
+      "wss://r4.example"
+     ],
+     [
+      "relay",
+      "wss://r5.example"
+     ],
+     [
+      "relay",
+      "wss://r6.example"
+     ],
+     [
+      "relay",
+      "wss://r7.example"
+     ]
+    ],
+    "content": "",
+    "id": "336d3cdea134c9f0f40b586d4f88be4d0ad43ac57eccfa6da34be273e79a3150",
+    "sig": "43d7e51d558ef4d7c8a6c35b4a04a59afff356e37c9a2bca23b60ca3593e36d5e46157aff92464e48d92bfd7390b5f0f7e2387991d9942160c1cabaa4cbc66d3"
+   },
+   "valid": true
+  },
+  {
+   "case": "pay: 9 relays",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "min",
+      "100",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://r0.example"
+     ],
+     [
+      "relay",
+      "wss://r1.example"
+     ],
+     [
+      "relay",
+      "wss://r2.example"
+     ],
+     [
+      "relay",
+      "wss://r3.example"
+     ],
+     [
+      "relay",
+      "wss://r4.example"
+     ],
+     [
+      "relay",
+      "wss://r5.example"
+     ],
+     [
+      "relay",
+      "wss://r6.example"
+     ],
+     [
+      "relay",
+      "wss://r7.example"
+     ],
+     [
+      "relay",
+      "wss://r8.example"
+     ]
+    ],
+    "content": "",
+    "id": "912e02aade95ee268b2569394449220310fa5d989d140b02f2c10b23daab46e9",
+    "sig": "61fa7df86abc60d58e337dd822a289823d920abfed457adfc7858b3b19bde67d7a33fb9b8afdf27f62a5a9070c4312703a97a30df65986060bc9f3b48a9d0f0e"
+   },
+   "valid": false
   }
  ],
  "versions": [
@@ -4829,5 +4953,5 @@
   }
  ],
  "min_payments_note": "a Pay announcement and a payment (amount, unit): pay when the payment reaches min (or there is none), carry when it is below; min is compared only in the same unit, or between sat and msat (1 sat = 1000 msat), and otherwise the payer does not pay by the announcement (none)",
- "tag_edges_note": "announcements with one tag at the edge of its rule (a number counting seconds or items: a decimal without sign or leading zeros, at most 2^53 - 1; an amount: the same without an upper bound; max and horizon at least 1, fee at most 1000000; g and price at most one per algorithm, price only for an algorithm in g; max, horizon, fee and min at most once), each valid or not"
+ "tag_edges_note": "announcements with one tag at the edge of its rule (a number counting seconds or items: a decimal without sign or leading zeros, at most 2^53 - 1; an amount: the same without an upper bound; max and horizon at least 1, fee at most 1000000; g and price at most one per algorithm, price only for an algorithm in g; max, horizon, fee and min at most once; a Pay announcement's relay at most 8 times), each valid or not"
 }

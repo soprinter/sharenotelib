@@ -40,7 +40,8 @@
   "extranonce": "0001020304050607",
   "coinbase": "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff3a032a00002cfabe6d6d93f2f87fd5297a9e82c48743459f8866e6fa49758b28cb600132cd1d13e078fb0200000003000000080001020304050607ffffffff0280010b2701000000160014777777777777777777777777777777777777777780f0fa0200000000160014555555555555555555555555555555555555555500000000",
   "merkle_root": "aa14e311190689bfb4f59ee7cf1d6c8f5f739e601214ec0926b84cfcde0443df",
-  "header": "000000200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20aa14e311190689bfb4f59ee7cf1d6c8f5f739e601214ec0926b84cfcde0443dfc0f62c67ffff7f20a4000000"
+  "header": "000000200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20aa14e311190689bfb4f59ee7cf1d6c8f5f739e601214ec0926b84cfcde0443dfc0f62c67ffff7f20a4000000",
+  "share_target": "7fffff0000000000000000000000000000000000000000000000000000000000"
  },
  "note": {
   "record": "534e345501000b736861323536642d617578a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa910208000020cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd0143000000200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20aa14e311190689bfb4f59ee7cf1d6c8f5f739e601214ec0926b84cfcde0443dfc0f62c67ffff7f20a400000000ab01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff3a032a00002cfabe6d6d93f2f87fd5297a9e82c48743459f8866e6fa49758b28cb600132cd1d13e078fb0200000003000000080001020304050607ffffffff0280010b2701000000160014777777777777777777777777777777777777777780f0fa020000000016001455555555555555555555555555555555555555550000000001856a4921cd32690244af7568e7bd1391a94119e17c7f33234f4bf11271b223e5018bc446a114f0c1214da16e4948a78f54dacf862597fca7cac238bffc8290d63f00000001",
@@ -190,6 +191,126 @@
    }
   }
  ],
+ "share_targets": [
+  {
+   "case": "regtest bits, 8z00: the parent target is easier",
+   "bits": 545259519,
+   "zbit": "8z00",
+   "share_target": "7fffff0000000000000000000000000000000000000000000000000000000000",
+   "block_target": "7fffff0000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "case": "regtest bits, 30z00 above the parent: the parent target",
+   "bits": 545259519,
+   "zbit": "30z00",
+   "share_target": "7fffff0000000000000000000000000000000000000000000000000000000000",
+   "block_target": "7fffff0000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "case": "mainnet-like bits, 8z00: T(z) is easier",
+   "bits": 486604799,
+   "zbit": "8z00",
+   "share_target": "0100000000000000000000000000000000000000000000000000000000000000",
+   "block_target": "00000000ffff0000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "case": "mainnet-like bits, 32z00: T(z) is easier, just",
+   "bits": 486604799,
+   "zbit": "32z00",
+   "share_target": "0000000100000000000000000000000000000000000000000000000000000000",
+   "block_target": "00000000ffff0000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "case": "mainnet-like bits, 33z00 above the parent: the parent target",
+   "bits": 486604799,
+   "zbit": "33z00",
+   "share_target": "00000000ffff0000000000000000000000000000000000000000000000000000",
+   "block_target": "00000000ffff0000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "case": "bits whose target equals T(8z00)",
+   "bits": 536936448,
+   "zbit": "8z00",
+   "share_target": "0100000000000000000000000000000000000000000000000000000000000000",
+   "block_target": "0100000000000000000000000000000000000000000000000000000000000000"
+  }
+ ],
+ "share_targets_note": "a job's targets (SNP-07 \u00a7Blocks): share_target the easier (larger) of T(z) and the parent target of bits (compact), block_target the parent target; each 64 hex digits",
+ "headers": [
+  {
+   "case": "regtest, a 30z00 job: H at most T(z), a share and a block",
+   "bits": 545259519,
+   "zbit": "30z00",
+   "H": "0000000400000000000000000000000000000000000000000000000000000000",
+   "share": true,
+   "block": true,
+   "submit": true
+  },
+  {
+   "case": "regtest, a 30z00 job: H just above T(z), a block but no share, submitted",
+   "bits": 545259519,
+   "zbit": "30z00",
+   "H": "0000000400000000000000000000000000000000000000000000000000000001",
+   "share": false,
+   "block": true,
+   "submit": true
+  },
+  {
+   "case": "regtest, a 30z00 job: H at the parent target, a block but no share, submitted",
+   "bits": 545259519,
+   "zbit": "30z00",
+   "H": "7fffff0000000000000000000000000000000000000000000000000000000000",
+   "share": false,
+   "block": true,
+   "submit": true
+  },
+  {
+   "case": "regtest, a 30z00 job: H above the parent target, neither",
+   "bits": 545259519,
+   "zbit": "30z00",
+   "H": "7fffff0000000000000000000000000000000000000000000000000000000001",
+   "share": false,
+   "block": false,
+   "submit": false
+  },
+  {
+   "case": "mainnet-like, an 8z00 job: H at T(z), a share but no block, not submitted",
+   "bits": 486604799,
+   "zbit": "8z00",
+   "H": "0100000000000000000000000000000000000000000000000000000000000000",
+   "share": true,
+   "block": false,
+   "submit": false
+  },
+  {
+   "case": "mainnet-like, an 8z00 job: H just above the parent target, a share, not submitted",
+   "bits": 486604799,
+   "zbit": "8z00",
+   "H": "00000000ffff0000000000000000000000000000000000000000000000000001",
+   "share": true,
+   "block": false,
+   "submit": false
+  },
+  {
+   "case": "mainnet-like, an 8z00 job: H at the parent target, a share and a block",
+   "bits": 486604799,
+   "zbit": "8z00",
+   "H": "00000000ffff0000000000000000000000000000000000000000000000000000",
+   "share": true,
+   "block": true,
+   "submit": true
+  },
+  {
+   "case": "mainnet-like, an 8z00 job: H above T(z), neither",
+   "bits": 486604799,
+   "zbit": "8z00",
+   "H": "0100000000000000000000000000000000000000000000000000000000000001",
+   "share": false,
+   "block": false,
+   "submit": false
+  }
+ ],
+ "headers_note": "a header's proof of work H (64 hex digits) on a job of zbit under bits: share when H <= T(z), block when H <= the parent target of bits, each independently; submit: the client MUST submit every header that clears bits, whatever the job's Z-bit (SNP-07 \u00a7Blocks)",
  "nsp": {
   "streams": [
    {

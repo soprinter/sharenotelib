@@ -159,10 +159,11 @@ def test_extra_kinds(tmp_path):
     pay = sign_event(ALICE, 31726, [["d", "lightning"], ["pay", "lightning", "alice@ln.example"]], "a description", NOW).to_dict()
     ev = snp01.note_event(snp01.parse(note), NOW).to_dict()
     del ev["id"]
-    order = {"kind": 1724, "pubkey": a, "created_at": NOW, "content": "", "tags": [
-        ["a", "31724:" + a + ":main"], ["e", "e" * 64], ["g", "sha256d"], ["z", "1z00"], ["identity", a], ["b", "b1" * 32],
-        ["count", "1"], ["expiration", str(NOW + 600)]]}
     ann = sign_event(ALICE, 31724, [["d", "main"], ["g", "sha256d", "24z00"], ["max", "10"]], "", NOW).to_dict()
+    # the order relies on that announcement version (its a and e): a customer checks quotes against its terms only
+    order = {"kind": 1724, "pubkey": a, "created_at": NOW, "content": "", "tags": [
+        ["a", "31724:" + a + ":main"], ["e", ann["id"]], ["g", "sha256d"], ["z", "1z00"], ["identity", a], ["b", "b1" * 32],
+        ["count", "1"], ["expiration", str(NOW + 600)]]}
     order_id = vectors_cli._rumor(order).id
     quote = {"kind": 1725, "pubkey": a, "created_at": NOW, "content": "", "tags": [
         ["e", order_id], ["invoice", "lnbc1x"], ["expiration", str(NOW + 600)]]}

@@ -406,3 +406,20 @@ def test_expiration_round_trip():
             Pay(GEN, (Destination("lightning", "alice@ln.example"),), expiration=bad)
     broken = sign_event(SERVICE, 31725, [list(t) for t in ev("nsp").tags] + [["expiration", "01"]], "", NOW)
     assert not snp03.is_live(broken, [], 0)
+
+
+def test_r3_a_03_pay_relays():
+    """R3-A-03: a pay announcement carries at most 8 relay tags, each wss (check_relays); one with more is not
+    valid, never truncated."""
+    rs = [f"wss://r{i}.example" for i in range(9)]
+    assert snp03.MAX_RELAYS == 8
+    snp03.check_relays(rs[:8])
+    for bad in (rs, ["https://r.example"], [""]):
+        with pytest.raises(AnnouncementError):
+            snp03.check_relays(bad)
+    edge = {c["case"]: Event.from_dict(c["announcement"]) for c in V["tag_edges"]}
+    assert len(Pay.from_event(edge["pay: 8 relays, the most"]).relays) == 8
+    with pytest.raises(AnnouncementError):
+        Pay.from_event(edge["pay: 9 relays"])
+    with pytest.raises(AnnouncementError):
+        Pay(snp03.LIGHTNING, (Destination("lightning", "alice@ln.example"),), relays=tuple(rs))

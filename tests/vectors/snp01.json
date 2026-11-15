@@ -265,5 +265,60 @@
     7
    ]
   }
- ]
+ ],
+ "one_algorithm": [
+  {
+   "case": "two sha256d notes",
+   "notes": [
+    "534e34550100077368613235366479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798140000000004001644e1",
+    "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa910208000020abababababababababababababababababababababababababababababababab000400000054"
+   ],
+   "algorithm": "sha256d",
+   "weight": "356899035462421730511218116261876316757819392",
+   "error": null
+  },
+  {
+   "case": "the same note twice counts once",
+   "notes": [
+    "534e34550100077368613235366479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798140000000004001644e1",
+    "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa910208000020abababababababababababababababababababababababababababababababab000400000054",
+    "534e34550100077368613235366479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798140000000004001644e1"
+   ],
+   "algorithm": "sha256d",
+   "weight": "356899035462421730511218116261876316757819392",
+   "error": null
+  },
+  {
+   "case": "two scrypt notes",
+   "notes": [
+    "534e3455010006736372797074a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020400000000040000000f",
+    "534e34550100067363727970745d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5040000000004000f4245"
+   ],
+   "algorithm": "scrypt",
+   "weight": "10889035741470030830827987437816582766592",
+   "error": null
+  },
+  {
+   "case": "a scrypt note in a sha256d sum: mixed-algorithms",
+   "notes": [
+    "534e34550100077368613235366479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798140000000004001644e1",
+    "534e3455010006736372797074a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020400000000040000000f"
+   ],
+   "algorithm": "sha256d",
+   "weight": null,
+   "error": "mixed-algorithms"
+  },
+  {
+   "case": "a sha256d note after two scrypt notes: mixed-algorithms",
+   "notes": [
+    "534e3455010006736372797074a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020400000000040000000f",
+    "534e34550100067363727970745d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5040000000004000f4245",
+    "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa910208000020abababababababababababababababababababababababababababababababab000400000054"
+   ],
+   "algorithm": "scrypt",
+   "weight": null,
+   "error": "mixed-algorithms"
+  }
+ ],
+ "one_algorithm_note": "verified notes summed in order (SNP-01 \u00a7Adding notes): the sum is in the algorithm of the first note; a note in another algorithm is an error, mixed-algorithms, never left out (weight null); each (algorithm, H) counts once; weight is the exact sum as a decimal"
 }

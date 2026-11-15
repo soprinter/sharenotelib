@@ -120,10 +120,11 @@ def test_vector_provider_script(restart):
 def test_vector_quotes():
     assert V["quotes"]
     for c in V["quotes"]:
+        order = Order.from_rumor(rumor(c["order"]))
         try:
-            q = snp06.check_quote(rumor(c["quote"]), ORDER, terms(c["announcement"]), c["now"], c["margin"], c["network"], c["paid_before"])
+            q = snp06.check_quote(rumor(c["quote"]), order, terms(c["announcement"]), c["now"], c["margin"], c["network"], c["paid_before"])
             got = {"pay": True, "reason": None}
-            assert q.order == ORDER.id
+            assert q.order == order.id
         except QuoteRejected as e:
             got = {"pay": False, "reason": e.reason.value}
         assert got == c["expect"], c["case"]
@@ -515,3 +516,23 @@ def test_received_once_it_passes_check_1():
     ee = Delivery(order(z=ZBit(3), binding="ee", count=2), received)
     assert ee.check(wrong_binding) is DeliveryCheck.NEW
     assert cd.check(b"SN4U") is DeliveryCheck.ATTRIBUTED and len(received) == 2
+
+
+def test_r3_a_09_terms_of_the_orders_version():
+    """R3-A-09: terms carry the version and address they were read from; a customer refuses terms of another version
+    or service than its order names, in the Customer and in check_quote."""
+    assert MAIN.version == V["announcement"]["id"] and MAIN.address == ORDER.service
+    MAIN.for_order(ORDER)
+    others = [c for c in V["quotes"] if c["announcement"]["id"] != V["announcement"]["id"]]
+    assert others
+    for c in others:
+        other = terms(c["announcement"])
+        with pytest.raises(snp06.TermsVersionError):
+            snp06.check_quote(rumor(c["quote"]), ORDER, other, c["now"], c["margin"], c["network"], c["paid_before"])
+        with pytest.raises(snp06.TermsVersionError):
+            snp06.Customer(ORDER, other)
+        snp06.Customer(Order.from_rumor(rumor(c["order"])), other)  # the case's own order names that version
+    for bad in (dataclasses.replace(MAIN, version=""), dataclasses.replace(MAIN, address=""),
+                dataclasses.replace(MAIN, address=ORDER.service + "x")):
+        with pytest.raises(snp06.TermsVersionError):
+            snp06.Customer(ORDER, bad)

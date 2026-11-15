@@ -55,6 +55,9 @@ __all__ = [
     "SubmissionRejected",
     "max_zbit_for_bits",
     "clamp_zbit",
+    "share_target",
+    "HeaderOutcome",
+    "classify_header",
     "check_time",
     "Block",
     "parse_block",
@@ -233,6 +236,44 @@ def clamp_zbit(z: ZBit, bits: int) -> ZBit:
     return m if z > m else z
 
 
+def _block_target(bits: int) -> int:
+    t = snp02.bits_to_target(bits)
+    if t <= 0:
+        raise BitsTargetError("bits encode no positive target")
+    return t
+
+
+def share_target(z: ZBit, bits: int) -> int:
+    """A job's share target (SNP-07 §Blocks): the easier — the larger — of T(z) and the parent target of compact
+    ``bits``. A client tests every header against both and keeps every header at or below it: a share, a block or
+    both (:func:`classify_header`). Raises :class:`BitsTargetError` for bits that encode no target."""
+    return max(z.target, _block_target(bits))
+
+
+@dataclass(frozen=True)
+class HeaderOutcome:
+    """What one header of a job is (SNP-07 §Blocks): a share when its proof of work H is at most T(z), a block when
+    H is at most the parent target of ``bits``, each independently."""
+
+    share: bool
+    block: bool
+
+    @property
+    def submit(self) -> bool:
+        """The client MUST submit the header: every header that clears ``bits``, whatever the job's Z-bit — a block
+        that is no share included."""
+        return self.block
+
+
+def classify_header(h: bytes, z: ZBit, bits: int) -> HeaderOutcome:
+    """Test a header's proof of work ``h`` (32 bytes, big-endian) of a job of Z-bit ``z`` under compact ``bits``
+    against both targets (SNP-07 §Blocks). Raises :class:`BitsTargetError` for bits that encode no target."""
+    if len(h) != 32:
+        raise ValueError("H is 32 bytes")
+    hv = int.from_bytes(h, "big")
+    return HeaderOutcome(hv <= z.target, hv <= _block_target(bits))
+
+
 def check_time(t: Template, time: int) -> None:
     """A header time must lie in the template's rolling range, ``time`` to ``time`` + :data:`MAX_TIME_ROLL`: a client
     rolls only within it, and an NSP accepts every block within it. Raises :class:`TimeRollError`."""
@@ -396,19 +437,31 @@ class Job:
         return snp02.is_share(self.record.algorithm, header, self.record.zbit)
 
     def is_block(self, header: bytes) -> bool:
-        """A share whose header also clears the parent ``bits``."""
+        """Whether the header clears the parent ``bits``: a block, share or not (SNP-07 §Blocks)."""
         return int.from_bytes(snp02.parent_hash(self.record.algorithm, header), "big") <= snp02.bits_to_target(self.template.bits)
+
+    @property
+    def share_target(self) -> int:
+        """The job's share target: :func:`share_target` of its Z-bit and the template's ``bits``."""
+        return share_target(self.record.zbit, self.template.bits)
+
+    def merged(self, header: bytes) -> Record:
+        """The merged record for any header of this job: a note when :meth:`is_share`, a block to submit when
+        :meth:`is_block`."""
+        return snp02.merged_note(self.record, self.proof(header))
 
     def note(self, header: bytes) -> Record:
         """The merged note of a share mined on this job."""
         if not self.is_share(header):
             raise ValueError("the header does not clear the note's target")
-        return snp02.merged_note(self.record, self.proof(header))
+        return self.merged(header)
 
     def submission(self, header: bytes) -> BlockSubmission:
+        """The ``BlockSubmission`` of a header that clears ``bits``, share or not: the client MUST submit every
+        one, whatever the job's Z-bit (SNP-07 §Blocks)."""
         if not self.is_block(header):
             raise ValueError("the header does not clear bits")
-        return BlockSubmission(self.template.id, self.note(header).encode())
+        return BlockSubmission(self.template.id, self.merged(header).encode())
 
 
 def build_job(t: Template, identity: bytes, zbit: ZBit, binding: bytes, algorithm: str, extranonce: bytes) -> Job:
