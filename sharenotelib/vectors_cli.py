@@ -15,7 +15,7 @@ from typing import Any, Callable, Mapping, Optional, Union
 
 from . import giftwrap, snp01, snp02, snp03, snp04, snp05, snp06, snp07, snp08, snp09
 from .errors import SharenoteError
-from .nostr import Event
+from .nostr import Event, EventError
 from .snp01 import ZBit
 
 __all__ = ["run", "canonical", "main"]
@@ -169,7 +169,29 @@ def snp03_file(v: Mapping[str, Any]) -> Obj:
             "withdrawal": [{"case": c["case"], **_withdrawal(c["announcement"], c["deletions"], c["now"])} for c in v["withdrawal"]],
             "expiration_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["expiration_edges"]],
             "provider_url": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["provider_url"]],
-            "tag_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v.get("tag_edges", [])]}
+            "tag_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v.get("tag_edges", [])],
+            "versions": [{"case": c["case"], **_versions(c["address"], c["events"])} for c in v.get("versions", [])],
+            "min_payments": [{"case": c["case"], "due": _min_due(c["announcement"], c["payment"])} for c in v.get("min_payments", [])]}
+
+
+def _versions(addr: str, events: list) -> Obj:
+    """The newest version at the address (its id, None when none) and whether the address has a valid announcement."""
+    evs = []
+    for e in events:
+        try:
+            evs.append(_event(e))
+        except EventError:
+            pass  # not an event (no id, say): no version
+    new = snp03.newest_version(evs, addr)
+    try:
+        valid = snp03.current_announcement(evs, addr) is not None
+    except snp03.AnnouncementError:
+        valid = False
+    return {"newest": new.id if new else None, "valid": valid}
+
+
+def _min_due(announcement: Mapping[str, Any], payment: list) -> str:
+    return snp03.Pay.from_event(_event(announcement)).due(int(payment[0]), payment[1]).value
 
 
 # ------------------------------------------------------------------------------------------------ snp04
@@ -460,7 +482,34 @@ def snp07_file(v: Mapping[str, Any]) -> Obj:
                 "coinbase": job.coinbase.hex(), "merkle_root": job.merkle_root.hex(), "header": hdr.hex(), "note": note.hex(),
                 "verdict": out.verdict.value, "H": out.h.hex() if out.ok and out.h else None,
                 "is_block": out.ok and job.is_block(hdr)},
+        "nsp": _nsp_outcomes(v.get("nsp", {}).get("templates", {}), v.get("nsp", {}).get("submissions", [])),
     }
+
+
+def _nsp_outcomes(templates: Mapping[str, Any], submissions: list) -> list:
+    """One NSP answering the submissions in order: a record that is not a merged one is INVALID_ARGUMENT; a block it
+    already submitted answers its earlier result (earlier), whatever its template; an unserved template is NOT_FOUND;
+    check_submission's refusals are INVALID_ARGUMENT; else submit."""
+    submitted: set[bytes] = set()
+    out = []
+    for c in submissions:
+        rec = bytes.fromhex(c["record"])
+        res: Obj = {"case": c["case"], "answer": "INVALID_ARGUMENT", "block": None, "share": None}
+        out.append(res)
+        try:
+            b = snp07.parse_block(rec)
+            if b.id in submitted:
+                res.update(answer="earlier", block=b.display_id, share=b.share)
+                continue
+            if c["template_id"] not in templates or c["template_id"] not in c["served"]:
+                res["answer"] = "NOT_FOUND"
+                continue
+            b = snp07.check_submission(_template(templates[c["template_id"]]), rec)
+        except snp07.SubmissionRejected:
+            continue
+        submitted.add(b.id)
+        res.update(answer="submit", block=b.display_id, share=b.share)
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ snp08
@@ -773,6 +822,12 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
         except snp07.BitsTargetError:
             mx = clamped = None
         return {"max": mx, "clamped": clamped}
+    if kind == "versions":
+        return _versions(c["address"], c["events"])
+    if kind == "min_due":
+        return {"due": _min_due(c["announcement"], c["payment"])}
+    if kind == "submissions":
+        return {"submissions": _nsp_outcomes(c["templates"], c["submissions"])}
     if kind == "time_roll":
         try:
             snp07.check_time(snp07.Template(**{**_ZERO_TEMPLATE, "time": c["template_time"]}), c["time"])

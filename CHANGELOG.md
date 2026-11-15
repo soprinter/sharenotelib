@@ -6,6 +6,43 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.3.0] - 2026-11-15
+
+Follows snps R2 part A (`r2-spec`: SNP-07 blocks whatever the Z-bit, template ids unique per NSP, a block sent
+again answers its earlier result; SNP-08 `want` lowered below the progress; SNP-03 newest version and `min` units).
+**Breaking**: `snp03.choose_destination` takes events, not parsed `Pay`s; `snp07.check_submission` returns a
+`Block`, not a `Note`.
+
+### Added
+
+- `snp03.newest_version(events, address)`, `current_announcement(events, address)`, `is_version(ev, address)`,
+  `parse_announcement(ev)` and `Announcement`: the versions of an address are its author's events of its kind with
+  its first `d` whose id and signature check; the newest (`created_at`, then lowest id) is the announcement, and an
+  invalid newest leaves the address without one (`current_announcement` raises `AnnouncementError`) — never an
+  older version (R2-A-06).
+- `snp03.Pay.due(amount, unit)` and `Due` (`PAY`, `CARRY`, `NONE`): `min` compared only in the payment's unit, or
+  between `sat` and `msat`; a `min` it cannot compare is `NONE`, and the payer does not pay by it (R2-A-08).
+- `snp07.Block` (`share`, `display_id`, `note()`) and `snp07.parse_block(note)`: a submitted merged record checked
+  without its template, with its block id, so an NSP finds a block it already submitted before the template lookup
+  and answers its earlier result (R2-A-03).
+
+### Changed
+
+- `snp07.check_submission` accepts a block that is no share — a header that clears `bits` but not T(z) — and
+  returns a `Block`; before, it refused it as a note that does not verify, so an ask's or order's z above the
+  parent's lost its blocks (R2-A-01).
+- `snp08.Rig` ends an ask `done` at once when a version lowers `want` to or below its progress, running or queued;
+  before, it stayed live until its next note and, queued, ended `expired` at its expiration (R2-A-05).
+- `snp03.choose_destination(events, identity, supported, chain)` picks each address's `current_announcement`; before,
+  it took parsed announcements, so an invalid newest version was dropped before the pick and the older, overwritten
+  destination was paid (R2-A-06). `latest` says it cannot see versions that did not parse.
+- `snp02.bits_to_target` gives 0 for an overflowing encoding (above 256 bits), as go-sharenote and sharenotejs: no
+  hash clears it (found by parity).
+- `snp07.max_zbit_for_bits` and `clamp_zbit` are for a Z-bit the client chooses itself.
+- `snp07.snp07.proto` and `snp07_pb2_grpc.py` carry the snps comments (template ids, the submitted record).
+- `vectors_cli`: `snp03` `versions` and `min_payments`, `snp07` `nsp`, and the `versions`, `min_due` and
+  `submissions` extra kinds.
+
 ## [6.2.0] - 2026-11-15
 
 Follows snps R1 part A (`9c75ec2`): one number rule across the SNPs, the provider `horizon` and `over-limit`, the
