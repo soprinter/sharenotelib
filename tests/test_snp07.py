@@ -26,14 +26,14 @@ def template(d):
 
 
 T = template(V["template"])
-ANN = {V["template"]["announcement"]: Nsp("main", (GEN,), ("sha256d-aux",), "https://nsp.example", V["announcement_fee_ppm"])}
+ACCEPTED, FEE = V["accepted_announcement"], V["announcement_fee_ppm"]
 PAYOUT = H(V["payout_script"])
 TIP = H(V["tip"])
 
 
-def check(t, anns=ANN, payout=PAYOUT, tip=TIP):
+def check(t, accepted=ACCEPTED, fee=FEE, payout=PAYOUT, tip=TIP):
     try:
-        snp07.check_template(t, anns, payout, tip)
+        snp07.check_template(t, accepted, fee, payout, tip)
     except TemplateRejected as e:
         return e.check
     return None
@@ -49,6 +49,29 @@ def test_template_passes():
 @pytest.mark.parametrize("c", V["dropped"], ids=lambda c: c["case"])
 def test_dropped_templates(c):
     assert check(template(c["template"])) == c["check"]
+
+
+@pytest.mark.parametrize("c", V["versions"], ids=lambda c: c["case"])
+def test_r4_c_10_accepted_version(c):
+    """R4-C-10: client check 3 is against the version the client accepted for the stream: a template naming any other
+    version is dropped whatever it pays, and the accepted one's fee bounds the NSP output."""
+    t = template(c["template"])
+    assert check(t, accepted=c["accepted"], fee=c["fee_ppm"]) == c["check"]
+    if c["check"] == 3 and t.announcement != c["accepted"]:
+        with pytest.raises(TemplateRejected, match="not accepted"):
+            snp07.check_template(t, c["accepted"], c["fee_ppm"], PAYOUT, TIP)
+
+
+def test_r4_a_08_bits_with_no_target():
+    """R4-A-08: bits that encode no target fail check 1, so no such template reaches share_target or classify_header."""
+    cases = [c for c in V["dropped"] if c["check"] == 1]
+    assert len(cases) == 5
+    for c in cases:
+        t = template(c["template"])
+        with pytest.raises(TemplateRejected, match="bits encode no target"):
+            snp07.check_template(t, ACCEPTED, FEE, PAYOUT, TIP)
+        with pytest.raises(snp07.BitsTargetError):
+            snp07.share_target(ZBit.parse("8z00"), t.bits)
 
 
 def test_job_vector():
@@ -112,9 +135,9 @@ def test_commitment_outside_first_script():
 
 
 def test_outputs_and_tip():
-    assert check(T, anns={}) == TemplateCheck.OUTPUTS  # unknown announcement version
-    no_fee = {T.announcement: Nsp("main", (GEN,), ("sha256d-aux",), "https://nsp.example")}
-    assert check(T, anns=no_fee) == TemplateCheck.OUTPUTS  # absent fee: no NSP output allowed
+    assert check(T, accepted="ff" * 32) == TemplateCheck.OUTPUTS  # another version than the accepted one
+    no_fee = Nsp("main", (GEN,), ("sha256d-aux",), "https://nsp.example")
+    assert check(T, fee=no_fee.fee) == TemplateCheck.OUTPUTS  # absent fee: no NSP output allowed
     assert check(T, payout=b"\x51") == TemplateCheck.OUTPUTS  # two outputs not to the payout script
     assert check(T, tip=b"\x22" * 32) == TemplateCheck.TIP
 
@@ -137,9 +160,7 @@ def test_nsp_fee_against_the_sum_of_outputs():
     assert len(nsp) == 1  # the NSP output is found without its script
     total, value = cb.total_value, nsp[0].value
     exact = -(-value * 1_000_000 // total)  # the least fee (ppm) that allows this output
-    at = {T.announcement: Nsp("main", (GEN,), ("sha256d-aux",), "https://nsp.example", exact)}
-    below = {T.announcement: Nsp("main", (GEN,), ("sha256d-aux",), "https://nsp.example", exact - 1)}
-    assert check(T, anns=at) is None and check(T, anns=below) == TemplateCheck.OUTPUTS
+    assert check(T, fee=exact) is None and check(T, fee=exact - 1) == TemplateCheck.OUTPUTS
 
 
 # ------------------------------------------------------------------------------------------------ jobs

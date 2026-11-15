@@ -22,14 +22,13 @@ import hashlib
 import struct
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import Any, Mapping, Optional
+from typing import Any, Optional
 
 from .. import snp02
 from ..errors import SharenoteError
 from ..nostr import authorization_header, http_auth_event
 from ..snp01 import Check, Note, Record, ZBit
 from ..snp02 import MARKER, Commitment, Proof, parse_coinbase
-from ..snp03 import Nsp
 
 __all__ = [
     "SERVICE",
@@ -352,18 +351,23 @@ def _placeholder(t: Template) -> bytes:
     return Commitment(bytes(32), t.tree_size, t.merkle_nonce).encode()
 
 
-def check_template(t: Template, announcements: Mapping[str, Nsp], payout_script: bytes, tip: bytes) -> None:
-    """Client checks 1–4. ``announcements`` maps event ids to the NSP's announcement versions (``t.announcement``
-    must be one); ``tip`` is the tip the client knows, a ``ChainEvents`` block id in display order
-    (``bytes.fromhex(TipTracker.tip)``) — ``prev_block`` is raw byte order, so check 4 compares it byte-reversed.
-    Raises :class:`TemplateRejected`.
+def check_template(t: Template, accepted: str, fee_ppm: int, payout_script: bytes, tip: bytes) -> None:
+    """Client checks 1–4. ``accepted`` is the event id of the NSP announcement version the client accepted for the
+    stream — the one it subscribed under, or a newer version it has since accepted — and ``fee_ppm`` that version's
+    ``fee`` (``snp03.Nsp.fee``); a template naming any other version is dropped at check 3, whatever it pays. ``tip`` is
+    the tip the client knows, a ``ChainEvents`` block id in display order (``bytes.fromhex(TipTracker.tip)``) —
+    ``prev_block`` is raw byte order, so check 4 compares it byte-reversed. Raises :class:`TemplateRejected`.
 
-    The NSP's output is the at most one other non-zero output (not paying ``payout_script``; no NSP script is
-    needed); it may be worth at most ``fee`` ppm of the sum of all outputs (value · 10^6 ≤ total · fee).
+    Check 1 refuses ``bits`` that encode no target (:func:`snp02.bits_to_target` gives 0). The NSP's output is the at
+    most one other non-zero output (not paying ``payout_script``; no NSP script is needed); it may be worth at most
+    ``fee_ppm`` of the sum of all outputs (value · 10^6 ≤ total · fee).
     """
-    # 1. it is well-formed: field sizes, the assembled coinbase parses, commitment and extra-nonce in the first script
+    # 1. it is well-formed: field sizes, bits with a target, the assembled coinbase parses, commitment and extra-nonce
+    # in the first script
     if not MIN_EXTRANONCE <= t.extranonce_size <= MAX_EXTRANONCE:
         raise TemplateRejected(TemplateCheck.PARSES, "extranonce_size is 4 to 16")
+    if snp02.bits_to_target(t.bits) <= 0:
+        raise TemplateRejected(TemplateCheck.PARSES, "bits encode no target")
     if len(t.prev_block) != 32:
         raise TemplateRejected(TemplateCheck.PARSES, "prev_block is 32 bytes")
     for br in (t.coinbase_branch, t.aux_branch):
@@ -386,14 +390,15 @@ def check_template(t: Template, announcements: Mapping[str, Nsp], payout_script:
     if t.slot != snp02.slot(t.merkle_nonce, h):
         raise TemplateRejected(TemplateCheck.COMMITMENT, "slot is not the z-chain's slot for merkle_nonce")
     # 3. the outputs
-    ann = announcements.get(t.announcement)
-    if ann is None:
-        raise TemplateRejected(TemplateCheck.OUTPUTS, "the announcement version named is unknown")
+    if t.announcement != accepted:
+        raise TemplateRejected(TemplateCheck.OUTPUTS, "the template names an announcement version not accepted for the stream")
+    if not 0 <= fee_ppm <= 1_000_000:
+        raise ValueError("fee_ppm is 0..1000000 parts per million")
     total = cb.total_value
     nsp = [o for o in cb.outputs if o.value and o.script != payout_script]
     if len(nsp) > 1:
         raise TemplateRejected(TemplateCheck.OUTPUTS, "pays more than the client and one NSP output")
-    if nsp and nsp[0].value * 1_000_000 > total * ann.fee:
+    if nsp and nsp[0].value * 1_000_000 > total * fee_ppm:
         raise TemplateRejected(TemplateCheck.OUTPUTS, "the NSP output is above the announced fee")
     # 4. the tip: prev_block is raw byte order, the tip display order
     if t.prev_block[::-1] != bytes(tip):

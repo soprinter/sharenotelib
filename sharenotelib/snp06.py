@@ -56,6 +56,7 @@ __all__ = [
     "check_quote",
     "Status",
     "InvalidStatus",
+    "StatusMergeError",
     "Message",
     "Action",
     "Decision",
@@ -455,10 +456,17 @@ class InvalidStatus(SharenoteError):
     """Not a valid status rumor."""
 
 
+class StatusMergeError(SharenoteError):
+    """Statuses that cannot be one (:meth:`Status.merge`): another order, state or reason, or notes with a gap
+    between them."""
+
+
 @dataclass(frozen=True)
 class Status:
-    """A status (``kind:1731``): the state of order ``order``, its reason when failed, and every note delivered so
-    far (record hex, in delivery order). ``part`` is ``(i, n)`` on one of several statuses split for size."""
+    """A status (``kind:1731``): the state of order ``order``, its reason when failed, and the order's notes from index
+    ``from_`` on (the ``from`` tag; record hex, in delivery order; 0: every note delivered so far — SNP-06 §Statuses).
+    A final status, unsplit or as its first part, has ``from_`` 0. ``part`` is ``(i, n)`` on one of several statuses
+    split for size, each part's ``from_`` the index of its own first note."""
 
     provider: str
     created_at: int
@@ -467,15 +475,37 @@ class Status:
     reason: Optional[Reason] = None
     notes: tuple[str, ...] = ()
     part: Optional[tuple[int, int]] = None
+    from_: int = 0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "notes", tuple(self.notes))
+
+    @property
+    def end(self) -> int:
+        """The index after the status's last note: ``from_`` plus its notes."""
+        return self.from_ + len(self.notes)
+
+    def merge(self, later: "Status") -> "Status":
+        """The status that replaces this one, not yet sent, and the ``later`` status of the same order in the same
+        state (SNP-06 §Statuses): it lists every note either lists — from the smaller ``from_`` to the larger end, a
+        note listed by both taken from ``later`` — so it lists every note this one listed. ``later``'s provider and
+        time are kept; it is unsplit. Raises :class:`StatusMergeError` for another order, state or reason, or notes
+        with a gap between them."""
+        if (self.order, self.state, self.reason, self.provider) != (later.order, later.state, later.reason, later.provider) \
+                or max(self.from_, later.from_) > min(self.end, later.end):
+            raise StatusMergeError("the statuses do not merge")
+        start, stop = min(self.from_, later.from_), max(self.end, later.end)
+        notes = tuple(later.notes[i - later.from_] if later.from_ <= i < later.end else self.notes[i - self.from_]
+                      for i in range(start, stop))
+        return replace(later, notes=notes, part=None, from_=start)
 
     def tags(self) -> list[list[str]]:
         t = [["e", self.order], ["state", self.state.value]]
         if self.reason is not None:
             t.append(["reason", self.reason.value])
         t += [["note", n] for n in self.notes]
+        if self.from_:
+            t.append(["from", str(self.from_)])
         if self.part is not None:
             t.append(["part", str(self.part[0]), str(self.part[1])])
         return t
@@ -485,7 +515,8 @@ class Status:
 
     def rumors(self, max_bytes: Optional[int] = None) -> list[Event]:
         """The status as rumors: one when its JSON fits ``max_bytes`` (None: no limit), else parts with the same
-        ``e`` and ``state``, the notes in order across them, each with ``["part", i, n]``."""
+        ``e`` and ``state``, the notes in order across them, each with ``["part", i, n]`` and the ``from`` of its own
+        first note."""
         def size(s: "Status") -> int:
             return len(s.rumor().to_json().encode())
 
@@ -495,16 +526,22 @@ class Status:
         n = len(self.notes)
         groups: list[list[str]] = []
         cur: list[str] = []
+        start = self.from_  # the from of the part being filled
         for note in self.notes:
-            if size(replace(self, notes=tuple(cur + [note]), part=(n, n))) > max_bytes:
+            if size(replace(self, notes=tuple(cur + [note]), from_=start, part=(n, n))) > max_bytes:
                 if not cur:
                     raise SharenoteError(f"one note does not fit {max_bytes} bytes")
                 groups.append(cur)
+                start += len(cur)
                 cur = [note]
             else:
                 cur.append(note)
         groups.append(cur)
-        return [replace(self, notes=tuple(g), part=(i + 1, len(groups))).rumor() for i, g in enumerate(groups)]
+        out, start = [], self.from_
+        for i, g in enumerate(groups):
+            out.append(replace(self, notes=tuple(g), from_=start, part=(i + 1, len(groups))).rumor())
+            start += len(g)
+        return out
 
     def records(self) -> list[bytes]:
         return [bytes.fromhex(n) for n in self.notes]
@@ -513,6 +550,7 @@ class Status:
     def from_rumor(cls, r: Event) -> "Status":
         """Read a status rumor: exactly one ``e`` (64 lowercase hex) and one ``state``; exactly one reason SNP-06
         defines when failed and none otherwise; ``note`` tags of non-empty lowercase hex of even length; at most one
+        ``["from", i]``, a number (absent: 0), which is 0 on a final status unsplit or as its first part; at most one
         ``["part", i, n]``, numbers with 1 ≤ i ≤ n. Raises :class:`InvalidStatus`."""
         if r.kind != STATUS_KIND:
             raise InvalidStatus(f"not kind {STATUS_KIND}")
@@ -542,7 +580,18 @@ class Status:
             if i is None or n is None or not 1 <= i <= n:
                 raise InvalidStatus("part i n with 1 <= i <= n")
             part = (i, n)
-        return cls(r.pubkey, r.created_at, e, state, reason, tuple(notes), part)
+        fs = r.all("from")
+        if len(fs) > 1:
+            raise InvalidStatus("at most one from")
+        start = 0
+        if fs:
+            f = parse_number(fs[0][0]) if fs[0] else None
+            if f is None:
+                raise InvalidStatus("from a number")
+            start = f
+        if state in (State.DONE, State.FAILED) and start != 0 and (part is None or part[0] == 1):
+            raise InvalidStatus("a final status lists every note (from 0)")
+        return cls(r.pubkey, r.created_at, e, state, reason, tuple(notes), part, start)
 
 
 Message = Union[Quote, Status]
@@ -827,7 +876,9 @@ class Provider:
         return [self._status(e, now)]
 
     def mined(self, order_id: str, record: bytes, now: int) -> list[Message]:
-        """One note mined for an order being mined; with ``count`` notes it is ``done``."""
+        """One note mined for an order being mined: its status lists only that note, ``from_`` its index; with
+        ``count`` notes it is ``done``, and the done status lists every note (SNP-06 §Statuses). A status not yet sent
+        may be replaced by a later one in the same state with :meth:`Status.merge`."""
         e = self._orders.get(order_id)
         if e is None or e.state is not State.MINING or e.order is None:
             return []
@@ -835,7 +886,8 @@ class Provider:
         if len(e.notes) >= e.order.count:
             return [self._end(e, State.DONE, now)]
         self.store.save(e)
-        return [self._status(e, now)]
+        start = len(e.notes) - 1
+        return [replace(self._status(e, now), notes=tuple(e.notes[start:]), from_=start)]
 
     def stop(self, order_id: str, reason: Reason, now: int) -> list[Message]:
         """End a taken order that is not ended: ``failed`` with ``stopped`` (by its operator) or ``unavailable``."""
@@ -895,7 +947,8 @@ class CheckedStore(Protocol):
 
 
 class CustomerStore(CheckedStore, Protocol):
-    """Where a :class:`Customer` keeps its view of each order: the checked notes and the phase."""
+    """Where a :class:`Customer` keeps its view of each order: the checked notes, the phase and how many of its notes
+    it holds by index."""
 
     def phase(self, order_id: str) -> "Optional[tuple[Phase, Optional[Reason]]]":
         """The order's phase and reason, or None before any was set."""
@@ -905,6 +958,15 @@ class CustomerStore(CheckedStore, Protocol):
         """Record the order's phase and reason."""
         ...
 
+    def held(self, order_id: str) -> int:
+        """How many of the order's notes the customer holds by index (every index below it listed by an applied
+        status); 0 before any was set."""
+        ...
+
+    def set_held(self, order_id: str, n: int) -> None:
+        """Record how many of the order's notes the customer holds."""
+        ...
+
 
 class MemoryCustomerStore:
     """An in-process :class:`CustomerStore` (and :class:`CheckedStore`)."""
@@ -912,6 +974,7 @@ class MemoryCustomerStore:
     def __init__(self) -> None:
         self._checked: dict[str, list[CheckedNote]] = {}
         self._phases: dict[str, tuple[Phase, Optional[Reason]]] = {}
+        self._held: dict[str, int] = {}
 
     def checked(self, order_id: str) -> list[CheckedNote]:
         return list(self._checked.get(order_id, ()))
@@ -924,6 +987,12 @@ class MemoryCustomerStore:
 
     def set_phase(self, order_id: str, phase: "Phase", reason: Optional[Reason]) -> None:
         self._phases[order_id] = (phase, reason)
+
+    def held(self, order_id: str) -> int:
+        return self._held.get(order_id, 0)
+
+    def set_held(self, order_id: str, n: int) -> None:
+        self._held[order_id] = n
 
 
 class Delivery:
@@ -1016,17 +1085,21 @@ class Phase(str, Enum):
 
 @dataclass(frozen=True)
 class StatusResult:
-    """What a status did to an order: its phase after it, the reason when failed, and each listed note's result."""
+    """What a status did to an order: its phase after it, the reason when failed, and each listed note's result.
+    ``resend`` is set for a gap — the status's ``from`` is past the notes held (SNP-06 §Statuses): nothing of it was
+    applied (no notes, the phase unchanged), and the order should be resent, whose answer lists every note."""
 
     phase: Phase
     reason: Optional[Reason]
     notes: tuple[tuple[bytes, NoteResult], ...]
+    resend: bool = False
 
 
 class Customer:
     """The customer's view of one order it placed (SNP-06 §Paying, §Statuses, §Checking a delivery): whether to pay
-    a quote, the payment, and statuses — from the order's provider only, never moving the order back — checking each
-    listed note once (:class:`Delivery`) over ``received``, shared across orders.
+    a quote, the payment, and statuses — from the order's provider only, never moving the order back, accumulating the
+    notes by index and applying nothing of a status past them (a gap) — checking each listed note once
+    (:class:`Delivery`) over ``received``, shared across orders.
 
     ``terms`` are those of the announcement version the order names (else :class:`TermsVersionError`); quotes are paid on ``network`` (a BOLT11
     prefix: ``lnbc``, ``lntb``, ``lntbs``, ``lnbcrt``) only when not within ``margin`` seconds of their expiration.
@@ -1054,6 +1127,7 @@ class Customer:
         self.store: CustomerStore = MemoryCustomerStore() if store is None else store
         held = self.store.phase(order.id)
         self.phase, self.reason = held if held is not None else (Phase.PLACED, None)
+        self.held = self.store.held(order.id)
         self.delivery = Delivery(order, received, registry, self.store)
 
     def _set(self, phase: Phase, reason: Optional[Reason] = None) -> None:
@@ -1075,17 +1149,24 @@ class Customer:
 
     def status(self, r: Event) -> Optional[StatusResult]:
         """Apply a status rumor (already unwrapped, its seal author checked); None when dropped: not a valid status,
-        not from the order's provider, or naming another order."""
+        not from the order's provider, or naming another order. A status whose ``from`` is past the notes held
+        (:attr:`held`) is a gap: ``resend`` is set and nothing is applied — resend the order (SNP-06 §Statuses). Else
+        its state is applied, its notes checked, and the notes held grow to its end."""
         try:
             s = Status.from_rumor(r)
         except InvalidStatus:
             return None
         if r.pubkey != self.order.provider or s.order != self.order.id:
             return None
+        if s.from_ > self.held:
+            return StatusResult(self.phase, self.reason, (), resend=True)
         new = Phase(s.state.value)
         if self.phase.rank < 3 and new.rank >= self.phase.rank:
             self._set(new, s.reason)
         notes = tuple((raw, self.delivery.check(raw)) for raw in s.records())
+        if s.end > self.held:
+            self.store.set_held(self.order.id, s.end)
+            self.held = s.end
         return StatusResult(self.phase, self.reason, notes)
 
     @property

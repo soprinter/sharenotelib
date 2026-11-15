@@ -334,6 +334,18 @@ def test_r3_a_15_queue_bounds(c):
             assert [g.to_dict() for g in got] == step["expect"], (mq, step["case"])
 
 
+@pytest.mark.parametrize("c", V["ahead_bounds"], ids=lambda c: c["case"])
+def test_r4_a_07_ahead_bounds(c):
+    """R4-A-07: a rig with no expiration bound set (None, 0 or less) accepts any expiration; one with a bound refuses
+    an expiration past it with over-limit (SNP-08 §Expiration), as go and js."""
+    cfg = c["rig"]
+    for ma in ([cfg["max_ahead"]] if cfg["max_ahead"] else [None, 0, -1]):
+        r = Rig(cfg["owners"], cfg["algorithms"], ZBit.parse(cfg["default_z"]), max_ahead=ma)
+        for step in c["steps"]:
+            got = r.receive(_rumor(step["input"]["rumor"]), step["input"]["now"])
+            assert [g.to_dict() for g in got] == step["expect"], (ma, step["case"])
+
+
 def test_expired_asks_end_before_a_message():
     r = rig()
     r.receive(ask_rumor(d="1" * 64, expiration=str(NOW + 10)), NOW)

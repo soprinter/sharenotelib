@@ -2128,6 +2128,407 @@
    ]
   }
  ],
+ "ahead_bounds": [
+  {
+   "case": "no expiration bound set: every expiration accepted",
+   "rig": {
+    "owners": {
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102": 1
+    },
+    "algorithms": [
+     "scrypt-aux"
+    ],
+    "default_z": "12z00",
+    "max_queue": null,
+    "max_ahead": null
+   },
+   "steps": [
+    {
+     "case": "expiring 600 s ahead",
+     "input": {
+      "kind": "ask",
+      "now": 1731000000,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000000,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "00000000000000000000000000000000000000000000000000000000000000a0"
+        ],
+        [
+         "expiration",
+         "1731000600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a0",
+       "e": "5cdb0d12062be41c69fa8719fd2cadd38a993c74422eb89b855a823a3d6ef92f",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 1
+      },
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a0",
+       "e": "5cdb0d12062be41c69fa8719fd2cadd38a993c74422eb89b855a823a3d6ef92f",
+       "state": "running",
+       "g": "scrypt-aux",
+       "z": "12z00"
+      }
+     ]
+    },
+    {
+     "case": "expiring 601 s ahead",
+     "input": {
+      "kind": "ask",
+      "now": 1731000001,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000001,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "00000000000000000000000000000000000000000000000000000000000000a1"
+        ],
+        [
+         "expiration",
+         "1731000602"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a1",
+       "e": "8d5eb5fa68e4c35f52e55bd5e5898ce953ca0f1bd429614b2c4b42e4b95f9f0b",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 2
+      }
+     ]
+    },
+    {
+     "case": "expiring a year ahead",
+     "input": {
+      "kind": "ask",
+      "now": 1731000002,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000002,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "00000000000000000000000000000000000000000000000000000000000000a2"
+        ],
+        [
+         "expiration",
+         "1762536002"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a2",
+       "e": "c61aed9784a2af509024fbd7950ddfee89ba9c4bccb3550221b53351635d44aa",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "case": "an expiration bound of 0: no bound, every expiration accepted",
+   "rig": {
+    "owners": {
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102": 1
+    },
+    "algorithms": [
+     "scrypt-aux"
+    ],
+    "default_z": "12z00",
+    "max_queue": null,
+    "max_ahead": 0
+   },
+   "steps": [
+    {
+     "case": "expiring 600 s ahead",
+     "input": {
+      "kind": "ask",
+      "now": 1731000000,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000000,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "00000000000000000000000000000000000000000000000000000000000000a0"
+        ],
+        [
+         "expiration",
+         "1731000600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a0",
+       "e": "5cdb0d12062be41c69fa8719fd2cadd38a993c74422eb89b855a823a3d6ef92f",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 1
+      },
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a0",
+       "e": "5cdb0d12062be41c69fa8719fd2cadd38a993c74422eb89b855a823a3d6ef92f",
+       "state": "running",
+       "g": "scrypt-aux",
+       "z": "12z00"
+      }
+     ]
+    },
+    {
+     "case": "expiring 601 s ahead",
+     "input": {
+      "kind": "ask",
+      "now": 1731000001,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000001,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "00000000000000000000000000000000000000000000000000000000000000a1"
+        ],
+        [
+         "expiration",
+         "1731000602"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a1",
+       "e": "8d5eb5fa68e4c35f52e55bd5e5898ce953ca0f1bd429614b2c4b42e4b95f9f0b",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 2
+      }
+     ]
+    },
+    {
+     "case": "expiring a year ahead",
+     "input": {
+      "kind": "ask",
+      "now": 1731000002,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000002,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "00000000000000000000000000000000000000000000000000000000000000a2"
+        ],
+        [
+         "expiration",
+         "1762536002"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a2",
+       "e": "c61aed9784a2af509024fbd7950ddfee89ba9c4bccb3550221b53351635d44aa",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "case": "a bound of 600 s: 600 s ahead accepted, 601 s and a year refused over-limit",
+   "rig": {
+    "owners": {
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102": 1
+    },
+    "algorithms": [
+     "scrypt-aux"
+    ],
+    "default_z": "12z00",
+    "max_queue": null,
+    "max_ahead": 600
+   },
+   "steps": [
+    {
+     "case": "expiring 600 s ahead",
+     "input": {
+      "kind": "ask",
+      "now": 1731000000,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000000,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "00000000000000000000000000000000000000000000000000000000000000a0"
+        ],
+        [
+         "expiration",
+         "1731000600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a0",
+       "e": "5cdb0d12062be41c69fa8719fd2cadd38a993c74422eb89b855a823a3d6ef92f",
+       "state": "queued",
+       "g": "scrypt-aux",
+       "z": "12z00",
+       "queue": 1
+      },
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a0",
+       "e": "5cdb0d12062be41c69fa8719fd2cadd38a993c74422eb89b855a823a3d6ef92f",
+       "state": "running",
+       "g": "scrypt-aux",
+       "z": "12z00"
+      }
+     ]
+    },
+    {
+     "case": "expiring 601 s ahead",
+     "input": {
+      "kind": "ask",
+      "now": 1731000001,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000001,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "00000000000000000000000000000000000000000000000000000000000000a1"
+        ],
+        [
+         "expiration",
+         "1731000602"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a1",
+       "e": "8d5eb5fa68e4c35f52e55bd5e5898ce953ca0f1bd429614b2c4b42e4b95f9f0b",
+       "state": "refused",
+       "reason": "over-limit"
+      }
+     ]
+    },
+    {
+     "case": "expiring a year ahead",
+     "input": {
+      "kind": "ask",
+      "now": 1731000002,
+      "rumor": {
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "created_at": 1731000002,
+       "kind": 1728,
+       "tags": [
+        [
+         "d",
+         "00000000000000000000000000000000000000000000000000000000000000a2"
+        ],
+        [
+         "expiration",
+         "1762536002"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ],
+       "content": ""
+      }
+     },
+     "expect": [
+      {
+       "d": "00000000000000000000000000000000000000000000000000000000000000a2",
+       "e": "c61aed9784a2af509024fbd7950ddfee89ba9c4bccb3550221b53351635d44aa",
+       "state": "refused",
+       "reason": "over-limit"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "ahead_bounds_note": "rigs with and without an expiration bound (max_ahead: the most seconds an ask's expiration may lie ahead of now, refused over-limit past it; null or 0: no bound set, any expiration accepted), each with its asks and the statuses after each, as in steps",
  "queue_bounds_note": "rigs with and without a queue bound (max_queue: the most asks queued or running; null: no bound set, the queue is unbounded), each with its asks and the statuses after each, as in steps",
  "ask_edges": [
   {

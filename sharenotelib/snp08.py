@@ -565,7 +565,7 @@ class Rig:
 
     ``owners`` maps owner keys to ranks; ``algorithms`` are what the rig mines (the first is its default when it
     mines one); ``default_z`` is its share size. ``max_queue`` bounds the live asks (``queue-full``; None, 0 or less: no bound, SNP-08 §Queue) and
-    ``max_ahead`` the seconds an expiration may lie ahead (``over-limit``). ``usual`` is what it mines with no ask.
+    ``max_ahead`` the seconds an expiration may lie ahead (``over-limit``; None, 0 or less: no bound, SNP-08 §Expiration). ``usual`` is what it mines with no ask.
     ``store`` (default :class:`MemoryRigStore`) keeps the asks: a rig over a store another one used resumes them,
     the running ask and the arrival order included.
 
@@ -728,7 +728,7 @@ class Rig:
         identity = ask.identity or r.pubkey
         if held is not None and held.ask is not None and (ask.binding, g, identity) != (held.ask.binding, held.g, held.identity):
             return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.IMMUTABLE)
-        if self.max_ahead is not None and ask.expiration - now > self.max_ahead:
+        if self.max_ahead is not None and self.max_ahead > 0 and ask.expiration - now > self.max_ahead:
             return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.OVER_LIMIT)
         if held is None and self.max_queue is not None and self.max_queue > 0 and len(self.queue()) >= self.max_queue:
             return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.QUEUE_FULL)

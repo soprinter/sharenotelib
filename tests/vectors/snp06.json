@@ -66,7 +66,7 @@
   "sig": "64519dc54625163ce33178177979d2813a3b73045ec5ff1a1c733b541651aa26d0ade4335b373f176685462132341f2104ec5eb6e15716f1dcfad30a0e8f04a2"
  },
  "provider": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
- "note": "rumors are shown unwrapped (NIP-59 gift wrap is NIP-59's); an order's id is its rumor id; messages are written compactly: a quote {kind 1725, e, invoice, expiration}, a status {kind 1731, e, state, notes, reason when failed}",
+ "note": "rumors are shown unwrapped (NIP-59 gift wrap is NIP-59's); an order's id is its rumor id; messages are written compactly: a quote {kind 1725, e, invoice, expiration}, a status {kind 1731, e, state, notes, from when not 0, reason when failed}",
  "order": {
   "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
   "created_at": 1731000000,
@@ -3305,7 +3305,7 @@
     ]
    },
    {
-    "case": "O mines a second note",
+    "case": "O mines a second note: mining from 1, listing only it",
     "input": {
      "kind": "mined",
      "now": 1731000030,
@@ -3318,9 +3318,9 @@
       "e": "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7",
       "state": "mining",
       "notes": [
-       "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab000400000285",
        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004000f447c"
-      ]
+      ],
+      "from": 1
      }
     ]
    },
@@ -9153,6 +9153,384 @@
     "id": "5b5f627de6625981e434da9b9d4eb9524d91bde8dd6dd97157acee9ccedc618a"
    },
    "valid": false
+  },
+  {
+   "case": "mining from 1, one note",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "mining"
+     ],
+     [
+      "note",
+      "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004000f447c"
+     ],
+     [
+      "from",
+      "1"
+     ]
+    ],
+    "content": "",
+    "id": "a512be522d03478408b7c5239cc530d44108d4822fdc6a4518a927f22612c237"
+   },
+   "valid": true
+  },
+  {
+   "case": "mining from 0",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "mining"
+     ],
+     [
+      "note",
+      "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab000400000285"
+     ],
+     [
+      "from",
+      "0"
+     ]
+    ],
+    "content": "",
+    "id": "6843a33f1452a26ff2162f06b6cd1288fe082a4986a7226eb970aa81349e702c"
+   },
+   "valid": true
+  },
+  {
+   "case": "mining from 2^53 - 1",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "mining"
+     ],
+     [
+      "from",
+      "9007199254740991"
+     ]
+    ],
+    "content": "",
+    "id": "af95ff94c9adecd950148390dd89facb363434894f58124033bb191ca0d11e4d"
+   },
+   "valid": true
+  },
+  {
+   "case": "mining from 2^53",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "mining"
+     ],
+     [
+      "from",
+      "9007199254740992"
+     ]
+    ],
+    "content": "",
+    "id": "f014061ca144a2103ea6612cf66c3693053991920dd8e3dbd242c79625c90ec3"
+   },
+   "valid": false
+  },
+  {
+   "case": "mining from 01",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "mining"
+     ],
+     [
+      "note",
+      "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004000f447c"
+     ],
+     [
+      "from",
+      "01"
+     ]
+    ],
+    "content": "",
+    "id": "fe67cc213012aabebe6d2c8e3c333ede7474aeb9d641530f961c37a49e991671"
+   },
+   "valid": false
+  },
+  {
+   "case": "mining from -1",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "mining"
+     ],
+     [
+      "from",
+      "-1"
+     ]
+    ],
+    "content": "",
+    "id": "dbfdb45d7d551cea2911b4e389a2e6e3a542c91afaf628f1dc4416b501809628"
+   },
+   "valid": false
+  },
+  {
+   "case": "mining from without a value",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "mining"
+     ],
+     [
+      "from"
+     ]
+    ],
+    "content": "",
+    "id": "2b1a9d42eace6fb4294b89b024d26ab01c1f62f5b82a13886d76030de663a4a9"
+   },
+   "valid": false
+  },
+  {
+   "case": "mining with two from tags",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "mining"
+     ],
+     [
+      "note",
+      "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004000f447c"
+     ],
+     [
+      "from",
+      "1"
+     ],
+     [
+      "from",
+      "1"
+     ]
+    ],
+    "content": "",
+    "id": "321fcd464d582a4ce243a44cf5351337867a0a7c9556ea5891982cf9c512994e"
+   },
+   "valid": false
+  },
+  {
+   "case": "done from 0",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "note",
+      "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab000400000285"
+     ],
+     [
+      "from",
+      "0"
+     ]
+    ],
+    "content": "",
+    "id": "9861d945302c2a9b4e9b5b4cbb99efead64f3b5ebc8596381be023d02d2f1f25"
+   },
+   "valid": true
+  },
+  {
+   "case": "done from 1: a final status lists every note",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "note",
+      "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004000f447c"
+     ],
+     [
+      "from",
+      "1"
+     ]
+    ],
+    "content": "",
+    "id": "953c54ea6d94a1eee7087e8189254ee12dac74ef75a1aef8c22d49ce74e0df23"
+   },
+   "valid": false
+  },
+  {
+   "case": "failed, stopped, from 1: a final status lists every note",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "failed"
+     ],
+     [
+      "reason",
+      "stopped"
+     ],
+     [
+      "note",
+      "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004000f447c"
+     ],
+     [
+      "from",
+      "1"
+     ]
+    ],
+    "content": "",
+    "id": "1beda9ee811246375b442c8188a318cf8561c4e433eb571f1b765ed64859595b"
+   },
+   "valid": false
+  },
+  {
+   "case": "done, part 1 of 2, from 1: its first part starts at 0",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "note",
+      "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004000f447c"
+     ],
+     [
+      "from",
+      "1"
+     ],
+     [
+      "part",
+      "1",
+      "2"
+     ]
+    ],
+    "content": "",
+    "id": "509cef4d7b921e68570d652e304e16046bef53cd4093da4e25d0ecea52c7c821"
+   },
+   "valid": false
+  },
+  {
+   "case": "done, part 2 of 2, from 1",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "note",
+      "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004000f447c"
+     ],
+     [
+      "from",
+      "1"
+     ],
+     [
+      "part",
+      "2",
+      "2"
+     ]
+    ],
+    "content": "",
+    "id": "da02b79c9bf4c17c24662b1ab24fcad2b1109f56565207d593cca6d78deee5b6"
+   },
+   "valid": true
   }
  ],
  "customer_script": {
@@ -9238,6 +9616,47 @@
     ],
     "content": "",
     "id": "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243"
+   },
+   "N": {
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000080,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+     ],
+     [
+      "count",
+      "4"
+     ],
+     [
+      "expiration",
+      "1731003600"
+     ]
+    ],
+    "content": "",
+    "id": "2f6f44a5d0fe409976663f8fe0a352c0610b1fc5908cb51fd7576d3c0aa2222f"
    }
   },
   "network": "lnbc",
@@ -9569,7 +9988,7 @@
     }
    },
    {
-    "case": "done, part 2 of 2: the third note passes, three counted",
+    "case": "done, part 2 of 2, from 2: the third note passes, three counted",
     "order": "O",
     "input": {
      "kind": "status",
@@ -9591,13 +10010,17 @@
         "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004001e9640"
        ],
        [
+        "from",
+        "2"
+       ],
+       [
         "part",
         "2",
         "2"
        ]
       ],
       "content": "",
-      "id": "5fe8d7b432e0d411cbd5e775ea2a67fb134ece46fdc13f9a3eeeb6038bd44bc1"
+      "id": "e2691c0d1e774f2caa79acc35fb056190cc72ee8c9902eca5b9874a674849269"
      }
     },
     "expect": {
@@ -9778,10 +10201,287 @@
      ],
      "reason": "unpaid"
     }
+   },
+   {
+    "case": "N: queued",
+    "order": "N",
+    "input": {
+     "kind": "status",
+     "rumor": {
+      "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+      "created_at": 1731000000,
+      "kind": 1731,
+      "tags": [
+       [
+        "e",
+        "2f6f44a5d0fe409976663f8fe0a352c0610b1fc5908cb51fd7576d3c0aa2222f"
+       ],
+       [
+        "state",
+        "queued"
+       ]
+      ],
+      "content": "",
+      "id": "f68d5ac8d5b680ceed7c37942938e580bf98e1b5b1e327eaedd875f179f4d43f"
+     }
+    },
+    "expect": {
+     "state": "queued",
+     "checks": []
+    }
+   },
+   {
+    "case": "N: mining with note 0 (no from): it passes; one held",
+    "order": "N",
+    "input": {
+     "kind": "status",
+     "rumor": {
+      "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+      "created_at": 1731000000,
+      "kind": 1731,
+      "tags": [
+       [
+        "e",
+        "2f6f44a5d0fe409976663f8fe0a352c0610b1fc5908cb51fd7576d3c0aa2222f"
+       ],
+       [
+        "state",
+        "mining"
+       ],
+       [
+        "note",
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef00040098ab66"
+       ]
+      ],
+      "content": "",
+      "id": "a7ea037835a55c6335b2e52e91b4e6bc64aa784a910cd60d5ccdddbc30a9187d"
+     }
+    },
+    "expect": {
+     "state": "mining",
+     "checks": [
+      null
+     ]
+    }
+   },
+   {
+    "case": "N: mining from 1 with note 1 only: it passes; two held",
+    "order": "N",
+    "input": {
+     "kind": "status",
+     "rumor": {
+      "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+      "created_at": 1731000000,
+      "kind": 1731,
+      "tags": [
+       [
+        "e",
+        "2f6f44a5d0fe409976663f8fe0a352c0610b1fc5908cb51fd7576d3c0aa2222f"
+       ],
+       [
+        "state",
+        "mining"
+       ],
+       [
+        "note",
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef000400a7dc5c"
+       ],
+       [
+        "from",
+        "1"
+       ]
+      ],
+      "content": "",
+      "id": "07d9053fa5a26d1d18f7d465dcee674ff0e3ed08b794fb272dda02b25c80a5f7"
+     }
+    },
+    "expect": {
+     "state": "mining",
+     "checks": [
+      null
+     ]
+    }
+   },
+   {
+    "case": "N: done, part 2 of 2, from 3 (part 1 not yet here): a gap (note 2 never held), nothing applied, resend N",
+    "order": "N",
+    "input": {
+     "kind": "status",
+     "rumor": {
+      "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+      "created_at": 1731000000,
+      "kind": 1731,
+      "tags": [
+       [
+        "e",
+        "2f6f44a5d0fe409976663f8fe0a352c0610b1fc5908cb51fd7576d3c0aa2222f"
+       ],
+       [
+        "state",
+        "done"
+       ],
+       [
+        "note",
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef000400c6674a"
+       ],
+       [
+        "from",
+        "3"
+       ],
+       [
+        "part",
+        "2",
+        "2"
+       ]
+      ],
+      "content": "",
+      "id": "b6eb51c21ec565198efe2d8b857258b59d94279d9e39cde1a5650874b67f2dc8"
+     }
+    },
+    "expect": {
+     "state": "mining",
+     "checks": [],
+     "resend": true
+    }
+   },
+   {
+    "case": "N: mining from 1 with notes 1 and 2: note 1 listed again keeps its result, note 2 passes; three held",
+    "order": "N",
+    "input": {
+     "kind": "status",
+     "rumor": {
+      "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+      "created_at": 1731000000,
+      "kind": 1731,
+      "tags": [
+       [
+        "e",
+        "2f6f44a5d0fe409976663f8fe0a352c0610b1fc5908cb51fd7576d3c0aa2222f"
+       ],
+       [
+        "state",
+        "mining"
+       ],
+       [
+        "note",
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef000400a7dc5c"
+       ],
+       [
+        "note",
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef000400b73544"
+       ],
+       [
+        "from",
+        "1"
+       ]
+      ],
+      "content": "",
+      "id": "d364873a1d4bdf738a5cd8fa68b981a70590ff10b4a7db7c78c54a77d15ba4bd"
+     }
+    },
+    "expect": {
+     "state": "mining",
+     "checks": [
+      null,
+      null
+     ]
+    }
+   },
+   {
+    "case": "N: the answer to the resend, done, part 2 of 2, from 3: no gap now; done, note 3 passes, four counted",
+    "order": "N",
+    "input": {
+     "kind": "status",
+     "rumor": {
+      "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+      "created_at": 1731000000,
+      "kind": 1731,
+      "tags": [
+       [
+        "e",
+        "2f6f44a5d0fe409976663f8fe0a352c0610b1fc5908cb51fd7576d3c0aa2222f"
+       ],
+       [
+        "state",
+        "done"
+       ],
+       [
+        "note",
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef000400c6674a"
+       ],
+       [
+        "from",
+        "3"
+       ],
+       [
+        "part",
+        "2",
+        "2"
+       ]
+      ],
+      "content": "",
+      "id": "b6eb51c21ec565198efe2d8b857258b59d94279d9e39cde1a5650874b67f2dc8"
+     }
+    },
+    "expect": {
+     "state": "done",
+     "checks": [
+      null
+     ]
+    }
+   },
+   {
+    "case": "N: done, part 1 of 2, every note from 0: each listed again keeps its result",
+    "order": "N",
+    "input": {
+     "kind": "status",
+     "rumor": {
+      "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+      "created_at": 1731000000,
+      "kind": 1731,
+      "tags": [
+       [
+        "e",
+        "2f6f44a5d0fe409976663f8fe0a352c0610b1fc5908cb51fd7576d3c0aa2222f"
+       ],
+       [
+        "state",
+        "done"
+       ],
+       [
+        "note",
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef00040098ab66"
+       ],
+       [
+        "note",
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef000400a7dc5c"
+       ],
+       [
+        "note",
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef000400b73544"
+       ],
+       [
+        "part",
+        "1",
+        "2"
+       ]
+      ],
+      "content": "",
+      "id": "8afe35b547b3ab0ae6a25ece560aa8e6c90e98dadf75160e94a05ff32d73bc00"
+     }
+    },
+    "expect": {
+     "state": "done",
+     "checks": [
+      null,
+      null,
+      null
+     ]
+    }
    }
   ]
  },
- "customer_script_note": "the customers of orders O and P (both under announcement), sharing one received store; each step names its order: quote \u2192 pay and the state, paid \u2192 the state, status \u2192 null when dropped, else the state and each note's first failing delivery check (null counted, filled past count)",
+ "customer_script_note": "the customers of orders O, P and N (all under announcement), sharing one received store; each step names its order: quote \u2192 pay and the state, paid \u2192 the state, status \u2192 null when dropped, else the state and each note's first failing delivery check (null counted, filled past count); a status whose from is past the notes the customer holds by index is a gap: nothing of it applied (state unchanged, no checks) and resend true (resend the order)",
  "delivered": [
   {
    "record": "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab000400000285",

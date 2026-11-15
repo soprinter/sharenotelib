@@ -54,6 +54,8 @@ def message(m) -> dict:
     if isinstance(m, Quote):
         return {"kind": 1725, "e": m.order, "invoice": m.invoice, "expiration": m.expiration}
     out = {"kind": 1731, "e": m.order, "state": m.state.value, "notes": list(m.notes)}
+    if m.from_:
+        out["from"] = m.from_
     if m.reason is not None:
         out["reason"] = m.reason.value
     return out
@@ -135,7 +137,10 @@ def test_vector_statuses():
     for c in V["statuses"]:
         try:
             s = Status.from_rumor(rumor(c["rumor"]))
-            assert s.rumor().id == rumor(c["rumor"]).id  # round trip
+            # round trip: the rumor writes from only when not 0, so one spelling ["from", "0"] rebuilds without it
+            assert Status.from_rumor(s.rumor()) == s
+            if ["from", "0"] not in c["rumor"]["tags"]:
+                assert s.rumor().id == rumor(c["rumor"]).id
             valid = True
         except snp06.InvalidStatus:
             valid = False
@@ -168,6 +173,8 @@ def test_vector_customer_script(restart):
             got = None if res is None else {"state": res.phase.value, "checks": [result(r) for _, r in res.notes]}
             if res is not None and res.reason is not None:
                 got["reason"] = res.reason.value
+            if res is not None and res.resend:
+                got["resend"] = True
         assert got == step["expect"], step["case"]
     o = customers["O"]
     assert o.phase is Phase.DONE and [n.h.hex() for n in o.passed] == [d["H"] for d in V["delivered"]]
@@ -536,3 +543,73 @@ def test_r3_a_09_terms_of_the_orders_version():
                 dataclasses.replace(MAIN, address=ORDER.service + "x")):
         with pytest.raises(snp06.TermsVersionError):
             snp06.Customer(ORDER, bad)
+
+
+# ------------------------------------------------------------------------------------------------ R4-B-04 status deltas
+
+
+def test_r4_b_04_provider_deltas():
+    """R4-B-04: a status after a note lists only that note, ``from_`` its index; done and an answer list every note."""
+    o = order(service=f"31724:{P}:free", version=V["announcement_free"]["id"], count=3, expiration=NOW + 600)
+    p = Provider(P, SERVICES)
+    [queued] = p.receive(o.rumor(), NOW, lambda d: None)
+    assert queued.state is State.QUEUED
+    p.start(o.id, NOW + 1)
+    notes = [d["record"] for d in V["delivered"]]
+    [a] = p.mined(o.id, bytes.fromhex(notes[0]), NOW + 2)
+    [b] = p.mined(o.id, bytes.fromhex(notes[1]), NOW + 3)
+    [c] = p.mined(o.id, bytes.fromhex(notes[2]), NOW + 4)
+    assert message(a) == {"kind": 1731, "e": o.id, "state": "mining", "notes": notes[:1]}
+    assert message(b) == {"kind": 1731, "e": o.id, "state": "mining", "notes": notes[1:2], "from": 1}
+    assert message(c) == {"kind": 1731, "e": o.id, "state": "done", "notes": notes}
+    assert [message(m) for m in p.receive(o.rumor(), NOW + 5, lambda d: None)] == [message(c)]
+
+
+def test_r4_b_04_customer_gap():
+    """R4-B-04: the customer holds notes by index; a status past them applies nothing and asks for a resend, across a
+    restart over the same store."""
+    store, received = snp06.MemoryCustomerStore(), set()
+    mk = lambda: Customer(ORDER, MAIN, received, "lnbc", 60, store=store)
+    notes = [d["record"] for d in V["delivered"]]
+    st = lambda state, start, ns: Status(P, NOW, ORDER.id, state, notes=tuple(ns), from_=start).rumor()
+    assert not mk().status(st(State.MINING, 0, notes[:1])).resend and mk().held == 1
+    gap = mk().status(st(State.MINING, 2, notes[2:]))
+    assert gap == snp06.StatusResult(Phase.MINING, None, (), resend=True)
+    assert mk().held == 1 and len(mk().passed) == 1
+    c = mk()
+    assert not c.status(st(State.MINING, 1, notes[1:])).resend and c.held == 3 and mk().held == 3
+
+
+def test_r4_b_04_status_parts_and_finals():
+    """R4-B-04: each part carries the from of its own first note; a final status or first part with another from is
+    not valid."""
+    notes = tuple(bytes([i]).hex() * 100 for i in range(10))
+    s = Status(P, NOW, ORDER.id, State.MINING, notes=notes, from_=5)
+    want = 5
+    for r in s.rumors(1000):
+        b = Status.from_rumor(r)
+        assert b.from_ == want
+        want = b.end
+    assert want == 5 + len(notes)
+    for bad in (Status(P, NOW, ORDER.id, State.DONE, notes=notes[:1], from_=1),
+                Status(P, NOW, ORDER.id, State.FAILED, Reason.STOPPED, from_=2),
+                Status(P, NOW, ORDER.id, State.DONE, notes=notes[:1], part=(1, 2), from_=1)):
+        with pytest.raises(snp06.InvalidStatus):
+            Status.from_rumor(bad.rumor())
+    ok = Status(P, NOW, ORDER.id, State.DONE, notes=notes[:1], part=(2, 2), from_=1)
+    assert Status.from_rumor(ok.rumor()) == ok
+
+
+def test_r4_b_04_merge():
+    """R4-B-04: a status not yet sent is replaced by a later one of the same state listing every note it listed."""
+    a = Status(P, NOW, "o", State.MINING, notes=("aa", "bb"), from_=3)
+    b = Status(P, NOW + 9, "o", State.MINING, notes=("cc",), from_=5)
+    m = a.merge(b)
+    assert (m.from_, m.notes, m.created_at) == (3, ("aa", "bb", "cc"), NOW + 9)
+    assert b.merge(a).notes == ("aa", "bb", "cc") and b.merge(a).from_ == 3
+    full = Status(P, NOW, "o", State.MINING, notes=("00", "11", "22", "aa", "bb", "cc"))
+    assert a.merge(full) == full
+    for bad in (Status(P, NOW, "o", State.MINING, notes=("ee",), from_=6), dataclasses.replace(b, order="p"),
+                Status(P, NOW, "o", State.QUEUED, from_=5)):
+        with pytest.raises(snp06.StatusMergeError):
+            a.merge(bad)
