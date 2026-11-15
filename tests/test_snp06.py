@@ -93,18 +93,21 @@ def test_vector_provider_script(restart):
             p = mk()
         i, now = step["input"], step["input"]["now"]
         kind = i["kind"]
+        if kind == "expired":  # the ids of the orders to look up, not messages
+            assert p.expired(now) == step["expect"], step["case"]
+            continue
         if kind == "order":
             got = p.receive(rumor(i["rumor"]), now, lambda d: i["invoice"])
         elif kind == "paid":
-            got = p.paid(i["order"], now)
+            got = p.paid(i["order"], i["settled_at"], now)
         elif kind == "start":
             got = p.start(i["order"], now)
         elif kind == "mined":
             got = p.mined(i["order"], bytes.fromhex(i["record"]), now)
         elif kind == "stop":
             got = p.stop(i["order"], Reason(i["reason"]), now)
-        elif kind == "tick":
-            got = p.expire(now)
+        elif kind == "unpaid":
+            got = p.unpaid(i["order"], now)
         else:
             assert kind == "forget"
             got = p.forget(now) or []
@@ -341,10 +344,10 @@ def test_provider_invoice_failure_does_not_hold():
     def fail(d):
         raise RuntimeError("wallet down")
 
-    with pytest.raises(snp06.InvoiceError) as e:
+    with pytest.raises(snp06.InvoiceError):
         p.receive(order().rumor(), NOW + 10, fail)
-    assert [m.reason for m in e.value.messages] == [Reason.UNPAID]  # the first quote expired before
-    assert p.get(order().id) is None and p.open_orders == 0
+    assert p.get(order().id) is None and p.open_orders == 1  # the first quote expired, not ended before its lookup
+    assert p.expired(NOW + 10) == [first.id] and p.get(first.id).state is None
     seen = []
     # an invoice outliving its quote, or not BOLT11, is never quoted (SNP-06 §Paying, step 1)
     for bad in (bolt11(ts=NOW + 11, x=11), "lnbc10n1x"):
@@ -363,7 +366,7 @@ def test_provider_stop_and_bounds():
     assert p.stop(oid, Reason.BUSY, NOW) == []  # only stopped or unavailable
     assert [m.reason for m in p.stop(oid, Reason.UNAVAILABLE, NOW)] == [Reason.UNAVAILABLE]
     assert p.stop(oid, Reason.STOPPED, NOW) == [] and p.get(oid).state is State.FAILED
-    assert p.paid("ff" * 32, NOW) == p.start("ff" * 32, NOW) == p.mined("ff" * 32, b"x", NOW) == []
+    assert p.paid("ff" * 32, NOW, NOW) == p.unpaid("ff" * 32, NOW) == p.start("ff" * 32, NOW) == p.mined("ff" * 32, b"x", NOW) == []
     for bad in (dict(pubkey="ab"), dict(quote_ttl=-1), dict(quote_ttl=0), dict(max_open=-1)):
         with pytest.raises(ValueError):
             Provider(**{"pubkey": P, "services": SERVICES, **bad})
@@ -457,7 +460,7 @@ def test_customer_end_to_end_with_provider():
     assert c.quote(back, NOW).invoice == inv and c.phase is Phase.QUOTED
     c.paid()
     assert c.phase is Phase.PAID
-    msgs = p.paid(o.id, NOW + 1) + p.start(o.id, NOW + 2)
+    msgs = p.paid(o.id, NOW + 1, NOW + 1) + p.start(o.id, NOW + 2)
     notes = [mine(ALICE, 3, b"\xcd", start=i << 16) for i in range(2)]
     for n in notes:
         msgs += p.mined(o.id, n, NOW + 3)

@@ -2959,7 +2959,8 @@
     "input": {
      "kind": "paid",
      "now": 1731000005,
-     "order": "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     "order": "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7",
+     "settled_at": 1731000004
     },
     "expect": [
      {
@@ -3032,7 +3033,8 @@
     "input": {
      "kind": "paid",
      "now": 1731000007,
-     "order": "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     "order": "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7",
+     "settled_at": 1731000007
     },
     "expect": []
    },
@@ -3570,6 +3572,63 @@
     "expect": []
    },
    {
+    "case": "Alice orders T: quoted, expiring at +655 (F ended, one open)",
+    "input": {
+     "kind": "order",
+     "now": 1731000055,
+     "rumor": {
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000055,
+      "kind": 1724,
+      "tags": [
+       [
+        "a",
+        "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+       ],
+       [
+        "e",
+        "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63"
+       ],
+       [
+        "g",
+        "sha256d"
+       ],
+       [
+        "z",
+        "12z00"
+       ],
+       [
+        "identity",
+        "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+       ],
+       [
+        "b",
+        "abababababababababababababababababababababababababababababababab"
+       ],
+       [
+        "count",
+        "1"
+       ],
+       [
+        "expiration",
+        "1731003600"
+       ]
+      ],
+      "content": "",
+      "id": "4eec7412071d7ac0d3fdbb808110cf5f6f33a29ed64438790994646415360a61"
+     },
+     "invoice": "lnbc10n1pnjeahhpp5tqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq242ekf"
+    },
+    "expect": [
+     {
+      "kind": 1725,
+      "e": "4eec7412071d7ac0d3fdbb808110cf5f6f33a29ed64438790994646415360a61",
+      "invoice": "lnbc10n1pnjeahhpp5tqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq242ekf",
+      "expiration": 1731000655
+     }
+    ]
+   },
+   {
     "case": "Alice orders R with count 101: failed, count-out-of-range",
     "input": {
      "kind": "order",
@@ -3686,18 +3745,105 @@
     ]
    },
    {
-    "case": "a second before P's quote expires: nothing",
+    "case": "a second before P's quote expires: none expired",
     "input": {
-     "kind": "tick",
+     "kind": "expired",
      "now": 1731000609
     },
     "expect": []
    },
    {
-    "case": "P's quote expires unpaid: failed, unpaid",
+    "case": "ending P unpaid before its quote expires: nothing",
     "input": {
-     "kind": "tick",
+     "kind": "unpaid",
+     "now": 1731000609,
+     "order": "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243"
+    },
+    "expect": []
+   },
+   {
+    "case": "P's quote expires: P is expired, its payment to be looked up",
+    "input": {
+     "kind": "expired",
      "now": 1731000610
+    },
+    "expect": [
+     "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243"
+    ]
+   },
+   {
+    "case": "P resent while its payment is looked up: the same quote",
+    "input": {
+     "kind": "order",
+     "now": 1731000610,
+     "rumor": {
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 1724,
+      "tags": [
+       [
+        "a",
+        "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+       ],
+       [
+        "e",
+        "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63"
+       ],
+       [
+        "g",
+        "sha256d"
+       ],
+       [
+        "z",
+        "12z00"
+       ],
+       [
+        "identity",
+        "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+       ],
+       [
+        "b",
+        "abababababababababababababababababababababababababababababababab"
+       ],
+       [
+        "count",
+        "1"
+       ],
+       [
+        "expiration",
+        "1731003600"
+       ]
+      ],
+      "content": "",
+      "id": "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243"
+     },
+     "invoice": "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
+    },
+    "expect": [
+     {
+      "kind": 1725,
+      "e": "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243",
+      "invoice": "lnbc10n1pnjeakqpp5zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh0t7rs",
+      "expiration": 1731000610
+     }
+    ]
+   },
+   {
+    "case": "a payment to P settled after its quote expired: nothing (it does not count)",
+    "input": {
+     "kind": "paid",
+     "now": 1731000611,
+     "order": "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243",
+     "settled_at": 1731000611
+    },
+    "expect": []
+   },
+   {
+    "case": "P's lookup finds no payment settled by its expiration: failed, unpaid",
+    "input": {
+     "kind": "unpaid",
+     "now": 1731000612,
+     "order": "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243"
     },
     "expect": [
      {
@@ -3713,7 +3859,7 @@
     "case": "P resent: failed, unpaid",
     "input": {
      "kind": "order",
-     "now": 1731000611,
+     "now": 1731000613,
      "rumor": {
       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
       "created_at": 1731000010,
@@ -3768,13 +3914,116 @@
     ]
    },
    {
-    "case": "a payment matched to P after its quote expired: nothing",
+    "case": "a payment to P settled in time but matched after P ended: nothing (failed is final)",
     "input": {
      "kind": "paid",
-     "now": 1731000612,
+     "now": 1731000614,
+     "order": "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243",
+     "settled_at": 1731000605
+    },
+    "expect": []
+   },
+   {
+    "case": "ending P unpaid again: nothing",
+    "input": {
+     "kind": "unpaid",
+     "now": 1731000614,
      "order": "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243"
     },
     "expect": []
+   },
+   {
+    "case": "T's payment settles at +650; the provider, down from +640 to +700, has not matched it: T is expired",
+    "input": {
+     "kind": "expired",
+     "now": 1731000700
+    },
+    "expect": [
+     "4eec7412071d7ac0d3fdbb808110cf5f6f33a29ed64438790994646415360a61"
+    ]
+   },
+   {
+    "case": "T's lookup finds the payment, settled before its quote expired: queued",
+    "input": {
+     "kind": "paid",
+     "now": 1731000701,
+     "order": "4eec7412071d7ac0d3fdbb808110cf5f6f33a29ed64438790994646415360a61",
+     "settled_at": 1731000650
+    },
+    "expect": [
+     {
+      "kind": 1731,
+      "e": "4eec7412071d7ac0d3fdbb808110cf5f6f33a29ed64438790994646415360a61",
+      "state": "queued",
+      "notes": []
+     }
+    ]
+   },
+   {
+    "case": "ending T unpaid once paid: nothing",
+    "input": {
+     "kind": "unpaid",
+     "now": 1731000702,
+     "order": "4eec7412071d7ac0d3fdbb808110cf5f6f33a29ed64438790994646415360a61"
+    },
+    "expect": []
+   },
+   {
+    "case": "T resent: queued",
+    "input": {
+     "kind": "order",
+     "now": 1731000703,
+     "rumor": {
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000055,
+      "kind": 1724,
+      "tags": [
+       [
+        "a",
+        "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+       ],
+       [
+        "e",
+        "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63"
+       ],
+       [
+        "g",
+        "sha256d"
+       ],
+       [
+        "z",
+        "12z00"
+       ],
+       [
+        "identity",
+        "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+       ],
+       [
+        "b",
+        "abababababababababababababababababababababababababababababababab"
+       ],
+       [
+        "count",
+        "1"
+       ],
+       [
+        "expiration",
+        "1731003600"
+       ]
+      ],
+      "content": "",
+      "id": "4eec7412071d7ac0d3fdbb808110cf5f6f33a29ed64438790994646415360a61"
+     },
+     "invoice": "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
+    },
+    "expect": [
+     {
+      "kind": 1731,
+      "e": "4eec7412071d7ac0d3fdbb808110cf5f6f33a29ed64438790994646415360a61",
+      "state": "queued",
+      "notes": []
+     }
+    ]
    },
    {
     "case": "at +900 the provider forgets the refused R (its expiration), Q and S (10 minutes after refusing them), keeps the rest",
@@ -3953,7 +4202,7 @@
     ]
    },
    {
-    "case": "30 days after O ended the provider forgets O and P, keeps F (ended later)",
+    "case": "30 days after O ended the provider forgets O and P, keeps F (ended later) and T (not ended)",
     "input": {
      "kind": "forget",
      "now": 1733592040
@@ -4056,7 +4305,7 @@
    }
   ]
  },
- "provider_script_note": "order: a rumor received (invoice: what the provider's wallet issues if a quote is due); paid: a payment matched to the order's invoice; start: mining begins; mined: one note; stop: the operator stops it (reason); tick: quotes expiring unpaid end; forget: a refused order is forgotten at its expiration or 10 minutes after its refusal, a taken one at its expiration once it ended 30 days ago. Unpaid orders whose quote expired end before any step",
+ "provider_script_note": "order: a rumor received (invoice: what the provider's wallet issues if a quote is due); paid: a payment matched to the order's invoice, settled at settled_at (queued when at or before the quote's expiration, whenever matched); start: mining begins; mined: one note; stop: the operator stops it (reason); expired: the expect lists the ids of the orders whose quote has expired unpaid at now, by arrival (each payment then looked up; none end by this step); unpaid: the lookup found no payment settled by the quote's expiration, the order ends failed unpaid; forget: a refused order is forgotten at its expiration or 10 minutes after its refusal, a taken one at its expiration once it ended 30 days ago. No step but unpaid ends an order unpaid",
  "provider_invoices": [
   {
    "case": "expiring with the quote",

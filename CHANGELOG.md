@@ -9,9 +9,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [6.3.0] - 2026-11-15
 
 Follows snps R2 part A (`r2-spec`: SNP-07 blocks whatever the Z-bit, template ids unique per NSP, a block sent
-again answers its earlier result; SNP-08 `want` lowered below the progress; SNP-03 newest version and `min` units).
-**Breaking**: `snp03.choose_destination` takes events, not parsed `Pay`s; `snp07.check_submission` returns a
-`Block`, not a `Note`.
+again answers its earlier result; SNP-08 `want` lowered below the progress; SNP-03 newest version and `min` units)
+and R2-B-02 (SNP-06: a payment settled by the quote's expiration counts whenever it is matched). **Breaking**:
+`snp03.choose_destination` takes events, not parsed `Pay`s; `snp07.check_submission` returns a `Block`, not a
+`Note`; `snp06.Provider.paid` takes the settle time, `expire` is gone and `InvoiceError` has no `messages`.
 
 ### Added
 
@@ -25,6 +26,9 @@ again answers its earlier result; SNP-08 `want` lowered below the progress; SNP-
 - `snp07.Block` (`share`, `display_id`, `note()`) and `snp07.parse_block(note)`: a submitted merged record checked
   without its template, with its block id, so an NSP finds a block it already submitted before the template lookup
   and answers its earlier result (R2-A-03).
+- `snp06.Provider.expired(now)` and `unpaid(order_id, now)`: `expired` lists the orders whose quote has expired
+  unpaid, in arrival order, and ends none; the caller looks each payment up, then calls `paid` with its settle time
+  or `unpaid`, which ends the order `failed` `unpaid` (R2-B-02).
 
 ### Changed
 
@@ -36,12 +40,21 @@ again answers its earlier result; SNP-08 `want` lowered below the progress; SNP-
 - `snp03.choose_destination(events, identity, supported, chain)` picks each address's `current_announcement`; before,
   it took parsed announcements, so an invalid newest version was dropped before the pick and the older, overwritten
   destination was paid (R2-A-06). `latest` says it cannot see versions that did not parse.
+- `snp06.Provider.paid(order_id, settled_at, now)` takes the payment's settle time and queues the order when it
+  settled at or before the quote's expiration, even when `now` is past it; a payment settled later changes nothing.
+  Before, `paid(order_id, now)` expired quotes first, so a payment made in time but matched after the expiration — a
+  restart, a lookup in flight — ended the order `failed` `unpaid` and the customer paid for nothing (R2-B-02).
+- `snp06.Provider.expire` is removed, and no input expires quotes first any more: an order ends `unpaid` only by
+  `unpaid`, after its lookup. An expired quote not yet looked up stays quoted, counts toward `max_open` and is the
+  answer to a resend; `unpaid` stays final. `InvoiceError(cause)` loses `messages` (it only ever held orders ended
+  `unpaid` on the way in): nothing is sent when an issuer fails (R2-B-02).
 - `snp02.bits_to_target` gives 0 for an overflowing encoding (above 256 bits), as go-sharenote and sharenotejs: no
   hash clears it (found by parity).
 - `snp07.max_zbit_for_bits` and `clamp_zbit` are for a Z-bit the client chooses itself.
 - `snp07.snp07.proto` and `snp07_pb2_grpc.py` carry the snps comments (template ids, the submitted record).
 - `vectors_cli`: `snp03` `versions` and `min_payments`, `snp07` `nsp`, and the `versions`, `min_due` and
-  `submissions` extra kinds.
+  `submissions` extra kinds; `snp06` `provider_script` steps `paid` (with `settled_at`), `expired` (the ids) and
+  `unpaid`, `tick` gone.
 
 ## [6.2.0] - 2026-11-15
 

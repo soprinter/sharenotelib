@@ -339,15 +339,17 @@ def _provider_step(p: snp06.Provider, i: Mapping[str, Any]) -> list:
     if kind == "order":
         got = p.receive(_rumor(i["rumor"]), now, lambda d: i.get("invoice") or "")
     elif kind == "paid":
-        got = p.paid(i["order"], now)
+        got = p.paid(i["order"], i["settled_at"], now)
     elif kind == "start":
         got = p.start(i["order"], now)
     elif kind == "mined":
         got = p.mined(i["order"], bytes.fromhex(i["record"]), now)
     elif kind == "stop":
         got = p.stop(i["order"], snp06.Reason(i["reason"]), now)
-    elif kind == "tick":
-        got = p.expire(now)
+    elif kind == "expired":
+        return list(p.expired(now))  # the ids, not messages
+    elif kind == "unpaid":
+        got = p.unpaid(i["order"], now)
     elif kind == "forget":
         p.forget(now)
         got = []

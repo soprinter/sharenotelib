@@ -654,12 +654,10 @@ class MemoryProviderStore:
 
 
 class InvoiceError(SharenoteError):
-    """Issuing a quote's invoice failed: the order is neither answered nor held (the customer's resend tries again).
-    :attr:`messages` are what the provider sends regardless (quotes that expired before the order was handled)."""
+    """Issuing a quote's invoice failed: the order is neither answered nor held (the customer's resend tries again)."""
 
-    def __init__(self, cause: Exception, messages: list[Message]):
+    def __init__(self, cause: Exception):
         super().__init__(f"issue an invoice: {cause}")
-        self.messages = messages
 
 
 class Provider:
@@ -672,9 +670,9 @@ class Provider:
     :class:`InvoiceError`. ``store`` (default :class:`MemoryProviderStore`) keeps the order book: a provider over a
     store another one used resumes it.
 
-    Every input first ends the orders whose quote expired unpaid (``failed``, ``unpaid``), then returns the messages
-    to send, each gift-wrapped to the order's customer. Publish each mined note to the order's relays as
-    ``kind:1723`` too.
+    Every input returns the messages to send, each gift-wrapped to the order's customer. No input but
+    :meth:`unpaid` ends an order ``unpaid``: :meth:`expired` lists the quotes that expired unpaid, whose payment the
+    caller looks up first. Publish each mined note to the order's relays as ``kind:1723`` too.
     """
 
     def __init__(
@@ -724,24 +722,39 @@ class Provider:
         self.store.save(e)
 
     # -- inputs
-    def expire(self, now: int) -> list[Message]:
-        """End, at ``now``, every order whose quote expired unpaid: ``failed``, ``unpaid`` (in arrival order)."""
-        return [self._end(e, State.FAILED, now, Reason.UNPAID) for e in sorted(self._orders.values(), key=lambda e: e.arrival)
-                if e.quote is not None and not e.paid and e.state is None and e.quote.expiration <= now]
+    @staticmethod
+    def _quoted(e: Optional[Entry]) -> bool:
+        """Quoted, and not paid or ended."""
+        return e is not None and e.quote is not None and not e.paid and e.state is None
+
+    def expired(self, now: int) -> list[str]:
+        """The orders whose quote has expired unpaid at ``now``, in arrival order. Nothing ends them: look up each
+        one's payment (by its invoice's payment hash), then call :meth:`paid` with its settle time if one was found,
+        else :meth:`unpaid` (SNP-06 §Paying, step 4). Until then each stays quoted, counts as open and is answered
+        with its quote."""
+        return [e.id for e in sorted(self._orders.values(), key=lambda e: e.arrival)
+                if self._quoted(e) and e.quote is not None and e.quote.expiration <= now]
+
+    def unpaid(self, order_id: str, now: int) -> list[Message]:
+        """End an order whose quote has expired unpaid at ``now`` — its lookup found no payment settled by the quote's
+        expiration: ``failed``, ``unpaid``, which is final. Any other order changes nothing."""
+        e = self._orders.get(order_id)
+        if e is None or not self._quoted(e) or e.quote is None or e.quote.expiration > now:
+            return []
+        return [self._end(e, State.FAILED, now, Reason.UNPAID)]
 
     def receive(self, r: Event, now: int, issue: Callable[[Decision], str]) -> list[Message]:
         """A received order rumor (already unwrapped, its seal author checked) at ``now``. When a quote is due,
-        ``issue`` makes its invoice; if it raises, :class:`InvoiceError` carries the messages so far and the order is
+        ``issue`` makes its invoice; if it raises, :class:`InvoiceError` is raised, nothing is sent and the order is
         not held."""
-        out = self.expire(now)
         oid = _rumor_id(r)
         held = self._orders.get(oid)
         d = decide(r, now, self.pubkey, self.services, held is not None, self.open_orders, self.max_open)
         if d.action is Action.DROP:
-            return out
+            return []
         if d.action is Action.REPEAT:
             assert held is not None
-            return out + [self._latest(held, now)]
+            return [self._latest(held, now)]
         exp = expiration(r)
         assert exp is not None
         e = Entry(oid, r.pubkey, exp, self._arrivals + 1)
@@ -749,65 +762,63 @@ class Provider:
             self._arrivals += 1
             e.state, e.reason, e.ended = State.FAILED, d.reason, now
             self._add(e)
-            return out + [self._status(e, now)]
+            return [self._status(e, now)]
         e.order, e.taken = d.order, True
         if d.action is Action.TAKE:
             e.state = State.QUEUED
             self._arrivals += 1
             self._add(e)
-            return out + [self._status(e, now)]
+            return [self._status(e, now)]
         qexp = now + self.quote_ttl
         try:
             invoice = issue(replace(d, quote_expiration=qexp))
             if not invoice_within(invoice, qexp):
                 raise SharenoteError("the invoice is not BOLT11 or expires after the quote")
         except Exception as x:
-            raise InvoiceError(x, out) from x
+            raise InvoiceError(x) from x
         e.quote = Quote(self.pubkey, now, oid, invoice, qexp)
         self._arrivals += 1
         self._add(e)
-        return out + [e.quote]
+        return [e.quote]
 
-    def paid(self, order_id: str, now: int) -> list[Message]:
-        """A payment matched to the order's invoice (by its payment hash): ``queued``. A payment for an order not
-        quoted, already paid or ended changes nothing."""
-        out = self.expire(now)
+    def paid(self, order_id: str, settled_at: int, now: int) -> list[Message]:
+        """A payment matched, at ``now``, to the order's invoice (by its payment hash), settled at ``settled_at``: one
+        settled at or before the quote's expiration makes the order ``queued``, even when ``now`` is past it (a
+        restart, a lookup in flight). A payment settled later, or for an order not quoted, already paid or ended,
+        changes nothing (SNP-06 §Paying, step 3)."""
         e = self._orders.get(order_id)
-        if e is None or e.quote is None or e.paid or e.state is not None:
-            return out
+        if e is None or not self._quoted(e) or e.quote is None or settled_at > e.quote.expiration:
+            return []
         e.paid, e.state = True, State.QUEUED
         self.store.save(e)
-        return out + [self._status(e, now)]
+        return [self._status(e, now)]
 
     def start(self, order_id: str, now: int) -> list[Message]:
         """A queued order starts being mined: ``mining``."""
-        out = self.expire(now)
         e = self._orders.get(order_id)
         if e is None or e.state is not State.QUEUED:
-            return out
+            return []
         e.state = State.MINING
         self.store.save(e)
-        return out + [self._status(e, now)]
+        return [self._status(e, now)]
 
     def mined(self, order_id: str, record: bytes, now: int) -> list[Message]:
         """One note mined for an order being mined; with ``count`` notes it is ``done``."""
-        out = self.expire(now)
         e = self._orders.get(order_id)
         if e is None or e.state is not State.MINING or e.order is None:
-            return out
+            return []
         e.notes.append(bytes(record).hex())
         if len(e.notes) >= e.order.count:
-            return out + [self._end(e, State.DONE, now)]
+            return [self._end(e, State.DONE, now)]
         self.store.save(e)
-        return out + [self._status(e, now)]
+        return [self._status(e, now)]
 
     def stop(self, order_id: str, reason: Reason, now: int) -> list[Message]:
         """End a taken order that is not ended: ``failed`` with ``stopped`` (by its operator) or ``unavailable``."""
-        out = self.expire(now)
         e = self._orders.get(order_id)
         if e is None or not e.open or reason not in (Reason.STOPPED, Reason.UNAVAILABLE):
-            return out
-        return out + [self._end(e, State.FAILED, now, reason)]
+            return []
+        return [self._end(e, State.FAILED, now, reason)]
 
     def forget(self, now: int) -> None:
         """Forget every order :meth:`Entry.forgettable` at ``now``: a refused one at its expiration or
