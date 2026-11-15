@@ -12,7 +12,7 @@ import json
 import re
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import Iterable, Mapping, Optional, Sequence
+from typing import Iterable, Mapping, Optional, Protocol, Sequence
 
 from . import giftwrap, secp256k1, snp01, snp02
 from .errors import SharenoteError
@@ -26,7 +26,10 @@ __all__ = [
     "REPORT_KIND",
     "MIN_EVERY",
     "MAX_EXPIRATION",
+    "MAX_NUMBER",
+    "MAX_BINDING",
     "parse_expiration",
+    "parse_number",
     "State",
     "FINAL",
     "Reason",
@@ -37,6 +40,9 @@ __all__ = [
     "Worker",
     "Report",
     "Mining",
+    "RigEntry",
+    "RigStore",
+    "MemoryRigStore",
     "Rig",
     "send",
     "send_with",
@@ -51,16 +57,28 @@ MIN_EVERY = 60
 MAX_EXPIRATION = 2**53 - 1
 """The largest valid expiration, of an ask or a report request: exact in every common integer type (SNP-08
 §Expiration)."""
-_INT = re.compile(r"0|-?[1-9][0-9]*")
+MAX_NUMBER = 2**53 - 1
+"""The largest number SNP-08 allows (an expiration, priority, every, queue, workers, last share, part, progress
+notes): exact in every common integer type. Rates are unbounded."""
+MAX_BINDING = 65535
+"""The largest ``b`` of an ask, in bytes (the record's binding length is two bytes)."""
 
 
-def parse_expiration(s: Optional[str]) -> Optional[int]:
-    """An ``expiration`` tag value: Unix seconds as a decimal without leading zeros, at most :data:`MAX_EXPIRATION`;
-    else None."""
+def parse_number(s: Optional[str]) -> Optional[int]:
+    """An SNP-08 number: a decimal without sign or leading zeros, at most :data:`MAX_NUMBER`; else None."""
     if s is None or not is_decimal(s) or len(s) > 16:  # 2^53 - 1 has 16 digits; longer is never parsed
         return None
     n = int(s)
-    return n if n <= MAX_EXPIRATION else None
+    return n if n <= MAX_NUMBER else None
+
+
+def parse_expiration(s: Optional[str]) -> Optional[int]:
+    """An ``expiration`` tag value: Unix seconds as a number (:func:`parse_number`); else None."""
+    return parse_number(s)
+
+
+def _number(n: object) -> bool:
+    return isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= MAX_NUMBER
 
 
 def _valid_expiration(n: object) -> bool:
@@ -142,16 +160,16 @@ class Ask:
             raise InvalidAsk("d is 64 lowercase hex")
         if not _valid_expiration(self.expiration):
             raise InvalidAsk("expiration is Unix seconds, at most 2^53 - 1")
-        if not is_lower_hex(self.binding):
-            raise InvalidAsk("b is lowercase hex")
+        if not is_lower_hex(self.binding) or len(self.binding) > 2 * MAX_BINDING:
+            raise InvalidAsk("b is lowercase hex of even length, at most 65535 bytes")
         if not all(is_relay_url(r) for r in self.relays):
             raise InvalidAsk("relay is a wss:// URL")
         if self.g is not None and (not self.g or self.g != self.g.lower() or not self.g.isascii()):
             raise InvalidAsk("g is an algorithm id")
         if self.identity is not None and not (is_hex64(self.identity) and secp256k1.is_valid_xonly(bytes.fromhex(self.identity))):
             raise InvalidAsk("identity is an x-only key in lowercase hex")
-        if not isinstance(self.priority, int):
-            raise InvalidAsk("priority is an integer")
+        if not _number(self.priority):
+            raise InvalidAsk("priority is a number: 0 to 2^53 - 1")
 
     def tags(self) -> list[list[str]]:
         t = [["d", self.d], ["expiration", str(self.expiration)], ["b", self.binding]]
@@ -177,8 +195,8 @@ class Ask:
         if parse_expiration(exp) is None:
             raise InvalidAsk("expiration is decimal Unix seconds, at most 2^53 - 1")
         prio = _single(r, "priority", False)
-        if prio is not None and not _INT.fullmatch(prio):
-            raise InvalidAsk("priority is an integer")
+        if prio is not None and parse_number(prio) is None:
+            raise InvalidAsk("priority is a number: a decimal without sign or leading zeros, at most 2^53 - 1")
         relays = tuple(v[0] for v in r.all("relay") if v)
         if len(relays) != r.count("relay"):
             raise InvalidAsk("relay needs a value")
@@ -271,15 +289,15 @@ class Status:
         q = one("queue")
         if (q is not None) != (state is State.QUEUED):
             raise bad("queue is sent exactly while queued")
-        if q is not None and (not is_decimal(q) or not 1 <= int(q) <= 1 << 31):
+        if q is not None and (parse_number(q) or 0) < 1:
             raise bad("queue")
         progress = None
         prog = r.all("progress")
         if prog:
             if len(prog[0]) < 2:
                 raise bad("progress")
-            if not is_decimal(prog[0][0]) or int(prog[0][0]) == 0:
-                raise bad("progress: at least one note")
+            if (parse_number(prog[0][0]) or 0) < 1:
+                raise bad("progress: at least one note, a number")
             try:
                 progress = (int(prog[0][0]), ZBit.parse(prog[0][1]))
             except ValueError:
@@ -326,8 +344,8 @@ class ReportRequest:
     def __post_init__(self) -> None:
         if not _valid_expiration(self.expiration):
             raise SharenoteError("expiration is Unix seconds, at most 2^53 - 1")
-        if self.every is not None and self.every < MIN_EVERY:
-            raise SharenoteError("every is at least 60 seconds")
+        if self.every is not None and (not _number(self.every) or self.every < MIN_EVERY):
+            raise SharenoteError("every is a number of at least 60 seconds")
 
     def tags(self) -> list[list[str]]:
         t = [["expiration", str(self.expiration)]]
@@ -340,12 +358,15 @@ class ReportRequest:
 
     @classmethod
     def from_rumor(cls, r: Event) -> "ReportRequest":
+        """Read a request: one valid expiration, at most one ``every`` (a number of at least 60), and no ``e`` tag
+        (that marks a report). A request received expired is still well-formed. Raises :class:`SharenoteError`."""
         exp, every = r.all("expiration"), r.all("every")
-        if r.kind != REPORT_KIND or len(exp) != 1 or len(every) > 1 or not exp[0] or parse_expiration(exp[0][0]) is None:
-            raise SharenoteError("a report request has one valid expiration and at most one every")
-        if every and (not every[0] or not is_decimal(every[0][0])):
-            raise SharenoteError("every is decimal seconds")
-        return cls(int(exp[0][0]), int(every[0][0]) if every else None)
+        if r.kind != REPORT_KIND or r.count("e") or len(exp) != 1 or len(every) > 1 or not exp[0] or parse_expiration(exp[0][0]) is None:
+            raise SharenoteError("a report request has one valid expiration, at most one every and no e")
+        ev = parse_number(every[0][0]) if every and every[0] else None
+        if every and (ev is None or ev < MIN_EVERY):
+            raise SharenoteError("every is a number of seconds, at least 60")
+        return cls(int(exp[0][0]), ev)
 
 
 class Mining(str, Enum):
@@ -426,32 +447,62 @@ class Report:
 
     @classmethod
     def from_rumor(cls, r: Event) -> "Report":
-        if r.kind != REPORT_KIND or r.first("e") is None:
-            raise SharenoteError("not a report")
-        part = r.all("part")
-        if part and (len(part) != 1 or len(part[0]) < 2 or not is_decimal(part[0][0]) or not is_decimal(part[0][1])
-                     or not 1 <= int(part[0][0]) <= int(part[0][1])):
-            raise SharenoteError("part is one [i, n] with 1 <= i <= n")
+        """Read a report: one ``e`` (64 lowercase hex); ``rate`` tags (algorithm, a rate), one per algorithm; one
+        ``workers``; ``worker`` tags (name, algorithm, rate, last share); one ``mining``; at most one ``d``; one
+        ``queue``; at most one ``["part", i, n]`` with 1 ≤ i ≤ n. Numbers follow SNP-08 (:func:`parse_number`),
+        rates are decimals without an upper bound; ``workers`` equals the worker tags, or is at least them in a part
+        of a split report. Raises :class:`SharenoteError`."""
+        def bad(why: str) -> SharenoteError:
+            return SharenoteError(f"malformed report: {why}")
+
+        def one(name: str) -> Optional[str]:
+            vals = r.all(name)
+            return vals[0][0] if len(vals) == 1 and vals[0] else None
+
+        if r.kind != REPORT_KIND:
+            raise bad("not kind 1730")
+        e = one("e")
+        if e is None or not is_hex64(e):
+            raise bad("e")
+        rates = []
+        for x in r.all("rate"):
+            if len(x) < 2 or not snp01.valid_algorithm_id(x[0]) or not x[0] or not is_decimal(x[1]):
+                raise bad("rate")
+            rates.append((x[0], int(x[1])))
+        if len({a for a, _ in rates}) != len(rates):
+            raise bad("one rate per algorithm")
+        workers = []
+        for w in r.all("worker"):
+            last = parse_number(w[3]) if len(w) >= 4 else None
+            if last is None or not snp01.valid_algorithm_id(w[1]) or not is_decimal(w[2]):
+                raise bad("worker")
+            workers.append(Worker(w[0], w[1], int(w[2]), last))
+        wc, q = parse_number(one("workers")), parse_number(one("queue"))
+        if wc is None or q is None:
+            raise bad("workers and queue are one number each")
         try:
-            return cls(
-                r.first("e") or "",
-                tuple((x[0], int(x[1])) for x in r.all("rate")),
-                tuple(Worker(w[0], w[1], int(w[2]), int(w[3])) for w in r.all("worker")),
-                Mining(r.first("mining")),
-                int(r.first("queue") or "0"),
-                r.first("d"),
-                (int(part[0][0]), int(part[0][1])) if part else None,
-                int(r.first("workers") or "0"),
-            )
-        except (ValueError, IndexError) as e:
-            raise SharenoteError(f"malformed report: {e}") from None
+            mining = Mining(one("mining"))
+        except ValueError:
+            raise bad("mining") from None
+        if r.count("d") > 1:
+            raise bad("d repeated")
+        part = r.all("part")
+        p: Optional[tuple[int, int]] = None
+        if part:
+            i, n = (parse_number(part[0][0]), parse_number(part[0][1])) if len(part[0]) >= 2 else (None, None)
+            if len(part) != 1 or i is None or n is None or not 1 <= i <= n:
+                raise bad("part is one [i, n] with 1 <= i <= n")
+            p = (i, n)
+        if (wc < len(workers)) if p is not None and p[1] > 1 else wc != len(workers):
+            raise bad("workers does not count the worker tags")
+        return cls(e, tuple(rates), tuple(workers), mining, q, r.first("d"), p, wc)
 
 
 # ------------------------------------------------------------------------------------------------ the rig
 
 
 @dataclass
-class _Held:
+class RigEntry:
     owner: str
     d: str
     arrival: Optional[int]
@@ -475,12 +526,48 @@ class _Held:
 _MIN_NOTE_WEIGHT = ZBit(1, 0).weight  # 1z00, the smallest note (SNP-01: z >= 1)
 
 
+class RigStore(Protocol):
+    """Where a :class:`Rig` keeps its asks, so a restarted rig resumes them (and a replayed wrap of an earlier
+    version still does nothing): every entry, saved after each change and deleted when forgotten. Report requests
+    are not kept: an owner sends them again."""
+
+    def load(self) -> list[RigEntry]:
+        """Every entry held."""
+        ...
+
+    def save(self, entry: RigEntry) -> None:
+        """Insert or replace ``entry`` (by its owner and ``d``)."""
+        ...
+
+    def delete(self, owner: str, d: str) -> None:
+        """Forget the entry of (``owner``, ``d``)."""
+        ...
+
+
+class MemoryRigStore:
+    """An in-process :class:`RigStore`: keeps copies of the entries."""
+
+    def __init__(self) -> None:
+        self._entries: dict[tuple[str, str], RigEntry] = {}
+
+    def load(self) -> list[RigEntry]:
+        return [replace(e) for e in self._entries.values()]
+
+    def save(self, entry: RigEntry) -> None:
+        self._entries[(entry.owner, entry.d)] = replace(entry)
+
+    def delete(self, owner: str, d: str) -> None:
+        self._entries.pop((owner, d), None)
+
+
 class Rig:
     """A rig's handling of asks (SNP-08 §Lifecycle, §Queue, §Expiration).
 
     ``owners`` maps owner keys to ranks; ``algorithms`` are what the rig mines (the first is its default when it
     mines one); ``default_z`` is its share size. ``max_queue`` bounds the live asks (``queue-full``) and
     ``max_ahead`` the seconds an expiration may lie ahead (``over-limit``). ``usual`` is what it mines with no ask.
+    ``store`` (default :class:`MemoryRigStore`) keeps the asks: a rig over a store another one used resumes them,
+    the running ask and the arrival order included.
 
     Every input returns the statuses the rig sends, in order.
     """
@@ -493,6 +580,7 @@ class Rig:
         max_queue: Optional[int] = None,
         max_ahead: Optional[int] = None,
         usual: Mining = Mining.USUAL,
+        store: Optional[RigStore] = None,
     ):
         if not algorithms:
             raise ValueError("a rig mines at least one algorithm")
@@ -502,13 +590,15 @@ class Rig:
         self.max_queue = max_queue
         self.max_ahead = max_ahead
         self.usual = usual
-        self._asks: dict[tuple[str, str], _Held] = {}
-        self._arrivals = 0
-        self.head: Optional[_Held] = None
+        self.store: RigStore = MemoryRigStore() if store is None else store
+        self._asks: dict[tuple[str, str], RigEntry] = {(e.owner, e.d): e for e in self.store.load()}
+        self._arrivals = max((e.arrival or 0 for e in self._asks.values()), default=0)
+        self.head: Optional[RigEntry] = next((e for e in self._asks.values() if e.state is State.RUNNING), None)
+        self._dirty: set[tuple[str, str]] = set()
         self._reports: dict[str, tuple[str, ReportRequest, int, Optional[int]]] = {}
 
     # -- views
-    def queue(self) -> list[_Held]:
+    def queue(self) -> list[RigEntry]:
         """Live asks in queue order: owner rank, then priority (both higher first), then arrival."""
         live = [a for a in self._asks.values() if a.state in (State.QUEUED, State.RUNNING)]
         return sorted(live, key=lambda a: (-self.owners.get(a.owner, 0), -(a.ask.priority if a.ask else 0), a.arrival or 0))
@@ -521,7 +611,7 @@ class Rig:
     def mining(self) -> Mining:
         return Mining.ASK if self.head is not None else self.usual
 
-    def _status(self, a: _Held, state: State, version_id: Optional[str] = None, reason: Optional[Reason] = None) -> Status:
+    def _status(self, a: RigEntry, state: State, version_id: Optional[str] = None, reason: Optional[Reason] = None) -> Status:
         """A status for ``a``: ``g``/``z`` only while queued or running, ``queue`` only while queued (its place in
         the queue order, the running ask being 1), and ``progress`` on every status once it has notes; never ``rate``
         (see :meth:`progress`)."""
@@ -537,6 +627,17 @@ class Rig:
             reason=reason,
         )
 
+    # -- persistence
+    def _touch(self, a: RigEntry) -> None:
+        self._dirty.add((a.owner, a.d))
+
+    def _flush(self) -> None:
+        """Save every entry changed by the input just handled."""
+        for k in sorted(self._dirty):
+            if k in self._asks:
+                self.store.save(self._asks[k])
+        self._dirty.clear()
+
     # -- transitions
     def _reschedule(self, out: list[Status]) -> None:
         """Put the queue's head on the hardware: the preempted ask is queued again, the new head runs."""
@@ -546,14 +647,17 @@ class Rig:
             return
         if self.head is not None and self.head.state is State.RUNNING:
             self.head.state = State.QUEUED
+            self._touch(self.head)
             out.append(self._status(self.head, State.QUEUED))
         self.head = new
         if new is not None:
             new.state = State.RUNNING
+            self._touch(new)
             out.append(self._status(new, State.RUNNING))
 
-    def _end(self, a: _Held, state: State, out: list[Status], reason: Optional[Reason] = None, reschedule: bool = True) -> None:
+    def _end(self, a: RigEntry, state: State, out: list[Status], reason: Optional[Reason] = None, reschedule: bool = True) -> None:
         a.state, a.reason = state, reason
+        self._touch(a)
         out.append(self._status(a, state, reason=reason))
         if self.head is a:
             self.head = None
@@ -571,12 +675,13 @@ class Rig:
         if ended:
             self._reschedule(out)
 
-    def _refuse(self, owner: str, d: str, vid: str, created_at: int, exp: int, held: Optional[_Held], reason: Reason) -> list[Status]:
+    def _refuse(self, owner: str, d: str, vid: str, created_at: int, exp: int, held: Optional[RigEntry], reason: Reason) -> list[Status]:
         if held is not None:  # a refused later version leaves the ask as it was; its status carries the ask's progress
             return [self._status(held, State.REFUSED, vid, reason)]
-        a = _Held(owner, d, None, State.REFUSED, (created_at, vid), reason=reason, expiration=exp)
+        a = RigEntry(owner, d, None, State.REFUSED, (created_at, vid), reason=reason, expiration=exp)
         if reason is not Reason.QUEUE_FULL:
             self._asks[(owner, d)] = a  # final until its expiration, except queue-full (the owner may retry)
+            self._touch(a)
         return [Status(d, vid, State.REFUSED, reason=reason)]  # names the refused rumor in e
 
     # -- inputs
@@ -585,7 +690,9 @@ class Rig:
         end first, before the rumor is handled."""
         out: list[Status] = []
         self._tick(now, out)
-        return out + self._receive(r, now)
+        out += self._receive(r, now)
+        self._flush()
+        return out
 
     def _receive(self, r: Event, now: int) -> list[Status]:
         if r.pubkey not in self.owners or r.kind != ASK_KIND:
@@ -627,10 +734,11 @@ class Rig:
         out: list[Status] = []
         if held is None:
             self._arrivals += 1
-            held = _Held(r.pubkey, d, self._arrivals, State.QUEUED, version)
+            held = RigEntry(r.pubkey, d, self._arrivals, State.QUEUED, version)
             self._asks[(r.pubkey, d)] = held
         held.version, held.ask, held.g, held.z, held.identity = version, ask, g, ask.z or self.default_z, identity
         held.expiration = ask.expiration
+        self._touch(held)
         if ask.expiration <= now:
             self._end(held, State.EXPIRED, out)  # a cancel: the version's expiration has passed
             return out
@@ -642,6 +750,7 @@ class Rig:
         """Time passes: asks at their expiration end."""
         out: list[Status] = []
         self._tick(now, out)
+        self._flush()
         return out
 
     def mined(self, weight: int, now: int, notes: int = 1) -> list[Status]:
@@ -654,8 +763,10 @@ class Rig:
         if a is not None and a.ask is not None and notes >= 1 and weight >= notes * _MIN_NOTE_WEIGHT:
             a.progress_weight += weight
             a.progress_notes += notes
+            self._touch(a)
             if a.ask.want is not None and a.progress_weight >= a.ask.want.weight:
                 self._end(a, State.DONE, out)
+        self._flush()
         return out
 
     def progress(self, rate: Optional[int] = None) -> list[Status]:
@@ -681,6 +792,7 @@ class Rig:
         a = self._asks.get((owner, d))
         if a is not None and a.state in (State.QUEUED, State.RUNNING):
             self._end(a, State.FAILED, out, reason)
+        self._flush()
         return out
 
     def prune(self, now: int) -> None:
@@ -689,6 +801,7 @@ class Rig:
         for k, a in list(self._asks.items()):
             if a.state not in (State.QUEUED, State.RUNNING) and a.expiration <= now:
                 del self._asks[k]
+                self.store.delete(*k)
 
     # -- reports
     def report_request(self, r: Event, now: int) -> bool:

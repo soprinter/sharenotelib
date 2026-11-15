@@ -36,3 +36,20 @@ def vector(name: str):
 @pytest.fixture
 def v01():
     return vector("snp01.json")
+
+
+def bolt11(hrp: str = "lnbc10n", ts: int = NOW, x: "int | None" = 600, tag: int = 0) -> str:
+    """A BOLT11 invoice in form, as the snps vector builder writes them: hrp, timestamp, payment hash (its first word
+    ``tag``) and secret, an ``x`` field (none when None), a zero 104-word signature and a bech32 checksum."""
+    from sharenotelib.snp05 import _BECH32, _polymod
+
+    def words(n: int, k: int) -> list[int]:
+        return [(n >> 5 * (k - 1 - i)) & 31 for i in range(k)]
+
+    data = words(ts, 7) + [1] + words(52, 2) + [tag] + [0] * 51 + [16] + words(52, 2) + [0] * 52
+    if x is not None:
+        xw = words(x, max(1, (x.bit_length() + 4) // 5))
+        data += [6] + words(len(xw), 2) + xw
+    data += [0] * 104
+    mod = _polymod([ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp] + data + [0] * 6) ^ 1
+    return hrp + "1" + "".join(_BECH32[d] for d in data + [(mod >> 5 * (5 - i)) & 31 for i in range(6)])

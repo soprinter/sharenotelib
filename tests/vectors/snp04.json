@@ -357,6 +357,545 @@
    }
   }
  ],
+ "offer_edges": [
+  {
+   "case": "closes 0",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "closes",
+      "0"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "2ad50367b5bd6dac9bfd4a416e20a4c2223c5559aa7b0de22fc9fd8717bde1f5",
+    "sig": "5ba4785d5a62ae2da040c7449cce14b66d0dced7e1f556ea6bacccb743cc27fa78d828191f64e35a32d82fc21a9843b1ae9ea695b20fd4d65b381fe9ee71e386"
+   },
+   "valid": true
+  },
+  {
+   "case": "closes 2^53 - 1, the largest",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "closes",
+      "9007199254740991"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "152a98521d8cc8aad12ec386b619abdffc5404804c10494bb3f34de119b7d448",
+    "sig": "f4356639ee002c7ea94e35d6b9bb79600511ccba3bc114d8f8c98b0b762ac0efbb98caaa5efb2923e25d23638fabc2130326f82a051c44a26de7d013c99a2acc"
+   },
+   "valid": true
+  },
+  {
+   "case": "closes 2^53",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "closes",
+      "9007199254740992"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "02a358ca8baf1cfbd45855cafaf591d5c66bbae4343936c6d23ec74ff6b0335f",
+    "sig": "57aa08ee0d96c356dc6a968014d316d3d404fc7b407e46e0334499bd556cf8888c1098276a60e080c4d15d5839ef118770c774148d78428ac74bf0d8a814e631"
+   },
+   "valid": false
+  },
+  {
+   "case": "closes 2^64",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "closes",
+      "18446744073709551616"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "669311a66f4e1521569a1d7f66cc97bb4111a3f3656f965087e6eb9f4ad013e5",
+    "sig": "6b9e5930ed612c9e6bde98dabe54b3b5da1ed283bc7105efb0d6539be70e8ae8f07e3aea3e398f658a5039d718630aca2648936cb3adb514a095ca6bfcde6590"
+   },
+   "valid": false
+  },
+  {
+   "case": "closes a leading zero",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "closes",
+      "01731003600"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "c6eb33aac9005bec842cdd219cf9cace46157d063a9d435a16fc8e4ec278c037",
+    "sig": "177e8482a63329f63292c5657c7072c67576041f70fb88da90938858322cbbc1d6ee39d2ef7ccb548a84d1a9e00bca5e8b9367c7d0f46c30e60aedff69be2a1f"
+   },
+   "valid": false
+  },
+  {
+   "case": "closes -0",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "closes",
+      "-0"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "3071f60961a64fe8065f4ce6fbb28f31ac50e091452e19da89a6f113c04b5888",
+    "sig": "50a261e2f7e2531ff27761da9f688431fa7667df30f6f43fd504a97ec5e5196847c4e157465bf30a1f9a4424ff179883aa131d17073a7f73ebb1a4a7a3361384"
+   },
+   "valid": false
+  },
+  {
+   "case": "closes negative",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "closes",
+      "-1"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "b008ec39ef5a7b71c23cf414acfb61d1c6cf8c8fdeb018bfa1b932d797880990",
+    "sig": "9a8d26d2d61c8d603aee4bde0874db4fe59ae210868c8a38f896d7123e29d5fea469c164f524eae570d6c6795c2d6478f73346a446225d36c3f26d1e66ccbe91"
+   },
+   "valid": false
+  },
+  {
+   "case": "closes an exponent",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "closes",
+      "1.731e9"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "3843a236c156f1f6418d8c54bf116c48699d453ac4197e68093b3d25b5b44e17",
+    "sig": "1f9231318d9fe9e97a8f88f611db2402fb315e3d5cdbadb11dc53bbc7917002580ad7c1f2b6c4ccec0b134da8fdf6f20ca0bd9dc722d800802ee8e952913347b"
+   },
+   "valid": false
+  },
+  {
+   "case": "closes a fraction",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "closes",
+      "1731003600.0"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "1579c95d7956bcba4d7d0c88db3b385eaac5cbc5dc0c739182a800807f9a4840",
+    "sig": "ca53083292a5fc5a3abf93f73a0c3cd1c14953040129557dd77f94a50df0a9dc5acb990372ce05b01128deca8c8c037dfd3c415e4a8e5710036334f71b18ca32"
+   },
+   "valid": false
+  },
+  {
+   "case": "closes empty",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ],
+     [
+      "closes",
+      ""
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "150743afac5754137b2b4a8897e32fb1a4531e883b949b14ee8978c0404c5ffa",
+    "sig": "699221a5d020f61fc7846e2dfbefd3e7023f0f3ff48fc78ee39962632e404c3b32ab4e47c03d84a0d54f5fff1bf0dff4da8366796412a663ea697188b86ff874"
+   },
+   "valid": false
+  },
+  {
+   "case": "reward of 30 digits (amounts are unbounded)",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "999999999999999999999999999999",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "7219909368bdf0828e58b33295490852ae296f3734990fa14e0fc9f071988180",
+    "sig": "c11d12c8dfe77b5b6b48b40c2d5df754adf6e0f2d293ae6f0130cdb426b0d773b6a8995b9d40502576075b3c0224d608c42e63cbc31db5f3026bbcdf03d16366"
+   },
+   "valid": true
+  },
+  {
+   "case": "reward a leading zero",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "01000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "d4158b33044ca66a035b90a9274024b6be217d9924dd415e952f021f2cb02733",
+    "sig": "c73c9a65b78e9eabcfc0e94638c7242f816cd297a43d163a8953490477a1beb085e1eaf77431c1333552264624374871b8869652f72548c1522f42f90691518d"
+   },
+   "valid": false
+  },
+  {
+   "case": "reward -0",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "-0",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "8e80b42844f1d4db78b88fe36b9875ac53070b509d209c9f8a31a9cc813ab5d2",
+    "sig": "5eb25275fc71e4d468ca36d6da443eb8eeb029dbc01fba24e7fe21f629eb47bcd0ea8a147f13615b871f91b34186823f2006987d37be95ad3d0f5bf3da79e4de"
+   },
+   "valid": false
+  },
+  {
+   "case": "reward negative",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "-1000",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "1197655e8fe1fd75627dbfe1b322f6585759b2f975332d32dbf292176adf1ca7",
+    "sig": "a17ed04a0932fe734a09514c5f2eba8e21ec0837a8888503fdaee4abaa1cc229563aa032c0b0128aeade96c13c8e796c86c5ab5a374178b003953e9476cf9560"
+   },
+   "valid": false
+  },
+  {
+   "case": "reward an exponent",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "1e3",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "833d0b4f22653f23a57862f1f22a7ec3044c4539b54e1b4018ae29376a9f501a",
+    "sig": "52b7021f8b109ad3e7931d9911866189e15a421e5e96d725fe1a39551d641624c5a453658914f4a186a32babd73abf9e195c698dc605d77c17e670b8132cafd2"
+   },
+   "valid": false
+  },
+  {
+   "case": "reward empty",
+   "offer": {
+    "kind": 1726,
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "8z00"
+     ],
+     [
+      "reward",
+      "",
+      "sat"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "count words in a text",
+    "id": "99ba3aabe2855f8ffe67b93d1f2c9cf85f7fc65988dc73147e951a60afef08b4",
+    "sig": "726216eeb8a0f5415a141583642ab0faabf70cbd965a551ca4afe145e8a54f2f05fcebb8b125859818830a985617e5d3bcfcdf39b49ed62e28a0723be1b413e9"
+   },
+   "valid": false
+  }
+ ],
+ "offer_edges_note": "offers whose closes (Unix seconds: a decimal without leading zeros, at most 2^53 - 1) or reward (a positive decimal without leading zeros, unbounded) sits at an edge of its rule, each valid or not",
  "notes": [
   {
    "worker": "alice",

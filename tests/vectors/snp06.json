@@ -50,6 +50,10 @@
     "10"
    ],
    [
+    "horizon",
+    "600"
+   ],
+   [
     "price",
     "0",
     "sat",
@@ -58,8 +62,8 @@
    ]
   ],
   "content": "",
-  "id": "f174947e4f9baeb02341b46882bc90e05d1df31f10ac77653c6fa3fa721bca46",
-  "sig": "e758e7f787c53caefe14e1324602e93a7f10486383bc97f4e4f22d7961506c37f08b40cd736b91a04c731e94015469606b8749106d3584075db29e645ca620de"
+  "id": "cd89a7300b54409b0dcf4bbb839a97e0747b9605d86c676a31db3791cf0e064a",
+  "sig": "64519dc54625163ce33178177979d2813a3b73045ec5ff1a1c733b541651aa26d0ade4335b373f176685462132341f2104ec5eb6e15716f1dcfad30a0e8f04a2"
  },
  "provider": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
  "note": "rumors are shown unwrapped (NIP-59 gift wrap is NIP-59's); an order's id is its rumor id; messages are written compactly: a quote {kind 1725, e, invoice, expiration}, a status {kind 1731, e, state, notes, reason when failed}",
@@ -173,7 +177,7 @@
      ],
      [
       "e",
-      "f174947e4f9baeb02341b46882bc90e05d1df31f10ac77653c6fa3fa721bca46"
+      "cd89a7300b54409b0dcf4bbb839a97e0747b9605d86c676a31db3791cf0e064a"
      ],
      [
       "g",
@@ -197,11 +201,11 @@
      ],
      [
       "expiration",
-      "1731003600"
+      "1731000600"
      ]
     ],
     "content": "",
-    "id": "6b67b0a520ccd933291490c25ca128f08f1a41278003da6992a7473ca7e732f4"
+    "id": "1987e1c777851c2875bc3efa3838873ba21fddb5cebe65957b05693f425609c2"
    },
    "now": 1731000000,
    "expect": {
@@ -456,6 +460,283 @@
    "expect": {
     "action": "quote",
     "reason": null
+   }
+  },
+  {
+   "case": "8 relays, the most",
+   "rumor": {
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "relay",
+      "wss://r0.example"
+     ],
+     [
+      "relay",
+      "wss://r1.example"
+     ],
+     [
+      "relay",
+      "wss://r2.example"
+     ],
+     [
+      "relay",
+      "wss://r3.example"
+     ],
+     [
+      "relay",
+      "wss://r4.example"
+     ],
+     [
+      "relay",
+      "wss://r5.example"
+     ],
+     [
+      "relay",
+      "wss://r6.example"
+     ],
+     [
+      "relay",
+      "wss://r7.example"
+     ],
+     [
+      "expiration",
+      "1731003600"
+     ]
+    ],
+    "content": "",
+    "id": "72fe5813f398df60d5d1b08a7532c13a75db8407abcfa23e34e294ec9ef574b1"
+   },
+   "now": 1731000000,
+   "expect": {
+    "action": "quote",
+    "reason": null
+   }
+  },
+  {
+   "case": "expiring one day ahead, the default horizon: quoted",
+   "rumor": {
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731086400"
+     ]
+    ],
+    "content": "",
+    "id": "1c42a9bc90b6846ef9b736959037d17ccef9499689abdc55d221533fd94d25fd"
+   },
+   "now": 1731000000,
+   "expect": {
+    "action": "quote",
+    "reason": null
+   }
+  },
+  {
+   "case": "expiring a second past the default horizon: over-limit",
+   "rumor": {
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731086401"
+     ]
+    ],
+    "content": "",
+    "id": "c7ac1ba3abebdd0d8465997a1078cf010956651acf52fd5e3ef85e1f8521f157"
+   },
+   "now": 1731000000,
+   "expect": {
+    "action": "refuse",
+    "reason": "over-limit"
+   }
+  },
+  {
+   "case": "the free service (horizon 600), expiring 600 s ahead: taken",
+   "rumor": {
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:free"
+     ],
+     [
+      "e",
+      "cd89a7300b54409b0dcf4bbb839a97e0747b9605d86c676a31db3791cf0e064a"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731000600"
+     ]
+    ],
+    "content": "",
+    "id": "1987e1c777851c2875bc3efa3838873ba21fddb5cebe65957b05693f425609c2"
+   },
+   "now": 1731000000,
+   "expect": {
+    "action": "take",
+    "reason": null
+   }
+  },
+  {
+   "case": "the free service (horizon 600), expiring 601 s ahead: over-limit",
+   "rumor": {
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:free"
+     ],
+     [
+      "e",
+      "cd89a7300b54409b0dcf4bbb839a97e0747b9605d86c676a31db3791cf0e064a"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731000601"
+     ]
+    ],
+    "content": "",
+    "id": "8b93f43073fd2e5b32f098dbed8e95353e817ef9dfb07aa135b7e0a5040d303d"
+   },
+   "now": 1731000000,
+   "expect": {
+    "action": "refuse",
+    "reason": "over-limit"
    }
   },
   {
@@ -753,7 +1034,7 @@
    }
   },
   {
-   "case": "expiration 2^53 - 1: quoted",
+   "case": "expiration 2^53 - 1: valid, past the horizon: over-limit",
    "rumor": {
     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
     "created_at": 1731000000,
@@ -797,8 +1078,8 @@
    },
    "now": 1731000000,
    "expect": {
-    "action": "quote",
-    "reason": null
+    "action": "refuse",
+    "reason": "over-limit"
    }
   },
   {
@@ -1940,7 +2221,7 @@
      ],
      [
       "e",
-      "f174947e4f9baeb02341b46882bc90e05d1df31f10ac77653c6fa3fa721bca46"
+      "cd89a7300b54409b0dcf4bbb839a97e0747b9605d86c676a31db3791cf0e064a"
      ],
      [
       "g",
@@ -1968,7 +2249,7 @@
      ]
     ],
     "content": "",
-    "id": "d617ae8863428219755d466bf1f2cbbf277ae69764f68b288feefb28d48e5cf9"
+    "id": "4698d42ecf5a989385b23c6db807ff6c873c5ed7f608352ac4e7ab84bc760ce8"
    },
    "now": 1731000000,
    "expect": {
@@ -2378,6 +2659,176 @@
     "action": "refuse",
     "reason": "invalid-relays"
    }
+  },
+  {
+   "case": "9 relays: invalid-relays",
+   "rumor": {
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "relay",
+      "wss://r0.example"
+     ],
+     [
+      "relay",
+      "wss://r1.example"
+     ],
+     [
+      "relay",
+      "wss://r2.example"
+     ],
+     [
+      "relay",
+      "wss://r3.example"
+     ],
+     [
+      "relay",
+      "wss://r4.example"
+     ],
+     [
+      "relay",
+      "wss://r5.example"
+     ],
+     [
+      "relay",
+      "wss://r6.example"
+     ],
+     [
+      "relay",
+      "wss://r7.example"
+     ],
+     [
+      "relay",
+      "wss://r8.example"
+     ],
+     [
+      "expiration",
+      "1731003600"
+     ]
+    ],
+    "content": "",
+    "id": "ea68a107a7239898486dd73677c43e21d3071d2f8c1de090bc898f0daf00a4b7"
+   },
+   "now": 1731000000,
+   "expect": {
+    "action": "refuse",
+    "reason": "invalid-relays"
+   }
+  },
+  {
+   "case": "9 relays and past the horizon: invalid-relays (check 8 first)",
+   "rumor": {
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "relay",
+      "wss://r0.example"
+     ],
+     [
+      "relay",
+      "wss://r1.example"
+     ],
+     [
+      "relay",
+      "wss://r2.example"
+     ],
+     [
+      "relay",
+      "wss://r3.example"
+     ],
+     [
+      "relay",
+      "wss://r4.example"
+     ],
+     [
+      "relay",
+      "wss://r5.example"
+     ],
+     [
+      "relay",
+      "wss://r6.example"
+     ],
+     [
+      "relay",
+      "wss://r7.example"
+     ],
+     [
+      "relay",
+      "wss://r8.example"
+     ],
+     [
+      "expiration",
+      "1731086401"
+     ]
+    ],
+    "content": "",
+    "id": "51498b4291018ed417a2da089a3258d97c45c8888f6b6b836a72a5701baf7de0"
+   },
+   "now": 1731000000,
+   "expect": {
+    "action": "refuse",
+    "reason": "invalid-relays"
+   }
   }
  ],
  "decisions_note": "each order rumor as the provider (services main and free, holding nothing) receives it at now: drop (no answer), refuse (a failed status with the reason), quote or take",
@@ -2435,13 +2886,13 @@
       "content": "",
       "id": "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
      },
-     "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+     "invoice": "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
     },
     "expect": [
      {
       "kind": 1725,
       "e": "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7",
-      "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v",
+      "invoice": "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr",
       "expiration": 1731000600
      }
     ]
@@ -2492,13 +2943,13 @@
       "content": "",
       "id": "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
      },
-     "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6p67sl"
+     "invoice": "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
     },
     "expect": [
      {
       "kind": 1725,
       "e": "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7",
-      "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v",
+      "invoice": "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr",
       "expiration": 1731000600
      }
     ]
@@ -2565,7 +3016,7 @@
       "content": "",
       "id": "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
      },
-     "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6p67sl"
+     "invoice": "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
     },
     "expect": [
      {
@@ -2724,13 +3175,13 @@
       "content": "",
       "id": "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243"
      },
-     "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqkw24wr"
+     "invoice": "lnbc10n1pnjeakqpp5zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh0t7rs"
     },
     "expect": [
      {
       "kind": 1725,
       "e": "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243",
-      "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqkw24wr",
+      "invoice": "lnbc10n1pnjeakqpp5zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh0t7rs",
       "expiration": 1731000610
      }
     ]
@@ -2781,7 +3232,7 @@
       "content": "",
       "id": "b250038401a555237b4ee289587a25f2d9a586276163f281740026d3e123c80b"
      },
-     "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6p67sl"
+     "invoice": "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
     },
     "expect": [
      {
@@ -2794,7 +3245,7 @@
     ]
    },
    {
-    "case": "Q resent: failed busy again (held until its expiration)",
+    "case": "Q resent: failed busy again (a refusal is held for 10 minutes)",
     "input": {
      "kind": "order",
      "now": 1731000021,
@@ -2839,7 +3290,7 @@
       "content": "",
       "id": "b250038401a555237b4ee289587a25f2d9a586276163f281740026d3e123c80b"
      },
-     "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6p67sl"
+     "invoice": "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
     },
     "expect": [
      {
@@ -2978,7 +3429,7 @@
        ],
        [
         "e",
-        "f174947e4f9baeb02341b46882bc90e05d1df31f10ac77653c6fa3fa721bca46"
+        "cd89a7300b54409b0dcf4bbb839a97e0747b9605d86c676a31db3791cf0e064a"
        ],
        [
         "g",
@@ -3002,17 +3453,17 @@
        ],
        [
         "expiration",
-        "1731003600"
+        "1731000600"
        ]
       ],
       "content": "",
-      "id": "52725bb4d9bd66babe274a325d232a34f36d337c8b1dc257d4aa1a7de4b8e932"
+      "id": "0b120bd4220f626a5140c7214e8ec0b7bad5facd303c6ea0dc5cfbcdc934e0e0"
      }
     },
     "expect": [
      {
       "kind": 1731,
-      "e": "52725bb4d9bd66babe274a325d232a34f36d337c8b1dc257d4aa1a7de4b8e932",
+      "e": "0b120bd4220f626a5140c7214e8ec0b7bad5facd303c6ea0dc5cfbcdc934e0e0",
       "state": "queued",
       "notes": []
      }
@@ -3023,12 +3474,12 @@
     "input": {
      "kind": "start",
      "now": 1731000051,
-     "order": "52725bb4d9bd66babe274a325d232a34f36d337c8b1dc257d4aa1a7de4b8e932"
+     "order": "0b120bd4220f626a5140c7214e8ec0b7bad5facd303c6ea0dc5cfbcdc934e0e0"
     },
     "expect": [
      {
       "kind": 1731,
-      "e": "52725bb4d9bd66babe274a325d232a34f36d337c8b1dc257d4aa1a7de4b8e932",
+      "e": "0b120bd4220f626a5140c7214e8ec0b7bad5facd303c6ea0dc5cfbcdc934e0e0",
       "state": "mining",
       "notes": []
      }
@@ -3039,13 +3490,13 @@
     "input": {
      "kind": "stop",
      "now": 1731000052,
-     "order": "52725bb4d9bd66babe274a325d232a34f36d337c8b1dc257d4aa1a7de4b8e932",
+     "order": "0b120bd4220f626a5140c7214e8ec0b7bad5facd303c6ea0dc5cfbcdc934e0e0",
      "reason": "stopped"
     },
     "expect": [
      {
       "kind": 1731,
-      "e": "52725bb4d9bd66babe274a325d232a34f36d337c8b1dc257d4aa1a7de4b8e932",
+      "e": "0b120bd4220f626a5140c7214e8ec0b7bad5facd303c6ea0dc5cfbcdc934e0e0",
       "state": "failed",
       "notes": [],
       "reason": "stopped"
@@ -3068,7 +3519,7 @@
        ],
        [
         "e",
-        "f174947e4f9baeb02341b46882bc90e05d1df31f10ac77653c6fa3fa721bca46"
+        "cd89a7300b54409b0dcf4bbb839a97e0747b9605d86c676a31db3791cf0e064a"
        ],
        [
         "g",
@@ -3092,17 +3543,17 @@
        ],
        [
         "expiration",
-        "1731003600"
+        "1731000600"
        ]
       ],
       "content": "",
-      "id": "52725bb4d9bd66babe274a325d232a34f36d337c8b1dc257d4aa1a7de4b8e932"
+      "id": "0b120bd4220f626a5140c7214e8ec0b7bad5facd303c6ea0dc5cfbcdc934e0e0"
      }
     },
     "expect": [
      {
       "kind": 1731,
-      "e": "52725bb4d9bd66babe274a325d232a34f36d337c8b1dc257d4aa1a7de4b8e932",
+      "e": "0b120bd4220f626a5140c7214e8ec0b7bad5facd303c6ea0dc5cfbcdc934e0e0",
       "state": "failed",
       "notes": [],
       "reason": "stopped"
@@ -3114,7 +3565,7 @@
     "input": {
      "kind": "start",
      "now": 1731000054,
-     "order": "52725bb4d9bd66babe274a325d232a34f36d337c8b1dc257d4aa1a7de4b8e932"
+     "order": "0b120bd4220f626a5140c7214e8ec0b7bad5facd303c6ea0dc5cfbcdc934e0e0"
     },
     "expect": []
    },
@@ -3164,12 +3615,70 @@
       "content": "",
       "id": "6357169d72dc8aefff3fabb9cb6981187a118145725d74d1dcc2778d2d94ddff"
      },
-     "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6p67sl"
+     "invoice": "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
     },
     "expect": [
      {
       "kind": 1731,
       "e": "6357169d72dc8aefff3fabb9cb6981187a118145725d74d1dcc2778d2d94ddff",
+      "state": "failed",
+      "notes": [],
+      "reason": "count-out-of-range"
+     }
+    ]
+   },
+   {
+    "case": "Alice orders S with count 101, expiring in 50 minutes: failed, count-out-of-range",
+    "input": {
+     "kind": "order",
+     "now": 1731000070,
+     "rumor": {
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000070,
+      "kind": 1724,
+      "tags": [
+       [
+        "a",
+        "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+       ],
+       [
+        "e",
+        "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63"
+       ],
+       [
+        "g",
+        "sha256d"
+       ],
+       [
+        "z",
+        "12z00"
+       ],
+       [
+        "identity",
+        "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+       ],
+       [
+        "b",
+        "abababababababababababababababababababababababababababababababab"
+       ],
+       [
+        "count",
+        "101"
+       ],
+       [
+        "expiration",
+        "1731003000"
+       ]
+      ],
+      "content": "",
+      "id": "fdbce9cb729bf4b30295b2014df366ed2be05d0f071d1e9f29e24c74d98c03d4"
+     },
+     "invoice": "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
+    },
+    "expect": [
+     {
+      "kind": 1731,
+      "e": "fdbce9cb729bf4b30295b2014df366ed2be05d0f071d1e9f29e24c74d98c03d4",
       "state": "failed",
       "notes": [],
       "reason": "count-out-of-range"
@@ -3246,7 +3755,7 @@
       "content": "",
       "id": "af324733642136600271f1064854a805cc6eae2fb5b70189ef3b26960babe243"
      },
-     "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6p67sl"
+     "invoice": "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
     },
     "expect": [
      {
@@ -3268,7 +3777,7 @@
     "expect": []
    },
    {
-    "case": "at R's expiration the provider forgets R (refused), keeps the rest",
+    "case": "at +900 the provider forgets the refused R (its expiration), Q and S (10 minutes after refusing them), keeps the rest",
     "input": {
      "kind": "forget",
      "now": 1731000900
@@ -3321,9 +3830,67 @@
       "content": "",
       "id": "6357169d72dc8aefff3fabb9cb6981187a118145725d74d1dcc2778d2d94ddff"
      },
-     "invoice": "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6p67sl"
+     "invoice": "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
     },
     "expect": []
+   },
+   {
+    "case": "S resent before its expiration: not held, checked again, refused again",
+    "input": {
+     "kind": "order",
+     "now": 1731000902,
+     "rumor": {
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000070,
+      "kind": 1724,
+      "tags": [
+       [
+        "a",
+        "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+       ],
+       [
+        "e",
+        "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63"
+       ],
+       [
+        "g",
+        "sha256d"
+       ],
+       [
+        "z",
+        "12z00"
+       ],
+       [
+        "identity",
+        "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+       ],
+       [
+        "b",
+        "abababababababababababababababababababababababababababababababab"
+       ],
+       [
+        "count",
+        "101"
+       ],
+       [
+        "expiration",
+        "1731003000"
+       ]
+      ],
+      "content": "",
+      "id": "fdbce9cb729bf4b30295b2014df366ed2be05d0f071d1e9f29e24c74d98c03d4"
+     },
+     "invoice": "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
+    },
+    "expect": [
+     {
+      "kind": 1731,
+      "e": "fdbce9cb729bf4b30295b2014df366ed2be05d0f071d1e9f29e24c74d98c03d4",
+      "state": "failed",
+      "notes": [],
+      "reason": "count-out-of-range"
+     }
+    ]
    },
    {
     "case": "O replayed after its expiration: held (done less than 30 days ago), done",
@@ -3386,7 +3953,7 @@
     ]
    },
    {
-    "case": "30 days after O ended the provider forgets O, Q and P",
+    "case": "30 days after O ended the provider forgets O and P, keeps F (ended later)",
     "input": {
      "kind": "forget",
      "now": 1733592040
@@ -3489,7 +4056,66 @@
    }
   ]
  },
- "provider_script_note": "order: a rumor received (invoice: what the provider's wallet issues if a quote is due); paid: a payment matched to the order's invoice; start: mining begins; mined: one note; stop: the operator stops it (reason); tick: quotes expiring unpaid end; forget: orders past their expiration are forgotten, a taken one only 30 days after it ended. Unpaid orders whose quote expired end before any step",
+ "provider_script_note": "order: a rumor received (invoice: what the provider's wallet issues if a quote is due); paid: a payment matched to the order's invoice; start: mining begins; mined: one note; stop: the operator stops it (reason); tick: quotes expiring unpaid end; forget: a refused order is forgotten at its expiration or 10 minutes after its refusal, a taken one at its expiration once it ended 30 days ago. Unpaid orders whose quote expired end before any step",
+ "provider_invoices": [
+  {
+   "case": "expiring with the quote",
+   "invoice": "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqzy83wu",
+   "now": 1731000000,
+   "quote_ttl": 600,
+   "expiry": 1731000600,
+   "ok": true
+  },
+  {
+   "case": "expiring before the quote",
+   "invoice": "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzfvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqql9tt72",
+   "now": 1731000000,
+   "quote_ttl": 600,
+   "expiry": 1731000300,
+   "ok": true
+  },
+  {
+   "case": "expiring a second after the quote",
+   "invoice": "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjeqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq78480",
+   "now": 1731000000,
+   "quote_ttl": 600,
+   "expiry": 1731000601,
+   "ok": false
+  },
+  {
+   "case": "no x: 3600 s, after a 600 s quote",
+   "invoice": "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdjzg8c",
+   "now": 1731000000,
+   "quote_ttl": 600,
+   "expiry": 1731003600,
+   "ok": false
+  },
+  {
+   "case": "no x: 3600 s, with a 3600 s quote",
+   "invoice": "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdjzg8c",
+   "now": 1731000000,
+   "quote_ttl": 3600,
+   "expiry": 1731003600,
+   "ok": true
+  },
+  {
+   "case": "issued earlier, expiring before the quote",
+   "invoice": "lnbc10n1pnjeajupp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqr6hm7r",
+   "now": 1731000000,
+   "quote_ttl": 600,
+   "expiry": 1731000500,
+   "ok": true
+  },
+  {
+   "case": "not bech32 (checksum)",
+   "invoice": "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqzy83wl",
+   "now": 1731000000,
+   "quote_ttl": 600,
+   "expiry": null,
+   "ok": false
+  }
+ ],
+ "provider_invoices_note": "the provider's check of the invoice its wallet issues for a quote at now: it quotes only when the invoice's own expiry (its timestamp plus its x field, 3600 s without one) is at most now + quote_ttl, the quote's expiration; expiry is null for an invoice not in form",
  "quotes": [
   {
    "case": "1 sat (lnbc10n), the cap: paid",
@@ -3504,7 +4130,7 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -3512,7 +4138,7 @@
      ]
     ],
     "content": "",
-    "id": "0b95d58de04c42e3e8b3e6d27300396d9f145823cc4a7e749cdc4c24764438f4"
+    "id": "e633820fa685d351fd309787d91cf40d5651658eb7100d00d993b97c4769cf91"
    },
    "announcement": {
     "kind": 31724,
@@ -3566,7 +4192,7 @@
      ],
      [
       "invoice",
-      "lnbc10000p1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqeynmg7"
+      "lnbc10000p1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqvvt3zj"
      ],
      [
       "expiration",
@@ -3574,7 +4200,7 @@
      ]
     ],
     "content": "",
-    "id": "176e88dde1be63cd1b7397d2fb9e1c32da7f4edb154e58991b7310284ed244a8"
+    "id": "01f84b7a4376fa8cad39d346f2b557c7c0b330207d4855296f0bb3e06216b162"
    },
    "announcement": {
     "kind": 31724,
@@ -3628,7 +4254,7 @@
      ],
      [
       "invoice",
-      "LNBC10N1PJQQQQQQQQQQQQQQQQQQQQSP5QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ7YDQ6V"
+      "LNBC10N1PNJEAKQPP5QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQSP5QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQXQZJCQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ6SCHPR"
      ],
      [
       "expiration",
@@ -3636,7 +4262,7 @@
      ]
     ],
     "content": "",
-    "id": "6acdd6220a0eaf58058363907680ac2d749284f9ffb05a652b6a5a0c6bc46730"
+    "id": "52494c3cce093667f42df5f87b6974a0b410d456d888f7e04c4140fd758f820e"
    },
    "announcement": {
     "kind": 31724,
@@ -3690,7 +4316,7 @@
      ],
      [
       "invoice",
-      "lnbc20n1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqvhgq2q"
+      "lnbc20n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqalrcx4"
      ],
      [
       "expiration",
@@ -3698,7 +4324,7 @@
      ]
     ],
     "content": "",
-    "id": "ea3136ceb252b78163aaa4c640614649e948a4b5fa75a6d95a4b0dbc9734f833"
+    "id": "18d11b3b3d0ffc519a0ce2f9bce97c5beeb119fff3a91dfc4cf6ee7d4cbe8b96"
    },
    "announcement": {
     "kind": 31724,
@@ -3752,7 +4378,7 @@
      ],
      [
       "invoice",
-      "lnbc10010p1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrrfx5h"
+      "lnbc10010p1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq79ska4"
      ],
      [
       "expiration",
@@ -3760,7 +4386,7 @@
      ]
     ],
     "content": "",
-    "id": "c6e40140332843ee1dad552159f5cbc6afb7337885072d950162a190adcdeaee"
+    "id": "40ba73ea103f76016f0abc41a87203a54288e091c91ae0fb857bc34990f0b152"
    },
    "announcement": {
     "kind": 31724,
@@ -3814,7 +4440,7 @@
      ],
      [
       "invoice",
-      "lnbc100u1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqhv4pv5"
+      "lnbc100u1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdc6l0y"
      ],
      [
       "expiration",
@@ -3822,7 +4448,7 @@
      ]
     ],
     "content": "",
-    "id": "d39b35b11c1023582ebf45fc52fb71aa8b6f3bafdf0a9b1388d99a959b182a86"
+    "id": "36fc35bc3127f9d90e97e6d257ec13ee45c544a10f5a66ebe87be38a92fac8c2"
    },
    "announcement": {
     "kind": 31724,
@@ -3876,7 +4502,7 @@
      ],
      [
       "invoice",
-      "lnbc1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqtfgczu"
+      "lnbc1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqelw606"
      ],
      [
       "expiration",
@@ -3884,7 +4510,7 @@
      ]
     ],
     "content": "",
-    "id": "17c5a8e9f7def065c94ab7719772a0e7492b3295510ad1f61a794adb6befc486"
+    "id": "e5bc6b96d12873e81186889135cca93519b531ebf2be295edb940b78a57ae066"
    },
    "announcement": {
     "kind": 31724,
@@ -3938,7 +4564,7 @@
      ],
      [
       "invoice",
-      "lnbc15p1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq29zkv6"
+      "lnbc15p1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqaryzx4"
      ],
      [
       "expiration",
@@ -3946,7 +4572,7 @@
      ]
     ],
     "content": "",
-    "id": "7b00d89d01b952a78f6fde7941c704210e566e29091e9b4c983ebdaefa3850e2"
+    "id": "ac8de95fb3699a7e68ebfbe4be1d444e957a46da1915cfc618a575f54c359ea9"
    },
    "announcement": {
     "kind": 31724,
@@ -4000,7 +4626,7 @@
      ],
      [
       "invoice",
-      "lntb10n1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq5t7c5l"
+      "lntb10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdg3ueh"
      ],
      [
       "expiration",
@@ -4008,7 +4634,7 @@
      ]
     ],
     "content": "",
-    "id": "0b7b7a95c06085f233b7d3b5e5793505b1365255a5552d411d502ebf56a1b50f"
+    "id": "db25b7238c09805736fe9fa47e40daba35e858383bb69eb0be66170b01f6f837"
    },
    "announcement": {
     "kind": 31724,
@@ -4062,7 +4688,7 @@
      ],
      [
       "invoice",
-      "lntb10n1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq5t7c5l"
+      "lntb10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdg3ueh"
      ],
      [
       "expiration",
@@ -4070,7 +4696,7 @@
      ]
     ],
     "content": "",
-    "id": "0b7b7a95c06085f233b7d3b5e5793505b1365255a5552d411d502ebf56a1b50f"
+    "id": "db25b7238c09805736fe9fa47e40daba35e858383bb69eb0be66170b01f6f837"
    },
    "announcement": {
     "kind": 31724,
@@ -4124,7 +4750,7 @@
      ],
      [
       "invoice",
-      "lnbcrt10n1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq0e5pm0"
+      "lnbcrt10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqka9z27"
      ],
      [
       "expiration",
@@ -4132,7 +4758,7 @@
      ]
     ],
     "content": "",
-    "id": "9e682660799d19800e6b00d3a553103a3a4e82171c084b9607ed2f3250785425"
+    "id": "bc2773a3b24e17977df642ce0cf419d18f44e54bb873d1052047ec673ef95984"
    },
    "announcement": {
     "kind": 31724,
@@ -4186,7 +4812,7 @@
      ],
      [
       "invoice",
-      "lnbcrt10n1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq0e5pm0"
+      "lnbcrt10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqka9z27"
      ],
      [
       "expiration",
@@ -4194,7 +4820,7 @@
      ]
     ],
     "content": "",
-    "id": "9e682660799d19800e6b00d3a553103a3a4e82171c084b9607ed2f3250785425"
+    "id": "bc2773a3b24e17977df642ce0cf419d18f44e54bb873d1052047ec673ef95984"
    },
    "announcement": {
     "kind": 31724,
@@ -4248,7 +4874,7 @@
      ],
      [
       "invoice",
-      "lnbc010n1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh2r3ug"
+      "lnbc010n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqeaf3d4"
      ],
      [
       "expiration",
@@ -4256,7 +4882,7 @@
      ]
     ],
     "content": "",
-    "id": "eb1748e60a07aa165708e87493d85bc19648949e7f0d35e6a2b03f739d97e810"
+    "id": "65d4d1f15b30561431fdce1ca66a53d7780703be0a51ef23819304db0f2e0996"
    },
    "announcement": {
     "kind": 31724,
@@ -4310,7 +4936,7 @@
      ],
      [
       "invoice",
-      "LNBC10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "LNBC10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -4318,7 +4944,7 @@
      ]
     ],
     "content": "",
-    "id": "b73cdf352227057b2a1a9622b404be681fbe47fae859d95a4ddfc17480014ffa"
+    "id": "fe8fdb687692055af42a7dde42c0b6465158acd1bcf73cf9f1df198412df93f3"
    },
    "announcement": {
     "kind": 31724,
@@ -4372,7 +4998,7 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -4380,7 +5006,7 @@
      ]
     ],
     "content": "",
-    "id": "16cf82769fab12c33d98ffab6c4a3fef36c3b165d232b2e934a1c7d24a84952d"
+    "id": "f89aa02e96795922acb4689bfc59b11fd79ba56714eb64ca5a95eb3ea37a7d51"
    },
    "announcement": {
     "kind": 31724,
@@ -4434,7 +5060,7 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -4442,7 +5068,7 @@
      ]
     ],
     "content": "",
-    "id": "9428d65c914380f95160d4bba4bfe1458b1190182eca5863af6561be5cdcefa2"
+    "id": "7a30f17285524ca3f24647f53169108aa0054abd4893e2063fde36353842d41e"
    },
    "announcement": {
     "kind": 31724,
@@ -4484,7 +5110,7 @@
    }
   },
   {
-   "case": "61 s left: paid",
+   "case": "61 s left, the invoice expiring with the quote: paid",
    "quote": {
     "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
     "created_at": 1731000000,
@@ -4496,7 +5122,7 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzpaqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqwq2l2f"
      ],
      [
       "expiration",
@@ -4504,7 +5130,7 @@
      ]
     ],
     "content": "",
-    "id": "941b085e3f1a064c33141000b2e85fd55dcbec4aeeae9141f27fdfb277912e76"
+    "id": "2a6a3a377a2757c5b7b071ac15924bc3b00ca5837e5b916b906debb55481a5a5"
    },
    "announcement": {
     "kind": 31724,
@@ -4546,6 +5172,502 @@
    }
   },
   {
+   "case": "61 s left, the invoice expiring after the quote: invoice",
+   "quote": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1725,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "invoice",
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
+     ],
+     [
+      "expiration",
+      "1731000061"
+     ]
+    ],
+    "content": "",
+    "id": "ce3ed29f58520608150965ee66035ea243566844add6bf52d4060e918a948205"
+   },
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ]
+    ],
+    "content": "",
+    "id": "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63",
+    "sig": "4c981940ded1fe799478278ae58383f19f2f70666bf2c30f848e64f44d20de0e9c02e4146139eb7c82702240db8e94c3f2101c6c4a4b3c59160bd5404e759768"
+   },
+   "now": 1731000000,
+   "network": "lnbc",
+   "margin": 60,
+   "paid_before": false,
+   "expect": {
+    "pay": false,
+    "reason": "invoice"
+   }
+  },
+  {
+   "case": "the invoice expiring a second after the quote: invoice",
+   "quote": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1725,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "invoice",
+      "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjeqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq78480"
+     ],
+     [
+      "expiration",
+      "1731000600"
+     ]
+    ],
+    "content": "",
+    "id": "cf9e786ffcc8a3c0522465bc697525546d6372b92df000923892c737b92a2846"
+   },
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ]
+    ],
+    "content": "",
+    "id": "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63",
+    "sig": "4c981940ded1fe799478278ae58383f19f2f70666bf2c30f848e64f44d20de0e9c02e4146139eb7c82702240db8e94c3f2101c6c4a4b3c59160bd5404e759768"
+   },
+   "now": 1731000000,
+   "network": "lnbc",
+   "margin": 60,
+   "paid_before": false,
+   "expect": {
+    "pay": false,
+    "reason": "invoice"
+   }
+  },
+  {
+   "case": "an invoice without x expires 3600 s after its timestamp, after the quote: invoice",
+   "quote": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1725,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "invoice",
+      "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdjzg8c"
+     ],
+     [
+      "expiration",
+      "1731000600"
+     ]
+    ],
+    "content": "",
+    "id": "c571d43ad26d7c6ed549b257c15a5798c76e96ae7989e553c5dc42973fb41c4f"
+   },
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ]
+    ],
+    "content": "",
+    "id": "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63",
+    "sig": "4c981940ded1fe799478278ae58383f19f2f70666bf2c30f848e64f44d20de0e9c02e4146139eb7c82702240db8e94c3f2101c6c4a4b3c59160bd5404e759768"
+   },
+   "now": 1731000000,
+   "network": "lnbc",
+   "margin": 60,
+   "paid_before": false,
+   "expect": {
+    "pay": false,
+    "reason": "invoice"
+   }
+  },
+  {
+   "case": "an invoice without x, timestamped 3000 s earlier, expiring with the quote: paid",
+   "quote": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1725,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "invoice",
+      "lnbc10n1pnje6cgpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq5m7avu"
+     ],
+     [
+      "expiration",
+      "1731000600"
+     ]
+    ],
+    "content": "",
+    "id": "1dd6af7d2368591f6c2b2bcf15d828fd3198af3477f2b4c0e63a2417f245d012"
+   },
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ]
+    ],
+    "content": "",
+    "id": "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63",
+    "sig": "4c981940ded1fe799478278ae58383f19f2f70666bf2c30f848e64f44d20de0e9c02e4146139eb7c82702240db8e94c3f2101c6c4a4b3c59160bd5404e759768"
+   },
+   "now": 1731000000,
+   "network": "lnbc",
+   "margin": 60,
+   "paid_before": false,
+   "expect": {
+    "pay": true,
+    "reason": null
+   }
+  },
+  {
+   "case": "an invoice expiring before the quote: paid",
+   "quote": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1725,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "invoice",
+      "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzfvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqql9tt72"
+     ],
+     [
+      "expiration",
+      "1731000600"
+     ]
+    ],
+    "content": "",
+    "id": "41374924152b17525dbe03da89f86d7a1cfe8e2511e1e45c370b58353a9c5b4f"
+   },
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ]
+    ],
+    "content": "",
+    "id": "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63",
+    "sig": "4c981940ded1fe799478278ae58383f19f2f70666bf2c30f848e64f44d20de0e9c02e4146139eb7c82702240db8e94c3f2101c6c4a4b3c59160bd5404e759768"
+   },
+   "now": 1731000000,
+   "network": "lnbc",
+   "margin": 60,
+   "paid_before": false,
+   "expect": {
+    "pay": true,
+    "reason": null
+   }
+  },
+  {
+   "case": "an invoice whose checksum fails: invoice",
+   "quote": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1725,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "invoice",
+      "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqzy83wl"
+     ],
+     [
+      "expiration",
+      "1731000600"
+     ]
+    ],
+    "content": "",
+    "id": "279d4716eb5bfedc5705d4368000276500ff21b211afd44ca776821f36f1b04c"
+   },
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ]
+    ],
+    "content": "",
+    "id": "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63",
+    "sig": "4c981940ded1fe799478278ae58383f19f2f70666bf2c30f848e64f44d20de0e9c02e4146139eb7c82702240db8e94c3f2101c6c4a4b3c59160bd5404e759768"
+   },
+   "now": 1731000000,
+   "network": "lnbc",
+   "margin": 60,
+   "paid_before": false,
+   "expect": {
+    "pay": false,
+    "reason": "invoice"
+   }
+  },
+  {
+   "case": "an invoice without its signature: invoice",
+   "quote": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1725,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "invoice",
+      "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjc3lae6z"
+     ],
+     [
+      "expiration",
+      "1731000600"
+     ]
+    ],
+    "content": "",
+    "id": "3d4b88a4dcd50ccf775d78d8f66d34978fea2feb97f4251e45c5cbb8619656f4"
+   },
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ]
+    ],
+    "content": "",
+    "id": "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63",
+    "sig": "4c981940ded1fe799478278ae58383f19f2f70666bf2c30f848e64f44d20de0e9c02e4146139eb7c82702240db8e94c3f2101c6c4a4b3c59160bd5404e759768"
+   },
+   "now": 1731000000,
+   "network": "lnbc",
+   "margin": 60,
+   "paid_before": false,
+   "expect": {
+    "pay": false,
+    "reason": "invoice"
+   }
+  },
+  {
+   "case": "an invoice whose x field overruns its data: invoice",
+   "quote": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1725,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "invoice",
+      "lnbc10n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqslk89d"
+     ],
+     [
+      "expiration",
+      "1731000600"
+     ]
+    ],
+    "content": "",
+    "id": "56764a90b087f34a6770b985740a51435db39f9933949757faec45d53fe0491b"
+   },
+   "announcement": {
+    "kind": 31724,
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ]
+    ],
+    "content": "",
+    "id": "9770faa5fcc4728b85b6345f2e2ecf0f238dc92b64c471e566b52b429f3f2e63",
+    "sig": "4c981940ded1fe799478278ae58383f19f2f70666bf2c30f848e64f44d20de0e9c02e4146139eb7c82702240db8e94c3f2101c6c4a4b3c59160bd5404e759768"
+   },
+   "now": 1731000000,
+   "network": "lnbc",
+   "margin": 60,
+   "paid_before": false,
+   "expect": {
+    "pay": false,
+    "reason": "invoice"
+   }
+  },
+  {
    "case": "past its expiration: expiring",
    "quote": {
     "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
@@ -4558,7 +5680,7 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -4566,7 +5688,7 @@
      ]
     ],
     "content": "",
-    "id": "633fc1ac32bcd4e9a0cb5b87d1fa4373de41003f253b4bb4529fedea4b2fdd48"
+    "id": "b842ab93979c322ea27ac7c705e230f8f7b622b202721ea6757f36ba63c556f5"
    },
    "announcement": {
     "kind": 31724,
@@ -4620,7 +5742,7 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -4628,7 +5750,7 @@
      ]
     ],
     "content": "",
-    "id": "0b95d58de04c42e3e8b3e6d27300396d9f145823cc4a7e749cdc4c24764438f4"
+    "id": "e633820fa685d351fd309787d91cf40d5651658eb7100d00d993b97c4769cf91"
    },
    "announcement": {
     "kind": 31724,
@@ -4682,7 +5804,7 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -4690,7 +5812,7 @@
      ]
     ],
     "content": "",
-    "id": "2ac74e4b00d2893f07c21d0f01d356c0fbf1821dbcdf9e811bf1d51d2ce150dc"
+    "id": "009aaabfc4f55abe25ebc66a7d715656f6d069d7d749150fdb2c98f0f8612fbd"
    },
    "announcement": {
     "kind": 31724,
@@ -4744,7 +5866,7 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -4752,7 +5874,7 @@
      ]
     ],
     "content": "",
-    "id": "90a23ce7a4184d313f44e98d3d9a497f445115b2d611579f2538701385745526"
+    "id": "181886a86ea2925a69da11decc6fd2a0547845a35d20c08798aab5585a6d7598"
    },
    "announcement": {
     "kind": 31724,
@@ -4802,7 +5924,7 @@
     "tags": [
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -4810,7 +5932,7 @@
      ]
     ],
     "content": "",
-    "id": "95df60e0c6745beb41ea054e14bbe7bf952a0c5ac06478eea10fe0dd40b7b6bb"
+    "id": "b6f0a6653b24a066a818d27c4babb5adb67f32e34de24f2a891dff0a1befb6c5"
    },
    "announcement": {
     "kind": 31724,
@@ -4922,11 +6044,11 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6p67sl"
+      "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
      ],
      [
       "expiration",
@@ -4934,7 +6056,7 @@
      ]
     ],
     "content": "",
-    "id": "8c98efaedf9a8932c12ca4c2a5e04203a433b04a490ad71615d312fe60ae7891"
+    "id": "e0c45962727761534ff8d48c3655f37c4603ef03578b254aa4a2093f4575a4a7"
    },
    "announcement": {
     "kind": 31724,
@@ -4988,7 +6110,7 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -4996,7 +6118,7 @@
      ]
     ],
     "content": "",
-    "id": "5fc59bc52326358b6017bd27b1b5fc19afb0e66f4099fdf1bf05c7b1137689ba"
+    "id": "f2cabea119d94f3df75cdca258d62b127d75d3f990b43bfac398a543f6af0207"
    },
    "announcement": {
     "kind": 31724,
@@ -5050,11 +6172,11 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ]
     ],
     "content": "",
-    "id": "3cad44540a722edca1b899c9b7b36a5f6106989a2024d2764c3fb884411d4d9c"
+    "id": "56d92a3ea9ed87205a82f09220973eea71c40a7e585d2a4014ca5588681d4297"
    },
    "announcement": {
     "kind": 31724,
@@ -5108,7 +6230,7 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -5116,7 +6238,7 @@
      ]
     ],
     "content": "",
-    "id": "0b95d58de04c42e3e8b3e6d27300396d9f145823cc4a7e749cdc4c24764438f4"
+    "id": "e633820fa685d351fd309787d91cf40d5651658eb7100d00d993b97c4769cf91"
    },
    "announcement": {
     "kind": 31724,
@@ -5170,7 +6292,7 @@
      ],
      [
       "invoice",
-      "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+      "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
      ],
      [
       "expiration",
@@ -5178,7 +6300,7 @@
      ]
     ],
     "content": "",
-    "id": "0b95d58de04c42e3e8b3e6d27300396d9f145823cc4a7e749cdc4c24764438f4"
+    "id": "e633820fa685d351fd309787d91cf40d5651658eb7100d00d993b97c4769cf91"
    },
    "announcement": {
     "kind": 31724,
@@ -5232,7 +6354,7 @@
      ],
      [
       "invoice",
-      "lnbc20n1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqvhgq2q"
+      "lnbc20n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqalrcx4"
      ],
      [
       "expiration",
@@ -5240,7 +6362,7 @@
      ]
     ],
     "content": "",
-    "id": "ea3136ceb252b78163aaa4c640614649e948a4b5fa75a6d95a4b0dbc9734f833"
+    "id": "18d11b3b3d0ffc519a0ce2f9bce97c5beeb119fff3a91dfc4cf6ee7d4cbe8b96"
    },
    "announcement": {
     "kind": 31724,
@@ -5294,7 +6416,7 @@
      ],
      [
       "invoice",
-      "lnbc1m1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq0lu3y6"
+      "lnbc1m1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7lnfes"
      ],
      [
       "expiration",
@@ -5302,7 +6424,7 @@
      ]
     ],
     "content": "",
-    "id": "a864f35afee8f33331136ff84743fbdab575f278adeb8d8951a65763304c37e6"
+    "id": "a6ed54044108f7fa07d20500aaf0fb5937a96f8b9da5e82b70767b22979c41a1"
    },
    "announcement": {
     "kind": 31724,
@@ -5337,7 +6459,7 @@
    }
   }
  ],
- "quotes_note": "the customer's checks before paying a quote for order: pay, or the first reason not to (not-for-order, invalid, paid-before, expiring, invoice, unit, over-cap); network is the BOLT11 prefix the customer pays on; announcement is the version the order names",
+ "quotes_note": "the customer's checks before paying a quote for order: pay, or the first reason not to (not-for-order, invalid, paid-before, expiring, invoice, unit, over-cap); invoice also covers an invoice not in BOLT11 form or expiring after the quote (timestamp plus x, 3600 s without x); network is the BOLT11 prefix the customer pays on; announcement is the version the order names",
  "statuses": [
   {
    "case": "queued",
@@ -5645,6 +6767,31 @@
     ],
     "content": "",
     "id": "62182e51283cae62409d1be5135910c3b137f7d4aa1f50dc502b5ec26a4d05bb"
+   },
+   "valid": true
+  },
+  {
+   "case": "failed, over-limit",
+   "rumor": {
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "failed"
+     ],
+     [
+      "reason",
+      "over-limit"
+     ]
+    ],
+    "content": "",
+    "id": "a0849c3481276992ff5674f5cf05dff8b43ed875dba0dca4d375b40719c78643"
    },
    "valid": true
   },
@@ -6221,7 +7368,7 @@
        ],
        [
         "invoice",
-        "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+        "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
        ],
        [
         "expiration",
@@ -6229,7 +7376,7 @@
        ]
       ],
       "content": "",
-      "id": "0b95d58de04c42e3e8b3e6d27300396d9f145823cc4a7e749cdc4c24764438f4"
+      "id": "e633820fa685d351fd309787d91cf40d5651658eb7100d00d993b97c4769cf91"
      },
      "now": 1731000000
     },
@@ -6254,7 +7401,7 @@
        ],
        [
         "invoice",
-        "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7ydq6v"
+        "lnbc10n1pnjeakqpp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6schpr"
        ],
        [
         "expiration",
@@ -6262,7 +7409,7 @@
        ]
       ],
       "content": "",
-      "id": "0b95d58de04c42e3e8b3e6d27300396d9f145823cc4a7e749cdc4c24764438f4"
+      "id": "e633820fa685d351fd309787d91cf40d5651658eb7100d00d993b97c4769cf91"
      },
      "now": 1731000001
     },
@@ -6617,7 +7764,7 @@
        ],
        [
         "invoice",
-        "lnbc10n1pjqqqqqqqqqqqqqqqqqqqqsp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6p67sl"
+        "lnbc10n1pnjeakqpp5pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgt98q7"
        ],
        [
         "expiration",
@@ -6625,7 +7772,7 @@
        ]
       ],
       "content": "",
-      "id": "d7ed5f9ff625f40140442b5af8056386b172e762d9f5f96ee2bfd69ad4dc998f"
+      "id": "70819905fd7965227e3732e7a4d872d733eb11dcd377bbf1ee2682570fb9f388"
      },
      "now": 1731000100
     },
@@ -6651,7 +7798,7 @@
        ],
        [
         "invoice",
-        "lnbc20n1pjqqqqqqqqqqqqqqqqqqqqsp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqvhgq2q"
+        "lnbc20n1pnjeakqpp50qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxqzjcqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqalrcx4"
        ],
        [
         "expiration",
@@ -6659,7 +7806,7 @@
        ]
       ],
       "content": "",
-      "id": "907869b81d8fd134ab806f3f8a956fbeb874ab530d3500bcbdaba48d54574db3"
+      "id": "5194b2e568cf08d6e846ebbb31f7c4214ad48432ccd68231c984d1e8bec9c0bf"
      },
      "now": 1731000010
     },

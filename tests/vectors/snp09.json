@@ -579,9 +579,482 @@
    "error": "binding",
    "now_epoch": 9,
    "size": 256
+  },
+  {
+   "case": "a forged 11z00 after a genuine 12z00 in the header: the 12z00 is hashed first, forfeited",
+   "check": 10,
+   "notes": [
+    "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020b000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000009000100",
+    "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000009000400a7da8f"
+   ],
+   "status": 402,
+   "error": "proof",
+   "now_epoch": 9,
+   "size": 256
+  },
+  {
+   "case": "that genuine 12z00 alone: spent",
+   "check": 7,
+   "notes": [
+    "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000009000400a7da8f"
+   ],
+   "status": 402,
+   "error": "spent",
+   "now_epoch": 9,
+   "size": 256
+  },
+  {
+   "case": "a forged 12z00 before a genuine 12z00: a tie, header order; the forged one fails first, nothing recorded",
+   "check": 10,
+   "notes": [
+    "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000009000101",
+    "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000009000400b727a8"
+   ],
+   "status": 402,
+   "error": "proof",
+   "now_epoch": 9,
+   "size": 256
+  },
+  {
+   "case": "that genuine 12z00 alone: served",
+   "check": null,
+   "notes": [
+    "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000009000400b727a8"
+   ],
+   "status": 200,
+   "error": null,
+   "now_epoch": 9,
+   "size": 256
   }
  ],
  "note": "cases run in order against one spent-set; the epoch only moves forward (7, then 8, then 9); each case states now_epoch and size",
+ "keyed": {
+  "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;keyed=1",
+  "calls": [
+   {
+    "case": "a valid caller proof",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000007000401313508"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsImU2NzFkZDA4OTA2MzZkZTQ2YTQ2ZjM2ZjcwODRlOWJiZjYzZGYxNzczMTlhYjNjNDMzMjdkNGQxNzU4ZmMyM2QiXSxbInBheWxvYWQiLCI2YWUwZjY2MDA0NmRhZGNmNWZlODQ2MmMwZTAwYTA2MmRiNGM4ZDY3YmU4MmY0MDk4YzVlYTQyMDhkMTliMDc2Il1dLCJjb250ZW50IjoiIiwiaWQiOiJlNzE3NjhhOGIzMDlkY2E3MWVmZDBkNjU2MjM1Y2JjZWFhMjYzYzdhOWE0MzNkYTljMGZkZDExOGUwNjZiMzkxIiwic2lnIjoiYTdiNTY3YjE3OTExMzI5YmU2NjZmZmU3MmNiZTQyYjkzYTEyMjFlMmNhMThlNDkzMDkzMjRkZTI3NzE5YmYyMmJmNGU3MTE5ZGIwN2Y3MjE5ZWUyNmNhZDhkNzEwYjFkNzJmMzlhN2E2NDc3NjdmYjZiY2FmMDhlMDM3NTNiMWYifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 200,
+    "error": null,
+    "check": null
+   },
+   {
+    "case": "the same note again, with its proof: spent before the proof is checked",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000007000401313508"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsImU2NzFkZDA4OTA2MzZkZTQ2YTQ2ZjM2ZjcwODRlOWJiZjYzZGYxNzczMTlhYjNjNDMzMjdkNGQxNzU4ZmMyM2QiXSxbInBheWxvYWQiLCI2YWUwZjY2MDA0NmRhZGNmNWZlODQ2MmMwZTAwYTA2MmRiNGM4ZDY3YmU4MmY0MDk4YzVlYTQyMDhkMTliMDc2Il1dLCJjb250ZW50IjoiIiwiaWQiOiJlNzE3NjhhOGIzMDlkY2E3MWVmZDBkNjU2MjM1Y2JjZWFhMjYzYzdhOWE0MzNkYTljMGZkZDExOGUwNjZiMzkxIiwic2lnIjoiYTdiNTY3YjE3OTExMzI5YmU2NjZmZmU3MmNiZTQyYjkzYTEyMjFlMmNhMThlNDkzMDkzMjRkZTI3NzE5YmYyMmJmNGU3MTE5ZGIwN2Y3MjE5ZWUyNmNhZDhkNzEwYjFkNzJmMzlhN2E2NDc3NjdmYjZiY2FmMDhlMDM3NTNiMWYifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "spent",
+    "check": 7
+   },
+   {
+    "case": "signed by another key than the notes' identity",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiNWQ0NWNiODFhYTc2NWQ2OWNhNTJlMzg2OTQ5MWVjZjBlOGZkZjZhNjNkNjRlNjViNTIxMzY0N2VlNDk3M2FlNSIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsIjM0Yjg3ZTE3OWQ4ZDlhYmRiYjExZjBlYTI3ZjI2NWQ2YTZhZGQ4YjFiNWE4YWE1MjdlODQ5MmI4YzgxZmI3NGUiXSxbInBheWxvYWQiLCI2YWUwZjY2MDA0NmRhZGNmNWZlODQ2MmMwZTAwYTA2MmRiNGM4ZDY3YmU4MmY0MDk4YzVlYTQyMDhkMTliMDc2Il1dLCJjb250ZW50IjoiIiwiaWQiOiIxNDE5YzhkYmQwMzI1NGMwYzg4ZTcxYjBkOWY0ZWIzMDg5ZjBjYTBkMTdhYzhjMjMxMWNiMTI3NzYxNDBjMmRjIiwic2lnIjoiZjllZGJiMDE5Y2Q2MTVmNmI5ZDRlNDNmYWZmNWEzOTMzZDBkZjQzN2Q5YmEwMDAzYzY2NGEzODgyYjllYzc3Zjg3NDVmZWE5MzgxNmMxMzhmYTRmMWE0YzEzMTQ5YTBjYmVlNzdkZjFiYzQwYWQwNDkxNWQ3ZTA5ZWY2OGZlNmEifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "u for another request target",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL290aGVyIl0sWyJtZXRob2QiLCJQT1NUIl0sWyJzaGFyZW5vdGUiLCIzNGI4N2UxNzlkOGQ5YWJkYmIxMWYwZWEyN2YyNjVkNmE2YWRkOGIxYjVhOGFhNTI3ZTg0OTJiOGM4MWZiNzRlIl0sWyJwYXlsb2FkIiwiNmFlMGY2NjAwNDZkYWRjZjVmZTg0NjJjMGUwMGEwNjJkYjRjOGQ2N2JlODJmNDA5OGM1ZWE0MjA4ZDE5YjA3NiJdXSwiY29udGVudCI6IiIsImlkIjoiMTYzMzcyMjE1MTNmZGVjOWNlYWVhNjdhYTM4NTEzZTE5ODI4MmMzOTQzNTUyZjQ0MjJkZGU1NTgzMTI1NzFhNSIsInNpZyI6ImMzY2M1Y2VhMWE5ZDc4Y2MyOTE5NWY0ODU2N2Q4YTE0ZmJjOTk3NWMwYTlmYzI4MTI2YjhhNzU0NjkxMzFjODE2ZmZhMjJkMDZhYzk5MjY3NDg4OTVmZDk3Y2UwNDYzNjgxNjRkMTJkNWFjOTRmZDIzZDU5ZDM3NTg5ZTlkZTk0In0=",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "u for another origin",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL290aGVyLmV4YW1wbGUvdjEvcnVuP3E9MSJdLFsibWV0aG9kIiwiUE9TVCJdLFsic2hhcmVub3RlIiwiMzRiODdlMTc5ZDhkOWFiZGJiMTFmMGVhMjdmMjY1ZDZhNmFkZDhiMWI1YThhYTUyN2U4NDkyYjhjODFmYjc0ZSJdLFsicGF5bG9hZCIsIjZhZTBmNjYwMDQ2ZGFkY2Y1ZmU4NDYyYzBlMDBhMDYyZGI0YzhkNjdiZTgyZjQwOThjNWVhNDIwOGQxOWIwNzYiXV0sImNvbnRlbnQiOiIiLCJpZCI6IjZkZTZiZjM5YjRlZDFhYTlhMjQ3MWIzZmQyNTRmYTI3ODA1MmRkMzM0MzRjNTc4Zjg4ZWIzYTk4MzRhZDFhNzkiLCJzaWciOiI1OTg0NDA2Y2NhZmJmMjNlOGMzN2IxM2Y4ZGU1NzJiNTk3YmIwN2U3NjY2Y2MwMTU3Zjg2MTc4NzNjZDA4YzFhNWJhNDE1MzUxNDk3ZWY0NTk0MTVmYmRkMTQ3ZTZkYjQxZDVjMDM0YjFhYmFiNDU0NjhiZmExYTgxOGE2YjgzNSJ9",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "another method",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIkdFVCJdLFsic2hhcmVub3RlIiwiMzRiODdlMTc5ZDhkOWFiZGJiMTFmMGVhMjdmMjY1ZDZhNmFkZDhiMWI1YThhYTUyN2U4NDkyYjhjODFmYjc0ZSJdLFsicGF5bG9hZCIsIjZhZTBmNjYwMDQ2ZGFkY2Y1ZmU4NDYyYzBlMDBhMDYyZGI0YzhkNjdiZTgyZjQwOThjNWVhNDIwOGQxOWIwNzYiXV0sImNvbnRlbnQiOiIiLCJpZCI6IjA3NWZkZTljNDZiNjk0MTk5MDhlMmFmM2YzNmQ1MzIxMGQzMGViYTUzNGRlNjUxMzNiZWYwODdiYTIwYWNhYTUiLCJzaWciOiJmNDkyZWViNjhlZGY0Njc2ZmY2ODg2MzY4MDMyY2E3YTM4OTU0NjIzNGJhNzEwZWQ3MThlZTk5NDFkNmViZDZiMjM1Yjc5NzAwYWUxNDk2ZTFhZWZkMDIxNzlkYjA2MmU4OWNjZDI2YjQyNjVhM2Q1NmMxZGEyOTMxOGE2NGU5ZCJ9",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "no sharenote tag",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInBheWxvYWQiLCI2YWUwZjY2MDA0NmRhZGNmNWZlODQ2MmMwZTAwYTA2MmRiNGM4ZDY3YmU4MmY0MDk4YzVlYTQyMDhkMTliMDc2Il1dLCJjb250ZW50IjoiIiwiaWQiOiI4MjM1MTc5OWM2ZGYyMDg4YmU3NDBkNDRlNDIyMmNkNzA0YTY3OWU2ZjA1ZjZkZGY3M2RlNGU0YjA5ZDMyM2Y2Iiwic2lnIjoiZmQxYWFmMTdkZWQ5MzhhOGEwNzE2MTQ2MGE4YzI5NTYxNzdlODBmMmM3OTQ3NzY2NGMwOGExOTFhYjI5YWYzMjBjZTBhYmU5NTVhN2U0YjNiNDM5OTk4ZGFmY2MyNWFhOGZiZGQ2YmM4MGFhNDJjYmE3MzI1OWFjMjE2M2NhZGEifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "two sharenote tags, both right",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsIjM0Yjg3ZTE3OWQ4ZDlhYmRiYjExZjBlYTI3ZjI2NWQ2YTZhZGQ4YjFiNWE4YWE1MjdlODQ5MmI4YzgxZmI3NGUiXSxbInNoYXJlbm90ZSIsIjM0Yjg3ZTE3OWQ4ZDlhYmRiYjExZjBlYTI3ZjI2NWQ2YTZhZGQ4YjFiNWE4YWE1MjdlODQ5MmI4YzgxZmI3NGUiXSxbInBheWxvYWQiLCI2YWUwZjY2MDA0NmRhZGNmNWZlODQ2MmMwZTAwYTA2MmRiNGM4ZDY3YmU4MmY0MDk4YzVlYTQyMDhkMTliMDc2Il1dLCJjb250ZW50IjoiIiwiaWQiOiJiM2I5OGFlNzEwODI1ZTYwNWQ2NzVmMjNmZTg5ZmUwMjc0ZGJkMTI4YTkxMWFjOTgwNzJiOGIwODdmOTU4NmRlIiwic2lnIjoiMWMxMTJlZDUxZTBhYTM2NTUyM2VmODhjZTlkYmRmZTBhYzlmZmVjODQ1ZWEzNDNkZTM5NTI0ZTY0NTdmOTQ4M2JjZmM2N2I0MzE1YmEyZThiZjAwMDk5ZTdiYzczN2RlYjdjNGMwODdmODViOTNiOWM2NTViODQ4M2MwNWIwMzEifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "a sharenote over another payment",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsIjNiZjkwNzRkNjYyZDZkMDNiMTA4MzMxYzZhMGIxMzk1OTAzZGNhMjRhN2FhOTZhNTJmYjk1NzJlMjQ3MmRjYzEiXSxbInBheWxvYWQiLCI2YWUwZjY2MDA0NmRhZGNmNWZlODQ2MmMwZTAwYTA2MmRiNGM4ZDY3YmU4MmY0MDk4YzVlYTQyMDhkMTliMDc2Il1dLCJjb250ZW50IjoiIiwiaWQiOiI3ZDJmNzJmZTIxOTAyNTE2OTVlYTgxNWNjMzA5NjA3OWFlNmE4NmIwNGY3ZGY1ZTYyNTkyZmUzYzUzZjNhNGQ3Iiwic2lnIjoiM2IxYWQ3MDhjNjFiNzIxMzIzZjk4ZWE1YzY2YmQxODgxOTVjZDhmYTdiNWYwMTNjMzU2ODkzMzJhM2Q4MzZiMjc2YmIzZmJiZTJjZDNjNmRlYzRiMGVkMDA2ZTEzNzg3NTA4OGRlMzlhYTUxNmU3YTRiZjk2ZWIyMDljMWVhZTYifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "a body, and no payload tag",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsIjM0Yjg3ZTE3OWQ4ZDlhYmRiYjExZjBlYTI3ZjI2NWQ2YTZhZGQ4YjFiNWE4YWE1MjdlODQ5MmI4YzgxZmI3NGUiXV0sImNvbnRlbnQiOiIiLCJpZCI6ImI3YmNmNDdmYmZlMTg3NWUxNjhiMTU3YmZhMTc4ODk0YmVjMjhmZDlkMDYyMDcwNDNhMWMwMzYwZmEwOTFmMjIiLCJzaWciOiIwOTllODk0ODJjYzJlMDhlMGZlZTZmNGVlMTk3MzZmZjNiOTA1OGUwYzk0ZWY4YjcyNmE2MGNhY2FlMDMyZWY1M2NjN2E4MTMzNmFjMzU1YWM0NDZmZDA0MjIzOWU4ZDMxNzQ4MzA3MzcwMTZiNDgwNDgwMTI3ZGNlMWJiOTZkMiJ9",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "a payload over another body",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsIjM0Yjg3ZTE3OWQ4ZDlhYmRiYjExZjBlYTI3ZjI2NWQ2YTZhZGQ4YjFiNWE4YWE1MjdlODQ5MmI4YzgxZmI3NGUiXSxbInBheWxvYWQiLCI0NDEzNmZhMzU1YjM2NzhhMTE0NmFkMTZmN2U4NjQ5ZTk0ZmI0ZmMyMWZlNzdlODMxMGMwNjBmNjFjYWFmZjhhIl1dLCJjb250ZW50IjoiIiwiaWQiOiJjMzlkMzI0ODQ3MzVlNTNiMGEyZmFiOTc4YzRiYTM3YTgzYWIzYmY4MjMyOGZjNGM0NDdlMmYzYTY3ZTFlOTA4Iiwic2lnIjoiNTVhNTYxMTNhOTYwZDI3YzBiODk3MGNhNGRlZjk5M2NkOWRhYTU1NWVjNjA2NTMxNjZiMzVmYWYxODg4YzVkMDY1ZWMxMzJhNzNlMzk4OWJlZTg4ZDFkZDIzYmM0Y2I2YTY2ODQwY2RlZTliY2JlNDIzMzRjYTgxNmY0YWQ0YTkifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "created 120 s before the call",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzA5OTk4ODAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsIjM0Yjg3ZTE3OWQ4ZDlhYmRiYjExZjBlYTI3ZjI2NWQ2YTZhZGQ4YjFiNWE4YWE1MjdlODQ5MmI4YzgxZmI3NGUiXSxbInBheWxvYWQiLCI2YWUwZjY2MDA0NmRhZGNmNWZlODQ2MmMwZTAwYTA2MmRiNGM4ZDY3YmU4MmY0MDk4YzVlYTQyMDhkMTliMDc2Il1dLCJjb250ZW50IjoiIiwiaWQiOiI5YTc2OTk5OTNlM2ViNmI0ODZkNGI1MzM2ZWJiOGI5NmNkMDQwMjJjNGFhNTdkMDk0NmYwMDhiYjliNGJkNDFjIiwic2lnIjoiMmEwZmQ4OWViNTgyYjY3NzNlY2ZmYzE5NzJmMDcwMGIxNDllNWNlOGIzYzA4OGI5NjE3YWExN2I5MGI2YjU4ZjE3YTU1ODI3YzM2MDYyY2Y5ZGU5YzM4ZTYyNjY0OTdjZjZkNDM1MTI3OTMyNTJmODdkYmY5MjBiOGQzNDNmY2IifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "created 120 s after the call",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAxMjAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsIjM0Yjg3ZTE3OWQ4ZDlhYmRiYjExZjBlYTI3ZjI2NWQ2YTZhZGQ4YjFiNWE4YWE1MjdlODQ5MmI4YzgxZmI3NGUiXSxbInBheWxvYWQiLCI2YWUwZjY2MDA0NmRhZGNmNWZlODQ2MmMwZTAwYTA2MmRiNGM4ZDY3YmU4MmY0MDk4YzVlYTQyMDhkMTliMDc2Il1dLCJjb250ZW50IjoiIiwiaWQiOiIyOWU4YzcxNGU3YmY5ZjMzNGNmOGIzYWE0Yzk4YTJjYzA2NmU4MjQ3NmMxY2M3YmQ1N2JjZjRlMTU1ZjAxYmNkIiwic2lnIjoiZmNmMGUxNTI0M2ZjYjg2MDVhODY5M2VjYTQyNDM1NmU4MDc0NThiYTk4YTRkNjZmZmZhNWRiYWNhZWNhZTgyOWM3MzFiMGZkZjExN2U4YTJhYzM1MWE5ODYyNmMwZDEzNGJmYzAzYjg0MThmZTM5OWNhMTNlOTAxZmU0ODFiYmYifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "no Sharenote-Auth",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "Sharenote-Auth not base64",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "%%%",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "a kind:1 event",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoxLCJwdWJrZXkiOiJhNjRkYjQxZTI5NjhjODQ5YzJhNTYxNWJhMGQ2ZTgxNjczNGE2ZDNlNmVhNmVjZDZmM2FjYjdkNTlkYWE5MTAyIiwiY3JlYXRlZF9hdCI6MTczMTAwMDAwMCwidGFncyI6W1sidSIsImh0dHBzOi8vYXBpLmV4YW1wbGUvdjEvcnVuP3E9MSJdLFsibWV0aG9kIiwiUE9TVCJdLFsic2hhcmVub3RlIiwiMzRiODdlMTc5ZDhkOWFiZGJiMTFmMGVhMjdmMjY1ZDZhNmFkZDhiMWI1YThhYTUyN2U4NDkyYjhjODFmYjc0ZSJdLFsicGF5bG9hZCIsIjZhZTBmNjYwMDQ2ZGFkY2Y1ZmU4NDYyYzBlMDBhMDYyZGI0YzhkNjdiZTgyZjQwOThjNWVhNDIwOGQxOWIwNzYiXV0sImNvbnRlbnQiOiIiLCJpZCI6IjQ1MDFhYjRlNGRiMTUwMGQ3NGMyZTU4MTI2ODI5ZTdhYjFmMGU0ODM0MDExYzdjZjY3ZDRmYmQ2NWUzYmFmNjEiLCJzaWciOiJmMDM3Yjk5NmZmYmM1NTQyODMzYzA4ZTQ0NGM5MTg4MjFkYWJiYTk2MGZlYWJkMjRkYmIzZTI2MDliYWNhMzNkNThlY2E4NmQzNWY3MTgxNjkyOTk1MzVlMTM1Mzc4NjJiN2RmODdjZTI5ZmU1MzJiNmUzZGQ0ZDI3NmYyMDczOCJ9",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "notes of two identities",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae",
+     "534e3455010007736861323536645d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae50c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000007000401c9c6df"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsImZkNjcyMzE3NzY1YTBiYWI2ZTQyMWZhYzFlYjIyOWY2MWU3YmRlZWZhZjUxYmI2ZjExYjc5NGYxZGYxNjFlZDYiXSxbInBheWxvYWQiLCI2YWUwZjY2MDA0NmRhZGNmNWZlODQ2MmMwZTAwYTA2MmRiNGM4ZDY3YmU4MmY0MDk4YzVlYTQyMDhkMTliMDc2Il1dLCJjb250ZW50IjoiIiwiaWQiOiI2NTM3MGI0OGUzNWM5YmIzYWQ0NGJkN2QzYjkyZGE5NjIxNTljOGM5MTI3ZmQwMzU3YzM1NmNkM2IzMzBlNWFjIiwic2lnIjoiOTZiZDY4NTJkNzBjNjc1NDA4YjM3NjU4YWQwNzk4MDRlZmMwODBjZWI2ZWMwNThjNTAyNDk0YTEzYmEyMzBkNTI5MDQ0YjZhNzFmNDc4MWZiZTFhMGMyMmExMTAxNmE0N2U0MzkwMjkyMjY2ZjQxZGJkOWIzOTRiZjAwZWNlNjMifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "created 30 s before the call, no body: served",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014073ae"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzA5OTk5NzAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIkdFVCJdLFsic2hhcmVub3RlIiwiMzRiODdlMTc5ZDhkOWFiZGJiMTFmMGVhMjdmMjY1ZDZhNmFkZDhiMWI1YThhYTUyN2U4NDkyYjhjODFmYjc0ZSJdXSwiY29udGVudCI6IiIsImlkIjoiNTA3NjFhYjE2OTk0YzI0YzM5M2FjYTFhYWY2Y2FmMTU4NzY3ZGY3MGY5YjMxYzhlODM2MWU4NjQ1YzNlZDViOCIsInNpZyI6Ijg3ZTU0MDM2MmVjOWE2NjNlZjU3NGYxZjllMTRkZjJmMjdkMGM1M2UyM2EwYmYyYTU1ZmMxNzBiZmVlNjNlYzY2NTE5MzA4MWVjOTVjMDBmNWRiYjM0OTAyNDMxOTZiMDBlYWVlNzI0NGNjZWY4ODI2N2M5NGFiM2IxYzFiN2E5In0=",
+    "target": "/v1/run?q=1",
+    "method": "GET",
+    "body": null,
+    "now": 1731000000,
+    "status": 200,
+    "error": null,
+    "check": null
+   },
+   {
+    "case": "two notes, the sharenote over both in header order",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020b000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000007000402625cce",
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020b000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f6670000000700040271a79c"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIkdFVCJdLFsic2hhcmVub3RlIiwiN2VmYTkxNTNjMjllZDczNzA1NjRjNWMxNDQ5MTQ3YjcyM2FmZTI0YTRlMjIxYjk2YjYyZjE1MDlhYzA0NTA0YiJdXSwiY29udGVudCI6IiIsImlkIjoiNmIyOGQyZjA1ZWIyMmNjNjhkMTI4MzI2ZDYxYzFiNzU2OTBkODJhNTgxNjAyZDM2MGI4YzVkNzFkNGY0ZjYyZiIsInNpZyI6IjE5NDE1ZDM1NWY2YWJlODhlZWE4MjM3MzA5N2UzMjA5YzMwN2NiNDgwNzBlZDUwMzIxNzE4NjM0NDZiYTZmYjQzMDA0NWU2MGJiMmE1MzNhMDI4YzFiODA1ZDNhN2Q4MGVmMDY2NzM4NmU0NzAyMTE0ZTMyY2JlNDc2ZTVkZTJmIn0=",
+    "target": "/v1/run?q=1",
+    "method": "GET",
+    "body": null,
+    "now": 1731000000,
+    "status": 200,
+    "error": null,
+    "check": null
+   },
+   {
+    "case": "a failing proof records nothing: the note it carried pays with a valid proof",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004014fb79e"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIkdFVCJdLFsic2hhcmVub3RlIiwiM2JmOTA3NGQ2NjJkNmQwM2IxMDgzMzFjNmEwYjEzOTU5MDNkY2EyNGE3YWE5NmE1MmZiOTU3MmUyNDcyZGNjMSJdXSwiY29udGVudCI6IiIsImlkIjoiMTMwMDY3ZjAzZTMxZWFhYzQ3N2M1OWRkOTE2MmI1MjUxN2E3YTYzZWI5MDJiZThhMTdmNDE5OTEzMWFhZDliNyIsInNpZyI6Ijg2NjBhZjA4ODJkMmE4MjYxYjNjY2E3NGY4NTVjYTY1Y2I4Mjc1NzYxOTFmNTkyZWZkODAyZWYzZDRiYzdhMDUzYWE4YmVhOWNhYTc4Yzk4ZDUwOWM1MjhiMWE1N2JlYTgyZTIxYjUyYjFlMGI1MzAwNDc5NDJjOWM3NDVjNjcxIn0=",
+    "target": "/v1/run?q=1",
+    "method": "GET",
+    "body": null,
+    "now": 1731000000,
+    "status": 200,
+    "error": null,
+    "check": null
+   }
+  ],
+  "note": "a keyed service at origin, epoch 7, its own spent-set: calls in order, each with its notes, Sharenote-Auth (auth, empty when absent), request target, method, body (hex, null without one) and now (unix seconds); status, error and the check that answered"
+ },
+ "sessions": {
+  "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;session=600",
+  "calls": [
+   {
+    "case": "no notes, no token: unpaid",
+    "now": 1731000000,
+    "notes": [],
+    "token": null,
+    "token_from": null,
+    "status": 402,
+    "error": null,
+    "issued": false,
+    "covered": false
+   },
+   {
+    "case": "a 12z00 note: served, a session issued",
+    "now": 1731000000,
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000007000402fb19d5"
+    ],
+    "token": null,
+    "token_from": null,
+    "status": 200,
+    "error": null,
+    "issued": true,
+    "covered": false
+   },
+   {
+    "case": "its token, no notes: covered",
+    "now": 1731000010,
+    "notes": [],
+    "token": null,
+    "token_from": 1,
+    "status": 200,
+    "error": null,
+    "issued": false,
+    "covered": true
+   },
+   {
+    "case": "its token with a note: covered, the note ignored, not spent",
+    "now": 1731000020,
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004030a4bb2"
+    ],
+    "token": null,
+    "token_from": 1,
+    "status": 200,
+    "error": null,
+    "issued": false,
+    "covered": true
+   },
+   {
+    "case": "that note alone: served (it was not spent), a second session",
+    "now": 1731000030,
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004030a4bb2"
+    ],
+    "token": null,
+    "token_from": null,
+    "status": 200,
+    "error": null,
+    "issued": true,
+    "covered": false
+   },
+   {
+    "case": "an unknown token, no notes: session",
+    "now": 1731000040,
+    "notes": [],
+    "token": "not-a-session",
+    "token_from": null,
+    "status": 402,
+    "error": "session",
+    "issued": false,
+    "covered": false
+   },
+   {
+    "case": "the first token 599 s after it was issued: covered",
+    "now": 1731000599,
+    "notes": [],
+    "token": null,
+    "token_from": 1,
+    "status": 200,
+    "error": null,
+    "issued": false,
+    "covered": true
+   },
+   {
+    "case": "the first token 600 s after: expired, no notes: session",
+    "now": 1731000600,
+    "notes": [],
+    "token": null,
+    "token_from": 1,
+    "status": 402,
+    "error": "session",
+    "issued": false,
+    "covered": false
+   },
+   {
+    "case": "the expired token with a fresh note: served, a new session",
+    "now": 1731000601,
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000007000403197fb2"
+    ],
+    "token": null,
+    "token_from": 1,
+    "status": 200,
+    "error": null,
+    "issued": true,
+    "covered": false
+   },
+   {
+    "case": "the expired token with a spent note: spent",
+    "now": 1731000700,
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000007000402fb19d5"
+    ],
+    "token": null,
+    "token_from": 1,
+    "status": 402,
+    "error": "spent",
+    "issued": false,
+    "covered": false
+   },
+   {
+    "case": "an unknown token with a spent note: spent",
+    "now": 1731000700,
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f66700000007000402fb19d5"
+    ],
+    "token": "not-a-session",
+    "token_from": null,
+    "status": 402,
+    "error": "spent",
+    "issued": false,
+    "covered": false
+   }
+  ],
+  "note": "a service with session=600 at origin, epoch 7, its own spent-set and session store: calls in order, each with its notes and either a token (a literal string) or token_from (the index of the call whose issued token it sends) or neither; status, error, issued (a token is returned) and covered (the session paid the call, its notes ignored). A token issued at t covers calls before t + 600"
+ },
  "no_price": {
   "status": 503,
   "mcp": {

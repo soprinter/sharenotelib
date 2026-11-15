@@ -32,6 +32,22 @@ def test_invalid_offers(c):
     assert e.value.rule.value == c["rule"]
 
 
+@pytest.mark.parametrize("c", V["offer_edges"], ids=lambda c: c["case"])
+def test_offer_edges(c):
+    """SNP-04: closes at most 2^53 - 1, reward unbounded, both without leading zeros (R1-A-03)."""
+    try:
+        Offer.from_event(Event.from_dict(c["offer"]))
+        got = True
+    except InvalidOffer:
+        got = False
+    assert got is c["valid"], c["case"]
+
+
+def test_closes_builder_bound():
+    with pytest.raises(InvalidOffer):
+        Offer("sha256d", ZBit(8), ("wss://r.example",), "", closes=2**53)
+
+
 @pytest.mark.parametrize("c", V["notes"], ids=lambda c: c["worker"] + c["H"][:8])
 def test_answering_notes(c):
     a = snp04.answer(OFFER, R(c["record"]))

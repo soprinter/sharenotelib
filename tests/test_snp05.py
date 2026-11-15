@@ -57,7 +57,24 @@ def test_malformed_closed_vectors(c):
         with pytest.raises(MalformedReceipt):
             Receipt.from_event(Event.from_dict(c["receipt"]), o)
     else:
-        assert Receipt.from_event(Event.from_dict(c["receipt"]), o).closed is not None
+        Receipt.from_event(Event.from_dict(c["receipt"]), o)
+
+
+@pytest.mark.parametrize("c", V["equivocation_pairs"], ids=lambda c: c["case"])
+def test_equivocation_pairs(c):
+    """SNP-05: two receipts equivocate when their tags or their cutoffs differ; each is audited against the latest
+    cutoff of the two (R1-A-05)."""
+    a, b = (Event.from_dict(x) for x in c["receipts"])
+    assert snp05.equivocates(a, b, OFFER) is c["equivocation"]
+    ra, rb = (Receipt.from_event(x, OFFER) for x in (a, b))
+    assert snp05.latest_cutoff(OFFER, [ra, rb]) == c["cutoff"]
+    for r, want in zip((ra, rb), c["expect"]):
+        assert snp05.audit(OFFER, r, found_at(c["shown_at"]), cutoff_at=c["cutoff"]).labels() == sorted(want)
+
+
+def test_latest_cutoff_needs_a_receipt():
+    with pytest.raises(snp05.SharenoteError):
+        snp05.latest_cutoff(OFFER, [])
 
 
 def test_build_receipt_with_closed():

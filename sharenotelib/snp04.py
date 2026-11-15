@@ -40,6 +40,7 @@ __all__ = [
 ]
 
 OFFER_KIND = 1726
+MAX_CLOSES = 2**53 - 1  # SNP-04 closes: Unix seconds, at most 2^53 - 1
 MAX_VIA_KIND = 65535
 METHODS = ("lightning", "onchain")
 _POSITIVE = re.compile(r"[1-9][0-9]*")
@@ -119,8 +120,8 @@ class Offer:
             raise InvalidOffer(Rule.RELAY)
         if not all(is_relay_url(r) for r in self.relays):
             raise InvalidOffer(Rule.WELL_FORMED, "relay is a wss:// URL")
-        if self.closes is not None and (not isinstance(self.closes, int) or self.closes < 0):
-            raise InvalidOffer(Rule.WELL_FORMED, "closes is a Unix time")
+        if self.closes is not None and (not isinstance(self.closes, int) or not 0 <= self.closes <= MAX_CLOSES):
+            raise InvalidOffer(Rule.WELL_FORMED, "closes is a Unix time, at most 2^53 - 1")
         if self.target is not None and not is_hex64(self.target):
             raise InvalidOffer(Rule.WELL_FORMED, "target is a 64-hex event id")
         if any(m not in METHODS for m in self.methods):
@@ -189,8 +190,8 @@ class Offer:
         closes = None
         if ev.count("closes"):
             c = ev.all("closes")[0][0]
-            if not is_decimal(c):
-                raise InvalidOffer(Rule.WELL_FORMED, "closes is base-10 without leading zeros")
+            if not is_decimal(c) or int(c) > MAX_CLOSES:
+                raise InvalidOffer(Rule.WELL_FORMED, "closes is base-10 without leading zeros, at most 2^53 - 1")
             closes = int(c)
         vias = []
         for (v, *_) in ev.all("via"):
@@ -340,6 +341,10 @@ def contributions(
     registry: Registry = snp02.REGISTRY,
 ) -> dict[str, Contribution]:
     """Group the notes that answer ``offer`` by identity (hex), each (``algorithm``, ``H``) once.
+
+    These are public contributions: every answering note counts, whenever it arrived. For the reward, the issuer
+    passes only the notes it first saw inside the reward window — filter them with :func:`counts_for_reward` first
+    (SNP-04 §Contributions, SNP-05 cutoff).
 
     ``events`` — for a ``via`` offer, the events found by :func:`via_event_filter`; each note is matched to the
     event whose id is its binding.

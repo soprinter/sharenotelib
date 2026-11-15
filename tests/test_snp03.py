@@ -100,6 +100,34 @@ def test_provider_url_vectors():
         assert got is c["valid"], c["case"]
 
 
+@pytest.mark.parametrize("c", V["tag_edges"], ids=lambda c: c["case"])
+def test_tag_edges(c):
+    """SNP-03 tag rules at their edges: numbers, one g per algorithm, horizon, fee, min (R1-A-01, -02, -20)."""
+    e = Event.from_dict(c["announcement"])
+    parse = {snp03.PROVIDER_KIND: Provider.from_event, snp03.NSP_KIND: Nsp.from_event, snp03.PAY_KIND: Pay.from_event}[e.kind]
+    try:
+        parse(e)
+        got = True
+    except AnnouncementError:
+        got = False
+    assert got is c["valid"], c["case"]
+
+
+def test_provider_horizon_and_duplicate_g():
+    p = Provider.from_event(ev("provider"))
+    assert p.horizon is None and p.effective_horizon == 86400
+    h = Provider("main", (("sha256d", ZBit(24)),), 100, horizon=600)
+    assert h.effective_horizon == 600 and ["horizon", "600"] in h.tags()
+    assert Provider.from_event(h.to_event(PROVIDER, NOW)).horizon == 600
+    for bad in (0, 2**53):
+        with pytest.raises(AnnouncementError):
+            Provider("main", (("sha256d", ZBit(24)),), 100, horizon=bad)
+    with pytest.raises(AnnouncementError):
+        Provider("main", (("sha256d", ZBit(24)), ("sha256d", ZBit(20))), 100)
+    with pytest.raises(AnnouncementError):
+        Provider("main", (("sha256d", ZBit(24)),), 2**53)
+
+
 def test_provider_builds_no_url():
     p = Provider("main", (("sha256d", ZBit(24)),), 100)
     assert [t[0] for t in p.to_event(PROVIDER, NOW).tags] == ["d", "g", "max"]

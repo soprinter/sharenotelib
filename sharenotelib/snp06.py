@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from enum import Enum, IntEnum
-from typing import Callable, Literal, Mapping, MutableSet, Optional, Union
+from typing import Callable, Iterable, Literal, Mapping, MutableSet, Optional, Protocol, Union
 
 from . import giftwrap, secp256k1, snp01, snp02, snp03, snp05
 from .errors import SharenoteError
@@ -32,7 +32,9 @@ __all__ = [
     "STATUS_KIND",
     "MAX_BINDING",
     "MAX_NUMBER",
+    "MAX_RELAYS",
     "KEEP",
+    "KEEP_REFUSED",
     "parse_number",
     "expiration",
     "Reason",
@@ -49,6 +51,7 @@ __all__ = [
     "QuoteReason",
     "QuoteRejected",
     "cap_msat",
+    "invoice_within",
     "check_quote",
     "Status",
     "InvalidStatus",
@@ -58,6 +61,8 @@ __all__ = [
     "decide",
     "Entry",
     "InvoiceError",
+    "ProviderStore",
+    "MemoryProviderStore",
     "Provider",
     "Phase",
     "FILLED",
@@ -65,6 +70,10 @@ __all__ = [
     "StatusResult",
     "Customer",
     "DeliveryCheck",
+    "CheckedNote",
+    "CheckedStore",
+    "CustomerStore",
+    "MemoryCustomerStore",
     "Delivery",
     "send",
     "send_with",
@@ -77,6 +86,10 @@ MAX_NUMBER = 2**53 - 1
 """The largest ``count``, ``expiration`` or ``part`` number: exact in every common integer type."""
 KEEP = 30 * 86400
 """How long, in seconds, a provider keeps a quoted or queued order after it is done or failed, at least."""
+KEEP_REFUSED = 600
+"""How long, in seconds, a provider keeps a refused order at most (or until its expiration, if sooner)."""
+MAX_RELAYS = 8
+"""The most ``relay`` tags an order may carry."""
 
 
 def parse_number(s: object) -> Optional[int]:
@@ -115,13 +128,14 @@ class Reason(str, Enum):
     INVALID_IDENTITY = "invalid-identity"
     INVALID_BINDING = "invalid-binding"
     INVALID_RELAYS = "invalid-relays"
+    OVER_LIMIT = "over-limit"
     BUSY = "busy"
     UNPAID = "unpaid"
     STOPPED = "stopped"
     UNAVAILABLE = "unavailable"
 
 
-REFUSALS = tuple(Reason)[:9]
+REFUSALS = tuple(Reason)[:10]
 
 
 class State(str, Enum):
@@ -150,18 +164,17 @@ def cost(amount: int, count: int, z: ZBit, price_z: ZBit) -> int:
 @dataclass(frozen=True)
 class Terms:
     """What a provider announces for one service (SNP-03 ``kind:31724``): the largest Z-bit per algorithm, the most
-    notes per order and, optionally, a price per algorithm."""
+    notes per order, optionally a price per algorithm, and the ``horizon``: how far ahead of its receipt an order's
+    expiration may be, in seconds."""
 
     largest: Mapping[str, ZBit]
     max_notes: int
     prices: Mapping[str, snp03.Price] = field(default_factory=dict)
+    horizon: int = snp03.DEFAULT_HORIZON
 
     @classmethod
     def of(cls, p: snp03.Provider) -> "Terms":
-        largest: dict[str, ZBit] = {}
-        for alg, z in p.algorithms:
-            largest[alg] = max(z, largest.get(alg, z))
-        return cls(largest, p.max_notes, {pr.algorithm: pr for pr in p.prices})
+        return cls(dict(p.algorithms), p.max_notes, {pr.algorithm: pr for pr in p.prices}, p.effective_horizon)
 
     def cap(self, order: "Order") -> Optional[tuple[int, str]]:
         """The order's cost cap and its unit, or None when its algorithm is not priced (the price is then whatever
@@ -287,6 +300,8 @@ class Order:
             raise OrderRefused(Reason.INVALID_IDENTITY, "identity is not a BIP-340 x-only key in 64 lowercase hex")
         if self.binding_bytes() is None:
             raise OrderRefused(Reason.INVALID_BINDING, f"binding is not lowercase hex of even length, 1 to {MAX_BINDING} bytes")
+        if len(self.relays) > MAX_RELAYS:
+            raise OrderRefused(Reason.INVALID_RELAYS, f"more than {MAX_RELAYS} relay tags")
         for u in self.relays:
             if not snp03.is_relay_url(u):
                 raise OrderRefused(Reason.INVALID_RELAYS, f"relay {u!r} is not a wss:// URL")
@@ -348,7 +363,7 @@ class QuoteReason(str, Enum):
     INVALID = "invalid"  # not a valid quote rumor
     PAID_BEFORE = "paid-before"  # a quote was paid for this order, or it is taken
     EXPIRING = "expiring"  # within the margin of, or past, its expiration
-    INVOICE = "invoice"  # no amount, another network, or malformed
+    INVOICE = "invoice"  # no amount, another network, malformed, or expiring after the quote
     UNIT = "unit"  # priced in a unit other than sat or msat
     OVER_CAP = "over-cap"  # more than the announced cap
 
@@ -375,11 +390,19 @@ def cap_msat(terms: Terms, order: Order) -> Optional[int]:
     raise QuoteRejected(QuoteReason.UNIT)
 
 
+def invoice_within(invoice: str, expiration: int) -> bool:
+    """SNP-06 §Paying, step 1: the invoice is in BOLT11 form and its own expiry is at most ``expiration``, the
+    quote's."""
+    e = snp05.invoice_expiry(invoice)
+    return e is not None and e <= expiration
+
+
 def check_quote(r: Event, order: Order, terms: Terms, now: int, margin: int, network: str, paid_before: bool) -> Quote:
     """The customer's check of a quote rumor for its order before paying it (SNP-06 §Paying, step 2): from the
     order's provider and naming it; a valid quote; no quote paid for the order before (``paid_before``); not within
     ``margin`` seconds of its expiration, nor past it; an invoice with an amount on ``network`` (a BOLT11 prefix:
-    ``lnbc``, ``lntb``, ``lntbs``, ``lnbcrt``); and, when ``terms`` — those of the announcement version the order names
+    ``lnbc``, ``lntb``, ``lntbs``, ``lnbcrt``), in BOLT11 form and expiring no later than the quote
+    (:func:`.snp05.invoice_expiry`); and, when ``terms`` — those of the announcement version the order names
     — price its algorithm, a price in sat or msat and an amount of at most the cap. Returns the quote to pay; raises
     :class:`QuoteRejected`."""
     if r.kind != QUOTE_KIND or r.pubkey != order.provider or _one(r, "e") != order.id:
@@ -393,7 +416,7 @@ def check_quote(r: Event, order: Order, terms: Terms, now: int, margin: int, net
     if now + margin >= q.expiration:
         raise QuoteRejected(QuoteReason.EXPIRING)
     msat = snp05.invoice_amount_msat(q.invoice, network[2:]) if network.startswith("ln") else None
-    if msat is None:
+    if msat is None or not invoice_within(q.invoice, q.expiration):
         raise QuoteRejected(QuoteReason.INVOICE)
     ceiling = cap_msat(terms, order)
     if ceiling is not None and msat > ceiling:
@@ -516,13 +539,15 @@ class Action(str, Enum):
 @dataclass(frozen=True)
 class Decision:
     """:func:`decide`'s result. ``order`` is set for a refusal past check 1, a quote and a take; ``cap``, in
-    ``unit``, when the service prices the order's algorithm."""
+    ``unit``, when the service prices the order's algorithm. :class:`Provider` sets ``quote_expiration`` on the
+    decision it hands its invoice issuer: the invoice must expire no later (SNP-06 §Paying, step 1)."""
 
     action: Action
     reason: Optional[Reason] = None
     order: Optional[Order] = None
     cap: Optional[int] = None
     unit: Optional[str] = None
+    quote_expiration: Optional[int] = None
 
 
 def decide(
@@ -554,9 +579,12 @@ def decide(
         o.validate(pubkey, services)
     except OrderRefused as e:
         return Decision(Action.REFUSE, e.reason, o)
+    terms = services[o.service.split(":", 2)[2]]  # validate passed: a service of this provider
+    if exp - now > terms.horizon:
+        return Decision(Action.REFUSE, Reason.OVER_LIMIT, o)
     if max_open is not None and open_orders >= max_open:
         return Decision(Action.REFUSE, Reason.BUSY, o)
-    c = services[o.service.split(":", 2)[2]].cap(o)  # validate passed: a service of this provider
+    c = terms.cap(o)
     if c is None:
         return Decision(Action.QUOTE, None, o)
     return Decision(Action.TAKE if c[0] == 0 else Action.QUOTE, None, o, c[0], c[1])
@@ -578,11 +606,51 @@ class Entry:
     quote: Optional[Quote] = None
     paid: bool = False
     notes: list[str] = field(default_factory=list)
-    ended: Optional[int] = None  # when it became done or failed
+    ended: Optional[int] = None  # when it became done or failed (a refused order: when it was refused)
 
     @property
     def open(self) -> bool:
         return self.taken and (self.state is None or not self.state.final)
+
+    def forgettable(self, now: int) -> bool:
+        """SNP-06 §Expiration: a refused order once its expiration or :data:`KEEP_REFUSED` after its refusal has come,
+        whichever first; a taken one once its expiration has come and it ended at least :data:`KEEP` ago."""
+        if not self.taken:
+            return min(self.expiration, (self.ended or 0) + KEEP_REFUSED) <= now
+        return self.expiration <= now and self.ended is not None and self.ended + KEEP <= now
+
+
+class ProviderStore(Protocol):
+    """Where a :class:`Provider` keeps its order book, so a restarted provider resumes it: every entry, saved after
+    each change and deleted when forgotten."""
+
+    def load(self) -> list[Entry]:
+        """Every entry held."""
+        ...
+
+    def save(self, entry: Entry) -> None:
+        """Insert or replace ``entry`` (by its id)."""
+        ...
+
+    def delete(self, order_id: str) -> None:
+        """Forget the entry of ``order_id``."""
+        ...
+
+
+class MemoryProviderStore:
+    """An in-process :class:`ProviderStore`: keeps copies of the entries."""
+
+    def __init__(self) -> None:
+        self._entries: dict[str, Entry] = {}
+
+    def load(self) -> list[Entry]:
+        return [replace(e, notes=list(e.notes)) for e in self._entries.values()]
+
+    def save(self, entry: Entry) -> None:
+        self._entries[entry.id] = replace(entry, notes=list(entry.notes))
+
+    def delete(self, order_id: str) -> None:
+        self._entries.pop(order_id, None)
 
 
 class InvoiceError(SharenoteError):
@@ -599,23 +667,33 @@ class Provider:
 
     ``pubkey`` is the provider key (the author of its announcements, whose ``kind:10050`` inbox receives orders),
     ``services`` the terms of its live announcements by ``d``. ``max_open`` bounds the orders quoted or queued and not
-    ended (None: no bound; one more is refused ``busy``), and a quote stays payable ``quote_ttl`` seconds (keep it at
-    most the invoice's own expiry).
+    ended (None: no bound; one more is refused ``busy``), and a quote stays payable ``quote_ttl`` seconds (at least
+    1): the invoice the issuer returns must expire no later (its decision carries ``quote_expiration``), else
+    :class:`InvoiceError`. ``store`` (default :class:`MemoryProviderStore`) keeps the order book: a provider over a
+    store another one used resumes it.
 
     Every input first ends the orders whose quote expired unpaid (``failed``, ``unpaid``), then returns the messages
     to send, each gift-wrapped to the order's customer. Publish each mined note to the order's relays as
     ``kind:1723`` too.
     """
 
-    def __init__(self, pubkey: str, services: Mapping[str, Terms], max_open: Optional[int] = None, quote_ttl: int = 600):
-        if not is_hex64(pubkey) or quote_ttl < 0 or (max_open is not None and max_open < 0):
-            raise ValueError("a provider needs a 64-hex pubkey, a quote TTL and max open of at least 0")
+    def __init__(
+        self,
+        pubkey: str,
+        services: Mapping[str, Terms],
+        max_open: Optional[int] = None,
+        quote_ttl: int = 600,
+        store: Optional[ProviderStore] = None,
+    ):
+        if not is_hex64(pubkey) or quote_ttl < 1 or (max_open is not None and max_open < 0):
+            raise ValueError("a provider needs a 64-hex pubkey, a quote TTL of at least 1 and max open of at least 0")
         self.pubkey = pubkey
         self.services = dict(services)
         self.max_open = max_open
         self.quote_ttl = quote_ttl
-        self._orders: dict[str, Entry] = {}
-        self._arrivals = 0
+        self.store: ProviderStore = MemoryProviderStore() if store is None else store
+        self._orders: dict[str, Entry] = {e.id: e for e in self.store.load()}
+        self._arrivals = max((e.arrival for e in self._orders.values()), default=0)
 
     # -- views
     def get(self, order_id: str) -> Optional[Entry]:
@@ -638,10 +716,12 @@ class Provider:
 
     def _end(self, e: Entry, state: State, now: int, reason: Optional[Reason] = None) -> Status:
         e.state, e.reason, e.ended = state, reason, now
+        self.store.save(e)
         return self._status(e, now)
 
     def _add(self, e: Entry) -> None:
         self._orders[e.id] = e
+        self.store.save(e)
 
     # -- inputs
     def expire(self, now: int) -> list[Message]:
@@ -667,19 +747,23 @@ class Provider:
         e = Entry(oid, r.pubkey, exp, self._arrivals + 1)
         if d.action is Action.REFUSE:
             self._arrivals += 1
+            e.state, e.reason, e.ended = State.FAILED, d.reason, now
             self._add(e)
-            return out + [self._end(e, State.FAILED, now, d.reason)]
+            return out + [self._status(e, now)]
         e.order, e.taken = d.order, True
         if d.action is Action.TAKE:
             e.state = State.QUEUED
             self._arrivals += 1
             self._add(e)
             return out + [self._status(e, now)]
+        qexp = now + self.quote_ttl
         try:
-            invoice = issue(d)
+            invoice = issue(replace(d, quote_expiration=qexp))
+            if not invoice_within(invoice, qexp):
+                raise SharenoteError("the invoice is not BOLT11 or expires after the quote")
         except Exception as x:
             raise InvoiceError(x, out) from x
-        e.quote = Quote(self.pubkey, now, oid, invoice, now + self.quote_ttl)
+        e.quote = Quote(self.pubkey, now, oid, invoice, qexp)
         self._arrivals += 1
         self._add(e)
         return out + [e.quote]
@@ -692,6 +776,7 @@ class Provider:
         if e is None or e.quote is None or e.paid or e.state is not None:
             return out
         e.paid, e.state = True, State.QUEUED
+        self.store.save(e)
         return out + [self._status(e, now)]
 
     def start(self, order_id: str, now: int) -> list[Message]:
@@ -701,6 +786,7 @@ class Provider:
         if e is None or e.state is not State.QUEUED:
             return out
         e.state = State.MINING
+        self.store.save(e)
         return out + [self._status(e, now)]
 
     def mined(self, order_id: str, record: bytes, now: int) -> list[Message]:
@@ -712,6 +798,7 @@ class Provider:
         e.notes.append(bytes(record).hex())
         if len(e.notes) >= e.order.count:
             return out + [self._end(e, State.DONE, now)]
+        self.store.save(e)
         return out + [self._status(e, now)]
 
     def stop(self, order_id: str, reason: Reason, now: int) -> list[Message]:
@@ -723,11 +810,13 @@ class Provider:
         return out + [self._end(e, State.FAILED, now, reason)]
 
     def forget(self, now: int) -> None:
-        """Forget every order whose expiration has come (at or before ``now``), unless it was taken and is not ended,
-        or ended less than :data:`KEEP` ago."""
+        """Forget every order :meth:`Entry.forgettable` at ``now``: a refused one at its expiration or
+        :data:`KEEP_REFUSED` after its refusal, whichever first; a taken one once its expiration has come and it
+        ended at least :data:`KEEP` ago. A resend of a forgotten order is checked again."""
         for k, e in list(self._orders.items()):
-            if e.expiration <= now and (not e.taken or (e.ended is not None and e.ended + KEEP <= now)):
+            if e.forgettable(now):
                 del self._orders[k]
+                self.store.delete(k)
 
 
 # ------------------------------------------------------------------------------------------------ delivery
@@ -749,23 +838,89 @@ NoteResult = Union[DeliveryCheck, Literal["filled"], None]
 """One delivered note's outcome: None when counted, the first failing :class:`DeliveryCheck`, or :data:`FILLED`."""
 
 
+@dataclass(frozen=True)
+class CheckedNote:
+    """One delivered record an order's :class:`Delivery` checked, and its result (None: counted)."""
+
+    record: bytes
+    result: NoteResult
+
+
+class CheckedStore(Protocol):
+    """Where a :class:`Delivery` keeps the notes it checked per order, so a restarted customer neither checks a note
+    twice nor counts one again."""
+
+    def checked(self, order_id: str) -> list[CheckedNote]:
+        """The notes checked for ``order_id``, in the order they were checked."""
+        ...
+
+    def add_checked(self, order_id: str, note: CheckedNote) -> None:
+        """Record one more checked note of ``order_id``."""
+        ...
+
+
+class CustomerStore(CheckedStore, Protocol):
+    """Where a :class:`Customer` keeps its view of each order: the checked notes and the phase."""
+
+    def phase(self, order_id: str) -> "Optional[tuple[Phase, Optional[Reason]]]":
+        """The order's phase and reason, or None before any was set."""
+        ...
+
+    def set_phase(self, order_id: str, phase: "Phase", reason: Optional[Reason]) -> None:
+        """Record the order's phase and reason."""
+        ...
+
+
+class MemoryCustomerStore:
+    """An in-process :class:`CustomerStore` (and :class:`CheckedStore`)."""
+
+    def __init__(self) -> None:
+        self._checked: dict[str, list[CheckedNote]] = {}
+        self._phases: dict[str, tuple[Phase, Optional[Reason]]] = {}
+
+    def checked(self, order_id: str) -> list[CheckedNote]:
+        return list(self._checked.get(order_id, ()))
+
+    def add_checked(self, order_id: str, note: CheckedNote) -> None:
+        self._checked.setdefault(order_id, []).append(note)
+
+    def phase(self, order_id: str) -> "Optional[tuple[Phase, Optional[Reason]]]":
+        return self._phases.get(order_id)
+
+    def set_phase(self, order_id: str, phase: "Phase", reason: Optional[Reason]) -> None:
+        self._phases[order_id] = (phase, reason)
+
+
 class Delivery:
     """The delivery checks on the notes one order delivers, across all its statuses.
 
     ``received`` holds the note keys already received, shared by the caller across orders and ordering keys (a note
-    is received once it passes check 1, whether or not it then counts); it is updated here.
+    is received once it passes check 1, whether or not it then counts); it is updated here. ``store`` (default
+    :class:`MemoryCustomerStore`) keeps the notes checked for this order: a delivery over a store another one used
+    resumes it.
     """
 
-    def __init__(self, order: Order, received: Optional[MutableSet[NoteKey]] = None, registry: Registry = snp02.REGISTRY):
+    def __init__(
+        self,
+        order: Order,
+        received: Optional[MutableSet[NoteKey]] = None,
+        registry: Registry = snp02.REGISTRY,
+        store: Optional[CheckedStore] = None,
+    ):
         identity, binding = order.identity_key(), order.binding_bytes()
         if identity is None or binding is None:
             raise SharenoteError("an order with a valid identity and binding")
         self.order = order
         self.received: MutableSet[NoteKey] = set() if received is None else received
         self.registry = registry
+        self.store: CheckedStore = MemoryCustomerStore() if store is None else store
         self._identity, self._binding = identity, binding
         self._checked: dict[bytes, NoteResult] = {}
         self.counted: list[Note] = []
+        for c in self.store.checked(order.id):
+            self._checked[c.record] = c.result
+            if c.result is None:
+                self.counted.append(snp01.verify(c.record, registry).note)
 
     def check(self, raw: bytes) -> NoteResult:
         """Check one delivered record: (1) SNP-01 checks give ``ATTRIBUTED``, (2) its algorithm, identity and binding
@@ -776,6 +931,7 @@ class Delivery:
             return self._checked[raw]
         res = self._check(raw)
         self._checked[raw] = res
+        self.store.add_checked(self.order.id, CheckedNote(raw, res))
         return res
 
     def _check(self, raw: bytes) -> NoteResult:
@@ -839,6 +995,8 @@ class Customer:
 
     ``terms`` are those of the announcement version the order names; quotes are paid on ``network`` (a BOLT11
     prefix: ``lnbc``, ``lntb``, ``lntbs``, ``lnbcrt``) only when not within ``margin`` seconds of their expiration.
+    ``store`` (default :class:`MemoryCustomerStore`) keeps the order's phase and checked notes: a customer over a
+    store another one used resumes the order.
     """
 
     def __init__(
@@ -849,6 +1007,7 @@ class Customer:
         network: str = "lnbc",
         margin: int = 60,
         registry: Registry = snp02.REGISTRY,
+        store: Optional[CustomerStore] = None,
     ):
         if order.provider is None:
             raise SharenoteError("an order of a provider service")
@@ -856,22 +1015,27 @@ class Customer:
         self.terms = terms
         self.network = network
         self.margin = margin
-        self.phase = Phase.PLACED
-        self.reason: Optional[Reason] = None
-        self.delivery = Delivery(order, received, registry)
+        self.store: CustomerStore = MemoryCustomerStore() if store is None else store
+        held = self.store.phase(order.id)
+        self.phase, self.reason = held if held is not None else (Phase.PLACED, None)
+        self.delivery = Delivery(order, received, registry, self.store)
+
+    def _set(self, phase: Phase, reason: Optional[Reason] = None) -> None:
+        self.phase, self.reason = phase, reason
+        self.store.set_phase(self.order.id, phase, reason)
 
     def quote(self, r: Event, now: int) -> Quote:
         """Check a quote rumor at ``now`` (:func:`check_quote`): returned, pay its invoice; the order is then
         ``quoted``. Only one quote is ever paid per order: once one is accepted, every later one, the same one resent
         included, is rejected ``paid-before``. Raises :class:`QuoteRejected`."""
         q = check_quote(r, self.order, self.terms, now, self.margin, self.network, self.phase is not Phase.PLACED)
-        self.phase = Phase.QUOTED
+        self._set(Phase.QUOTED)
         return q
 
     def paid(self) -> None:
         """The wallet paid the accepted quote: the payment is not yet matched until a status arrives."""
         if self.phase is Phase.QUOTED:
-            self.phase = Phase.PAID
+            self._set(Phase.PAID)
 
     def status(self, r: Event) -> Optional[StatusResult]:
         """Apply a status rumor (already unwrapped, its seal author checked); None when dropped: not a valid status,
@@ -884,7 +1048,7 @@ class Customer:
             return None
         new = Phase(s.state.value)
         if self.phase.rank < 3 and new.rank >= self.phase.rank:
-            self.phase, self.reason = new, s.reason
+            self._set(new, s.reason)
         notes = tuple((raw, self.delivery.check(raw)) for raw in s.records())
         return StatusResult(self.phase, self.reason, notes)
 

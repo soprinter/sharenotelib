@@ -15,10 +15,16 @@ A, B = pk(ALICE).hex(), pk(BOB).hex()
 # ------------------------------------------------------------------------------------------------ vector replay
 
 
-def test_vector_replay():
+@pytest.mark.parametrize("restart", [False, True], ids=["one", "restarted"])
+def test_vector_replay(restart):
+    """The scripted rig; restarted: a new rig over the same store before every step answers the same (R1-A-12)."""
     cfg = V["rig"]
-    rig = Rig(cfg["owners"], cfg["algorithms"], ZBit.parse(cfg["default_z"]), max_queue=cfg["max_queue"])
+    store = snp08.MemoryRigStore()
+    mk = lambda: Rig(cfg["owners"], cfg["algorithms"], ZBit.parse(cfg["default_z"]), max_queue=cfg["max_queue"], store=store)
+    rig = mk()
     for step in V["steps"]:
+        if restart:
+            rig = mk()
         i = step["input"]
         if i["kind"] == "ask":
             got = rig.receive(Event.from_dict({**i["rumor"], "id": giftwrap.rumor(**i["rumor"]).id}), i["now"])
@@ -35,6 +41,57 @@ def test_vector_replay():
         for g, want in zip(got, step["expect"]):
             assert g.to_dict() == want, step["case"]  # exactly the tags of the state, no more
             assert Status.from_rumor(g.rumor(B, NOW)) == g, step["case"]
+
+
+def _rumor(d):
+    return Event.from_dict({**d, "id": giftwrap.rumor(d["pubkey"], d["kind"], d["tags"], d["content"], d["created_at"]).id})
+
+
+@pytest.mark.parametrize("c", V["ask_edges"], ids=lambda c: c["case"])
+def test_ask_edges(c):
+    """SNP-08: priority a number (0 to 2^53 - 1), b at most 65535 bytes, empty allowed (R1-A-04, R1-A-21)."""
+    try:
+        Ask.from_rumor(_rumor(c["rumor"]))
+        got = True
+    except InvalidAsk:
+        got = False
+    assert got is c["valid"], c["case"]
+
+
+@pytest.mark.parametrize("c", V["report_requests"], ids=lambda c: c["case"])
+def test_report_request_vectors(c):
+    try:
+        q = ReportRequest.from_rumor(_rumor(c["rumor"]))
+        got = "expired" if q.expiration <= c["now"] else "valid"
+    except snp08.SharenoteError:
+        got = "invalid"
+    assert got == c["expect"], c["case"]
+
+
+@pytest.mark.parametrize("c", V["reports"], ids=lambda c: c["case"])
+def test_report_vectors(c):
+    try:
+        Report.from_rumor(_rumor(c["rumor"]))
+        got = True
+    except snp08.SharenoteError:
+        got = False
+    assert got is c["valid"], c["case"]
+
+
+def test_rig_restores_head_and_arrivals():
+    store = snp08.MemoryRigStore()
+    rig = Rig({A: 1}, ["scrypt-aux"], ZBit(12), store=store)
+    r1 = ask_rumor(d="1" * 64)
+    r2 = ask_rumor(d="2" * 64)
+    rig.receive(r1, NOW)
+    rig.receive(r2, NOW + 1)
+    back = Rig({A: 1}, ["scrypt-aux"], ZBit(12), store=store)
+    assert back.head is not None and back.head.d == "1" * 64 and [a.d for a in back.queue()] == ["1" * 64, "2" * 64]
+    assert back.receive(r1, NOW + 2) == []  # the same version replayed after a restart does nothing
+    back.stop(A, "1" * 64, NOW + 3)
+    assert Rig({A: 1}, ["scrypt-aux"], ZBit(12), store=store).head.d == "2" * 64
+    back.prune(2**53 - 1)
+    assert all(e.d == "2" * 64 for e in store.load())
 
 
 def test_vector_rumor_ids():
@@ -94,7 +151,9 @@ def test_invalid_ask_shapes():
         Ask.from_rumor(giftwrap.rumor(A, 1, [], "", NOW))
     with pytest.raises(InvalidAsk):
         Ask.from_rumor(giftwrap.rumor(A, 1728, [["d", "a" * 64], ["expiration", "1"], ["b", ""], ["relay"]], "", NOW))
-    assert Ask.from_rumor(ask_rumor(priority="-3")).priority == -3
+    with pytest.raises(InvalidAsk):  # SNP-08 number rule: priority is not negative (R1-A-04)
+        Ask.from_rumor(ask_rumor(priority="-3"))
+    assert Ask.from_rumor(ask_rumor(priority=str(2**53 - 1))).priority == 2**53 - 1
     assert Ask.from_rumor(ask_rumor(expiration=str(2**53 - 1))).expiration == snp08.MAX_EXPIRATION
     with pytest.raises(InvalidAsk):
         Ask("a" * 64, 2**53, "cd")

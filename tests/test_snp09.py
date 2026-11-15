@@ -52,6 +52,60 @@ def test_payments_vector_in_order():
             assert c["check"] is None and len(res.spent) == len(c["notes"])
 
 
+def test_keyed_vector_in_order():
+    """SNP-09 §Caller proof, check 9: keyed calls in order on one spent-set (R1-A-08, R1-A-09)."""
+    k = V["keyed"]
+    h = PriceHeader.parse(k["price_header"])
+    assert h.terms.keyed
+    svc = service(keyed=True)
+    for c in k["calls"]:
+        call = Call(c["auth"] or None, c["target"], c["method"], c["now"], bytes.fromhex(c["body"]) if c["body"] is not None else None)
+        res = svc.check(c["notes"], 7, call)
+        assert (res.status, res.error.value if res.error else None, res.check) == (c["status"], c["error"], c["check"]), c["case"]
+
+
+class _CountingSessions:
+    """A caller-supplied :class:`snp09.SessionStore` with predictable tokens."""
+
+    def __init__(self, seconds):
+        self.seconds, self.issued = seconds, {}
+
+    def issue(self, now):
+        t = f"t{len(self.issued)}"
+        self.issued[t] = now
+        return t
+
+    def valid(self, token, now):
+        return token in self.issued and now < self.issued[token] + self.seconds
+
+
+@pytest.mark.parametrize("store", ["memory", "caller"])
+def test_sessions_vector_in_order(store):
+    """SNP-09 §Sessions: a token covers calls for 600 s, its notes ignored; expired or unknown tokens (R1-A-09)."""
+    sv = V["sessions"]
+    h = PriceHeader.parse(sv["price_header"])
+    sessions = _CountingSessions(h.terms.session) if store == "caller" else None
+    svc = service(session=h.terms.session, sessions=sessions)
+    tokens = {}
+    for i, c in enumerate(sv["calls"]):
+        tok = tokens.get(c["token_from"]) if c["token_from"] is not None else c["token"]
+        res = svc.handle(c["notes"], c["now"], session_token=tok)
+        issued = res.served and res.session is not None and res.session != tok
+        covered = res.served and tok is not None and res.session == tok
+        assert (res.status, res.error.value if res.error else None, issued, covered) == (c["status"], c["error"], c["issued"], c["covered"]), c["case"]
+        if issued:
+            tokens[i] = res.session
+            assert res.session and all(0x21 <= ord(ch) <= 0x7E for ch in res.session)  # visible ASCII
+        if covered:
+            assert res.spent == ()
+
+
+def test_session_store_seconds_must_match():
+    with pytest.raises(snp09.SharenoteError):
+        service(session=600, sessions=_CountingSessions(60))
+    assert service(sessions=_CountingSessions(60)).price_header(E0 + 7 * 3600).terms.session == 60
+
+
 # ------------------------------------------------------------------------------------------------ price header
 
 

@@ -57,6 +57,7 @@ __all__ = [
     "EpochScheduleError",
     "EpochRangeError",
     "valid_schedule",
+    "SessionStore",
     "Sessions",
     "Result",
     "Service",
@@ -381,7 +382,8 @@ def check_caller(call: Call, origin: str, identity: str, records: Sequence[bytes
         return False
     if call.body is not None and ev.first("payload") is None:
         return False
-    return ev.first("sharenote") == notes_digest(records)
+    sn = ev.all("sharenote")  # exactly one (SNP-09 §Caller proof)
+    return len(sn) == 1 and len(sn[0]) >= 1 and sn[0][0] == notes_digest(records)
 
 
 # ------------------------------------------------------------------------------------------------ spent-set, epochs, sessions
@@ -518,8 +520,24 @@ class Epochs:
         return epoch, until
 
 
+class SessionStore(Protocol):
+    """Where a service keeps its session tokens (SNP-09 §Sessions), shared by every acceptor at one origin and kept
+    across restarts: a token issued at ``now`` covers every charged call before ``now + seconds``."""
+
+    seconds: int
+
+    def issue(self, now: int) -> str:
+        """Start a session at ``now`` and return its token, an opaque string of visible ASCII."""
+        ...
+
+    def valid(self, token: Optional[str], now: int) -> bool:
+        """Whether ``token`` is a live session at ``now``."""
+        ...
+
+
 class Sessions:
-    """Session tokens: opaque visible-ASCII strings covering every charged call for ``seconds``."""
+    """An in-process :class:`SessionStore`: session tokens, opaque visible-ASCII strings covering every charged call
+    for ``seconds``."""
 
     def __init__(self, seconds: int) -> None:
         if not 1 <= seconds <= MAX_SESSION:
@@ -570,7 +588,10 @@ class Service:
         session: Optional[int] = None,
         spent: Optional[SpentSet] = None,
         registry: Registry = snp02.REGISTRY,
+        sessions: Optional[SessionStore] = None,
     ):
+        """``session`` is the seconds one payment buys; ``sessions`` the store of its tokens (default: an in-process
+        :class:`Sessions`; with it, ``session`` defaults to its ``seconds`` and must equal them)."""
         if serialize_origin(origin) != origin:
             raise SharenoteError("origin must be the serialized origin (RFC 6454)")
         self.origin = origin
@@ -581,7 +602,9 @@ class Service:
         self.keyed = keyed
         self.spent: SpentSet = spent if spent is not None else MemorySpentSet()
         self.registry = registry
-        self.sessions = Sessions(session) if session is not None else None
+        if sessions is not None and session is not None and sessions.seconds != session:
+            raise SharenoteError("the session store's seconds differ from session")
+        self.sessions: Optional[SessionStore] = sessions if sessions is not None else Sessions(session) if session is not None else None
         self._header(0, epochs.until(0))  # validates the configuration
 
     def _header(self, epoch: int, until: int) -> PriceHeader:

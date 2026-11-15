@@ -28,7 +28,7 @@ from sharenotelib.snp06 import (
     Terms,
 )
 
-from conftest import ALICE, BOB, MALLORY, NOW, PROVIDER, pk, vector
+from conftest import ALICE, BOB, MALLORY, NOW, PROVIDER, bolt11, pk, vector
 
 V = vector("snp06.json")
 P = V["provider"]
@@ -81,10 +81,16 @@ def test_vector_decisions():
         assert {"action": d.action.value, "reason": d.reason.value if d.reason else None} == c["expect"], c["case"]
 
 
-def test_vector_provider_script():
+@pytest.mark.parametrize("restart", [False, True], ids=["one", "restarted"])
+def test_vector_provider_script(restart):
+    """The scripted provider; restarted: a new provider over the same store before every step answers the same."""
     s = V["provider_script"]
-    p = Provider(P, {k: SERVICES[k] for k in s["services"]}, s["max_open"], s["quote_ttl"])
+    store = snp06.MemoryProviderStore()
+    mk = lambda: Provider(P, {k: SERVICES[k] for k in s["services"]}, s["max_open"], s["quote_ttl"], store=store)
+    p = mk()
     for step in s["steps"]:
+        if restart:
+            p = mk()
         i, now = step["input"], step["input"]["now"]
         kind = i["kind"]
         if kind == "order":
@@ -132,11 +138,17 @@ def test_vector_statuses():
         assert valid is c["valid"], c["case"]
 
 
-def test_vector_customer_script():
+@pytest.mark.parametrize("restart", [False, True], ids=["one", "restarted"])
+def test_vector_customer_script(restart):
+    """The scripted customers; restarted: new customers over the same stores before every step answer the same."""
     s = V["customer_script"]
-    received = set()
-    customers = {k: Customer(Order.from_rumor(rumor(r)), MAIN, received, s["network"], s["margin"]) for k, r in s["orders"].items()}
+    received: set = set()
+    store = snp06.MemoryCustomerStore()
+    mk = lambda: {k: Customer(Order.from_rumor(rumor(r)), MAIN, received, s["network"], s["margin"], store=store) for k, r in s["orders"].items()}
+    customers = mk()
     for step in s["steps"]:
+        if restart:
+            customers = mk()
         c, i = customers[step["order"]], step["input"]
         if i["kind"] == "quote":
             try:
@@ -155,6 +167,40 @@ def test_vector_customer_script():
         assert got == step["expect"], step["case"]
     o = customers["O"]
     assert o.phase is Phase.DONE and [n.h.hex() for n in o.passed] == [d["H"] for d in V["delivered"]]
+
+
+def test_vector_provider_invoices():
+    """SNP-06 §Paying, step 1: a provider quotes only with an invoice expiring at most at the quote's expiration."""
+    assert V["provider_invoices"]
+    for c in V["provider_invoices"]:
+        assert snp06.snp05.invoice_expiry(c["invoice"]) == c["expiry"], c["case"]
+        assert snp06.invoice_within(c["invoice"], c["now"] + c["quote_ttl"]) is c["ok"], c["case"]
+        p = Provider(P, SERVICES, quote_ttl=c["quote_ttl"])
+        o = order(created_at=c["now"])
+        try:
+            got = p.receive(o.rumor(), c["now"], lambda d: c["invoice"])
+            assert got[-1].invoice == c["invoice"] and c["ok"], c["case"]
+        except snp06.InvoiceError:
+            assert not c["ok"] and p.get(o.id) is None, c["case"]
+
+
+def test_invoice_expiry_forms():
+    assert snp06.snp05.invoice_expiry(bolt11(x=None)) == NOW + 3600
+    assert snp06.snp05.invoice_expiry(bolt11(x=2**40)) == NOW + 2**40
+    assert snp06.snp05.invoice_expiry(bolt11().upper()) == NOW + 600
+    assert snp06.snp05.invoice_expiry("lightning:" + bolt11()) == NOW + 600
+    for bad in ("", "lnbc", "lnbc1qqqqqq", bolt11()[:-1] + "q", bolt11()[:4].upper() + bolt11()[4:]):
+        assert snp06.snp05.invoice_expiry(bad) is None, bad
+
+
+def test_refused_order_forgotten_after_ten_minutes():
+    p = Provider(P, SERVICES)
+    o = order(count=101, expiration=NOW + 3000)
+    assert [m.reason for m in p.receive(o.rumor(), NOW, lambda d: "")] == [Reason.COUNT_OUT_OF_RANGE]
+    p.forget(NOW + snp06.KEEP_REFUSED - 1)
+    assert p.get(o.id) is not None
+    p.forget(NOW + snp06.KEEP_REFUSED)
+    assert p.get(o.id) is None and p.store.load() == []
 
 
 def test_vector_delivery():
@@ -250,8 +296,9 @@ def test_cost_is_ceiling(amount, count, z, cc, pz):
 
 
 def test_terms_of_announcement():
-    t = Terms.of(Announcement("x", (("sha256d", ZBit(20)), ("sha256d", ZBit(24))), 5, (Price(7, "usd", "sha256d", ZBit(16)),)))
+    t = Terms.of(Announcement("x", (("sha256d", ZBit(24)),), 5, (Price(7, "usd", "sha256d", ZBit(16)),)))
     assert t.largest == {"sha256d": ZBit(24)} and t.max_notes == 5 and t.cap(order(count=1, z=ZBit(16))) == (7, "usd")
+    assert t.horizon == 86400 and Terms.of(Announcement("x", (("sha256d", ZBit(24)),), 5, horizon=60)).horizon == 60
     assert Terms({"sha256d": ZBit(24)}, 5).cap(order()) is None
 
 
@@ -271,8 +318,15 @@ def test_decide_edges():
     assert snp06.decide(expired_bad, NOW - 1, P, SERVICES).reason is Reason.INVALID_TAG
     q = snp06.decide(r, NOW, P, SERVICES)
     assert (q.cap, q.unit) == (1, "sat")
-    free = snp06.decide(order(service=f"31724:{P}:free", count=1).rumor(), NOW, P, SERVICES)
+    free = snp06.decide(order(service=f"31724:{P}:free", count=1, expiration=NOW + 600).rumor(), NOW, P, SERVICES)
     assert (free.action, free.cap) == (Action.TAKE, 0)
+    # check 9: past the service's horizon (free: 600 s) is over-limit; check 8 (relays) comes first
+    far = snp06.decide(order(service=f"31724:{P}:free", count=1, expiration=NOW + 601).rumor(), NOW, P, SERVICES)
+    assert (far.action, far.reason) == (Action.REFUSE, Reason.OVER_LIMIT)
+    nine = tuple(f"wss://r{i}.example" for i in range(9))
+    assert snp06.decide(order(relays=nine, expiration=NOW + 10**6).rumor(), NOW, P, SERVICES).reason is Reason.INVALID_RELAYS
+    assert snp06.decide(order(relays=nine[:8]).rumor(), NOW, P, SERVICES).action is Action.QUOTE
+    assert snp06.decide(order(expiration=NOW + 10**6).rumor(), NOW, P, SERVICES, open_orders=2, max_open=2).reason is Reason.OVER_LIMIT
     unpriced = snp06.decide(r, NOW, P, {"main": Terms({"sha256d": ZBit(24)}, 100)})
     assert (unpriced.action, unpriced.cap, unpriced.unit) == (Action.QUOTE, None, None)
 
@@ -280,7 +334,9 @@ def test_decide_edges():
 def test_provider_invoice_failure_does_not_hold():
     p = Provider(P, SERVICES, quote_ttl=10)
     first = order(created_at=NOW - 1).rumor()
-    assert p.receive(first, NOW, lambda d: "lnbc10n1x")[0].expiration == NOW + 10
+    issued = []
+    assert p.receive(first, NOW, lambda d: issued.append(d) or bolt11(x=10))[0].expiration == NOW + 10
+    assert issued[0].quote_expiration == NOW + 10  # the wallet learns how long the invoice may last
 
     def fail(d):
         raise RuntimeError("wallet down")
@@ -290,19 +346,25 @@ def test_provider_invoice_failure_does_not_hold():
     assert [m.reason for m in e.value.messages] == [Reason.UNPAID]  # the first quote expired before
     assert p.get(order().id) is None and p.open_orders == 0
     seen = []
-    out = p.receive(order().rumor(), NOW + 11, lambda d: seen.append(d) or "lnbc10n1y")
-    assert [type(m) for m in out] == [Quote] and seen[0].cap == 1 and p.get(order().id).quote.invoice == "lnbc10n1y"
+    # an invoice outliving its quote, or not BOLT11, is never quoted (SNP-06 §Paying, step 1)
+    for bad in (bolt11(ts=NOW + 11, x=11), "lnbc10n1x"):
+        with pytest.raises(snp06.InvoiceError):
+            p.receive(order().rumor(), NOW + 11, lambda d: bad)
+        assert p.get(order().id) is None
+    inv = bolt11(ts=NOW + 11, x=10)
+    out = p.receive(order().rumor(), NOW + 11, lambda d: seen.append(d) or inv)
+    assert [type(m) for m in out] == [Quote] and seen[0].cap == 1 and p.get(order().id).quote.invoice == inv
 
 
 def test_provider_stop_and_bounds():
     p = Provider(P, SERVICES)
-    oid = order(service=f"31724:{P}:free", count=1).id
-    p.receive(order(service=f"31724:{P}:free", count=1).rumor(), NOW, lambda d: "")
+    oid = order(service=f"31724:{P}:free", count=1, expiration=NOW + 600).id
+    p.receive(order(service=f"31724:{P}:free", count=1, expiration=NOW + 600).rumor(), NOW, lambda d: "")
     assert p.stop(oid, Reason.BUSY, NOW) == []  # only stopped or unavailable
     assert [m.reason for m in p.stop(oid, Reason.UNAVAILABLE, NOW)] == [Reason.UNAVAILABLE]
     assert p.stop(oid, Reason.STOPPED, NOW) == [] and p.get(oid).state is State.FAILED
     assert p.paid("ff" * 32, NOW) == p.start("ff" * 32, NOW) == p.mined("ff" * 32, b"x", NOW) == []
-    for bad in (dict(pubkey="ab"), dict(quote_ttl=-1), dict(max_open=-1)):
+    for bad in (dict(pubkey="ab"), dict(quote_ttl=-1), dict(quote_ttl=0), dict(max_open=-1)):
         with pytest.raises(ValueError):
             Provider(**{"pubkey": P, "services": SERVICES, **bad})
 

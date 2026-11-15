@@ -32,6 +32,7 @@ __all__ = [
     "MalformedReceipt",
     "build_receipt",
     "cutoff",
+    "latest_cutoff",
     "Found",
     "Finding",
     "Audit",
@@ -46,6 +47,7 @@ __all__ = [
     "invoice_hrp",
     "hrp_amount_msat",
     "invoice_amount_msat",
+    "invoice_expiry",
     "owed_msat",
     "may_pay_invoice",
 ]
@@ -162,6 +164,15 @@ def cutoff(offer: Offer, receipt: Receipt, created_at: Optional[int] = None) -> 
     return min(known)
 
 
+def latest_cutoff(offer: Offer, receipts: Iterable[Receipt]) -> int:
+    """The latest :func:`cutoff` of several receipts for one offer: an auditor holding them audits each against it
+    (SNP-05 §Auditing), so republishing an earlier cutoff turns no omission late."""
+    cuts = [cutoff(offer, r) for r in receipts]
+    if not cuts:
+        raise SharenoteError("latest_cutoff needs at least one receipt")
+    return max(cuts)
+
+
 def build_receipt(offer: Offer, counted: Mapping[str, Contribution], closed: Optional[int] = None) -> Receipt:
     """A true receipt for the contributions the issuer counted: amounts by the split, one ``n`` per note, and — for
     an offer without ``closes``, when given — ``closed``, when counting stopped (the issuer SHOULD give it)."""
@@ -233,12 +244,14 @@ def audit(
     notes: Iterable[Union[bytes, Outcome, Found]] = (),
     events: Iterable[Event] = (),
     registry: Registry = snp02.REGISTRY,
+    cutoff_at: Optional[int] = None,
 ) -> Audit:
     """Audit a receipt against its offer and the notes found (the offer's relays plus what workers hold).
 
     ``events`` — for a ``via`` offer, the events the notes are bound to. A note that answers and is not listed is an
-    omission when shown on the offer's relays before the receipt's :func:`cutoff`, else late; a note found several
-    times counts by its earliest ``shown``.
+    omission when shown on the offer's relays before the receipt's :func:`cutoff` — or before ``cutoff_at`` when
+    given, as :func:`latest_cutoff` of every receipt the auditor holds for the offer — else late; a note found
+    several times counts by its earliest ``shown``.
     """
     f: set[Finding] = set()
     assert offer.reward is not None
@@ -288,7 +301,7 @@ def audit(
             f.add(Finding.FALSE_PAY)
     listed_set = set(unique)
     left = [k for k, (_, ok) in pool.items() if ok and k not in listed_set]
-    cut = cutoff(offer, receipt) if left else 0
+    cut = (cutoff(offer, receipt) if cutoff_at is None else cutoff_at) if left else 0
     omitted = tuple(k for k in left if (t := shown[k]) is not None and t < cut)
     late = tuple(k for k in left if k not in omitted)
     if omitted:
@@ -305,12 +318,16 @@ def _canon(ev: Event) -> frozenset:
     return frozenset((t[0],) + t[1 : 1 + _LISTED[t[0]]] for t in ev.tags if t and t[0] in _LISTED)
 
 
-def equivocates(a: Event, b: Event) -> bool:
+def equivocates(a: Event, b: Event, offer: Optional[Offer] = None) -> bool:
     """Two receipts by one issuer for one offer whose ``reward``, ``pay`` or ``n`` tags differ as sets, on their
-    listed elements. Republishing identical tags is not equivocation."""
+    listed elements, or — given the ``offer`` — whose cutoffs differ (SNP-05 §The receipt). Republishing identical
+    tags with the same cutoff is not equivocation. Without ``offer`` the cutoffs are not compared; with it, both
+    receipts must be well-formed (:class:`MalformedReceipt` otherwise)."""
     if a.kind != RECEIPT_KIND or b.kind != RECEIPT_KIND or a.pubkey != b.pubkey or a.first("e") != b.first("e"):
         return False
-    return _canon(a) != _canon(b)
+    if _canon(a) != _canon(b):
+        return True
+    return offer is not None and cutoff(offer, Receipt.from_event(a, offer)) != cutoff(offer, Receipt.from_event(b, offer))
 
 
 # ------------------------------------------------------------------------------------------------ asking for a destination
@@ -426,6 +443,41 @@ def hrp_amount_msat(hrp: str, network: str = "bc") -> Optional[int]:
 def invoice_amount_msat(invoice: str, network: str = "bc") -> Optional[int]:
     hrp = invoice_hrp(invoice)
     return hrp_amount_msat(hrp, network) if hrp else None
+
+
+_SIGNATURE_WORDS = 104  # a BOLT11 signature: 65 bytes in 5-bit words
+_X = 6  # the BOLT11 `x` (expiry) field type
+
+
+def invoice_expiry(invoice: str) -> Optional[int]:
+    """A BOLT11 invoice's own expiry, Unix seconds: its ``timestamp`` (the first 7 data words) plus its first ``x``
+    field, 3600 seconds without one. None when it is not in form: no valid bech32 checksum (all lower or all upper
+    case), a data part shorter than the timestamp and the 104-word signature, or a tagged field overrunning the
+    signature. The signature itself is the wallet's to check."""
+    s = invoice[10:] if invoice.lower().startswith("lightning:") else invoice
+    d = bech32_decode(s)
+    if d is None:
+        return None
+    w = d[1]
+    end = len(w) - _SIGNATURE_WORDS
+    if end < 7:
+        return None
+    ts = 0
+    for v in w[:7]:
+        ts = ts << 5 | v
+    i, x = 7, None
+    while i < end:
+        if i + 3 > end:
+            return None
+        typ, n = w[i], w[i + 1] * 32 + w[i + 2]
+        if i + 3 + n > end:
+            return None
+        if typ == _X and x is None:
+            x = 0
+            for v in w[i + 3 : i + 3 + n]:
+                x = x << 5 | v
+        i += 3 + n
+    return ts + (3600 if x is None else x)
 
 
 def may_pay_invoice(

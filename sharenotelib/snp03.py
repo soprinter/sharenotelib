@@ -24,6 +24,8 @@ __all__ = [
     "PAY_KIND",
     "DELETION_KIND",
     "MAX_EXPIRATION",
+    "MAX_NUMBER",
+    "DEFAULT_HORIZON",
     "LIGHTNING",
     "AnnouncementError",
     "is_https_url",
@@ -55,6 +57,8 @@ NSP_KIND = 31725
 PAY_KIND = 31726
 DELETION_KIND = 5
 MAX_EXPIRATION = 2**53 - 1
+MAX_NUMBER = 2**53 - 1  # SNP-03 §Common rules: a number counting seconds or items
+DEFAULT_HORIZON = 86400  # SNP-03 provider horizon absent
 LIGHTNING = "lightning"
 PAY_METHODS = ("lightning", "onchain")
 
@@ -215,6 +219,9 @@ class Provider:
     content: str = ""
     meta: _Meta = field(default_factory=_Meta, compare=False)
     expiration: Optional[int] = None  # Unix seconds; None ⇒ never
+    # How far ahead of its receipt an order's expiration may be, in seconds (SNP-03 `horizon`); None ⇒ absent, the
+    # default 86400 (see effective_horizon).
+    horizon: Optional[int] = None
 
     def __post_init__(self) -> None:
         _check_expiration(self.expiration)
@@ -224,7 +231,11 @@ class Provider:
         for alg, zb in self.algorithms:
             _check(_is_algorithm_id(alg), f"g {alg!r} is not an algorithm id")
             _check(isinstance(zb, ZBit), "g needs a Z-bit")
-        _check(isinstance(self.max_notes, int) and not isinstance(self.max_notes, bool) and self.max_notes >= 1, "max is an integer, at least 1")
+        _check(isinstance(self.max_notes, int) and not isinstance(self.max_notes, bool) and 1 <= self.max_notes <= MAX_NUMBER, "max is an integer, at least 1 and at most 2^53 - 1")
+        if self.horizon is not None:
+            _check(isinstance(self.horizon, int) and not isinstance(self.horizon, bool) and 1 <= self.horizon <= MAX_NUMBER, "horizon is an integer from 1 to 2^53 - 1")
+        galgs = [a for a, _ in self.algorithms]
+        _check(len(set(galgs)) == len(galgs), "at most one g per algorithm")
         palgs = [p.algorithm for p in self.prices]
         _check(len(set(palgs)) == len(palgs), "at most one price per algorithm")
         listed = {a for a, _ in self.algorithms}
@@ -233,9 +244,13 @@ class Provider:
             _check(p.algorithm in listed, f"a price for {p.algorithm}, which no g tag lists")
 
     def largest(self, algorithm: str) -> Optional[ZBit]:
-        """The largest Z-bit announced for ``algorithm`` (the largest if it is announced twice)."""
-        zs = [z for a, z in self.algorithms if a == algorithm]
-        return max(zs) if zs else None
+        """The largest Z-bit announced for ``algorithm`` (one ``g`` per algorithm)."""
+        return next((z for a, z in self.algorithms if a == algorithm), None)
+
+    @property
+    def effective_horizon(self) -> int:
+        """``horizon``, or 86400 when absent."""
+        return DEFAULT_HORIZON if self.horizon is None else self.horizon
 
     def price(self, algorithm: str) -> Optional[Price]:
         return next((p for p in self.prices if p.algorithm == algorithm), None)
@@ -244,6 +259,8 @@ class Provider:
         t = [["d", self.d]]
         t += [["g", a, str(z)] for a, z in self.algorithms]
         t.append(["max", str(self.max_notes)])
+        if self.horizon is not None:
+            t.append(["horizon", str(self.horizon)])
         t += [["price", str(p.amount), p.unit, p.algorithm, str(p.zbit)] for p in self.prices]
         return _with_expiration(t, self.expiration)
 
@@ -266,11 +283,15 @@ class Provider:
             _check(g in registry, f"{g!r} is not a registry id")
         mx = _one(ev, "max")[0]
         _check(is_decimal(mx), "max is decimal without leading zeros")
+        hz = _at_most_one(ev, "horizon")
+        if hz is not None:
+            _check(len(hz) >= 1 and is_decimal(hz[0]), "horizon is decimal without leading zeros")
         prices = []
         for p in _values(ev, "price", 4):
             _check(is_decimal(p[0]), "price amount is a decimal integer")
             prices.append(Price(int(p[0]), p[1], p[2], _zbit(p[3], "price Z-bit")))
-        return cls(d, tuple(algs), int(mx), tuple(prices), ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
+        return cls(d, tuple(algs), int(mx), tuple(prices), ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev),
+                   int(hz[0]) if hz else None)
 
     @property
     def address(self) -> str:
