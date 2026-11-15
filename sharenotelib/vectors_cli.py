@@ -168,7 +168,8 @@ def snp03_file(v: Mapping[str, Any]) -> Obj:
     return {"provider": _provider(v["provider"]), "nsp": _nsp(v["nsp"]), "pay": _pay(v["pay"]), "pay_lightning": _pay(v["pay_lightning"]),
             "withdrawal": [{"case": c["case"], **_withdrawal(c["announcement"], c["deletions"], c["now"])} for c in v["withdrawal"]],
             "expiration_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["expiration_edges"]],
-            "provider_url": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["provider_url"]]}
+            "provider_url": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["provider_url"]],
+            "tag_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v.get("tag_edges", [])]}
 
 
 # ------------------------------------------------------------------------------------------------ snp04
@@ -180,6 +181,14 @@ def _answer(o: snp04.Offer, record: str, event: Optional[Mapping[str, Any]] = No
 
 def _total_count(cs: Mapping[str, snp04.Contribution]) -> int:
     return sum(c.tally.count for c in cs.values())
+
+
+def _offer_valid(ev: Mapping[str, Any]) -> bool:
+    try:
+        snp04.Offer.from_event(_event(ev))
+        return True
+    except snp04.InvalidOffer:
+        return False
 
 
 def snp04_file(v: Mapping[str, Any]) -> Obj:
@@ -195,6 +204,7 @@ def snp04_file(v: Mapping[str, Any]) -> Obj:
             rule = e.rule.value
         invalid.append({"case": c["case"], "rule": rule})
     out["invalid_offers"] = invalid
+    out["offer_edges"] = [{"case": c["case"], "valid": _offer_valid(c["offer"])} for c in v.get("offer_edges", [])]
     notes = []
     for c in v["notes"]:
         a = _answer(o, c["record"])
@@ -253,11 +263,19 @@ def snp05_file(v: Mapping[str, Any]) -> Obj:
     cutoffs = [{"case": c["case"], "cutoff": snp05.cutoff(o, snp05.Receipt.from_event(_event(c["receipt"]), o)),
                 "findings": labels(_event(c["receipt"]), found_at(c["shown_at"]))} for c in v["cutoffs"]]
     a, b = (_event(x) for x in v["equivocation"]["receipts"][:2])
+    pairs = []
+    for c in v.get("equivocation_pairs", []):
+        ra, rb = (_event(x) for x in c["receipts"][:2])
+        pa, pb = (snp05.Receipt.from_event(x, o) for x in (ra, rb))
+        cut = snp05.latest_cutoff(o, [pa, pb])
+        fs = [snp05.audit(o, r, found_at(c["shown_at"]), cutoff_at=cut).labels() for r in (pa, pb)]
+        pairs.append({"case": c["case"], "equivocation": snp05.equivocates(ra, rb, o), "cutoff": cut, "findings": fs})
     req = snp05.DestinationRequest.from_rumor(_rumor(v["destination_request"]["request"]))
     invoices = [{"case": c["case"], "pay": snp05.hrp_amount_msat(c["hrp"], "bc") == req.msat}
                 for c in v["destination_request"]["invoices"]]
     return {"receipts": receipts, "cutoffs": cutoffs, "malformed": [{"case": c["case"], "malformed": malformed(c)} for c in v["malformed"]],
             "equivocation": {"equivocated": snp05.equivocates(a, b), "second_receipt_alone": labels(b)},
+            "equivocation_pairs": pairs,
             "destination_request": {"owed_msat": req.msat, "invoices": invoices}}
 
 
@@ -374,8 +392,10 @@ def snp06_file(v: Mapping[str, Any]) -> Obj:
     o10 = dataclasses.replace(o, count=10)
     rejected = [{"case": c["case"], "check": _check_out(snp06.Delivery(o10, d_received).check(bytes.fromhex(c["record"])))}
                 for c in v["rejected"]]
-    return {"order": order, "decisions": decisions, "provider_script": p_steps, "quotes": quotes, "statuses": statuses,
-            "customer_script": c_steps, "delivered": delivered, "rejected": rejected}
+    invoices = [{"case": c["case"], "expiry": snp05.invoice_expiry(c["invoice"]), "ok": snp06.invoice_within(c["invoice"], c["now"] + c["quote_ttl"])}
+                for c in v.get("provider_invoices", [])]
+    return {"order": order, "decisions": decisions, "provider_script": p_steps, "provider_invoices": invoices, "quotes": quotes,
+            "statuses": statuses, "customer_script": c_steps, "delivered": delivered, "rejected": rejected}
 
 
 def _status_valid(r: Mapping[str, Any]) -> bool:
@@ -488,8 +508,35 @@ def _run_rig(rig_cfg: Mapping[str, Any], steps: list) -> list:
     return out
 
 
+def _ask_valid(r: Mapping[str, Any]) -> bool:
+    try:
+        snp08.Ask.from_rumor(_rumor(r))
+        return True
+    except snp08.InvalidAsk:
+        return False
+
+
+def _report_valid(r: Mapping[str, Any]) -> bool:
+    try:
+        snp08.Report.from_rumor(_rumor(r))
+        return True
+    except SharenoteError:
+        return False
+
+
+def _request_answer(r: Mapping[str, Any], now: int) -> str:
+    try:
+        q = snp08.ReportRequest.from_rumor(_rumor(r))
+    except SharenoteError:
+        return "invalid"
+    return "expired" if q.expiration <= now else "valid"
+
+
 def snp08_file(v: Mapping[str, Any]) -> Obj:
-    return {"steps": _run_rig(v["rig"], v["steps"])}
+    return {"steps": _run_rig(v["rig"], v["steps"]),
+            "ask_edges": [{"case": c["case"], "valid": _ask_valid(c["rumor"])} for c in v.get("ask_edges", [])],
+            "report_requests": [{"case": c["case"], "answer": _request_answer(c["rumor"], c["now"])} for c in v.get("report_requests", [])],
+            "reports": [{"case": c["case"], "valid": _report_valid(c["rumor"])} for c in v.get("reports", [])]}
 
 
 # ------------------------------------------------------------------------------------------------ snp09
@@ -565,9 +612,46 @@ def snp09_file(v: Mapping[str, Any]) -> Obj:
         svc = _service(v["origin"], h, c["size"], spent)
         payments.append({"case": c["case"], **_payment(svc.check(c["notes"], c["now_epoch"]))})
     sched = [_schedule_edge(c) for c in v.get("schedule_edges", [])]
+    keyed = []
+    if "keyed" in v:
+        kh = snp09.PriceHeader.parse(v["keyed"]["price_header"])
+        ksvc = _service(v["origin"], kh, kh.terms.size, snp09.MemorySpentSet())
+        for c in v["keyed"]["calls"]:
+            res = ksvc.check(c["notes"], kh.terms.epoch, _call(c))
+            keyed.append({"case": c["case"], **_payment(res)})
+    sessions = []
+    if "sessions" in v:
+        sh = snp09.PriceHeader.parse(v["sessions"]["price_header"])
+        ssvc = _service(v["origin"], sh, sh.terms.size, snp09.MemorySpentSet())
+        tokens: dict[int, str] = {}
+        for i, c in enumerate(v["sessions"]["calls"]):
+            tok = tokens.get(c["token_from"]) if c["token_from"] is not None else c["token"]
+            res = ssvc.handle(c["notes"], c["now"], session_token=tok)
+            issued = res.served and res.session is not None and res.session != tok
+            if issued and res.session is not None:
+                tokens[i] = res.session
+            sessions.append({"case": c["case"], "status": res.status, "error": res.error.value if res.error else None,
+                             "issued": issued, "covered": res.served and tok is not None and res.session == tok})
     return {"price": price, "price_edges": edges, "schedule_edges": sched, "binding": snp09.binding(v["binding"]["origin"], v["binding"]["epoch"]).hex(),
             "origin": snp09.serialize_origin(v["origin"] + "/v1/call?x=1"), "payments": payments, "no_price": _no_price(v["no_price"], v["origin"]),
-            "mcp_errors": [{"case": c["case"], **_mcp_error(c["json"])} for c in v.get("mcp_errors", [])]}
+            "mcp_errors": [{"case": c["case"], **_mcp_error(c["json"])} for c in v.get("mcp_errors", [])],
+            "keyed": keyed, "sessions": sessions}
+
+
+def _call(c: Mapping[str, Any]) -> snp09.Call:
+    return snp09.Call(c["auth"] or None, c["target"], c["method"], c["now"], bytes.fromhex(c["body"]) if c["body"] is not None else None)
+
+
+def _caller_proof(c: Mapping[str, Any]) -> bool:
+    """All notes share one identity and the Sharenote-Auth verifies for it (SNP-09 §Caller proof)."""
+    try:
+        recs = [bytes.fromhex(h) for h in c["notes"]]
+        idents = {snp01.parse(r, REGISTRY).identity for r in recs}
+    except (ValueError, snp01.RecordError):
+        return False
+    if len(idents) != 1:
+        return False
+    return snp09.check_caller(_call(c), c["origin"], next(iter(idents)).hex(), recs)
 
 
 def _mcp_error(text: str) -> Obj:
@@ -654,6 +738,21 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
             return {"valid": True}
         except SharenoteError:
             return {"valid": False}
+    if kind == "offer":
+        return {"valid": _offer_valid(c["event"])}
+    if kind == "ask":
+        return {"valid": _ask_valid(c["rumor"])}
+    if kind == "report":
+        return {"valid": _report_valid(c["rumor"])}
+    if kind == "receipt":
+        try:
+            off = snp04.Offer.from_event(_event(c["offer"]))
+            snp05.Receipt.from_event(_event(c["receipt"]), off)
+            return {"malformed": False}
+        except (snp04.InvalidOffer, snp05.MalformedReceipt):
+            return {"malformed": True}
+    if kind == "caller_proof":
+        return {"ok": _caller_proof(c)}
     if kind == "report_request":
         try:
             snp08.ReportRequest.from_rumor(_rumor(c["rumor"]))

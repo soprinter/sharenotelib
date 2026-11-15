@@ -74,11 +74,13 @@ def test_snp03(got):
     assert g["expiration_edges"] == [{"case": c["case"], "valid": c["valid"]} for c in w["expiration_edges"]]
     assert w["provider_url"] and g["provider_url"] == [{"case": c["case"], "valid": c["valid"]} for c in w["provider_url"]]
     assert "url" not in g["provider"]
+    assert w["tag_edges"] and g["tag_edges"] == [{"case": c["case"], "valid": c["valid"]} for c in w["tag_edges"]]
 
 
 def test_snp04(got):
     g, w = got["snp04"], want("snp04")
     assert [r["rule"] for r in g["invalid_offers"]] == [r["rule"] for r in w["invalid_offers"]]
+    assert w["offer_edges"] and g["offer_edges"] == [{"case": c["case"], "valid": c["valid"]} for c in w["offer_edges"]]
     assert [r["fails"] for r in g["not_answering"]] == [r["fails_check"] for r in w["not_answering"]]
     assert [(n["answers"], n["H"]) for n in g["notes"]] == [(n["answers"], n["H"]) for n in w["notes"]]
     amounts = w["split"]["amounts"]
@@ -94,6 +96,10 @@ def test_snp05(got):
     g, w = got["snp05"], want("snp05")
     assert [r["findings"] for r in g["receipts"]] == [sorted(r["expect"]) for r in w["receipts"]]
     assert g["equivocation"] == {"equivocated": True, "second_receipt_alone": w["equivocation"]["second_receipt_alone"]}
+    assert g["malformed"] == [{"case": c["case"], "malformed": c["malformed"]} for c in w["malformed"]]
+    assert w["equivocation_pairs"] and g["equivocation_pairs"] == [
+        {"case": c["case"], "equivocation": c["equivocation"], "cutoff": c["cutoff"], "findings": [sorted(x) for x in c["expect"]]}
+        for c in w["equivocation_pairs"]]
     assert g["destination_request"]["owed_msat"] == w["destination_request"]["owed_msat"]
     assert [i["pay"] for i in g["destination_request"]["invoices"]] == [i["pay"] for i in w["destination_request"]["invoices"]]
 
@@ -104,6 +110,7 @@ def test_snp06(got):
     assert g["decisions"] == [{"case": c["case"], **c["expect"]} for c in w["decisions"]]
     assert g["provider_script"] == [{"case": s["case"], "messages": s["expect"]} for s in w["provider_script"]["steps"]]
     assert g["quotes"] == [{"case": c["case"], **c["expect"]} for c in w["quotes"]]
+    assert w["provider_invoices"] and g["provider_invoices"] == [{"case": c["case"], "expiry": c["expiry"], "ok": c["ok"]} for c in w["provider_invoices"]]
     assert g["statuses"] == [{"case": c["case"], "valid": c["valid"]} for c in w["statuses"]]
     assert g["customer_script"] == [{"case": s["case"], "result": s["expect"]} for s in w["customer_script"]["steps"]]
     assert [(d["passes"], d["H"]) for d in g["delivered"]] == [(d["passes"], d["H"]) for d in w["delivered"]]
@@ -123,6 +130,9 @@ def test_snp07(got):
 def test_snp08(got):
     g, w = got["snp08"], want("snp08")
     assert [s["statuses"] for s in g["steps"]] == [s["expect"] for s in w["steps"]]
+    assert w["ask_edges"] and g["ask_edges"] == [{"case": c["case"], "valid": c["valid"]} for c in w["ask_edges"]]
+    assert w["report_requests"] and g["report_requests"] == [{"case": c["case"], "answer": c["expect"]} for c in w["report_requests"]]
+    assert w["reports"] and g["reports"] == [{"case": c["case"], "valid": c["valid"]} for c in w["reports"]]
 
 
 def test_snp09(got):
@@ -131,6 +141,8 @@ def test_snp09(got):
     assert [(p["status"], p["error"], p["check"]) for p in g["payments"]] == [(p["status"], p["error"], p["check"]) for p in w["payments"]]
     assert w["price_edges"] and g["price_edges"] == [{"case": e["case"], "valid": e["valid"]} for e in w["price_edges"]]
     key = lambda e: "until" if "epoch" in e else "advertised"  # noqa: E731
+    assert g["keyed"] == [{"case": c["case"], "status": c["status"], "error": c["error"], "check": c["check"]} for c in w["keyed"]["calls"]]
+    assert g["sessions"] == [{k: c[k] for k in ("case", "status", "error", "issued", "covered")} for c in w["sessions"]["calls"]]
     assert w["schedule_edges"] and g["schedule_edges"] == [{"case": e["case"], "valid": e["valid"], key(e): e[key(e)]} for e in w["schedule_edges"]]
 
 
@@ -139,6 +151,8 @@ def test_snp09(got):
 
 def test_extra_kinds(tmp_path):
     a = pk(ALICE).hex()
+    w4, w5, w8, w9 = want("snp04"), want("snp05"), want("snp08"), want("snp09")
+    k9 = w9["keyed"]["calls"]
     note = snp01.mine(Record("sha256d", pk(ALICE), ZBit(1), b"\xb1" * 32)).encode()
     ask = {"kind": 1728, "pubkey": a, "created_at": 1000, "tags": [["d", "a" * 64], ["expiration", "2000"], ["b", "cd" * 32]], "content": ""}
     status = {"kind": 1729, "pubkey": a, "created_at": 1000, "tags": [["d", "a" * 64], ["e", "e" * 64], ["state", "done"], ["g", "sha256d"]], "content": ""}
@@ -180,6 +194,15 @@ def test_extra_kinds(tmp_path):
         {"case": "t601", "kind": "time_roll", "template_time": 1000, "time": 1601},
         {"case": "ep", "kind": "epochs", "e0": 0, "period": 1, "steps": [{"now": 2**32 - 2}, {"now": 2**32}, {"recover": 2**32 - 2}, {"recover": 1}]},
         {"case": "ep0", "kind": "epochs", "e0": -1, "period": 1, "steps": [{"now": 0}]},
+        {"case": "of", "kind": "offer", "event": w4["offer"]},
+        {"case": "of-bad", "kind": "offer", "event": w4["offer_edges"][2]["offer"]},
+        {"case": "ask", "kind": "ask", "rumor": ask},
+        {"case": "ask-neg", "kind": "ask", "rumor": {**ask, "tags": ask["tags"] + [["priority", "-1"]]}},
+        {"case": "rc", "kind": "receipt", "receipt": w5["receipts"][0]["receipt"], "offer": w5["offer"]},
+        {"case": "rc-bad", "kind": "receipt", "receipt": w5["malformed"][-2]["receipt"], "offer": w5["offer"]},
+        {"case": "rp", "kind": "report", "rumor": w8["reports"][0]["rumor"]},
+        {"case": "cp", "kind": "caller_proof", "origin": w9["origin"], **{k: k9[0][k] for k in ("notes", "auth", "target", "method", "body", "now")}},
+        {"case": "cp-two", "kind": "caller_proof", "origin": w9["origin"], **{k: k9[7][k] for k in ("notes", "auth", "target", "method", "body", "now")}},
         {"case": "u", "kind": "unpaid", "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16", "origin": "https://api.example"},
     ]
     path = tmp_path / "extra.json"
@@ -211,6 +234,11 @@ def test_extra_kinds(tmp_path):
         {"advertised": {"epoch": 2**32 - 2, "until": 2**32 - 1, "accepting": True}, "highest": 2**32 - 2},
         {"advertised": None, "highest": 2**32 - 2}, {"ok": False, "highest": 2**32 - 2}, {"ok": True, "highest": 2**32 - 2}]
     assert out["ep0"] == {"case": "ep0", "kind": "epochs", "valid": False, "steps": []}
+    assert out["of"]["valid"] is True and out["of-bad"]["valid"] is False
+    assert out["ask"]["valid"] is True and out["ask-neg"]["valid"] is False
+    assert out["rc"]["malformed"] is False and out["rc-bad"]["malformed"] is True
+    assert out["rp"]["valid"] is True
+    assert k9[7]["case"].startswith("two sharenote") and out["cp"]["ok"] is True and out["cp-two"]["ok"] is False
 
 
 def test_unknown_file_and_usage(tmp_path):
