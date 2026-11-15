@@ -381,3 +381,38 @@ def test_aux_root_markers(monkeypatch, at, piece, refused, tree):
             snp07.build_job(*args)
     else:
         snp07.build_job(*args)
+
+
+def test_vector_nsp_submissions():
+    """R2-A-01, -02, -03: every header clearing bits is a block, share or not; ids unique across streams; a block
+    sent again answers its earlier result, whatever its template."""
+    n = V["nsp"]
+    ids = [i for st in n["streams"] for i in st["templates"]]
+    assert len(ids) == len(set(ids))
+    submitted: set[bytes] = set()
+    no_share = False
+    for c in n["submissions"]:
+        rec = H(c["record"])
+        got = {"answer": "INVALID_ARGUMENT", "block": None, "share": None}
+        try:
+            b = snp07.parse_block(rec)
+            if b.id in submitted:
+                got = {"answer": "earlier", "block": b.display_id, "share": b.share}
+            elif c["template_id"] not in c["served"] or c["template_id"] not in n["templates"]:
+                got["answer"] = "NOT_FOUND"
+            else:
+                b = snp07.check_submission(template(n["templates"][c["template_id"]]), rec)
+                submitted.add(b.id)
+                got = {"answer": "submit", "block": b.display_id, "share": b.share}
+                no_share = no_share or not b.share
+                assert (b.note() is None) == (not b.share)
+        except snp07.SubmissionRejected:
+            pass
+        assert got == {"answer": c["expect"], "block": c["block"], "share": c["share"]}, c["case"]
+    assert no_share
+
+
+def test_overflowing_bits_clear_nothing():
+    assert snp02.bits_to_target(0x2200FFFF) == 0
+    with pytest.raises(snp07.SubmissionRejected):
+        snp07.check_submission(dataclasses.replace(T, bits=0x2200FFFF), H(V["note"]["record"]))

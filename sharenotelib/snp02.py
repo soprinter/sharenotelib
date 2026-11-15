@@ -79,11 +79,13 @@ def parent_hash(algorithm: str, header: bytes) -> bytes:
 
 
 def bits_to_target(bits: int) -> int:
-    """The parent chain's target from its compact ``bits`` (mantissa · 256^(exponent − 3); sign bit ⇒ 0)."""
+    """The parent chain's target from its compact ``bits`` (mantissa · 256^(exponent − 3)); a negative (sign bit) or
+    overflowing (above 256 bits) encoding gives 0, which no hash clears."""
     exp, mant = bits >> 24, bits & 0x007FFFFF
     if bits & 0x00800000:
         return 0
-    return mant >> (8 * (3 - exp)) if exp <= 3 else mant << (8 * (exp - 3))
+    t = mant >> (8 * (3 - exp)) if exp <= 3 else mant << (8 * (exp - 3))
+    return t if t.bit_length() <= 256 else 0
 
 
 # ------------------------------------------------------------------------------------------------ slot, merkle

@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Collection, Iterable, Optional, TypeVar
+from enum import Enum
+from typing import Collection, Iterable, Optional, TypeVar, Union
 from urllib.parse import urlsplit
 
 from . import secp256k1, snp02
@@ -39,8 +40,14 @@ __all__ = [
     "Nsp",
     "Destination",
     "Pay",
+    "Due",
+    "Announcement",
     "address",
     "latest",
+    "is_version",
+    "newest_version",
+    "parse_announcement",
+    "current_announcement",
     "provider_filter",
     "nsp_filter",
     "pay_filter",
@@ -380,6 +387,17 @@ class Destination:
             _check(isinstance(self.destination, str) and self.destination != "", "an onchain destination is an address")
 
 
+class Due(str, Enum):
+    """What a payer does with a payment to a pay announcement, by its ``min`` (SNP-03 §Pay)."""
+
+    PAY = "pay"  # the payment reaches min, or there is none
+    CARRY = "carry"  # below min: carried over to the next payment
+    NONE = "none"  # min in a unit the payer cannot compare: it does not pay by this announcement
+
+
+_MSAT_PER = {"sat": 1000, "msat": 1}
+
+
 @dataclass(frozen=True)
 class Pay:
     """A pay announcement (``kind:31726``): where its author is paid, for one chain or over Lightning."""
@@ -407,6 +425,23 @@ class Pay:
     @property
     def is_lightning(self) -> bool:
         return self.d == LIGHTNING
+
+    def due(self, amount: int, unit: str) -> "Due":
+        """What a payer does with a payment of ``amount`` in ``unit`` (SNP-03 §Pay): ``min`` is compared only in the
+        same unit, or between ``sat`` and ``msat`` (1 sat = 1000 msat); a ``min`` in any other unit is
+        :attr:`Due.NONE` — the payer does not pay by this announcement. Units are compared exactly (``SAT`` is not
+        ``sat``). A negative amount is no payment: :attr:`Due.NONE`."""
+        if amount < 0:
+            return Due.NONE
+        if self.min is None:
+            return Due.PAY
+        m, u = self.min
+        a = amount
+        if u != unit:
+            if u not in _MSAT_PER or unit not in _MSAT_PER:
+                return Due.NONE
+            m, a = m * _MSAT_PER[u], amount * _MSAT_PER[unit]
+        return Due.CARRY if a < m else Due.PAY
 
     def tags(self) -> list[list[str]]:
         t = [["d", self.d]] + [["pay", x.method, x.destination] for x in self.destinations]
@@ -457,7 +492,9 @@ A = TypeVar("A", Provider, Nsp, Pay)
 
 
 def latest(items: Iterable[A]) -> list[A]:
-    """Keep the newest version per address (NIP-01: latest ``created_at``, ties to the lowest id)."""
+    """Keep the newest version per address (NIP-01: latest ``created_at``, ties to the lowest id) among parsed
+    announcements. It cannot see versions that did not parse: to find the announcement at an address — where an
+    invalid newest version leaves none — use :func:`current_announcement` on the events."""
     best: dict[str, A] = {}
     for a in items:
         k = a.address
@@ -483,17 +520,62 @@ def pay_filter(identity: str, chain: Optional[str] = None) -> dict:
     return {"kinds": [PAY_KIND], "authors": [identity], "#d": ([chain] if chain else []) + [LIGHTNING]}
 
 
+Announcement = Union[Provider, Nsp, Pay]
+
+
+def is_version(ev: Event, addr: str) -> bool:
+    """Whether ``ev`` is a version of the announcement at ``addr`` (SNP-03 §Common rules): an event of its kind, by
+    its author, whose first ``d`` value is its ``d`` (empty without one, as NIP-01), with a valid id and signature.
+    Any other event — a forged one above all — is no version: it can neither replace nor void the announcement."""
+    d = next(((t[1] if len(t) > 1 else "") for t in ev.tags if t and t[0] == "d"), "")
+    return f"{ev.kind}:{ev.pubkey}:{d}" == addr and verify_event(ev)
+
+
+def newest_version(events: Iterable[Event], addr: str) -> Optional[Event]:
+    """The version that is the announcement at ``addr``: of the versions among ``events`` (:func:`is_version`), the
+    one with the greatest ``created_at``, then the lowest id; None when there is none. It is the announcement whether
+    or not it is valid: see :func:`current_announcement`."""
+    best: Optional[Event] = None
+    for ev in events:
+        if is_version(ev, addr) and (best is None or (ev.created_at, _neg(ev.id)) > (best.created_at, _neg(best.id))):
+            best = ev
+    return best
+
+
+def parse_announcement(ev: Event) -> Announcement:
+    """Validate a signed announcement by its kind (:class:`Provider`, :class:`Nsp` or :class:`Pay`). Raises
+    :class:`AnnouncementError`."""
+    kinds: dict[int, type[Announcement]] = {PROVIDER_KIND: Provider, NSP_KIND: Nsp, PAY_KIND: Pay}
+    cls = kinds.get(ev.kind)
+    if cls is None:
+        raise AnnouncementError(f"kind {ev.kind} is not an announcement")
+    return cls.from_event(ev)
+
+
+def current_announcement(events: Iterable[Event], addr: str) -> Optional[Announcement]:
+    """The announcement at ``addr``: its :func:`newest_version` parsed; None when ``events`` hold no version. When the
+    newest version breaks a rule of its kind the address has no valid announcement: :class:`AnnouncementError` is
+    raised, and no older version is used in its place. Withdrawal and expiration are separate checks
+    (:func:`is_live`)."""
+    ev = newest_version(events, addr)
+    return None if ev is None else parse_announcement(ev)
+
+
 def choose_destination(
-    announcements: Iterable[Pay], identity: str, supported: Collection[str], chain: Optional[str] = None
+    events: Iterable[Event], identity: str, supported: Collection[str], chain: Optional[str] = None
 ) -> Optional[tuple[Pay, Destination]]:
-    """Where a payer pays ``identity``: for work on ``chain``, that chain's announcement first, then the
-    ``lightning`` one; for anything not tied to a chain, the ``lightning`` one. In each, the first destination
-    whose method the payer supports. Only announcements authored by ``identity`` count (newest version each)."""
-    mine = {a.d: a for a in latest(a for a in announcements if a.meta.pubkey == identity)}
-    order = ([chain] if chain else []) + [LIGHTNING]
-    for d in order:
-        a = mine.get(d)
-        if a is None:
+    """Where a payer pays ``identity``, from the pay announcement events it holds: for work on ``chain``, that chain's
+    announcement first, then the ``lightning`` one; for anything not tied to a chain, the ``lightning`` one. Each is
+    the address's :func:`current_announcement` — events by another key or forged are no version, and an address
+    whose newest version is invalid has none (no older version stands in). In each, the first destination whose
+    method the payer supports."""
+    held = list(events)
+    for d in ([chain] if chain else []) + [LIGHTNING]:
+        try:
+            a = current_announcement(held, f"{PAY_KIND}:{identity}:{d}")
+        except AnnouncementError:
+            continue
+        if not isinstance(a, Pay):
             continue
         for x in a.destinations:
             if x.method in supported:

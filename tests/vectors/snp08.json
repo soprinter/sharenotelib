@@ -1204,6 +1204,329 @@
     }
    },
    "expect": []
+  },
+  {
+   "case": "Bob asks L wanting 16z00",
+   "input": {
+    "kind": "ask",
+    "now": 1731000410,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000410,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+      ],
+      [
+       "expiration",
+       "1731002000"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "want",
+       "16z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+     "e": "59508ff9b3a95abb3ce9bdc4eb2d1ac58be55a1188b2686e795224ce1b5434c1",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 1
+    },
+    {
+     "d": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+     "e": "59508ff9b3a95abb3ce9bdc4eb2d1ac58be55a1188b2686e795224ce1b5434c1",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "L mines a 12z00 note",
+   "input": {
+    "kind": "mined",
+    "now": 1731000411,
+    "weight": "1393796574908163946345982392040522594123776"
+   },
+   "expect": []
+  },
+  {
+   "case": "L mines another: progress 13z00",
+   "input": {
+    "kind": "mined",
+    "now": 1731000412,
+    "weight": "1393796574908163946345982392040522594123776"
+   },
+   "expect": []
+  },
+  {
+   "case": "Alice asks M: her rank preempts L, queued with its progress",
+   "input": {
+    "kind": "ask",
+    "now": 1731000413,
+    "rumor": {
+     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+     "created_at": 1731000413,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b"
+      ],
+      [
+       "expiration",
+       "1731002000"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b",
+     "e": "495efe97a2cd42f83da2bbc502f3bf4976578ae6a23989dc5026c7fd9c61acd6",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 1
+    },
+    {
+     "d": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+     "e": "59508ff9b3a95abb3ce9bdc4eb2d1ac58be55a1188b2686e795224ce1b5434c1",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 2,
+     "progress": [
+      2,
+      "13z00"
+     ]
+    },
+    {
+     "d": "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b",
+     "e": "495efe97a2cd42f83da2bbc502f3bf4976578ae6a23989dc5026c7fd9c61acd6",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "L, newer, wanting 13z00, its progress: done at once while queued; M runs on",
+   "input": {
+    "kind": "ask",
+    "now": 1731000414,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000414,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+      ],
+      [
+       "expiration",
+       "1731002000"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "want",
+       "13z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+     "e": "caec08f34c8877f0a4a2ba485a74f1ea59d7cdccd2bf41e09aed3b9f31c9c1dc",
+     "state": "done",
+     "progress": [
+      2,
+      "13z00"
+     ]
+    }
+   ]
+  },
+  {
+   "case": "M mines a 12z00 note",
+   "input": {
+    "kind": "mined",
+    "now": 1731000415,
+    "weight": "1393796574908163946345982392040522594123776"
+   },
+   "expect": []
+  },
+  {
+   "case": "M mines another: progress 13z00",
+   "input": {
+    "kind": "mined",
+    "now": 1731000416,
+    "weight": "1393796574908163946345982392040522594123776"
+   },
+   "expect": []
+  },
+  {
+   "case": "M, newer, wanting 12z00, below its progress: done at once; usual work",
+   "input": {
+    "kind": "ask",
+    "now": 1731000417,
+    "rumor": {
+     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+     "created_at": 1731000417,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b"
+      ],
+      [
+       "expiration",
+       "1731002000"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "want",
+       "12z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b",
+     "e": "d4b679c4db1fd10d2ca06bcba801480918f1bbd18e48523d210d0266a1061139",
+     "state": "done",
+     "progress": [
+      2,
+      "13z00"
+     ]
+    }
+   ]
+  },
+  {
+   "case": "Bob asks N wanting 16z00",
+   "input": {
+    "kind": "ask",
+    "now": 1731000420,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000420,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+      ],
+      [
+       "expiration",
+       "1731002000"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "want",
+       "16z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+     "e": "a576bdc9e5ee89b9cf7bba158a0596312c64f92f730a50eda1ab7e6958a4c0fb",
+     "state": "queued",
+     "g": "scrypt-aux",
+     "z": "12z00",
+     "queue": 1
+    },
+    {
+     "d": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+     "e": "a576bdc9e5ee89b9cf7bba158a0596312c64f92f730a50eda1ab7e6958a4c0fb",
+     "state": "running",
+     "g": "scrypt-aux",
+     "z": "12z00"
+    }
+   ]
+  },
+  {
+   "case": "N mines a 12z00 note",
+   "input": {
+    "kind": "mined",
+    "now": 1731000421,
+    "weight": "1393796574908163946345982392040522594123776"
+   },
+   "expect": []
+  },
+  {
+   "case": "N, newer, expired and wanting 12z00, its progress: a cancel, expired",
+   "input": {
+    "kind": "ask",
+    "now": 1731000423,
+    "rumor": {
+     "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+     "created_at": 1731000423,
+     "kind": 1728,
+     "tags": [
+      [
+       "d",
+       "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+      ],
+      [
+       "expiration",
+       "1731000423"
+      ],
+      [
+       "b",
+       "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      ],
+      [
+       "want",
+       "12z00"
+      ]
+     ],
+     "content": ""
+    }
+   },
+   "expect": [
+    {
+     "d": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+     "e": "72057a8943bdd5850c4a50607824892ab69dc223cbfd8bbe1228867cfc9955f5",
+     "state": "expired",
+     "progress": [
+      1,
+      "12z00"
+     ]
+    }
+   ]
   }
  ],
  "ask_edges": [

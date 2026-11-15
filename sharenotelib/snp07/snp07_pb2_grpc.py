@@ -62,7 +62,7 @@ class TemplatesServicer:
         raise NotImplementedError('Method not implemented!')
 
     def SubmitBlock(self, request, context):
-        """A merged note whose header is a block of the parent chain.
+        """A merged record whose header is a block of the parent chain; sent again, it answers the earlier result.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

@@ -4,10 +4,12 @@
 * :func:`check_template` — client checks 1–4, naming the first :class:`TemplateCheck` that fails.
 * :func:`build_job` → :class:`Job` — z-chain header, commitment, coinbase and merkle root for one identity, Z-bit
   and binding; ``Job.header`` / ``Job.note`` / ``Job.is_block``.
-* :func:`max_zbit_for_bits` / :func:`clamp_zbit` — the client mines at a Z-bit whose target is at least the parent
-  target, so every block is also a share.
+* :func:`max_zbit_for_bits` / :func:`clamp_zbit` — a client that chooses its own Z-bit may mine at one whose target
+  is at least the parent target, so every block is also a share; an ask's or order's ``z`` is not clamped, and every
+  header that clears ``bits`` is a block, share or not.
 * :func:`check_time` — the header time rolls from the template's ``time`` up to ``time`` + 600 s;
-  :func:`check_submission` — the NSP's check of a ``BlockSubmission`` note, which accepts that range.
+  :func:`parse_block` / :func:`check_submission` — the NSP's checks of a ``BlockSubmission`` record (a
+  :class:`Block`, share or not), which accept that range.
 * :func:`call_metadata` — the NIP-98 ``authorization`` metadata of a call; :class:`TipTracker` follows
   ``ChainEvents``.
 
@@ -25,7 +27,7 @@ from typing import Any, Mapping, Optional
 from .. import snp02
 from ..errors import SharenoteError
 from ..nostr import authorization_header, http_auth_event
-from ..snp01 import Note, Record, ZBit
+from ..snp01 import Check, Note, Record, ZBit
 from ..snp02 import MARKER, Commitment, Proof, parse_coinbase
 from ..snp03 import Nsp
 
@@ -54,6 +56,8 @@ __all__ = [
     "max_zbit_for_bits",
     "clamp_zbit",
     "check_time",
+    "Block",
+    "parse_block",
     "check_submission",
     "assemble_coinbase",
     "check_template",
@@ -207,10 +211,10 @@ _MAX_ZBIT = ZBit(255, 99)
 
 
 def max_zbit_for_bits(bits: int) -> ZBit:
-    """The largest Z-bit whose target is at least the parent target of compact ``bits`` — the client rule of
-    SNP-07 §Blocks: a client mines at a Z-bit whose target is at least the parent target, so every block is also a
-    share (``1z00`` on regtest, bits ``0x207fffff``). Raises :class:`BitsTargetError` when no Z-bit reaches it.
-    Clamp a wanted Z-bit with :func:`clamp_zbit` before building the job."""
+    """The largest Z-bit whose target is at least the parent target of compact ``bits``: mining at it or below,
+    every block is also a share (``1z00`` on regtest, bits ``0x207fffff``). SNP-07 §Blocks lets a client that chooses
+    its own Z-bit lower it so; a job whose Z-bit is fixed — an ask's or an order's ``z`` — is not clamped, and every
+    header that clears ``bits`` is still a block. Raises :class:`BitsTargetError` when no Z-bit reaches it."""
     t = snp02.bits_to_target(bits)
     if t <= 0:
         raise BitsTargetError("bits encode no positive target")
@@ -224,7 +228,7 @@ def max_zbit_for_bits(bits: int) -> ZBit:
 
 def clamp_zbit(z: ZBit, bits: int) -> ZBit:
     """``z`` when its target is at least the parent target of ``bits``, else :func:`max_zbit_for_bits`: the Z-bit to
-    mine at for a wanted ``z``."""
+    mine at for a Z-bit the client chooses itself (never an ask's or order's ``z``)."""
     m = max_zbit_for_bits(bits)
     return m if z > m else z
 
@@ -236,25 +240,64 @@ def check_time(t: Template, time: int) -> None:
         raise TimeRollError("header time outside the template's rolling range (time to time + 600 s)")
 
 
-def check_submission(t: Template, note: bytes) -> Note:
-    """The NSP's check of a ``BlockSubmission`` note for the template ``t`` it names (SNP-07 §Blocks): the note
-    verifies as a merged note, its header clears ``t.bits``, and its header time lies in ``t``'s rolling range, where
-    the NSP MUST accept a block. Raises :class:`SubmissionRejected`; an unknown or expired template is the caller's
-    lookup."""
+@dataclass(frozen=True)
+class Block:
+    """A ``BlockSubmission``'s record as the NSP checks it (SNP-07 §Blocks): a merged record that passes SNP-02
+    §Verification checks 1–3, its parent header, its proof-of-work hash ``h`` and its block ``id``. A client submits
+    every header that clears ``bits``, whatever its job's Z-bit, so a block is a share — a note at its Z-bit — only
+    when :attr:`share`."""
+
+    record: Record
+    raw: bytes
+    header: bytes
+    h: bytes  # the parent proof of work, big-endian
+    id: bytes  # the parent block id, SHA-256d of the header, raw byte order
+
+    @property
+    def share(self) -> bool:
+        """Whether ``H <= T(z)`` of the record's Z-bit: the block is also a share."""
+        return int.from_bytes(self.h, "big") <= self.record.target
+
+    @property
+    def display_id(self) -> str:
+        """The block id in display order (byte-reversed hex), as ``BlockResult.block`` gives it."""
+        return self.id[::-1].hex()
+
+    def note(self) -> Optional[Note]:
+        """The block as a verified note, when it is also a share."""
+        return Note(self.record, self.raw, self.h) if self.share else None
+
+
+def parse_block(note: bytes) -> Block:
+    """A ``BlockSubmission``'s record checked without its template: SNP-01 record checks 1–4 and SNP-02
+    §Verification checks 1–3 in an ``-aux`` algorithm, ``H`` computed but not compared with the record's target. An
+    NSP finds a block it already submitted by its ``id`` before it looks the template up: a repeated ``SubmitBlock``
+    answers the block's earlier result, whether or not its template is still known. Raises
+    :class:`SubmissionRejected`."""
     out = snp02.verify(note)
-    if not out.ok:
-        raise SubmissionRejected(f"the note does not verify: {out.reason}")
-    n = out.note
-    if n.record.algorithm not in snp02.AUX_ALGORITHMS:
-        raise SubmissionRejected(f"not a merged note ({n.record.algorithm})")
-    header = Proof.unpack(n.record.nonce).header
-    if int.from_bytes(n.h, "big") > snp02.bits_to_target(t.bits) or snp02.bits_to_target(t.bits) <= 0:
+    structural = out.ok or (out.check is Check.WORK and out.step == "5.4")
+    if not structural or out.record is None or out.raw is None or out.h is None:
+        raise SubmissionRejected(f"not a merged record: {out.reason}")
+    if out.record.algorithm not in snp02.AUX_ALGORITHMS:
+        raise SubmissionRejected(f"not a merged record ({out.record.algorithm})")
+    header = Proof.unpack(out.record.nonce).header
+    return Block(out.record, out.raw, header, out.h, hashlib.sha256(hashlib.sha256(header).digest()).digest())
+
+
+def check_submission(t: Template, note: bytes) -> Block:
+    """The NSP's check of a ``BlockSubmission``'s record for the template ``t`` it names (SNP-07 §Blocks):
+    :func:`parse_block`, its header clears ``t.bits``, and its header time lies in ``t``'s rolling range, where the
+    NSP MUST accept a block. The record need not be a share: the NSP checks the parent's proof of work against
+    ``bits``, not ``H <= T(z)``. Raises :class:`SubmissionRejected`; an unknown or expired template is the caller's
+    lookup."""
+    b = parse_block(note)
+    if snp02.bits_to_target(t.bits) <= 0 or int.from_bytes(b.h, "big") > snp02.bits_to_target(t.bits):
         raise SubmissionRejected("the header does not clear bits")
     try:
-        check_time(t, struct.unpack_from("<I", header, 68)[0])
+        check_time(t, struct.unpack_from("<I", b.header, 68)[0])
     except TimeRollError as e:
         raise SubmissionRejected(str(e)) from None
-    return n
+    return b
 
 
 def assemble_coinbase(t: Template, commitment: bytes, extranonce: bytes) -> bytes:

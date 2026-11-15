@@ -256,18 +256,53 @@ def pay(sk, d, dests, at=NOW):
     return Pay.from_event(Pay(d, dests).to_event(sk, at))
 
 
+def pay_event(sk, d, dests, at=NOW):
+    return Pay(d, dests).to_event(sk, at)
+
+
 def test_choose_destination_order():
     a = pk(ALICE).hex()
-    ln = pay(ALICE, "lightning", [Destination("lightning", "alice@ln.example")])
-    chain = pay(ALICE, GEN, [Destination("onchain", "addr1"), Destination("lightning", "chain@ln.example")])
-    other = pay(BOB, "lightning", [Destination("lightning", "bob@ln.example")])
-    anns = [ln, chain, other]
-    assert snp03.choose_destination(anns, a, {"onchain", "lightning"}, GEN)[1] == Destination("onchain", "addr1")
-    assert snp03.choose_destination(anns, a, {"lightning"}, GEN)[1] == Destination("lightning", "chain@ln.example")
-    assert snp03.choose_destination(anns, a, {"lightning"})[1] == Destination("lightning", "alice@ln.example")
+    ln = pay_event(ALICE, "lightning", [Destination("lightning", "alice@ln.example")])
+    chain = pay_event(ALICE, GEN, [Destination("onchain", "addr1"), Destination("lightning", "chain@ln.example")])
+    other = pay_event(BOB, "lightning", [Destination("lightning", "bob@ln.example")])
+    evs = [ln, chain, other]
+    assert snp03.choose_destination(evs, a, {"onchain", "lightning"}, GEN)[1] == Destination("onchain", "addr1")
+    assert snp03.choose_destination(evs, a, {"lightning"}, GEN)[1] == Destination("lightning", "chain@ln.example")
+    assert snp03.choose_destination(evs, a, {"lightning"})[1] == Destination("lightning", "alice@ln.example")
     assert snp03.choose_destination([chain], a, {"lightning"}) is None  # not tied to a chain: lightning only
-    assert snp03.choose_destination(anns, a, {"onchain"}) is None
+    assert snp03.choose_destination(evs, a, {"onchain"}) is None
     assert snp03.choose_destination([other], a, {"lightning"}) is None  # only the identity's own announcements
+
+
+def test_invalid_newest_version_voids_the_address():
+    """R2-A-06: an invalid newest version leaves its address with no announcement; the older one is not paid."""
+    a = pk(ALICE).hex()
+    old = pay_event(ALICE, "lightning", [Destination("lightning", "old@ln.example")], NOW)
+    broken = sign_event(ALICE, 31726, [["d", "lightning"], ["pay", "lightning", "new@ln.example"], ["min", "1", "sat"], ["min", "2", "sat"]], "", NOW + 1)
+    assert snp03.choose_destination([old, broken], a, {"lightning"}) is None
+    assert snp03.newest_version([old, broken], f"31726:{a}:lightning") == broken
+    with pytest.raises(snp03.AnnouncementError):
+        snp03.current_announcement([old, broken], f"31726:{a}:lightning")
+    chain = pay_event(ALICE, GEN, [Destination("onchain", "addr1")], NOW)
+    assert snp03.choose_destination([old, broken, chain], a, {"onchain", "lightning"}, GEN)[1] == Destination("onchain", "addr1")
+
+
+def test_vector_versions_and_min():
+    v = vector("snp03.json")
+    assert v["versions"] and v["min_payments"]
+    for c in v["versions"]:
+        evs = [Event.from_dict(e) for e in c["events"]]
+        new = snp03.newest_version(evs, c["address"])
+        assert (new.id if new else None) == c["newest"], c["case"]
+        try:
+            ok = snp03.current_announcement(evs, c["address"]) is not None
+        except snp03.AnnouncementError:
+            ok = False
+        assert ok == c["valid"], c["case"]
+    for c in v["min_payments"]:
+        p = Pay.from_event(Event.from_dict(c["announcement"]))
+        assert p.due(int(c["payment"][0]), c["payment"][1]).value == c["expect"], c["case"]
+    assert Pay("lightning", [Destination("lightning", "a@b.example")], (1, "sat")).due(-1, "sat") is snp03.Due.NONE
 
 
 def test_latest_version_wins():
@@ -275,7 +310,7 @@ def test_latest_version_wins():
     old = pay(ALICE, "lightning", [Destination("lightning", "old@ln.example")], NOW)
     new = pay(ALICE, "lightning", [Destination("lightning", "new@ln.example")], NOW + 1)
     assert snp03.latest([new, old]) == [new] and snp03.latest([old, new]) == [new]
-    assert snp03.choose_destination([old, new], a, {"lightning"})[1].destination == "new@ln.example"
+    assert snp03.choose_destination([old.to_event(ALICE, NOW), new.to_event(ALICE, NOW + 1)], a, {"lightning"})[1].destination == "new@ln.example"
     t1 = pay(ALICE, "lightning", [Destination("lightning", "x@ln.example")], NOW + 5)
     t2 = pay(ALICE, "lightning", [Destination("lightning", "y@ln.example")], NOW + 5)
     lowest = min((t1, t2), key=lambda p: p.meta.event_id)

@@ -6,7 +6,7 @@ package snp07.v1;
 service Templates {
   // Templates for one chain, algorithm and payout script, pushed on every change.
   rpc WorkStream(WorkRequest) returns (stream Template);
-  // A merged note whose header is a block of the parent chain.
+  // A merged record whose header is a block of the parent chain; sent again, it answers the earlier result.
   rpc SubmitBlock(BlockSubmission) returns (BlockResult);
   // Tips connected and disconnected on one chain.
   rpc ChainEvents(ChainEventsRequest) returns (stream ChainEvent);
@@ -19,7 +19,7 @@ message WorkRequest {
 }
 
 message Template {
-  string id = 1;
+  string id = 1;             // unique across all the NSP's streams, never reused
   string announcement = 2;   // event id of the kind:31725 version in effect
   uint64 height = 3;
   int32 version = 4;
@@ -41,7 +41,7 @@ message Template {
 
 message BlockSubmission {
   string template_id = 1;
-  bytes note = 2;            // the SN4U merged note record
+  bytes note = 2;            // the SN4U merged record; a share only when H <= T(z)
 }
 
 message ChainResult {

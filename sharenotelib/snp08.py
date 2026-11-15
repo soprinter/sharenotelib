@@ -687,7 +687,8 @@ class Rig:
     # -- inputs
     def receive(self, r: Event, now: int) -> list[Status]:
         """An ask rumor (already unwrapped, its seal checked) received at ``now``. Asks whose expiration has passed
-        end first, before the rumor is handled."""
+        end first, before the rumor is handled; a version lowering ``want`` to or below the progress ends the ask
+        ``done`` at once."""
         out: list[Status] = []
         self._tick(now, out)
         out += self._receive(r, now)
@@ -741,6 +742,9 @@ class Rig:
         self._touch(held)
         if ask.expiration <= now:
             self._end(held, State.EXPIRED, out)  # a cancel: the version's expiration has passed
+            return out
+        if ask.want is not None and held.progress_weight >= ask.want.weight:
+            self._end(held, State.DONE, out)  # want at or below the progress made: done at once, running or queued
             return out
         out.append(self._status(held, held.state))
         self._reschedule(out)
