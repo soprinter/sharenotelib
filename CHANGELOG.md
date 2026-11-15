@@ -6,6 +6,40 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.5.0] - 2026-11-15
+
+Follows snps R4, the spec track (`r4-spec`: SNP-06 statuses may list only the later notes, `from`; SNP-07 client
+check 3 against the accepted announcement version, check 1 refuses `bits` with no target; SNP-08 an expiration bound
+of 0 is none). **Breaking**: `snp07.check_template(t, accepted, fee_ppm, payout_script, tip)` takes the event id and
+fee of the version the client accepted for the stream instead of a mapping of every version; `snp06.CustomerStore`
+gains `held` and `set_held`; `snp06.Provider.mined` returns a status listing only the new note (`from_` its index)
+before the order is done; `snp08.Rig(max_ahead=0)` is no bound.
+
+### Added
+
+- `snp06.Status.from_` (the `from` tag: the index of the first note listed; 0 is every note) and `Status.end`;
+  `Status.rumors` gives each part the `from` of its own first note (R4-B-04).
+- `snp06.Status.merge(later)` and `StatusMergeError`: the status that replaces one not yet sent by a later one of the
+  same order and state, listing every note either lists (R4-B-04).
+- `snp06.StatusResult.resend`: a status past the notes the customer holds (a gap) applies nothing; resend the order.
+  `snp06.Customer.held`; `CustomerStore.held`/`set_held` (and on `MemoryCustomerStore`) keep the notes held by index
+  (R4-B-04).
+
+### Changed
+
+- `snp06.Status.from_rumor` reads `from` (at most one, a number); a final status, unsplit or as its first part, with
+  `from` other than 0 is not valid (R4-B-04).
+- `snp06.Provider.mined`: a status that is not final lists only the note mined, `from_` its index; `done` and every
+  answer to a resend still list every note (R4-B-04).
+- `snp06.Customer.status` holds notes by index: a status whose `from` is past them sets `resend` and applies neither
+  its state nor its notes; one that is not grows the notes held to its end (R4-B-04).
+- `snp07.check_template`: check 1 refuses `bits` that encode no target (R4-A-08); check 3 refuses a template naming
+  another version than `accepted`, before the outputs (R4-C-10).
+- `snp08.Rig(max_ahead=...)`: None, 0 or less is no bound, as SNP-08 §Expiration now says and as go-sharenote and
+  sharenotejs do; before, 0 refused every ask with a future expiration (R4-A-07).
+- The vectors CLI covers the `snp06` status `from` and the customer's `resend`, `snp07` `versions` (against
+  `accepted_announcement`) and `snp08` `ahead_bounds`.
+
 ## [6.4.0] - 2026-11-15
 
 Follows snps R3, the spec track (`r3-spec`: SNP-03 Pay and SNP-04 offer relay lists at most 8; SNP-08 no queue

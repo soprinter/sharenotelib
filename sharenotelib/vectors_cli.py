@@ -334,6 +334,8 @@ def _message(m: snp06.Message) -> Obj:
     if isinstance(m, snp06.Quote):
         return {"kind": snp06.QUOTE_KIND, "e": m.order, "invoice": m.invoice, "expiration": m.expiration}
     out: Obj = {"kind": snp06.STATUS_KIND, "e": m.order, "state": m.state.value, "notes": list(m.notes)}
+    if m.from_:
+        out["from"] = m.from_
     if m.reason is not None:
         out["reason"] = m.reason.value
     return out
@@ -387,6 +389,8 @@ def _customer_step(c: snp06.Customer, i: Mapping[str, Any]) -> Optional[Obj]:
     m: Obj = {"state": res.phase.value, "checks": [_check_out(r) for _, r in res.notes]}
     if res.reason is not None:
         m["reason"] = res.reason.value
+    if res.resend:
+        m["resend"] = True
     return m
 
 
@@ -472,16 +476,16 @@ def snp07_file(v: Mapping[str, Any]) -> Obj:
     payout, tip = bytes.fromhex(v["payout_script"]), bytes.fromhex(v["tip"])
     t = _template(v["template"])
 
-    def check(tpl: snp07.Template) -> Optional[int]:
-        # the announcement version the template names, with the vector's fee (its other fields do not matter here)
-        ann = snp03.Nsp("main", ("00" * 32,), (v["job"]["algorithm"],), "https://nsp.example", v["announcement_fee_ppm"])
+    def check(tpl: snp07.Template, accepted: str = v["accepted_announcement"], fee: int = v["announcement_fee_ppm"]) -> Optional[int]:
+        # against the version the client accepted for the stream, with its fee
         try:
-            snp07.check_template(tpl, {tpl.announcement: ann}, payout, tip)
+            snp07.check_template(tpl, accepted, fee, payout, tip)
         except snp07.TemplateRejected as e:
             return int(e.check)
         return None
 
     dropped = [{"case": c["case"], "check": check(_template(c["template"]))} for c in v["dropped"]]
+    versions = [{"case": c["case"], "check": check(_template(c["template"]), c["accepted"], c["fee_ppm"])} for c in v.get("versions", [])]
     j = v["job"]
     job = snp07.build_job(t, bytes.fromhex(j["identity"]), ZBit.parse(j["zbit"]), bytes.fromhex(j["binding"]), j["algorithm"],
                           bytes.fromhex(j["extranonce"]))
@@ -494,6 +498,7 @@ def snp07_file(v: Mapping[str, Any]) -> Obj:
     return {
         "template": {"check": check(t)},
         "dropped": dropped,
+        "versions": versions,
         "job": {"zchain_hash": job.zchain_hash.hex(), "aux_root": job.aux_root.hex(), "commitment": job.commitment.hex(),
                 "coinbase": job.coinbase.hex(), "merkle_root": job.merkle_root.hex(), "header": hdr.hex(), "note": note.hex(),
                 "verdict": out.verdict.value, "H": out.h.hex() if out.ok and out.h else None,
@@ -557,8 +562,9 @@ def _status(s: snp08.Status) -> Obj:
 
 
 def _run_rig(rig_cfg: Mapping[str, Any], steps: list) -> list:
-    # max_queue null: no bound
-    rig = snp08.Rig(rig_cfg["owners"], rig_cfg["algorithms"], ZBit.parse(rig_cfg["default_z"]), max_queue=rig_cfg.get("max_queue"))
+    # max_queue, max_ahead null: no bound
+    rig = snp08.Rig(rig_cfg["owners"], rig_cfg["algorithms"], ZBit.parse(rig_cfg["default_z"]), max_queue=rig_cfg.get("max_queue"),
+                    max_ahead=rig_cfg.get("max_ahead"))
     out = []
     for s in steps:
         i = s["input"]
@@ -611,7 +617,8 @@ def snp08_file(v: Mapping[str, Any]) -> Obj:
             "ask_edges": [{"case": c["case"], "valid": _ask_valid(c["rumor"])} for c in v.get("ask_edges", [])],
             "report_requests": [{"case": c["case"], "answer": _request_answer(c["rumor"], c["now"])} for c in v.get("report_requests", [])],
             "reports": [{"case": c["case"], "valid": _report_valid(c["rumor"])} for c in v.get("reports", [])],
-            "queue_bounds": [{"case": c["case"], "steps": _run_rig(c["rig"], c["steps"])} for c in v.get("queue_bounds", [])]}
+            "queue_bounds": [{"case": c["case"], "steps": _run_rig(c["rig"], c["steps"])} for c in v.get("queue_bounds", [])],
+            "ahead_bounds": [{"case": c["case"], "steps": _run_rig(c["rig"], c["steps"])} for c in v.get("ahead_bounds", [])]}
 
 
 # ------------------------------------------------------------------------------------------------ snp09
