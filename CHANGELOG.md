@@ -6,6 +6,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.6.0] - 2026-11-16
+
+Follows snps R5, the spec track (`r5-spec`: SNP-07 client check 3 bounds the outputs' sum to 64 bits and the
+accepted fee to 1000000; vectors for the SNP-06 replacement rule and the split). **Breaking**: `snp07.check_template`
+with a `fee_ppm` above 1000000 raises `TemplateRejected` (check 3), not `ValueError`; `snp06.Status.rumors` raises
+`StatusTooLarge` (a `SharenoteError`, as before) when one note alone does not fit.
+
+### Added
+
+- `snp04.Contributions`: a running count of the notes that answer one offer — `add(note, event=None)` (checks
+  `answer`), `add_note(note)` for a note the caller already checked (no second verification; it checks only the
+  note's algorithm, else `snp01.MixedAlgorithms`), `has`, `len`, `workers()`. `contributions()` is built on it, as
+  go-sharenote's `Contributions.AddNote` and sharenotejs's `Contributions.addNote` (R5-D-13).
+- `snp06.StatusTooLarge`, raised by `Status.rumors` for a note that fits no part.
+- `vectors_cli`: `snp06.json` `status_merge` (`Status.merge`) and `status_split` (`Status.rumors`, each part's
+  `from`) outcomes (R5-D-11).
+
+### Changed
+
+- `snp07.check_template` check 3 drops a template whose outputs sum past 2^64 − 1, and every template under a
+  `fee_ppm` above 1000000 (before: mined, and a `ValueError`); a `fee_ppm` that is not a non-negative integer still
+  raises `ValueError`. go-sharenote already dropped both (R5-D-12).
+- Vectors synced from snps `r5-spec` (`snp06.json` `status_merge`, `status_split`; `snp07.json` the two check-3
+  bounds).
+
 ## [6.5.0] - 2026-11-15
 
 Follows snps R4, the spec track (`r4-spec`: SNP-06 statuses may list only the later notes, `from`; SNP-07 client
