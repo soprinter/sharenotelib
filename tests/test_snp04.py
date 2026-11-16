@@ -257,3 +257,27 @@ def test_r3_a_03_offer_relays():
     with pytest.raises(InvalidOffer) as e:
         dataclasses.replace(o, relays=o.relays + ("wss://r8.example",))
     assert e.value.rule is Rule.MAX_RELAYS
+
+
+def test_r5_d_13_add_note():
+    """R5-D-13: add_note counts a note answer already checked, without verifying it again, to the same contributions
+    as add; a note counted already is not counted again, and one in another algorithm is refused, nothing counted."""
+    via_add, via_note = snp04.Contributions(OFFER), snp04.Contributions(OFFER)
+    for n in V["notes"]:
+        raw = bytes.fromhex(n["record"])
+        assert via_add.add(raw)
+        a = snp04.answer(OFFER, raw)
+        assert a.ok and via_note.add_note(a.note)
+    dup = snp04.answer(OFFER, bytes.fromhex(V["duplicate"]["record"]))
+    assert dup.ok and not via_note.add_note(dup.note)
+    assert len(via_note) == len(V["notes"]) and all(via_note.has(k) for c in via_note.workers().values() for k in c.tally.keys)
+    got = {i: (c.weight, c.min_h, c.tally.count) for i, c in via_note.workers().items()}
+    assert got == {i: (c.weight, c.min_h, c.tally.count) for i, c in via_add.workers().items()}
+    assert got == {i: (c.weight, c.min_h, c.tally.count)
+                   for i, c in snp04.contributions(OFFER, [bytes.fromhex(n["record"]) for n in V["notes"]]).items()}
+    other = snp01.verify(bytes.fromhex(V["not_answering"][1]["record"]))
+    assert other.ok and other.note.record.algorithm != OFFER.algorithm
+    c = snp04.Contributions(OFFER)
+    with pytest.raises(snp01.MixedAlgorithms):
+        c.add_note(other.note)
+    assert len(c) == 0 and not c.workers() and not c.add(bytes.fromhex(V["not_answering"][1]["record"]))

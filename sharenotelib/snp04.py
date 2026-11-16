@@ -3,7 +3,7 @@
 * :class:`Offer` — build (``to_event``) and validate (``from_event``, raising :class:`InvalidOffer` with the
   :class:`Rule` broken).
 * :func:`answer` — whether a note answers an offer, naming the first :class:`AnswerCheck` that fails.
-* :func:`contributions` / :func:`reward_split` — each identity's weight over the notes that answer, each proof once,
+* :class:`Contributions` / :func:`contributions` / :func:`reward_split` — each identity's weight over the notes that answer, each proof once,
   and the reward split by SNP-01 §Splitting a reward.
 """
 from __future__ import annotations
@@ -31,6 +31,7 @@ __all__ = [
     "Answer",
     "answer",
     "Contribution",
+    "Contributions",
     "contributions",
     "reward_split",
     "counts_for_reward",
@@ -354,17 +355,54 @@ def contributions(
     event whose id is its binding.
     """
     by_id = {e.id: e for e in events}
-    out: dict[str, Contribution] = {}
+    c = Contributions(offer, registry)
     for n in notes:
         o = _outcome(n, registry)
-        ev = by_id.get(o.record.binding.hex()) if (offer.via and o.record is not None) else None
-        a = answer(offer, o, ev, registry)
-        if not a.ok:
-            continue
-        ident = a.note.identity.hex()
-        c = out.setdefault(ident, Contribution(ident, Tally(offer.algorithm)))
-        c.tally.add(a.note)
-    return out
+        c.add(o, by_id.get(o.record.binding.hex()) if (offer.via and o.record is not None) else None)
+    return c.workers()
+
+
+class Contributions:
+    """A running count of the notes that answer one offer (SNP-04 §Contributions), grouped by identity (hex), each
+    (``algorithm``, ``H``) once. It does not know when the issuer first saw a note: for the reward, add only notes for
+    which :func:`counts_for_reward` holds."""
+
+    def __init__(self, offer: Offer, registry: Registry = snp02.REGISTRY):
+        self.offer, self.registry = offer, registry
+        self._by: dict[str, Contribution] = {}
+        self._seen: set[snp01.NoteKey] = set()
+
+    def add(self, note: Verifiable, event: Optional[Event] = None) -> bool:
+        """Check that ``note`` answers the offer (:func:`answer`; ``event`` for ``via``) and count it: whether it was
+        counted now (False when it does not answer or was counted already)."""
+        a = answer(self.offer, note, event, self.registry)
+        return a.ok and self.add_note(a.note)
+
+    def add_note(self, note: Note) -> bool:
+        """Count a note the caller has already checked answers the offer — the ``note`` of an ``ok`` :func:`answer`
+        — without verifying it again: False when it was counted already. The caller guarantees that verification;
+        ``add_note`` checks only that the note is in the offer's algorithm (else :class:`snp01.MixedAlgorithms`,
+        nothing counted)."""
+        if note.record.algorithm != self.offer.algorithm:
+            raise snp01.MixedAlgorithms(f"{note.record.algorithm} cannot be added to a {self.offer.algorithm} sum")
+        if note.key in self._seen:
+            return False
+        ident = note.identity.hex()
+        c = self._by.setdefault(ident, Contribution(ident, Tally(self.offer.algorithm)))
+        c.tally.add(note)
+        self._seen.add(note.key)
+        return True
+
+    def has(self, key: snp01.NoteKey) -> bool:
+        """Whether the note with this (algorithm, H) is counted."""
+        return key in self._seen
+
+    def __len__(self) -> int:
+        return len(self._seen)
+
+    def workers(self) -> dict[str, Contribution]:
+        """The contributions by identity (hex), in the order each identity was first counted."""
+        return dict(self._by)
 
 
 def reward_split(offer: Offer, counted: Mapping[str, Contribution]) -> dict[str, int]:
