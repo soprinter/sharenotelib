@@ -57,6 +57,7 @@ __all__ = [
     "Status",
     "InvalidStatus",
     "StatusMergeError",
+    "StatusTooLarge",
     "Message",
     "Action",
     "Decision",
@@ -461,6 +462,10 @@ class StatusMergeError(SharenoteError):
     between them."""
 
 
+class StatusTooLarge(SharenoteError):
+    """One note alone does not fit the size limit (:meth:`Status.rumors`): no status can carry it."""
+
+
 @dataclass(frozen=True)
 class Status:
     """A status (``kind:1731``): the state of order ``order``, its reason when failed, and the order's notes from index
@@ -516,7 +521,7 @@ class Status:
     def rumors(self, max_bytes: Optional[int] = None) -> list[Event]:
         """The status as rumors: one when its JSON fits ``max_bytes`` (None: no limit), else parts with the same
         ``e`` and ``state``, the notes in order across them, each with ``["part", i, n]`` and the ``from`` of its own
-        first note."""
+        first note. Raises :class:`StatusTooLarge` when one note alone does not fit."""
         def size(s: "Status") -> int:
             return len(s.rumor().to_json().encode())
 
@@ -530,7 +535,7 @@ class Status:
         for note in self.notes:
             if size(replace(self, notes=tuple(cur + [note]), from_=start, part=(n, n))) > max_bytes:
                 if not cur:
-                    raise SharenoteError(f"one note does not fit {max_bytes} bytes")
+                    raise StatusTooLarge(f"one note does not fit {max_bytes} bytes")
                 groups.append(cur)
                 start += len(cur)
                 cur = [note]

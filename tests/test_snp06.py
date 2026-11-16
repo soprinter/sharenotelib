@@ -613,3 +613,28 @@ def test_r4_b_04_merge():
                 Status(P, NOW, "o", State.QUEUED, from_=5)):
         with pytest.raises(snp06.StatusMergeError):
             a.merge(bad)
+
+
+@pytest.mark.parametrize("c", V["status_merge"], ids=lambda c: c["case"])
+def test_r5_d_11_status_merge(c):
+    """R5-D-11: the replacement rule (Status.merge) as the vectors state it."""
+    a, b = Status.from_rumor(rumor(c["earlier"])), Status.from_rumor(rumor(c["later"]))
+    if c["expect"] is None:
+        with pytest.raises(snp06.StatusMergeError):
+            a.merge(b)
+        return
+    m = a.merge(b)
+    assert m.part is None
+    assert {"state": m.state.value, "reason": m.reason.value if m.reason else None, "from": m.from_, "notes": list(m.notes)} == c["expect"]
+
+
+@pytest.mark.parametrize("c", V["status_split"], ids=lambda c: c["case"])
+def test_r5_d_11_status_split(c):
+    """R5-D-11: the split (Status.rumors), each part's from that of its own first note, as the vectors state it."""
+    s = Status.from_rumor(rumor(c["rumor"]))
+    if c["expect"] is None:
+        with pytest.raises(snp06.StatusTooLarge):
+            s.rumors(c["max_bytes"])
+        return
+    parts = [Status.from_rumor(r) for r in s.rumors(c["max_bytes"])]
+    assert [{"from": p.from_, "part": list(p.part) if p.part else None, "notes": len(p.notes)} for p in parts] == c["expect"]

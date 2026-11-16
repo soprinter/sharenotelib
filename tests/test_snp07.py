@@ -461,3 +461,20 @@ def test_r3_a_16_share_targets_and_headers():
     sub = job30.submission(hdr)
     b = snp07.check_submission(T, sub.note)
     assert not b.share and b.note() is None
+
+
+def test_r5_d_12_output_sum_and_fee_bound():
+    """R5-D-12: check 3 drops a template whose outputs sum past 2^64 - 1, and every template under a fee above
+    10^6 ppm, as go-sharenote and sharenotejs do; a fee that is no non-negative integer is a caller error."""
+    c = next(d for d in V["dropped"] if d["case"] == "outputs summing past 2^64 - 1, all to the client")
+    with pytest.raises(TemplateRejected, match="2\\^64"):
+        snp07.check_template(template(c["template"]), ACCEPTED, FEE, PAYOUT, TIP)
+    over = [v for v in V["versions"] if v["fee_ppm"] > 1_000_000]
+    assert len(over) == 2
+    for v in over:
+        with pytest.raises(TemplateRejected, match="1000000") as e:
+            snp07.check_template(template(v["template"]), v["accepted"], v["fee_ppm"], PAYOUT, TIP)
+        assert e.value.check == 3
+    for bad in (-1, 0.5, True):
+        with pytest.raises(ValueError):
+            snp07.check_template(T, ACCEPTED, bad, PAYOUT, TIP)

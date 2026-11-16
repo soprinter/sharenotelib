@@ -360,7 +360,9 @@ def check_template(t: Template, accepted: str, fee_ppm: int, payout_script: byte
 
     Check 1 refuses ``bits`` that encode no target (:func:`snp02.bits_to_target` gives 0). The NSP's output is the at
     most one other non-zero output (not paying ``payout_script``; no NSP script is needed); it may be worth at most
-    ``fee_ppm`` of the sum of all outputs (value · 10^6 ≤ total · fee).
+    ``fee_ppm`` of the sum of all outputs (value · 10^6 ≤ total · fee). The outputs' values sum to at most 2^64 − 1,
+    and a ``fee_ppm`` above 1000000 drops every template (check 3); a ``fee_ppm`` that is not a non-negative integer
+    raises ``ValueError``.
     """
     # 1. it is well-formed: field sizes, bits with a target, the assembled coinbase parses, commitment and extra-nonce
     # in the first script
@@ -392,9 +394,13 @@ def check_template(t: Template, accepted: str, fee_ppm: int, payout_script: byte
     # 3. the outputs
     if t.announcement != accepted:
         raise TemplateRejected(TemplateCheck.OUTPUTS, "the template names an announcement version not accepted for the stream")
-    if not 0 <= fee_ppm <= 1_000_000:
-        raise ValueError("fee_ppm is 0..1000000 parts per million")
+    if isinstance(fee_ppm, bool) or not isinstance(fee_ppm, int) or fee_ppm < 0:
+        raise ValueError("fee_ppm is a non-negative integer, parts per million")
+    if fee_ppm > 1_000_000:
+        raise TemplateRejected(TemplateCheck.OUTPUTS, "the accepted fee is above 1000000 parts per million")
     total = cb.total_value
+    if total > 2**64 - 1:
+        raise TemplateRejected(TemplateCheck.OUTPUTS, "the output values sum past 2^64 - 1")
     nsp = [o for o in cb.outputs if o.value and o.script != payout_script]
     if len(nsp) > 1:
         raise TemplateRejected(TemplateCheck.OUTPUTS, "pays more than the client and one NSP output")

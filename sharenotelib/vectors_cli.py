@@ -418,6 +418,8 @@ def snp06_file(v: Mapping[str, Any]) -> Obj:
         res = _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), qo, t, c["now"], c["margin"], c["network"], c["paid_before"]))
         quotes.append({"case": c["case"], **res})
     statuses = [{"case": c["case"], "valid": _status_valid(c["rumor"])} for c in v["statuses"]]
+    merges = [{"case": c["case"], "merged": _merged(c["earlier"], c["later"])} for c in v.get("status_merge", [])]
+    splits = [{"case": c["case"], "parts": _parts(c["rumor"], c["max_bytes"])} for c in v.get("status_split", [])]
     cs = v["customer_script"]
     received: set = set()
     customers = {name: snp06.Customer(snp06.Order.from_rumor(_rumor(r)), main, received, cs["network"], cs["margin"])
@@ -437,7 +439,30 @@ def snp06_file(v: Mapping[str, Any]) -> Obj:
     invoices = [{"case": c["case"], "expiry": snp05.invoice_expiry(c["invoice"]), "ok": snp06.invoice_within(c["invoice"], c["now"] + c["quote_ttl"])}
                 for c in v.get("provider_invoices", [])]
     return {"order": order, "decisions": decisions, "provider_script": p_steps, "provider_invoices": invoices, "quotes": quotes,
-            "statuses": statuses, "customer_script": c_steps, "delivered": delivered, "rejected": rejected}
+            "statuses": statuses, "status_merge": merges, "status_split": splits, "customer_script": c_steps, "delivered": delivered, "rejected": rejected}
+
+
+def _merged(a: Mapping[str, Any], b: Mapping[str, Any]) -> Optional[Obj]:
+    """The status replacing a by b (SNP-06 §Statuses): state, reason, from and notes; None when they do not merge."""
+    try:
+        m = snp06.Status.from_rumor(_rumor(a)).merge(snp06.Status.from_rumor(_rumor(b)))
+    except snp06.StatusMergeError:
+        return None
+    return {"state": m.state.value, "reason": m.reason.value if m.reason else None, "from": m.from_, "notes": list(m.notes)}
+
+
+def _parts(r: Mapping[str, Any], max_bytes: Optional[int]) -> Optional[list]:
+    """The rumors a status is sent as under max_bytes (None: no limit): per part its from, part and number of notes;
+    None when one note alone does not fit."""
+    try:
+        rs = snp06.Status.from_rumor(_rumor(r)).rumors(max_bytes)
+    except snp06.StatusTooLarge:
+        return None
+    out = []
+    for x in rs:
+        p = snp06.Status.from_rumor(x)
+        out.append({"from": p.from_, "part": list(p.part) if p.part else None, "notes": len(p.notes)})
+    return out
 
 
 def _status_valid(r: Mapping[str, Any]) -> bool:
