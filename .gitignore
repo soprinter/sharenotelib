@@ -17,4 +17,4 @@ coverage/
 .hypothesis/
 
 # git worktrees for parallel work (Claude Code convention)
-/.claude/worktrees/
+.claude/
