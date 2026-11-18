@@ -8,8 +8,8 @@ module     SNP                             contents
 snp01      Proof of Energy                 SN4U record, verdicts, Z-bit arithmetic, ``kind:1723``, split
 snp02      Z-Chain                         ``-aux`` algorithms, z-chain hash, slot, proof, merged notes
 snp03      Announcement                    provider, NSP and pay announcements
-snp04      Work Offer                      offers, answering checks, contributions
-snp05      Payout Receipts                 receipts with ``n`` tags, audit, destination requests
+snp04      Work Offer                      offers, pricing, guests, answering checks, contributions
+snp05      Payout Receipts                 pot receipts and per_note parts, audits, zaps, settles
 snp06      Mining Providers                order/quote/status rumors, order book, customer, delivery checks
 snp07      Node Service Providers          templates, jobs, client checks (gRPC stubs optional)
 snp08      Ask                             ask/status/report rumors, the rig state machine

@@ -52,8 +52,13 @@ __all__ = [
     "QuoteReason",
     "QuoteRejected",
     "cap_msat",
-    "invoice_within",
     "check_quote",
+    "PayTo",
+    "NoPayTo",
+    "where_to_pay",
+    "order_zap",
+    "PaymentOutcome",
+    "HeldPayment",
     "Status",
     "InvalidStatus",
     "StatusMergeError",
@@ -63,7 +68,8 @@ __all__ = [
     "Decision",
     "decide",
     "Entry",
-    "InvoiceError",
+    "PriceError",
+    "AskRefused",
     "ProviderStore",
     "MemoryProviderStore",
     "Provider",
@@ -198,7 +204,7 @@ class Terms:
 
     def cap(self, order: "Order") -> Optional[tuple[int, str]]:
         """The order's cost cap and its unit, or None when its algorithm is not priced (the price is then whatever
-        the provider's invoice asks)."""
+        what the provider may ask)."""
         p = self.prices.get(order.g)
         return None if p is None else (cost(p.amount, order.count, order.z, p.zbit), p.unit)
 
@@ -355,29 +361,31 @@ class InvalidQuote(SharenoteError):
 
 @dataclass(frozen=True)
 class Quote:
-    """A quote (``kind:1725``): the provider's one quote for the order ``order`` (its id), a BOLT11 invoice and the
-    quote's expiration."""
+    """A quote (``kind:1725``): the provider's one quote for the order ``order`` (its id) — its price in
+    millisatoshis (positive, unbounded) and the quote's expiration. It carries no invoice: the customer pays it by zap
+    (SNP-05 §Zaps, :func:`order_zap`)."""
 
     provider: str
     created_at: int
     order: str
-    invoice: str
+    amount_msat: int
     expiration: int
 
     def tags(self) -> list[list[str]]:
-        return [["e", self.order], ["invoice", self.invoice], ["expiration", str(self.expiration)]]
+        return [["e", self.order], ["amount", str(self.amount_msat)], ["expiration", str(self.expiration)]]
 
     def rumor(self) -> Event:
         return giftwrap.rumor(self.provider, QUOTE_KIND, self.tags(), "", self.created_at)
 
     @classmethod
     def from_rumor(cls, r: Event) -> "Quote":
-        """Read a quote rumor: exactly one ``e`` (64 lowercase hex), one non-empty ``invoice`` and one valid
-        ``expiration``. Raises :class:`InvalidQuote`."""
-        e, inv, exp = _one(r, "e"), _one(r, "invoice"), expiration(r)
-        if r.kind != QUOTE_KIND or e is None or not is_hex64(e) or not inv or exp is None:
-            raise InvalidQuote("a quote has one e, one invoice and one valid expiration")
-        return cls(r.pubkey, r.created_at, e, inv, exp)
+        """Read a quote rumor: exactly one ``e`` (64 lowercase hex), one ``amount`` (a positive decimal of msat
+        without leading zeros, unbounded) and one valid ``expiration``. Raises :class:`InvalidQuote`."""
+        e, a, exp = _one(r, "e"), _one(r, "amount"), expiration(r)
+        if (r.kind != QUOTE_KIND or e is None or not is_hex64(e) or a is None or not snp03.is_decimal(a) or a == "0"
+                or exp is None):
+            raise InvalidQuote("a quote has one e, one positive amount in msat and one valid expiration")
+        return cls(r.pubkey, r.created_at, e, int(a), exp)
 
 
 class QuoteReason(str, Enum):
@@ -387,7 +395,6 @@ class QuoteReason(str, Enum):
     INVALID = "invalid"  # not a valid quote rumor
     PAID_BEFORE = "paid-before"  # a quote was paid for this order, or it is taken
     EXPIRING = "expiring"  # within the margin of, or past, its expiration
-    INVOICE = "invoice"  # no amount, another network, malformed, or expiring after the quote
     UNIT = "unit"  # priced in a unit other than sat or msat
     OVER_CAP = "over-cap"  # more than the announced cap
 
@@ -414,20 +421,12 @@ def cap_msat(terms: Terms, order: Order) -> Optional[int]:
     raise QuoteRejected(QuoteReason.UNIT)
 
 
-def invoice_within(invoice: str, expiration: int) -> bool:
-    """SNP-06 §Paying, step 1: the invoice is in BOLT11 form and its own expiry is at most ``expiration``, the
-    quote's."""
-    e = snp05.invoice_expiry(invoice)
-    return e is not None and e <= expiration
-
-
-def check_quote(r: Event, order: Order, terms: Terms, now: int, margin: int, network: str, paid_before: bool) -> Quote:
+def check_quote(r: Event, order: Order, terms: Terms, now: int, margin: int, paid_before: bool) -> Quote:
     """The customer's check of a quote rumor for its order before paying it (SNP-06 §Paying, step 2): from the
     order's provider and naming it; a valid quote; no quote paid for the order before (``paid_before``); not within
-    ``margin`` seconds of its expiration, nor past it; an invoice with an amount on ``network`` (a BOLT11 prefix:
-    ``lnbc``, ``lntb``, ``lntbs``, ``lnbcrt``), in BOLT11 form and expiring no later than the quote
-    (:func:`.snp05.invoice_expiry`); and, when ``terms`` — those of the announcement version the order names
-    — price its algorithm, a price in sat or msat and an amount of at most the cap. Returns the quote to pay; raises
+    ``margin`` seconds of its expiration, nor past it; and, when ``terms`` — those of the announcement version the
+    order names — price its algorithm, a price in sat or msat and an amount of at most the cap. Returns the quote to
+    pay by zap (:func:`order_zap`); raises
     :class:`QuoteRejected`, or first :class:`TermsVersionError` for terms of another version than the order names
     (:meth:`Terms.for_order`)."""
     terms.for_order(order)
@@ -441,13 +440,78 @@ def check_quote(r: Event, order: Order, terms: Terms, now: int, margin: int, net
         raise QuoteRejected(QuoteReason.PAID_BEFORE)
     if now + margin >= q.expiration:
         raise QuoteRejected(QuoteReason.EXPIRING)
-    msat = snp05.invoice_amount_msat(q.invoice, network[2:]) if network.startswith("ln") else None
-    if msat is None or not invoice_within(q.invoice, q.expiration):
-        raise QuoteRejected(QuoteReason.INVOICE)
     ceiling = cap_msat(terms, order)
-    if ceiling is not None and msat > ceiling:
+    if ceiling is not None and q.amount_msat > ceiling:
         raise QuoteRejected(QuoteReason.OVER_CAP)
     return q
+
+
+# ------------------------------------------------------------------------------------------------ paying
+
+
+@dataclass(frozen=True)
+class PayTo:
+    """Where a customer pays a provider's quote (SNP-06 §Paying, step 2): the Lightning ``address`` the provider's key
+    signed, the ``relays`` its zap receipts go to, the ``payee`` key the zap request names, and ``announcement``, the
+    event id of the announcement naming the address (the provider announcement version the order names, or the
+    provider's lightning pay announcement)."""
+
+    payee: str
+    address: str
+    relays: tuple[str, ...]
+    announcement: str
+
+
+class NoPayTo(SharenoteError):
+    """The provider names nowhere to pay it (neither a payment entry the customer knows nor a lightning pay
+    announcement): it can take only orders with nothing due."""
+
+
+def where_to_pay(ann: snp03.Provider, pay: Optional[snp03.Pay] = None) -> PayTo:
+    """Where to pay a quote for an order relying on announcement version ``ann`` (SNP-06 §Pricing, §Paying): the first
+    payment entry of ``ann`` whose case the customer knows (v1: zap), its receipts to that entry's relays; with none,
+    the first lightning destination of ``pay`` — the provider key's own ``kind:31726`` with ``d`` = lightning (any
+    other is ignored), its receipts to that announcement's relays. Raises :class:`NoPayTo`."""
+    pk = ann.meta.pubkey or ""
+    z = ann.zap()
+    if z is not None:
+        return PayTo(pk, z.address, tuple(z.relays), ann.meta.event_id or "")
+    if pay is not None and pay.meta.pubkey == pk and pay.d == snp03.LIGHTNING:
+        d = pay.lightning()
+        if d is not None:
+            return PayTo(pk, d.destination, tuple(pay.relays), pay.meta.event_id or "")
+    raise NoPayTo("the provider names nowhere to pay it")
+
+
+def order_zap(q: Quote, to: PayTo, payer_relays: Iterable[str], created_at: int) -> "snp05.ZapRequest":
+    """The zap request that pays quote ``q`` at ``to`` (SNP-06 §Paying, step 2): ``p`` the provider, the quote's
+    amount, relays the payee's then at most 8 of the payer's own, and exactly one ``["e", <order id>]``. Any key may
+    sign it. Raises :class:`snp05.ZapRelaysError` when the relays are out of bounds or none."""
+    relays = snp05.zap_relays(list(to.relays), list(payer_relays))
+    if not relays:
+        raise snp05.ZapRelaysError("zap request relays: none")
+    return snp05.ZapRequest(to.payee, q.amount_msat, tuple(relays), (("e", q.order),), created_at)
+
+
+class PaymentOutcome(str, Enum):
+    """What a received payment does to the provider's order book (:meth:`Provider.payment`)."""
+
+    NONE = "none"  # not a payment the provider counts: nothing changes
+    TAKEN = "taken"  # the quote is paid (settled at or before its expiration) and the order queued
+    LATE = "late"  # settled after the quote's expiration: held for refund, the order not taken
+    SECOND = "second"  # for an order already paid, ended or never quoted: held for refund
+    AMOUNT = "amount"  # an amount other than the quote's: held for refund
+    UNKNOWN = "unknown"  # naming an order the provider does not hold: the caller holds it for refund
+
+
+@dataclass(frozen=True)
+class HeldPayment:
+    """A payment kept for the operator to refund; ``zap_request`` is the event id of the zap request it paid."""
+
+    outcome: PaymentOutcome
+    amount_msat: int
+    settled_at: int
+    zap_request: str
 
 
 # ------------------------------------------------------------------------------------------------ statuses
@@ -610,15 +674,15 @@ class Action(str, Enum):
     DROP = "drop"  # no answer: another kind, no valid expiration, or received expired and not held
     REPEAT = "repeat"  # the order is held: answer with its latest message
     REFUSE = "refuse"  # answer a failed status with the reason
-    QUOTE = "quote"  # taken, a payment due: issue an invoice and answer with the quote
+    QUOTE = "quote"  # taken, a payment due: price it and answer with the quote
     TAKE = "take"  # taken, nothing due: answer queued
 
 
 @dataclass(frozen=True)
 class Decision:
     """:func:`decide`'s result. ``order`` is set for a refusal past check 1, a quote and a take; ``cap``, in
-    ``unit``, when the service prices the order's algorithm. :class:`Provider` sets ``quote_expiration`` on the
-    decision it hands its invoice issuer: the invoice must expire no later (SNP-06 §Paying, step 1)."""
+    ``unit``, when the service prices the order's algorithm. :class:`Provider` sets ``quote_expiration`` (now + its
+    quote TTL) on the decision it hands its pricer."""
 
     action: Action
     reason: Optional[Reason] = None
@@ -685,6 +749,10 @@ class Entry:
     paid: bool = False
     notes: list[str] = field(default_factory=list)
     ended: Optional[int] = None  # when it became done or failed (a refused order: when it was refused)
+    # Payments received for the order that do not take it — settled after its quote expired, a second one, or another
+    # amount — kept for the operator to refund, never silently (SNP-06 §Paying, step 5). An entry holding one is not
+    # forgotten until Provider.refunded.
+    held: list[HeldPayment] = field(default_factory=list)
 
     @property
     def open(self) -> bool:
@@ -692,7 +760,10 @@ class Entry:
 
     def forgettable(self, now: int) -> bool:
         """SNP-06 §Expiration: a refused order once its expiration or :data:`KEEP_REFUSED` after its refusal has come,
-        whichever first; a taken one once its expiration has come and it ended at least :data:`KEEP` ago."""
+        whichever first; a taken one once its expiration has come and it ended at least :data:`KEEP` ago. Never while
+        it holds a payment to refund."""
+        if self.held:
+            return False
         if not self.taken:
             return min(self.expiration, (self.ended or 0) + KEEP_REFUSED) <= now
         return self.expiration <= now and self.ended is not None and self.ended + KEEP <= now
@@ -731,11 +802,22 @@ class MemoryProviderStore:
         self._entries.pop(order_id, None)
 
 
-class InvoiceError(SharenoteError):
-    """Issuing a quote's invoice failed: the order is neither answered nor held (the customer's resend tries again)."""
+class PriceError(SharenoteError):
+    """Pricing a quote failed: the order is neither answered nor held (the customer's resend tries again)."""
 
     def __init__(self, cause: Exception):
-        super().__init__(f"issue an invoice: {cause}")
+        super().__init__(f"price the quote: {cause}")
+
+
+class AskRefused(SharenoteError):
+    """A price that is not a positive integer, or above the announced cap: no quote is sent and the order is not held
+    (SNP-06 §Pricing: a provider MUST NOT ask more)."""
+
+
+def _decision_cap_msat(d: Decision) -> Optional[int]:
+    if d.cap is None:
+        return None
+    return {"sat": d.cap * 1000, "msat": d.cap}.get(d.unit or "")
 
 
 class Provider:
@@ -744,8 +826,7 @@ class Provider:
     ``pubkey`` is the provider key (the author of its announcements, whose ``kind:10050`` inbox receives orders),
     ``services`` the terms of its live announcements by ``d``. ``max_open`` bounds the orders quoted or queued and not
     ended (None: no bound; one more is refused ``busy``), and a quote stays payable ``quote_ttl`` seconds (at least
-    1): the invoice the issuer returns must expire no later (its decision carries ``quote_expiration``), else
-    :class:`InvoiceError`. ``store`` (default :class:`MemoryProviderStore`) keeps the order book: a provider over a
+    1). ``store`` (default :class:`MemoryProviderStore`) keeps the order book: a provider over a
     store another one used resumes it.
 
     Every input returns the messages to send, each gift-wrapped to the order's customer. No input but
@@ -807,7 +888,8 @@ class Provider:
 
     def expired(self, now: int) -> list[str]:
         """The orders whose quote has expired unpaid at ``now``, in arrival order. Nothing ends them: look up each
-        one's payment (by its invoice's payment hash), then call :meth:`paid` with its settle time if one was found,
+        one's payment (in the wallet and among the zap receipts naming the order), then call :meth:`payment` with it if one
+        was found,
         else :meth:`unpaid` (SNP-06 §Paying, step 4). Until then each stays quoted, counts as open and is answered
         with its quote."""
         return [e.id for e in sorted(self._orders.values(), key=lambda e: e.arrival)
@@ -821,10 +903,10 @@ class Provider:
             return []
         return [self._end(e, State.FAILED, now, Reason.UNPAID)]
 
-    def receive(self, r: Event, now: int, issue: Callable[[Decision], str]) -> list[Message]:
+    def receive(self, r: Event, now: int, price: Callable[[Decision], int]) -> list[Message]:
         """A received order rumor (already unwrapped, its seal author checked) at ``now``. When a quote is due,
-        ``issue`` makes its invoice; if it raises, :class:`InvoiceError` is raised, nothing is sent and the order is
-        not held."""
+        ``price`` sets its amount in msat; if it raises, :class:`PriceError` is raised, and for a price that is not a
+        positive integer or is above the cap, :class:`AskRefused`: nothing is sent and the order is not held."""
         oid = _rumor_id(r)
         held = self._orders.get(oid)
         d = decide(r, now, self.pubkey, self.services, held is not None, self.open_orders, self.max_open)
@@ -849,18 +931,22 @@ class Provider:
             return [self._status(e, now)]
         qexp = now + self.quote_ttl
         try:
-            invoice = issue(replace(d, quote_expiration=qexp))
-            if not invoice_within(invoice, qexp):
-                raise SharenoteError("the invoice is not BOLT11 or expires after the quote")
+            amount = price(replace(d, quote_expiration=qexp))
         except Exception as x:
-            raise InvoiceError(x) from x
-        e.quote = Quote(self.pubkey, now, oid, invoice, qexp)
+            raise PriceError(x) from x
+        if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+            raise AskRefused("the price is not a positive integer of msat")
+        ceiling = _decision_cap_msat(d)
+        if ceiling is not None and amount > ceiling:
+            raise AskRefused("the price is above the announced cap")
+        e.quote = Quote(self.pubkey, now, oid, amount, qexp)
         self._arrivals += 1
         self._add(e)
         return [e.quote]
 
     def paid(self, order_id: str, settled_at: int, now: int) -> list[Message]:
-        """A payment matched, at ``now``, to the order's invoice (by its payment hash), settled at ``settled_at``: one
+        """A payment matched, at ``now``, to the order's quote (a received zap naming it, :meth:`payment`), settled at
+        ``settled_at``: one
         settled at or before the quote's expiration makes the order ``queued``, even when ``now`` is past it (a
         restart, a lookup in flight). A payment settled later, or for an order not quoted, already paid or ended,
         changes nothing (SNP-06 §Paying, step 3)."""
@@ -870,6 +956,47 @@ class Provider:
         e.paid, e.state = True, State.QUEUED
         self.store.save(e)
         return [self._status(e, now)]
+
+    def payment(self, zr: Event, s: "snp05.Settled", now: int) -> tuple[list[Message], PaymentOutcome]:
+        """Apply, at ``now``, a payment the provider's own wallet confirmed settled (``s``) for zap request ``zr``
+        (SNP-06 §Paying, steps 3 and 5): it counts only when :func:`snp05.received` holds and the request names one
+        order in exactly one ``e`` tag. A payment with the quote's amount settled at or before the quote's expiration
+        takes the order — even when matched after it — and queues it. One settled later, a second one, or one of
+        another amount is held on the order for refund (:attr:`Entry.held`), never silently kept; one naming an order
+        the provider does not hold is :attr:`PaymentOutcome.UNKNOWN` for the caller to hold. A zap receipt alone
+        credits nothing."""
+        try:
+            z = snp05.received(zr, s)
+        except SharenoteError:
+            return [], PaymentOutcome.NONE
+        es = [t for t in z.tags if len(t) >= 1 and t[0] == "e"]
+        order_id = es[-1][1] if es and len(es[-1]) >= 2 else ""
+        if len(es) != 1 or order_id == "":
+            return [], PaymentOutcome.NONE
+        e = self._orders.get(order_id)
+        if e is None:
+            return [], PaymentOutcome.UNKNOWN
+
+        def hold(o: PaymentOutcome) -> tuple[list[Message], PaymentOutcome]:
+            assert e is not None
+            e.held.append(HeldPayment(o, z.amount_msat, s.settled_at, zr.id))
+            self.store.save(e)
+            return [], o
+
+        if not self._quoted(e) or e.quote is None:
+            return hold(PaymentOutcome.SECOND)
+        if z.amount_msat != e.quote.amount_msat:
+            return hold(PaymentOutcome.AMOUNT)
+        if s.settled_at > e.quote.expiration:
+            return hold(PaymentOutcome.LATE)
+        return self.paid(order_id, s.settled_at, now), PaymentOutcome.TAKEN
+
+    def refunded(self, order_id: str) -> None:
+        """Clear the payments held on an order once its operator refunded them; the order may then be forgotten."""
+        e = self._orders.get(order_id)
+        if e is not None and e.held:
+            e.held = []
+            self.store.save(e)
 
     def start(self, order_id: str, now: int) -> list[Message]:
         """A queued order starts being mined: ``mining``."""
@@ -1106,8 +1233,8 @@ class Customer:
     notes by index and applying nothing of a status past them (a gap) — checking each listed note once
     (:class:`Delivery`) over ``received``, shared across orders.
 
-    ``terms`` are those of the announcement version the order names (else :class:`TermsVersionError`); quotes are paid on ``network`` (a BOLT11
-    prefix: ``lnbc``, ``lntb``, ``lntbs``, ``lnbcrt``) only when not within ``margin`` seconds of their expiration.
+    ``terms`` are those of the announcement version the order names (else :class:`TermsVersionError`); quotes are
+    paid (by zap, :func:`order_zap`) only when not within ``margin`` seconds of their expiration.
     ``store`` (default :class:`MemoryCustomerStore`) keeps the order's phase and checked notes: a customer over a
     store another one used resumes the order.
     """
@@ -1117,7 +1244,6 @@ class Customer:
         order: Order,
         terms: Terms,
         received: Optional[MutableSet[NoteKey]] = None,
-        network: str = "lnbc",
         margin: int = 60,
         registry: Registry = snp02.REGISTRY,
         store: Optional[CustomerStore] = None,
@@ -1127,7 +1253,6 @@ class Customer:
         terms.for_order(order)
         self.order = order
         self.terms = terms
-        self.network = network
         self.margin = margin
         self.store: CustomerStore = MemoryCustomerStore() if store is None else store
         held = self.store.phase(order.id)
@@ -1140,15 +1265,17 @@ class Customer:
         self.store.set_phase(self.order.id, phase, reason)
 
     def quote(self, r: Event, now: int) -> Quote:
-        """Check a quote rumor at ``now`` (:func:`check_quote`): returned, pay its invoice; the order is then
+        """Check a quote rumor at ``now`` (:func:`check_quote`): returned, pay it by zap (:func:`order_zap`); the
+        order is then
         ``quoted``. Only one quote is ever paid per order: once one is accepted, every later one, the same one resent
         included, is rejected ``paid-before``. Raises :class:`QuoteRejected`."""
-        q = check_quote(r, self.order, self.terms, now, self.margin, self.network, self.phase is not Phase.PLACED)
+        q = check_quote(r, self.order, self.terms, now, self.margin, self.phase is not Phase.PLACED)
         self._set(Phase.QUOTED)
         return q
 
     def paid(self) -> None:
-        """The wallet paid the accepted quote: the payment is not yet matched until a status arrives."""
+        """The customer's wallet paid the zap for the accepted quote: the payment is not yet matched until a status
+        arrives."""
         if self.phase is Phase.QUOTED:
             self._set(Phase.PAID)
 

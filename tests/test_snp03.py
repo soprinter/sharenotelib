@@ -16,6 +16,25 @@ def ev(k):
     return Event.from_dict(V[k])
 
 
+def legacy_nsp(e: Event) -> bool:
+    """An NSP announcement of the snps vector file written before SNP-03 terms became NspTerms protojson: its content
+    is not a JSON object. It is not valid now; withdrawal and expiration are read from its tags alone."""
+    return e.kind == snp03.NSP_KIND and not e.content.strip().startswith("{")
+
+
+def _legacy_nsp_parse(e: Event):
+    """Parse a legacy NSP: refused for its content (or its expiration); returns an object with is_expired."""
+    with pytest.raises(AnnouncementError, match="content is NspTerms|expiration"):
+        Nsp.from_event(e)
+    at = snp03.expiration(e)
+
+    class _Exp:
+        def is_expired(self, now):
+            return at is not None and now >= at
+
+    return _Exp()
+
+
 # ------------------------------------------------------------------------------------------------ vectors
 
 
@@ -30,10 +49,15 @@ def test_provider_vector():
 
 
 def test_nsp_vector():
-    n = Nsp.from_event(ev("nsp"))
-    assert n.chains == (GEN,) and n.algorithms == ("scrypt-aux",) and n.fee_ppm == 10000 and n.fee == 10000
-    assert n.address == V["addresses"]["nsp"]
-    assert n.to_event(SERVICE, NOW).id == V["nsp"]["id"]
+    # NspTerms content (snps 96d071e on): both groups usable by a v1 reader; a file of snps before that carries a
+    # legacy NSP announcement, not valid now.
+    if legacy_nsp(ev("nsp")):
+        with pytest.raises(AnnouncementError, match="content is NspTerms"):
+            Nsp.from_event(ev("nsp"))
+    else:
+        n = Nsp.from_event(ev("nsp"))
+        assert n.usable_groups() == ["scrypt-main", "other"] and n.address == V["addresses"]["nsp"]
+    assert snp03.address(ev("nsp")) == V["addresses"]["nsp"]
 
 
 @pytest.mark.parametrize("k", ["pay", "pay_lightning"])
@@ -91,6 +115,9 @@ def test_provider_url_vectors():
     assert V["provider_url"]
     for c in V["provider_url"]:
         e = Event.from_dict(c["announcement"])
+        if legacy_nsp(e):
+            _legacy_nsp_parse(e)
+            continue
         parse = Provider.from_event if e.kind == snp03.PROVIDER_KIND else Nsp.from_event
         try:
             parse(e)
@@ -104,6 +131,10 @@ def test_provider_url_vectors():
 def test_tag_edges(c):
     """SNP-03 tag rules at their edges: numbers, one g per algorithm, horizon, fee, min (R1-A-01, -02, -20)."""
     e = Event.from_dict(c["announcement"])
+    if legacy_nsp(e):
+        with pytest.raises(AnnouncementError, match="content is NspTerms"):
+            Nsp.from_event(e)
+        return
     parse = {snp03.PROVIDER_KIND: Provider.from_event, snp03.NSP_KIND: Nsp.from_event, snp03.PAY_KIND: Pay.from_event}[e.kind]
     try:
         parse(e)
@@ -166,32 +197,6 @@ def test_provider_builder_rules():
         Provider("main", (("sha256d", ZBit(1)),), 1).address
 
 
-NSP = [["d", "main"], ["c", GEN], ["g", "scrypt-aux"], ["url", "https://nsp.example"]]
-
-
-@pytest.mark.parametrize(
-    "tags, msg",
-    [
-        (NSP[:1] + NSP[2:], "at least 1 c"),
-        (NSP[:1] + [["c", GEN.upper()]] + NSP[2:], "genesis"),
-        (NSP[:2] + NSP[3:], "at least 1 g"),
-        (NSP[:2] + [["g", "sha256d"]] + NSP[3:], "SNP-02"),
-        (NSP[:3], "exactly one url"),
-        (NSP + [["fee", "1"], ["fee", "2"]], "at most one fee"),
-        (NSP + [["fee", "01"]], "fee is decimal"),
-        (NSP + [["fee", "1000001"]], "parts per million"),
-    ],
-)
-def test_nsp_rules(tags, msg):
-    with pytest.raises(AnnouncementError, match=msg):
-        Nsp.from_event(signed(SERVICE, 31725, tags))
-
-
-def test_nsp_without_fee():
-    n = Nsp.from_event(signed(SERVICE, 31725, NSP + [["c", "ab" * 32], ["g", "sha256d-aux"]]))
-    assert n.fee_ppm is None and n.fee == 0 and len(n.chains) == 2 and n.algorithms == ("scrypt-aux", "sha256d-aux")
-
-
 PAY = [["d", GEN], ["pay", "lightning", "alice@ln.example"]]
 
 
@@ -202,13 +207,12 @@ PAY = [["d", GEN], ["pay", "lightning", "alice@ln.example"]]
         ([["d", "bitcoin"]] + PAY[1:], "genesis id or lightning"),
         (PAY[:1], "at least 1 pay"),
         (PAY[:1] + [["pay", "lightning"]], "needs 2"),
-        (PAY[:1] + [["pay", "paypal", "x"]], "lightning or onchain"),
+        (PAY[:1] + [["pay", "", "x"]], "method is not empty"),
         (PAY[:1] + [["pay", "lightning", "nostr+walletconnect://abc?relay=wss://r&secret=1"]], "secret"),
-        (PAY[:1] + [["pay", "onchain", "nostr+walletconnect:abc"]], "secret"),
-        (PAY[:1] + [["pay", "onchain", "x?Secret=1"]], "secret"),
-        (PAY[:1] + [["pay", "lightning", "alice"]], "Lightning address or LNURL"),
-        (PAY[:1] + [["pay", "onchain", ""]], "address"),
-        ([["d", "lightning"], ["pay", "onchain", "bc1qxyz"]], "over lightning only"),
+        (PAY[:1] + [["pay", "lightning", "x?Secret=1"]], "secret"),
+        (PAY[:1] + [["pay", "onchain", "NOSTR+WalletConnect:abc"]], "secret"),  # a secret under any method
+        (PAY[:1] + [["pay", "paypal", "x?a=1&secret=2"]], "secret"),
+        (PAY[:1] + [["pay", "onchain", ""]], "destination is not empty"),
         (PAY + [["min", "1", "sat"], ["min", "2", "sat"]], "at most one min"),
         (PAY + [["min", "1"]], "min is a decimal"),
         (PAY + [["min", "1.5", "sat"]], "min is a decimal"),
@@ -228,16 +232,24 @@ def test_pay_content_is_a_description():
     assert Pay.from_event(signed(ALICE, 31726, PAY)).content == ""
 
 
-def test_nsp_fee_bounds():
-    assert Nsp.from_event(signed(SERVICE, 31725, NSP + [["fee", "1000000"]])).fee == 1_000_000
-    assert Nsp.from_event(signed(SERVICE, 31725, NSP + [["fee", "0"]])).fee_ppm == 0
+def test_pay_other_methods_skipped():
+    """G-4: a method other than lightning is kept and skipped, not refused; with no lightning destination the
+    announcement is valid and pays nothing."""
+    for tags in (PAY[:1] + [["pay", "paypal", "x"]], [["d", "lightning"], ["pay", "onchain", "bc1qxyz"]]):
+        p = Pay.from_event(signed(ALICE, 31726, tags))
+        assert p.lightning() is None
+    p = Pay.from_event(signed(ALICE, 31726, PAY[:1] + [["pay", "onchain", "a"], ["pay", "lightning", "x@y.example"]]))
+    assert p.lightning() == Destination("lightning", "x@y.example") and p.meta.event_id
 
 
-def test_lightning_destinations():
-    assert snp03.is_lightning_destination("alice@ln.example")
-    assert snp03.is_lightning_destination("LNURL1DP68GURN8GHJ7UM9WFMXJCM99E3K7MF0V9CXJ0M385EKVCENXC6R2C35XVUKXEFCV5MKVV34X5EKZD3EV56NYD3HXQURZEPEXEJXXEPNXSCRVWFNV9NXZCN9XQ6XYEFHVGCXXCMYXYMNSERXFQ5FNS")
-    for bad in ("alice", "nostr+walletconnect://x", "lnbc1...", "@ln.example", 5):
-        assert not snp03.is_lightning_destination(bad)
+def test_lightning_address():
+    assert snp03.is_lightning_address("alice@ln.example") and snp03.is_lightning_address("a.b+c_d-e@x.y.example")
+    for bad in ("alice", "Alice@ln.example", "alice@LN.example", "@ln.example", "a@example", "a@-x.example",
+                "a@x-.example", "a@x..example", "a@" + "x" * 64 + ".example", "a@b@c.example", "a@xn--bcher-kva.example\u200b",
+                "a@b.example ", 5, None, b"a@b.example", "\uff41@b.example", "a@\u0430.example", "a" * 311 + "@b.example"):
+        assert not snp03.is_lightning_address(bad), bad
+    assert snp03.is_lightning_address("a@xn--bcher-kva.example")
+    assert snp03.is_lightning_address("a" * 308 + "@b.example") and snp03.is_lightning_address("a" * 310 + "@b.example") and not snp03.is_lightning_address("a" * 310 + "@bb.example")
 
 
 def test_url_helpers():
@@ -328,7 +340,7 @@ def test_filters():
 
 # ------------------------------------------------------------------------------------------------ withdrawal, expiration
 
-_PARSE = {31724: Provider.from_event, 31725: Nsp.from_event, 31726: Pay.from_event}
+_PARSE = {31724: Provider.from_event, 31725: lambda e: _legacy_nsp_parse(e) if legacy_nsp(e) else Nsp.from_event(e), 31726: Pay.from_event}
 
 
 @pytest.mark.parametrize("c", V["withdrawal"], ids=lambda c: c["case"])
@@ -348,8 +360,9 @@ def test_expiration_edges(c):
         _PARSE[e.kind](e)
         snp03.expiration(e)
     else:
-        with pytest.raises(AnnouncementError, match="expiration"):
-            _PARSE[e.kind](e)
+        if not legacy_nsp(e):
+            with pytest.raises(AnnouncementError, match="expiration"):
+                _PARSE[e.kind](e)
         with pytest.raises(AnnouncementError):
             snp03.expiration(e)
 
@@ -392,9 +405,11 @@ def test_withdrawal_ignores():
 
 
 def test_expiration_round_trip():
-    n = Nsp.from_event(ev("nsp"))
+    from test_snp03_nsp import TERMS
+
+    n = Nsp.from_event(snp03.build_nsp(SERVICE, "main", TERMS, NOW))
     assert n.expiration is None and not n.is_expired(snp03.MAX_EXPIRATION)
-    e = Nsp(n.d, n.chains, n.algorithms, n.url, n.fee_ppm, expiration=NOW + 1000).to_event(SERVICE, NOW)
+    e = snp03.build_nsp(SERVICE, "main", TERMS, NOW, NOW + 1000)
     assert list(e.tags[-1]) == ["expiration", str(NOW + 1000)]
     back = Nsp.from_event(e)
     assert back.expiration == NOW + 1000 and not back.is_expired(NOW + 999) and back.is_expired(NOW + 1000)

@@ -8,13 +8,15 @@ tells whether a client still lists one against the deletions it holds.
 """
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Collection, Iterable, Optional, Sequence, TypeVar, Union
 from urllib.parse import urlsplit
 
-from . import secp256k1, snp02
+from . import secp256k1, snp02, types
+from . import snp03_terms as nt
 from .errors import SharenoteError
 from .nostr import Event, is_hex64, sign_event, verify_event
 from .snp01 import Registry, ZBit
@@ -33,9 +35,37 @@ __all__ = [
     "is_relay_url",
     "MAX_RELAYS",
     "check_relays",
-    "is_chain_id",
+    "is_genesis_id",
+    "is_lightning_address",
+    "is_domain",
+    "is_group_id",
+    "is_endpoint_url",
+    "MAX_FEE_PPM",
+    "MAX_GROUP_ID",
+    "MAX_LIGHTNING_ADDRESS",
+    "MODEL_FEE_ONLY",
+    "MODEL_HOURLY",
+    "PAYMENT_ZAP",
+    "ProviderPayment",
+    "NspGroup",
+    "NspPayment",
+    "nsp_tags",
+    "build_nsp",
+    "Reader",
+    "default_reader",
+    "Usable",
+    "UnusableError",
+    "endpoint_usable",
+    "newer",
+    "sort_versions",
+    "group_newest",
+    "group_holder",
+    "check_group_id",
+    "GroupIdTakenError",
+    "AskError",
+    "auto_accept",
+    "auto_acceptable",
     "is_decimal",
-    "is_lightning_destination",
     "is_secret_destination",
     "Price",
     "Provider",
@@ -69,7 +99,8 @@ MAX_EXPIRATION = 2**53 - 1
 MAX_NUMBER = 2**53 - 1  # SNP-03 §Common rules: a number counting seconds or items
 DEFAULT_HORIZON = 86400  # SNP-03 provider horizon absent
 LIGHTNING = "lightning"
-PAY_METHODS = ("lightning", "onchain")
+#: The zap case of a payment method (a provider's ``payment`` tag, an NSP's PaymentMethod).
+PAYMENT_ZAP = "zap"
 
 
 class AnnouncementError(SharenoteError):
@@ -79,8 +110,6 @@ class AnnouncementError(SharenoteError):
 # ------------------------------------------------------------------------------------------------ value rules
 
 _DECIMAL = re.compile(r"0|[1-9][0-9]*")
-_LN_ADDRESS = re.compile(r"[a-z0-9._+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+", re.IGNORECASE)
-_LNURL = re.compile(r"lnurl1[02-9ac-hj-np-z]+", re.IGNORECASE)
 
 
 def is_decimal(s: object) -> bool:
@@ -121,8 +150,9 @@ def check_relays(relays: Sequence[str]) -> None:
     _check(all(is_relay_url(r) for r in relays), "relay is a wss:// URL")
 
 
-def is_chain_id(s: object) -> bool:
-    """A chain genesis block id: 64 lowercase hex characters."""
+def is_genesis_id(s: object) -> bool:
+    """A chain named as a pay announcement names it: its genesis block id, 64 lowercase hex characters. An NSP
+    announcement names chains by registry ChainId instead (:mod:`sharenotelib.types`)."""
     return is_hex64(s)
 
 
@@ -130,11 +160,6 @@ def is_secret_destination(s: object) -> bool:
     """A destination that carries a secret: a wallet connection (``nostr+walletconnect:``) or anything holding a
     ``secret=`` parameter. It MUST NOT be announced."""
     return isinstance(s, str) and (s.lower().startswith("nostr+walletconnect:") or "secret=" in s.lower())
-
-
-def is_lightning_destination(s: object) -> bool:
-    """A Lightning address or an LNURL — which excludes secret-bearing strings such as wallet connections."""
-    return isinstance(s, str) and (_LN_ADDRESS.fullmatch(s) is not None or _LNURL.fullmatch(s) is not None)
 
 
 def _is_algorithm_id(s: object) -> bool:
@@ -243,11 +268,14 @@ class Provider:
     # How far ahead of its receipt an order's expiration may be, in seconds (SNP-03 `horizon`); None ⇒ absent, the
     # default 86400 (see effective_horizon).
     horizon: Optional[int] = None
+    # The `payment` tags in order of preference: where orders are paid (SNP-03 §Provider).
+    payment: tuple["ProviderPayment", ...] = ()
 
     def __post_init__(self) -> None:
         _check_expiration(self.expiration)
         object.__setattr__(self, "algorithms", tuple(tuple(a) for a in self.algorithms))
         object.__setattr__(self, "prices", tuple(self.prices))
+        object.__setattr__(self, "payment", tuple(self.payment))
         _check(len(self.algorithms) >= 1, "at least one g tag")
         for alg, zb in self.algorithms:
             _check(_is_algorithm_id(alg), f"g {alg!r} is not an algorithm id")
@@ -283,7 +311,13 @@ class Provider:
         if self.horizon is not None:
             t.append(["horizon", str(self.horizon)])
         t += [["price", str(p.amount), p.unit, p.algorithm, str(p.zbit)] for p in self.prices]
+        t += [p.tag() for p in self.payment]
         return _with_expiration(t, self.expiration)
+
+    def zap(self) -> Optional["ProviderPayment"]:
+        """The first payment entry whose case the payer knows (v1: zap): where an order is paid. None when there is
+        none: orders are then paid at the provider key's lightning pay announcement."""
+        return next((p for p in self.payment if p.known), None)
 
     def is_expired(self, now: int) -> bool:
         """Whether the announcement is expired at ``now``, Unix seconds."""
@@ -311,75 +345,681 @@ class Provider:
         for p in _values(ev, "price", 4):
             _check(is_decimal(p[0]), "price amount is a decimal integer")
             prices.append(Price(int(p[0]), p[1], p[2], _zbit(p[3], "price Z-bit")))
+        payment = tuple(ProviderPayment.from_tag(t) for t in ev.all("payment"))
         return cls(d, tuple(algs), int(mx), tuple(prices), ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev),
-                   int(hz[0]) if hz else None)
+                   int(hz[0]) if hz else None, payment)
 
     @property
     def address(self) -> str:
         return _address(PROVIDER_KIND, self.meta, self.d)
 
 
+@dataclass(frozen=True)
+class ProviderPayment:
+    """A provider's ``payment`` tag: the tag form of an NSP's PaymentMethod. ``case`` is its second element; v1 knows
+    ``zap``, with ``address`` a Lightning address and ``relays`` the wss:// relays its receipts go to (at most 8). A
+    tag of another case is kept with ``rest`` its remaining elements, and a payer skips it."""
+
+    case: str
+    address: str = ""
+    relays: tuple[str, ...] = ()
+    rest: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "relays", tuple(self.relays))
+        object.__setattr__(self, "rest", tuple(self.rest))
+        _check(isinstance(self.case, str) and self.case != "", "payment tags: a case")
+        if self.case == PAYMENT_ZAP:
+            _check(is_lightning_address(self.address), "payment tags: a zap to a Lightning address")
+            try:
+                check_relays(self.relays)
+            except AnnouncementError as e:
+                raise AnnouncementError(f"payment tags: {e}") from None
+
+    @property
+    def known(self) -> bool:
+        """Whether the case is one this reader knows (v1: zap)."""
+        return self.case == PAYMENT_ZAP
+
+    def tag(self) -> list[str]:
+        if self.known:
+            return ["payment", self.case, self.address, *self.relays]
+        return ["payment", self.case, *self.rest]
+
+    @classmethod
+    def from_tag(cls, t: Sequence[str]) -> "ProviderPayment":
+        """Read a ``payment`` tag's values (without the name): ``zap``, a Lightning address and its relays, or a case
+        this reader does not know (kept, any elements)."""
+        _check(len(t) >= 1 and t[0] != "", "payment tags: a case")
+        if t[0] != PAYMENT_ZAP:
+            return cls(t[0], rest=tuple(t[1:]))
+        _check(len(t) >= 2, "payment tags: a zap to a Lightning address")
+        return cls(PAYMENT_ZAP, t[1], tuple(t[2:]))
+
+
 # ------------------------------------------------------------------------------------------------ NSP
+
+#: One million parts per million: the whole coinbase value.
+MAX_FEE_PPM = 1_000_000
+#: The longest group id, in bytes.
+MAX_GROUP_ID = 64
+#: The ``m`` tag values: the pricing cases of SNP-03 §NSP.
+MODEL_FEE_ONLY = "fee-only"
+MODEL_HOURLY = "hourly"
+#: The longest Lightning address accepted, in bytes.
+MAX_LIGHTNING_ADDRESS = 320
+
+_TOP_KEYS = ("groups", "payment", "info", "required_capabilities", "capabilities")
+
+
+def is_domain(s: object) -> bool:
+    """A lowercase DNS name of at least two dot-joined labels, each 1 to 63 bytes of letters, digits and inner
+    hyphens, the whole at most 253 bytes (internationalized names in their A-label form)."""
+    if not isinstance(s, str) or not 0 < len(s.encode("utf-8", "surrogatepass")) <= 253:
+        return False
+    labels = s.split(".")
+    if len(labels) < 2:
+        return False
+    for label in labels:
+        if not 0 < len(label) <= 63 or label[0] == "-" or label[-1] == "-":
+            return False
+        if any(not ("a" <= c <= "z" or "0" <= c <= "9" or c == "-") for c in label):
+            return False
+    return True
+
+
+def is_lightning_address(s: object) -> bool:
+    """A LUD-16 Lightning address ``<name>@<domain>``: name one or more of a-z 0-9 ``- _ . +``, domain
+    :func:`is_domain`, the whole at most 320 bytes."""
+    if not isinstance(s, str) or len(s.encode("utf-8", "surrogatepass")) > MAX_LIGHTNING_ADDRESS:
+        return False
+    name, sep, domain = s.partition("@")
+    if not sep or not name:
+        return False
+    if any(not ("a" <= c <= "z" or "0" <= c <= "9" or c in "-_.+") for c in name):
+        return False
+    return is_domain(domain)
+
+
+def is_group_id(s: object) -> bool:
+    """A group id: 1 to 64 bytes of ``[a-z0-9._-]``."""
+    return isinstance(s, str) and 0 < len(s) <= MAX_GROUP_ID and all("a" <= c <= "z" or "0" <= c <= "9" or c in "._-" for c in s)
+
+
+def is_endpoint_url(s: object) -> bool:
+    """An endpoint url: https, a host, no user info, path, query or fragment."""
+    if not is_https_url(s):
+        return False
+    assert isinstance(s, str)
+    try:
+        u = urlsplit(s)
+    except ValueError:
+        return False
+    return u.scheme == "https" and bool(u.netloc) and u.username is None and u.path == "" and "?" not in s and u.fragment == ""
+
+
+@dataclass(frozen=True)
+class NspGroup:
+    """One group of an NSP version as read: ``id`` as the content gives it ("" when absent or not a string),
+    ``proto`` the decoded group (None when it did not decode: ``err`` says why, and it is unusable), and the
+    ``unknowns`` inside it the reader lacks, by path relative to the group."""
+
+    id: str
+    proto: Optional[nt.Group]
+    unknowns: tuple[nt.Unknown, ...] = ()
+    err: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class NspPayment:
+    """One entry of an NSP's payment list as read; ``json`` the entry as canonical JSON (an entry of an unknown case
+    is identified by it)."""
+
+    proto: nt.PaymentMethod
+    unknowns: tuple[nt.Unknown, ...]
+    json: str
+
+    @property
+    def case(self) -> str:
+        """``zap``, or for a case the reader does not know, its JSON key."""
+        if self.proto.zap is not None:
+            return "zap"
+        return self.unknowns[0].path if self.unknowns else ""
+
+    @property
+    def known(self) -> bool:
+        """Whether the entry's case is one the reader knows (v1: zap)."""
+        return self.proto.zap is not None
+
+
+def _tag_sets(top: nt.Obj) -> tuple[list[str], list[str], list[str]]:
+    """The c, g and m values a content gives, each sorted and once."""
+    c: list[str] = []
+    g: list[str] = []
+    m: list[str] = []
+
+    def add(dst: list[str], v: object) -> None:
+        if isinstance(v, str) and v not in dst:
+            dst.append(v)
+
+    gs = top.get("groups")
+    for e in gs if isinstance(gs, list) else []:
+        if not isinstance(e, nt.Obj):
+            continue
+        add(c, e.get("parent"))
+        aux = e.get("aux")
+        if isinstance(aux, list):
+            for x in aux:
+                add(c, x)
+        add(g, e.get("algorithm"))
+        svc = e.get("service")
+        if isinstance(svc, nt.Obj):
+            if "fee_only" in svc.vals:
+                add(m, MODEL_FEE_ONLY)
+            if "hourly" in svc.vals:
+                add(m, MODEL_HOURLY)
+    key = lambda x: x.encode("utf-8", "surrogatepass")  # noqa: E731 - Go sorts strings by bytes
+    return sorted(c, key=key), sorted(g, key=key), sorted(m, key=key)
 
 
 @dataclass(frozen=True)
 class Nsp:
-    """An NSP announcement (``kind:31725``): serves block templates for chains (SNP-07)."""
+    """An NSP announcement (``kind:31725``, SNP-03 §NSP): one version of an NSP's terms, its content an
+    ``NspTerms`` in protojson read strictly by scope — an unknown inside ``NspTerms`` itself makes the version invalid;
+    one inside a group or a payment entry is kept (:attr:`NspGroup.unknowns`, :attr:`NspPayment.unknowns`) for
+    :func:`auto_accept` and never breaks the version. Parse with :meth:`from_event`; build with :func:`nsp_event`."""
 
+    id: str
+    pubkey: str
     d: str
-    chains: tuple[str, ...]
-    algorithms: tuple[str, ...]
-    url: str
-    fee_ppm: Optional[int] = None
-    content: str = ""
-    meta: _Meta = field(default_factory=_Meta, compare=False)
-    expiration: Optional[int] = None  # Unix seconds; None ⇒ never
-
-    def __post_init__(self) -> None:
-        _check_expiration(self.expiration)
-        object.__setattr__(self, "chains", tuple(self.chains))
-        object.__setattr__(self, "algorithms", tuple(self.algorithms))
-        _check(len(self.chains) >= 1, "at least one c tag")
-        _check(all(is_chain_id(c) for c in self.chains), "c is a chain genesis id (64 lowercase hex)")
-        _check(len(self.algorithms) >= 1, "at least one g tag")
-        _check(all(a in snp02.AUX_ALGORITHMS for a in self.algorithms), "g is an SNP-02 algorithm")
-        _check(is_https_url(self.url), "url is an https URL with no trailing slash")
-        if self.fee_ppm is not None:
-            _check(isinstance(self.fee_ppm, int) and 0 <= self.fee_ppm <= 1_000_000, "fee is 0..1000000 parts per million")
+    created_at: int
+    expiration: Optional[int]
+    chains: tuple[str, ...]  # the c tags, in tag order
+    algorithms: tuple[str, ...]  # the g tags
+    models: tuple[str, ...]  # the m tags
+    groups: tuple[NspGroup, ...]
+    payment: tuple[NspPayment, ...]
+    info: Optional[nt.Info]
+    required_capabilities: tuple[str, ...]
+    capabilities: tuple[str, ...]
+    content: str
 
     @property
-    def fee(self) -> int:
-        """The fee in parts per million; absent ⇒ 0."""
-        return self.fee_ppm or 0
-
-    def tags(self) -> list[list[str]]:
-        t = [["d", self.d]] + [["c", c] for c in self.chains] + [["g", a] for a in self.algorithms] + [["url", self.url]]
-        if self.fee_ppm is not None:
-            t.append(["fee", str(self.fee_ppm)])
-        return _with_expiration(t, self.expiration)
-
-    def is_expired(self, now: int) -> bool:
-        """Whether the announcement is expired at ``now``, Unix seconds."""
-        return _expired(self.expiration, now)
-
-    def to_event(self, sk: "int | bytes", created_at: int) -> Event:
-        return sign_event(sk, NSP_KIND, self.tags(), self.content, created_at)
-
-    @classmethod
-    def from_event(cls, ev: Event) -> "Nsp":
-        _signed(ev, NSP_KIND)
-        d = _one(ev, "d")[0]
-        chains = [c[0] for c in _values(ev, "c", 1, at_least=1)]
-        algs = [g[0] for g in _values(ev, "g", 1, at_least=1)]
-        url = _one(ev, "url")[0]
-        fee = _at_most_one(ev, "fee")
-        if fee is not None:
-            _check(len(fee) >= 1 and is_decimal(fee[0]), "fee is decimal without leading zeros")
-        return cls(d, tuple(chains), tuple(algs), url, int(fee[0]) if fee else None, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
+    def meta(self) -> _Meta:
+        return _Meta(self.pubkey, self.created_at, self.id)
 
     @property
     def address(self) -> str:
-        return _address(NSP_KIND, self.meta, self.d)
+        """``31725:<pubkey>:<d>``."""
+        return f"{NSP_KIND}:{self.pubkey}:{self.d}"
+
+    def is_expired(self, now: int) -> bool:
+        return _expired(self.expiration, now)
+
+    def group(self, id: str) -> Optional[NspGroup]:
+        """The group with ``id`` (the first, when repeated: then unusable), or None."""
+        return next((g for g in self.groups if g.id == id), None)
+
+    def group_ids(self) -> list[str]:
+        return [g.id for g in self.groups]
+
+    def terms(self) -> nt.NspTerms:
+        """The version's terms as one NspTerms: the decoded groups and payment entries (unknowns dropped, a malformed
+        group left out), info and the top-level lists."""
+        return nt.NspTerms(
+            tuple(g.proto for g in self.groups if g.proto is not None),
+            tuple(p.proto for p in self.payment),
+            self.info,
+            self.required_capabilities,
+            self.capabilities,
+        )
+
+    @classmethod
+    def from_event(cls, ev: Event) -> "Nsp":
+        """Validate a ``kind:31725`` event (SNP-03 §NSP): a valid signature, exactly one ``d``, at most one
+        expiration, content an NspTerms in protojson with no unknown at its top level and one or more groups, and c, g,
+        m tags each value once and equal, as sets, to the chains (parent and aux), algorithms and known pricing cases
+        of the content's groups (m values this reader does not know are not compared). A rule broken inside one group
+        does not fail the parse: that group is unusable (:meth:`usable`). Raises :class:`AnnouncementError`."""
+        _signed(ev, NSP_KIND)
+        d = _one(ev, "d")[0]
+        exp = expiration(ev)
+        try:
+            top = nt.parse_json(ev.content)
+        except nt.TermsError as e:
+            raise AnnouncementError(f"content is NspTerms in protojson: {e}") from None
+        _check(isinstance(top, nt.Obj), "content is NspTerms in protojson: not an object")
+        assert isinstance(top, nt.Obj)
+        for k in top.keys:
+            _check(k in _TOP_KEYS, f"content is NspTerms in protojson: unknown field {k!r} in NspTerms")
+        try:
+            lists = nt.Obj([(k, top.vals[k]) for k in ("required_capabilities", "capabilities") if k in top.vals])
+            t, _ = nt.strict_decode(lists, nt.NspTerms)
+            info = None
+            if top.get("info") is not None:
+                info, _ = nt.strict_decode(top.vals["info"], nt.Info)
+            payment: list[NspPayment] = []
+            pv = top.get("payment")
+            if pv is not None:
+                if not isinstance(pv, list):
+                    raise nt.TermsError("payment is not a list")
+                for entry in pv:
+                    pm, u = nt.strict_decode(entry, nt.PaymentMethod)
+                    payment.append(NspPayment(pm, tuple(u), nt.canonical_json(entry)))
+        except nt.TermsError as e:
+            raise AnnouncementError(f"content is NspTerms in protojson: {e}") from None
+        groups: list[NspGroup] = []
+        gv = top.get("groups")
+        if gv is not None:
+            _check(isinstance(gv, list), "content is NspTerms in protojson: groups is not a list")
+            for ge in gv:
+                gid = ge.get("id") if isinstance(ge, nt.Obj) else None
+                gid = gid if isinstance(gid, str) else ""
+                try:
+                    pg, u = nt.strict_decode(ge, nt.Group)
+                    groups.append(NspGroup(gid, pg, tuple(u)))
+                except nt.TermsError as err:
+                    groups.append(NspGroup(gid, None, (), str(err)))
+        _check(len(groups) > 0, "one or more groups")
+        tagged: dict[str, list[str]] = {"c": [], "g": [], "m": []}
+        for name, dst in tagged.items():
+            for v in ev.all(name):
+                _check(len(v) >= 1 and v[0] not in dst, "c, g and m tags are the sets the content gives")
+                dst.append(v[0])
+        c, g, m = _tag_sets(top)
+        known_models = [x for x in tagged["m"] if x in (MODEL_FEE_ONLY, MODEL_HOURLY)]
+        _check(
+            sorted(tagged["c"]) == sorted(c) and sorted(tagged["g"]) == sorted(g) and sorted(known_models) == sorted(m),
+            "c, g and m tags are the sets the content gives",
+        )
+        return cls(
+            ev.id or "", ev.pubkey, d, ev.created_at, exp, tuple(tagged["c"]), tuple(tagged["g"]), tuple(tagged["m"]),
+            tuple(groups), tuple(payment), info, t.required_capabilities, t.capabilities, ev.content,
+        )
+
+    # -- usable groups
+
+    def zap(self) -> Optional[nt.Zap]:
+        """The first payment entry whose case the reader knows (v1: zap) with a usable Lightning address and relays:
+        the method a client pays hourly access by. Entries of an unknown case are skipped."""
+        for p in self.payment:
+            z = p.proto.zap
+            if z is not None and is_lightning_address(z.lightning_address) and _relays_ok(z.relays):
+                return z
+        return None
+
+    def usable(self, id: str, reader: Optional["Reader"] = None) -> "Usable":
+        """The group with ``id`` as ``reader`` uses it (SNP-03 §Usable groups), or :class:`UnusableError` naming the
+        first rule that fails. Unset means unknown: an absent model, pricing or parent fee, or a case the reader does
+        not know, is never read as free or fee-less."""
+        r = reader or default_reader()
+
+        def bad(why: str) -> UnusableError:
+            return UnusableError(id, why)
+
+        found = [g for g in self.groups if g.id == id]
+        if not found:
+            raise bad(WHY_ABSENT)
+        if len(found) > 1:
+            raise bad(WHY_ID_REPEATED)
+        g = found[0]
+        if g.proto is None:
+            raise bad(WHY_MALFORMED)
+        if not is_group_id(id):
+            raise bad(WHY_ID)
+        pg = g.proto
+        for caps in (self.required_capabilities, pg.required_capabilities):
+            missing = r.first_unknown(caps)
+            if missing is not None:
+                raise bad(WHY_CAPABILITY + ": " + missing)
+        svc = pg.service
+        if svc is None:
+            raise bad(WHY_MODEL)
+        if not svc.pricing_set:
+            raise bad(WHY_PRICING)
+        parent = r.registry.lookup(pg.parent)
+        if parent is None or not parent.has_role(types.Role.PARENT):
+            raise bad(WHY_PARENT)
+        if pg.algorithm != parent.algorithm + "-aux" or pg.algorithm not in snp02.REGISTRY:
+            raise bad(WHY_ALGORITHM)
+        chains = [pg.parent, *pg.aux]
+        for i, a in enumerate(pg.aux):
+            if a == pg.parent or a in pg.aux[:i]:
+                raise bad(WHY_AUX)
+        fees: dict[str, nt.ChainFee] = {}
+        for f in svc.fees:
+            if f.chain in fees or f.chain not in chains:
+                raise bad(WHY_FEE_ENTRIES)
+            fees[f.chain] = f
+        if len(fees) != len(chains):
+            raise bad(WHY_FEE_ENTRIES)
+        if not fees[pg.parent].fee_set:
+            raise bad(WHY_PARENT_FEE)
+        aux: list[types.Chain] = []
+        for cid in chains:
+            f = fees[cid]
+            c = r.registry.lookup(cid)
+            if cid != pg.parent and (c is None or not c.has_role(types.Role.AUX) or c.network != parent.network or not f.fee_set):
+                continue  # an aux chain the reader cannot take is not offered; the group stays usable
+            assert c is not None
+            if f.ppm_fee is not None:
+                if not 1 <= f.ppm_fee.ppm <= MAX_FEE_PPM:
+                    raise bad(WHY_PPM)
+                try:
+                    c.check_payout_script(f.ppm_fee.script)
+                except SharenoteError as e:
+                    raise bad(WHY_FEE_SCRIPT + ": " + str(e)) from None
+            if cid != pg.parent:
+                aux.append(c)
+        price: Optional[types.Amount] = None
+        if svc.hourly is not None:
+            h = svc.hourly
+            pm = h.price or nt.Amount()
+            try:
+                price = types.parse_amount(pm.unit, pm.chain, pm.value)
+            except SharenoteError:
+                raise bad(WHY_PRICE) from None
+            if price.unit != types.Unit.LIGHTNING_MSAT or price.is_zero() or h.min_hours == 0:
+                raise bad(WHY_PRICE)
+            if self.zap() is None:
+                raise bad(WHY_PAYMENT)
+        endpoints = tuple(e for e in pg.endpoints if endpoint_usable(e, r))
+        if not endpoints:
+            raise bad(WHY_NO_ENDPOINT)
+        return Usable(pg, parent, tuple(aux), endpoints, price)
+
+    def is_usable(self, id: str, reader: Optional["Reader"] = None) -> bool:
+        try:
+            self.usable(id, reader)
+        except UnusableError:
+            return False
+        return True
+
+    def usable_groups(self, reader: Optional["Reader"] = None) -> list[str]:
+        """The ids of the version's groups ``reader`` uses, in order."""
+        out: list[str] = []
+        for g in self.groups:
+            if g.id not in out and self.is_usable(g.id, reader):
+                out.append(g.id)
+        return out
+
+
+def _relays_ok(relays: Sequence[str]) -> bool:
+    try:
+        check_relays(relays)
+    except AnnouncementError:
+        return False
+    return True
+
+
+def nsp_tags(d: str, content: str, expiration_at: Optional[int] = None) -> list[list[str]]:
+    """The tags of the ``kind:31725`` event of ``content`` (NspTerms JSON, which may carry what this reader does not
+    know) at ``d``: d, then c, g and m as the content gives them (each sorted, once), then the expiration when
+    given. Raises :class:`AnnouncementError` for content that is not a JSON object."""
+    try:
+        top = nt.parse_json(content)
+    except nt.TermsError as e:
+        raise AnnouncementError(f"content is NspTerms in protojson: {e}") from None
+    _check(isinstance(top, nt.Obj), "content is NspTerms in protojson: not an object")
+    assert isinstance(top, nt.Obj)
+    c, g, m = _tag_sets(top)
+    tags = [["d", d]] + [["c", x] for x in c] + [["g", x] for x in g] + [["m", x] for x in m]
+    return _with_expiration(tags, expiration_at)
+
+
+def build_nsp(
+    sk: "int | bytes", d: str, t: "nt.NspTerms | str", created_at: int, expiration_at: Optional[int] = None
+) -> Event:
+    """The signed ``kind:31725`` event of terms ``t`` (an :class:`nt.NspTerms`, written by :func:`nt.marshal`,
+    or content already in JSON), checked to parse."""
+    content = t if isinstance(t, str) else nt.marshal(t)
+    ev = sign_event(sk, NSP_KIND, nsp_tags(d, content, expiration_at), content, created_at)
+    Nsp.from_event(ev)
+    return ev
+
+
+# -- readers and usable groups
+
+
+@dataclass(frozen=True)
+class Reader:
+    """What a reader of NSP terms knows: its chain registry and the capabilities it understands. v1 defines none."""
+
+    registry: "types.Registry"
+    capabilities: tuple[str, ...] = ()
+
+    def first_unknown(self, caps: Iterable[str]) -> Optional[str]:
+        return next((c for c in caps if c not in self.capabilities), None)
+
+
+def default_reader() -> Reader:
+    """A v1 reader: the built-in registry, no capability."""
+    return Reader(types.default())
+
+
+class UnusableError(SharenoteError):
+    """A group a reader does not use (SNP-03 §Usable groups): ``group`` and the ``reason`` (a ``WHY_*`` value)."""
+
+    def __init__(self, group: str, reason: str) -> None:
+        super().__init__(f"group {group!r} unusable: {reason}")
+        self.group = group
+        self.reason = reason
+
+
+WHY_ABSENT = "no such group"
+WHY_MALFORMED = "malformed"
+WHY_ID = "id is not 1 to 64 bytes of [a-z0-9._-]"
+WHY_ID_REPEATED = "id repeated within the announcement"
+WHY_MODEL = "model unset"
+WHY_PRICING = "pricing unset"
+WHY_PARENT_FEE = "parent fee unset"
+WHY_FEE_ENTRIES = "a ChainFee missing, repeated or for a chain outside the group"
+WHY_PPM = "ppm outside 1 to 1000000"
+WHY_FEE_SCRIPT = "fee script not accepted"
+WHY_PARENT = "parent not in the registry"
+WHY_ALGORITHM = "algorithm is not the registry's for parent"
+WHY_AUX = "aux chain repeated or the parent"
+WHY_PAYMENT = "hourly without a known payment method that pays the price's unit"
+WHY_PRICE = "price is not a positive Lightning msat amount, or min_hours is 0"
+WHY_CAPABILITY = "a required capability is unknown"
+WHY_NO_ENDPOINT = "no usable endpoint"
+WHY_ANNOUNCEMENT_ID = "id taken by another address of the announcer"
+
+
+@dataclass(frozen=True)
+class Usable:
+    """A group as a reader uses it: the chains it is offered (the parent, then the aux chains in the registry with a
+    set fee, in the group's order), the endpoints it may try in the announcement's order, and the hourly price (None
+    for a fee-only group)."""
+
+    group: nt.Group
+    parent: "types.Chain"
+    aux: tuple["types.Chain", ...]
+    endpoints: tuple[nt.Endpoint, ...]
+    price: Optional["types.Amount"]
+
+
+def endpoint_usable(e: nt.Endpoint, reader: Optional[Reader] = None) -> bool:
+    """Whether a client may try ``e``: an https url with no path, a 32-byte receipt_pubkey, and every required
+    capability known to the reader. An endpoint that is not usable is skipped, never tried."""
+    r = reader or default_reader()
+    return (r.first_unknown(e.required_capabilities) is None and is_endpoint_url(e.url)
+            and isinstance(e.receipt_pubkey, bytes) and len(e.receipt_pubkey) == 32)
+
+
+# -- versions and group ids
+
+
+def newer(a: Nsp, b: Nsp) -> bool:
+    """Whether version ``a`` is newer than ``b`` (SNP-03 §Versions): the greater signed created_at, then on a tie the
+    lower event id. It never depends on when a reader saw either."""
+    if a.created_at != b.created_at:
+        return a.created_at > b.created_at
+    return a.id < b.id
+
+
+def sort_versions(vs: Iterable[Nsp]) -> list[Nsp]:
+    """``vs`` oldest first."""
+    return sorted(vs, key=lambda v: (v.created_at, _neg(v.id)))
+
+
+def group_newest(versions: Iterable[Nsp], id: str) -> Optional[Nsp]:
+    """The newest of ``versions`` that contains a group with ``id``: the group's newest version, usable or not."""
+    best: Optional[Nsp] = None
+    for v in versions:
+        if v.group(id) is not None and (best is None or newer(v, best)):
+            best = v
+    return best
+
+
+class GroupIdTakenError(SharenoteError):
+    """A version reusing a group id another address of its announcer holds (``group-id-taken``)."""
+
+
+def group_holder(versions: Iterable[Nsp], pubkey: str, id: str) -> Optional[str]:
+    """The address that holds group ``id`` among one announcer's NSP versions (every ``d``): the address of the
+    oldest version that contains it; None when none does."""
+    oldest: Optional[Nsp] = None
+    for v in versions:
+        if v.pubkey == pubkey and v.group(id) is not None and (oldest is None or newer(oldest, v)):
+            oldest = v
+    return None if oldest is None else oldest.address
+
+
+def check_group_id(v: Nsp, versions: Iterable[Nsp], id: str) -> None:
+    """Raise :class:`GroupIdTakenError` when group ``id`` of version ``v`` is held by another address of its author
+    among ``versions`` (:func:`group_holder`): ``v`` is then not valid for that group."""
+    holder = group_holder([*versions, v], v.pubkey, id)
+    if holder is not None and holder != v.address:
+        raise GroupIdTakenError(f"group id {id!r} is held by {holder} (group-id-taken)")
+
+
+# -- auto-accept
+
+
+class AskError(SharenoteError):
+    """Why a new version is not auto-acceptable for a client's group: the user is asked (SNP-03 §Auto-accept)."""
+
+    def __init__(self, group: str, reason: str) -> None:
+        super().__init__(f"new terms for group {group!r} need the user's acceptance: {reason}")
+        self.group = group
+        self.reason = reason
+
+
+ASK_REMOVED = "group removed"
+ASK_UNUSABLE = "group unusable in the new version"
+ASK_UNKNOWN = "an unknown in the compared scope"
+ASK_HIGHER_FEE = "a fee raised or added"
+ASK_PRICING = "pricing case changed"
+ASK_PRICE_UNIT = "price in another unit or chain"
+ASK_HIGHER_PRICE = "price or min_hours raised"
+ASK_CHANGED = "id, parent, algorithm or aux set changed"
+ASK_SCRIPT = "a fee script changed"
+ASK_ENDPOINTS = "endpoints changed (url, priority or required capabilities)"
+ASK_CAPABILITIES = "required capabilities changed"
+ASK_PAYMENT = "payment methods changed"
+ASK_OLD_UNUSABLE = "the accepted version's group is not usable"
+
+
+def _ppm_of(f: Optional[nt.ChainFee]) -> int:
+    """A fee's parts per million: no_fee is 0; an unset fee compares as more than the whole value, never as free."""
+    if f is not None and f.no_fee is not None:
+        return 0
+    if f is not None and f.ppm_fee is not None:
+        return f.ppm_fee.ppm
+    return MAX_FEE_PPM + 1
+
+
+def _endpoint_keys(g: nt.Group) -> set[str]:
+    return {json.dumps(e.url) + " " + str(e.priority) + " " + ",".join(sorted(set(e.required_capabilities))) for e in g.endpoints}
+
+
+def _payment_keys(n: Nsp) -> list[str]:
+    return sorted(("zap " + p.proto.zap.lightning_address) if p.proto.zap is not None else ("? " + p.json) for p in n.payment)
+
+
+def auto_accept(old: Nsp, new: Nsp, group: str, reader: Optional[Reader] = None) -> None:
+    """SNP-03 §Auto-accept for a client that accepted ``old`` for ``group``: returns when ``new`` applies without
+    asking, else raises :class:`AskError` with the first condition that fails. Only the client's own group and what
+    scopes over it are compared — the group's subtree (endpoints included), the payment list and the top-level
+    required_capabilities:
+
+    1. no unknown inside that scope, except one ``old`` carries at the same path with a JSON-equal value (a payment
+       entry: an entry of ``old`` JSON-equal to it); the group usable in ``new``;
+    2. each chain's ppm not raised (no_fee = 0), the pricing case the same, an hourly price of the same unit and chain
+       and a value and min_hours not raised;
+    3. id, parent, algorithm, aux set, each fee script, the endpoints as the set of (url, priority,
+       required_capabilities), the group's and the top-level required_capabilities unchanged;
+    4. the multiset of (payment case, lightning_address) unchanged.
+
+    Other groups, info, the label, endpoint weight and receipt_pubkey, offered capabilities and Zap.relays are never
+    compared."""
+
+    def ask(why: str) -> AskError:
+        return AskError(group, why)
+
+    og = old.group(group)
+    if og is None or og.proto is None:
+        raise ask(ASK_OLD_UNUSABLE)
+    ng = new.group(group)
+    if ng is None:
+        raise ask(ASK_REMOVED)
+    if ng.proto is not None and not all(u in og.unknowns for u in ng.unknowns):
+        raise ask(ASK_UNKNOWN)
+    for p in new.payment:
+        if p.unknowns and not any(q.json == p.json for q in old.payment):
+            raise ask(ASK_UNKNOWN)
+    if not new.is_usable(group, reader):
+        raise ask(ASK_UNUSABLE)
+    o, n = og.proto, ng.proto
+    assert n is not None
+    os_, ns = o.service, n.service
+    if os_ is None:
+        raise ask(ASK_OLD_UNUSABLE)
+    assert ns is not None
+    old_fee = {f.chain: f for f in os_.fees}
+    new_fee = {f.chain: f for f in ns.fees}
+    for chain, nf in new_fee.items():
+        if chain in old_fee and _ppm_of(nf) > _ppm_of(old_fee[chain]):
+            raise ask(ASK_HIGHER_FEE)
+    if (os_.fee_only is not None and ns.fee_only is None) or (os_.hourly is not None and ns.hourly is None):
+        raise ask(ASK_PRICING)
+    if os_.hourly is not None:
+        oh, nh = os_.hourly, ns.hourly
+        assert nh is not None
+        try:
+            opm, npm = oh.price or nt.Amount(), nh.price or nt.Amount()
+            op = types.parse_amount(opm.unit, opm.chain, opm.value)
+            np_ = types.parse_amount(npm.unit, npm.chain, npm.value)
+        except SharenoteError:
+            raise ask(ASK_OLD_UNUSABLE) from None
+        try:
+            c = np_.cmp(op)
+        except SharenoteError:
+            raise ask(ASK_PRICE_UNIT) from None
+        if c > 0 or nh.min_hours > oh.min_hours:
+            raise ask(ASK_HIGHER_PRICE)
+    if n.id != o.id or n.parent != o.parent or n.algorithm != o.algorithm or sorted(n.aux) != sorted(o.aux):
+        raise ask(ASK_CHANGED)
+    for chain, nf in new_fee.items():
+        of = old_fee.get(chain)
+        if nf.ppm_fee is not None and of is not None and of.ppm_fee is not None and nf.ppm_fee.script != of.ppm_fee.script:
+            raise ask(ASK_SCRIPT)
+    if _endpoint_keys(n) != _endpoint_keys(o):
+        raise ask(ASK_ENDPOINTS)
+    if set(n.required_capabilities) != set(o.required_capabilities) or set(new.required_capabilities) != set(old.required_capabilities):
+        raise ask(ASK_CAPABILITIES)
+    if _payment_keys(new) != _payment_keys(old):
+        raise ask(ASK_PAYMENT)
+
+
+def auto_acceptable(old: Nsp, new: Nsp, group: str, reader: Optional[Reader] = None) -> bool:
+    """Whether ``new`` applies to a client that accepted ``old`` for ``group`` without asking (:func:`auto_accept`)."""
+    try:
+        auto_accept(old, new, group, reader)
+    except AskError:
+        return False
+    return True
 
 
 # ------------------------------------------------------------------------------------------------ pay
@@ -387,18 +1027,18 @@ class Nsp:
 
 @dataclass(frozen=True)
 class Destination:
-    """``["pay", method, destination]``."""
+    """``["pay", method, destination]``. v1 has the ``lightning`` method (a Lightning address or LNURL, never a
+    destination carrying a secret such as a wallet connection); a tag of another method is kept and skipped by
+    payers."""
 
     method: str
     destination: str
 
     def __post_init__(self) -> None:
-        _check(self.method in PAY_METHODS, "pay method is lightning or onchain")
+        _check(isinstance(self.method, str) and self.method != "", "pay method is not empty")
+        _check(isinstance(self.destination, str) and self.destination != "", "pay destination is not empty")
+        # whatever the method: an announcement is public
         _check(not is_secret_destination(self.destination), "a destination carrying a secret must not be announced")
-        if self.method == "lightning":
-            _check(is_lightning_destination(self.destination), "a lightning destination is a Lightning address or LNURL")
-        else:
-            _check(isinstance(self.destination, str) and self.destination != "", "an onchain destination is an address")
 
 
 class Due(str, Enum):
@@ -428,10 +1068,8 @@ class Pay:
         _check_expiration(self.expiration)
         object.__setattr__(self, "destinations", tuple(self.destinations))
         object.__setattr__(self, "relays", tuple(self.relays))
-        _check(self.d == LIGHTNING or is_chain_id(self.d), "d is a chain genesis id or lightning")
+        _check(self.d == LIGHTNING or is_genesis_id(self.d), "d is a chain genesis id or lightning")
         _check(len(self.destinations) >= 1, "at least one pay tag")
-        if self.d == LIGHTNING:
-            _check(all(x.method == "lightning" for x in self.destinations), "a lightning announcement pays over lightning only")
         if self.min is not None:
             _check(isinstance(self.min[0], int) and self.min[0] >= 0 and bool(self.min[1]), "min is an amount and a unit")
         check_relays(self.relays)
@@ -439,6 +1077,11 @@ class Pay:
     @property
     def is_lightning(self) -> bool:
         return self.d == LIGHTNING
+
+    def lightning(self) -> Optional[Destination]:
+        """The first lightning destination: where a payer pays by this announcement; None when it has none (it pays
+        nothing)."""
+        return next((x for x in self.destinations if x.method == LIGHTNING), None)
 
     def due(self, amount: int, unit: str) -> "Due":
         """What a payer does with a payment of ``amount`` in ``unit`` (SNP-03 §Pay): ``min`` is compared only in the

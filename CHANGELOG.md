@@ -6,6 +6,37 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+Parity with go-sharenote P3.5 + P3.6a (plan-nspd P3.7 part A; go-sharenote p3/snp03-05 fd34608). **Breaking** (R-0:
+the v0 forms are replaced, not kept).
+
+### Added
+
+- `sharenotelib.types`: `sharenote.types.v1` — the ChainId grammar and registry (`default()`, `Registry`,
+  `check_group`), chains with address formats (`parse_address`, `address`, `check_payout_script`; base58check and
+  bech32 local), subsidy eras, block hash, and `Amount` (unit, chain, big-integer value; `parse_amount`).
+- `snp03`: NSP announcements whose content is `NspTerms` protojson (`snp03_terms`: messages, a strict decoder that
+  reads numbers, bytes and enums as Go's protojson does, unknowns kept by path per scope, duplicate keys refused);
+  `Nsp.usable` / `usable_groups` (`Reader`, `UnusableError`, unset = unknown), `endpoint_usable`, `newer`,
+  `group_newest`, `group_holder`, `check_group_id` (group-id-taken), `auto_accept` / `auto_acceptable`
+  (`AskError`); `build_nsp`, `nsp_tags`; provider `payment` tags (`ProviderPayment`, `Provider.zap`);
+  `Pay.lightning`; `is_lightning_address`, `is_domain`, `is_group_id`, `is_endpoint_url`.
+- `snp04`: pricing (pot, per_note: rate, cap, period), stratum tags, periods, `spend_cap`, `part_amounts`,
+  `ln_guest_pay`, usernames and options.
+- `snp05`: per_note parts and `audit_period`, the canonical zap request, `check_invoice`, `received`, `Settled`,
+  `plan_settles`, `check_payout`.
+- `snp06`: quotes in msat (`Quote.amount_msat`), `where_to_pay`, `order_zap`, `Provider.payment` (taken, or held for
+  refund: `Entry.held`, `HeldPayment`, `refunded`), `PriceError`, `AskRefused`.
+- `vectors_p3` and the CLI read go-sharenote's `vectors-p3` files (any file in that layout, by content).
+
+### Changed / removed
+
+- `snp03.Nsp` is the NspTerms version (the tag form with `url`/`fee` is gone); `is_chain_id` is `is_genesis_id`;
+  pay destinations of any method are kept (payers skip what they do not know), a secret is refused under any method;
+  `PAY_METHODS` and `is_lightning_destination` removed.
+- `snp05`: destination requests and BOLT11 parsing removed; `equivocates` takes parsed receipts.
+- `snp06`: no invoice anywhere — `check_quote` and `Customer` lose `network`, `Provider.receive` takes a pricer
+  returning msat; `invoice_within` and `InvoiceError` removed.
+
 ## [6.6.0] - 2026-11-16
 
 Follows snps R5, the spec track (`r5-spec`: SNP-07 client check 3 bounds the outputs' sum to 64 bits and the

@@ -6,7 +6,6 @@ import pytest
 
 from sharenotelib import nostr, snp02, snp07
 from sharenotelib.snp01 import ZBit
-from sharenotelib.snp03 import Nsp
 from sharenotelib.snp07 import ChainEvent, ChainEventType, Template, TemplateCheck, TemplateRejected
 
 from conftest import ALICE, NOW, pk, vector
@@ -136,8 +135,7 @@ def test_commitment_outside_first_script():
 
 def test_outputs_and_tip():
     assert check(T, accepted="ff" * 32) == TemplateCheck.OUTPUTS  # another version than the accepted one
-    no_fee = Nsp("main", (GEN,), ("sha256d-aux",), "https://nsp.example")
-    assert check(T, fee=no_fee.fee) == TemplateCheck.OUTPUTS  # absent fee: no NSP output allowed
+    assert check(T, fee=0) == TemplateCheck.OUTPUTS  # no fee: no NSP output allowed
     assert check(T, payout=b"\x51") == TemplateCheck.OUTPUTS  # two outputs not to the payout script
     assert check(T, tip=b"\x22" * 32) == TemplateCheck.TIP
 

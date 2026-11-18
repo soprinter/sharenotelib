@@ -1,70 +1,108 @@
-"""SNP-05 Payout Receipts: the ``kind:1727`` receipt with ``n`` tags, its audit, and asking for a destination.
+"""SNP-05 Payout Receipts: the issuer's ``kind:1727`` receipts of an offer, their audits, and the zaps that pay them.
 
-* :class:`Receipt` — :func:`build_receipt` from counted contributions, ``to_event``, ``from_event`` (raising
-  :class:`MalformedReceipt`; auditors ignore those).
-* :func:`cutoff` — when the issuer stopped counting: the offer's ``closes``, else the receipt's ``closed``, never
-  later than its ``created_at``.
-* :func:`audit` — every finding of SNP-05 §Auditing as a :class:`Finding`, with the omitted and late keys named
-  (a :class:`Found` note carries when it was shown on the offer's relays); :func:`equivocates` compares two receipts
-  for one offer.
-* :func:`destination_request`, :func:`invoice_answer`, :func:`may_pay_invoice` — §Asking for a destination, with the
-  BOLT11 exact-amount rule (:func:`invoice_amount_msat`).
+* :class:`Receipt` — a pot receipt (:func:`build_receipt`: the reward split, one ``pay`` per identity, one ``n`` per
+  counted note) or, for a per_note offer, one series of parts per period (:func:`build_part`: ``period``, ``part``,
+  ``final``, ``cap_applied``, amounts spending the cap in list order); ``to_event``; ``from_event`` raising
+  :class:`MalformedReceipt` (auditors ignore those).
+* :func:`cutoff` / :func:`latest_cutoff`; :func:`audit` (pot) and :func:`audit_period` (the parts of one period) —
+  every finding of SNP-05 §Auditing as a :class:`Finding`; :func:`equivocates` compares two receipts.
+* Zaps: every payment is a NIP-57 zap whose request has one canonical serialization
+  (:func:`canonical_zap_request`, :func:`description_hash`), is paid only against an invoice that matches it exactly
+  (:func:`check_invoice`) and counts only once the payee's own wallet confirms it (:func:`received`).
+* Settling: a payout names what it settles (``settles`` tags, one may be a range): :func:`plan_settles`,
+  :func:`parse_settles`, :func:`check_payout`. No message carries an invoice.
 """
 from __future__ import annotations
 
-import re
+import hashlib
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Collection, Iterable, Mapping, Optional, Union
+from typing import Callable, Iterable, Mapping, Optional, Protocol, Sequence, Union
 
-from . import giftwrap, snp01, snp02, secp256k1
+from . import secp256k1, snp01, snp02, snp03
 from .errors import SharenoteError
-from .nostr import Event, is_hex64, sign_event, verify_event
-from .snp01 import NoteKey, Outcome, Recipient, Registry
-from .snp04 import Contribution, Offer, Reward, answer
-from .snp03 import is_decimal
+from .nostr import Event, is_hex64, make_event, sign_event, verify_event
+from .snp01 import Note, NoteKey, Outcome, Recipient, Registry
+from .snp03 import MAX_RELAYS, is_relay_url
+from .snp04 import (
+    PRICING_PER_NOTE,
+    PRICING_POT,
+    Contribution,
+    Offer,
+    Reward,
+    _is_decimal,
+    _is_positive,
+    _number,
+    answer,
+    part_amounts,
+)
+from .snp04 import Due as NoteDue
+from .snp04 import spent as cap_spent
 
 __all__ = [
     "RECEIPT_KIND",
     "MAX_CLOSED",
+    "MAX_NOTES",
     "PayLine",
+    "Period",
     "Receipt",
     "MalformedReceipt",
     "build_receipt",
+    "Listed",
+    "before",
+    "build_part",
     "cutoff",
     "latest_cutoff",
     "Found",
     "Finding",
     "Audit",
     "audit",
+    "amounts_follow_weights",
+    "part_spent",
+    "audit_period",
     "equivocates",
     "receipt_filter",
-    "DM_UNITS",
-    "destination_request",
-    "DestinationRequest",
-    "invoice_answer",
-    "bech32_decode",
-    "invoice_hrp",
-    "hrp_amount_msat",
-    "invoice_amount_msat",
-    "invoice_expiry",
-    "owed_msat",
-    "may_pay_invoice",
+    "ZAP_REQUEST_KIND",
+    "MAX_PAYER_RELAYS",
+    "MAX_ZAP_RELAYS",
+    "NoCanonical",
+    "canonical_zap_request",
+    "description_hash",
+    "ZapError",
+    "ZapRequest",
+    "ZapRelaysError",
+    "zap_relays",
+    "parse_zap_request",
+    "LnurlPay",
+    "Invoice",
+    "check_invoice",
+    "Settled",
+    "received",
+    "payout_destination",
+    "MAX_SETTLES",
+    "Settles",
+    "SettlesError",
+    "parse_settles",
+    "Due",
+    "plan_settles",
+    "ReceiptRef",
+    "Span",
+    "Ledger",
+    "check_payout",
 ]
 
 RECEIPT_KIND = 1727
 MAX_CLOSED = 2**53 - 1  # `closed`: a decimal without leading zeros, at most 2^53 − 1
-_POSITIVE = re.compile(r"[1-9][0-9]*")
-_NKEY = re.compile(r"(.+):([0-9a-f]{64})")
+MAX_NOTES = 700  # the most n tags one receipt lists
 
 
 class MalformedReceipt(SharenoteError):
-    """A receipt auditors ignore (SNP-05 §The receipt, Malformed)."""
+    """A receipt auditors ignore (SNP-05 §Malformed and false)."""
 
 
 @dataclass(frozen=True)
 class PayLine:
-    """``["pay", identity, amount, weight, min H]``."""
+    """``["pay", identity, amount, weight, min H]`` (identity and min H in 64 lowercase hex)."""
 
     identity: str
     amount: int
@@ -76,6 +114,15 @@ class PayLine:
 
 
 @dataclass(frozen=True)
+class Period:
+    """A part's ``period`` tag: one of the offer's periods, ``[start, end)``, with its index."""
+
+    start: int
+    end: int
+    index: int
+
+
+@dataclass(frozen=True)
 class _Meta:
     pubkey: Optional[str] = None
     created_at: Optional[int] = None
@@ -84,78 +131,170 @@ class _Meta:
 
 @dataclass(frozen=True)
 class Receipt:
+    """A well-formed receipt of an offer: a pot receipt (``reward`` set) or a per_note part (``period`` set)."""
+
     offer_id: str
-    reward: Reward
+    reward: Optional[Reward]
     pays: tuple[PayLine, ...]
-    notes: tuple[NoteKey, ...]
+    notes: tuple[NoteKey, ...]  # in tag order, repeats kept (a repeat is a finding)
     meta: _Meta = field(default_factory=_Meta, compare=False)
-    closed: Optional[int] = None  # when the issuer stopped counting, Unix seconds; for an offer without closes
+    closed: Optional[int] = None  # when the issuer stopped counting, Unix seconds; for a pot offer without closes
+    period: Optional[Period] = None
+    part: int = 0  # the part's index, from 1
+    final: bool = False
+    cap_applied: int = 0  # the units of the cap the period's earlier parts spent
+
+    @property
+    def is_part(self) -> bool:
+        return self.period is not None
+
+    @property
+    def id(self) -> Optional[str]:
+        return self.meta.event_id
+
+    def pay_of(self, identity: str) -> Optional[PayLine]:
+        for p in self.pays:
+            if p.identity == identity:
+                return p
+        return None
 
     def tags(self) -> list[list[str]]:
-        return ([["e", self.offer_id], ["reward", str(self.reward.amount), self.reward.unit]] + [p.tag() for p in self.pays]
-                + [["n", str(k)] for k in self.notes] + ([["closed", str(self.closed)]] if self.closed is not None else []))
+        """A pot receipt: e, reward, closed when set, pay…, n…. A part: e, period, part, final when set, cap_applied,
+        pay…, n…."""
+        t = [["e", self.offer_id]]
+        if self.period is None:
+            if self.reward is not None:
+                t.append(["reward", str(self.reward.amount), self.reward.unit])
+            if self.closed is not None:
+                t.append(["closed", str(self.closed)])
+        else:
+            t += [["period", str(self.period.start), str(self.period.end)], ["part", str(self.part)]]
+            if self.final:
+                t.append(["final"])
+            t.append(["cap_applied", str(self.cap_applied)])
+        return t + [p.tag() for p in self.pays] + [["n", str(k)] for k in self.notes]
 
     def to_event(self, sk: "int | bytes", created_at: int) -> Event:
         return sign_event(sk, RECEIPT_KIND, self.tags(), "", created_at)
 
     @classmethod
     def from_event(cls, ev: Event, offer: Offer) -> "Receipt":
-        """Parse a receipt for ``offer`` (a valid SNP-04 offer). Raises :class:`MalformedReceipt`."""
-
-        def bad(why: str) -> MalformedReceipt:
-            return MalformedReceipt(why)
-
-        if ev.kind != RECEIPT_KIND or not verify_event(ev):
+        """Read a receipt of ``offer`` (a valid SNP-04 offer). Raises :class:`MalformedReceipt` for one auditors
+        ignore: not a kind:1727 signed by the offer's issuer; non-empty content; the offer not priced pot or
+        per_note; ``e`` not exactly one tag naming the offer; a tag of the other case; for a pot, ``reward`` not
+        exactly one positive decimal and a unit, ``closed`` repeated, malformed or present while the offer has
+        closes, or no pay or no n; for a part, ``period`` not exactly one of the offer's periods, ``part`` not exactly
+        one number from 1, ``final`` repeated, ``cap_applied`` not exactly one decimal, or pay without n or n without
+        pay; pay tags each a valid x-only identity, a decimal amount, a weight of at least 1 and a 64-hex min H, no
+        two sharing an identity or a min H; n tags each ``<algorithm>:<64 hex H>``, at most 700."""
+        bad = MalformedReceipt
+        if ev.kind != RECEIPT_KIND:
+            raise bad(f"kind {ev.kind}")
+        if offer is None or offer.pricing is None or not offer.pricing.known:
+            raise bad("e is not a valid SNP-04 offer priced pot or per_note")
+        if not verify_event(ev):
             raise bad("not a signed kind:1727 event")
         if ev.pubkey != offer.meta.pubkey:
             raise bad("not signed by the offer's issuer")
         if ev.content != "":
             raise bad("content is not empty")
-        if offer.reward is None:
-            raise bad("the offer has no reward")
-        es, rewards = ev.all("e"), ev.all("reward")
+        es = ev.all("e")
         if len(es) != 1 or len(es[0]) < 1 or es[0][0] != offer.id:
             raise bad("e is not exactly one tag naming the offer")
-        if len(rewards) != 1 or len(rewards[0]) < 2 or not _POSITIVE.fullmatch(rewards[0][0]) or not rewards[0][1]:
-            raise bad("reward is not exactly one [amount, unit]")
-        pays = []
+        pot = offer.pricing.name == PRICING_POT
+        for name in (("period", "part", "final", "cap_applied") if pot else ("reward", "closed")):
+            if ev.count(name):
+                raise bad(f"a {name} tag on a receipt of a {offer.pricing.name} offer")
+        reward: Optional[Reward] = None
+        closed: Optional[int] = None
+        period: Optional[Period] = None
+        part, final, cap_applied = 0, False, 0
+        if pot:
+            if offer.reward is None:
+                raise bad("e is not a valid pot offer: no reward")
+            rw = ev.all("reward")
+            if len(rw) != 1 or len(rw[0]) < 2 or not _is_positive(rw[0][0]) or rw[0][1] == "":
+                raise bad("reward is not exactly one [reward, amount, unit]")
+            reward = Reward(int(rw[0][0]), rw[0][1])
+            cl = ev.all("closed")
+            if cl:
+                if offer.closes is not None:
+                    raise bad("closed while the offer has closes")
+                if len(cl) > 1:
+                    raise bad("closed repeated")
+                if not cl[0] or not _is_decimal(cl[0][0]) or int(cl[0][0]) > MAX_CLOSED:
+                    raise bad("closed is not a decimal of at most 2^53 - 1")
+                closed = int(cl[0][0])
+        else:
+            ps = ev.all("period")
+            if len(ps) != 1 or len(ps[0]) < 2:
+                raise bad("period is not exactly one [period, start, end]")
+            start, end = _number(ps[0][0]), _number(ps[0][1])
+            if start is None or end is None:
+                raise bad("period start or end is not a time")
+            k = offer.is_period(start, end)
+            if k is None:
+                raise bad(f"period [{start}, {end}) is not one of the offer's periods")
+            period = Period(start, end, k)
+            pt = ev.all("part")
+            if len(pt) != 1 or len(pt[0]) < 1:
+                raise bad("part is not exactly one [part, i]")
+            i = _number(pt[0][0])
+            if i is None or i < 1:
+                raise bad("part index is not a number from 1")
+            part = i
+            nf = ev.count("final")
+            if nf > 1:
+                raise bad("final repeated")
+            final = nf == 1
+            ca = ev.all("cap_applied")
+            if len(ca) != 1 or len(ca[0]) < 1 or not _is_decimal(ca[0][0]):
+                raise bad("cap_applied is not exactly one decimal")
+            cap_applied = int(ca[0][0])
+        pays: list[PayLine] = []
+        ids: set[str] = set()
+        min_hs: set[str] = set()
         for p in ev.all("pay"):
-            if len(p) < 4:
-                raise bad("pay needs identity, amount, weight and min H")
-            ident, amount, weight, min_h = p[:4]
-            if not (is_hex64(ident) and secp256k1.is_valid_xonly(bytes.fromhex(ident))):
-                raise bad("pay identity is not an x-only key in lowercase hex")
-            if not is_decimal(amount) or not _POSITIVE.fullmatch(weight) or not is_hex64(min_h):
-                raise bad("pay amount, weight or min H is not in its form")
-            pays.append(PayLine(ident, int(amount), int(weight), min_h))
-        if not pays:
-            raise bad("no pay tag")
-        if len({p.identity for p in pays}) != len(pays) or len({p.min_h for p in pays}) != len(pays):
-            raise bad("two pay tags share an identity or a min H")
+            if len(p) < 4 or not _is_decimal(p[1]) or not _is_positive(p[2]) or not is_hex64(p[0]) or not is_hex64(p[3]):
+                raise bad(f"pay tag not in form: {list(p)!r}")
+            if not secp256k1.is_valid_xonly(bytes.fromhex(p[0])):
+                raise bad("pay identity is not a BIP-340 x-only key")
+            if p[0] in ids or p[3] in min_hs:
+                raise bad("two pay tags share an identity or a min H")
+            ids.add(p[0])
+            min_hs.add(p[3])
+            pays.append(PayLine(p[0], int(p[1]), int(p[2]), p[3]))
+        ns = ev.all("n")
+        if len(ns) > MAX_NOTES:
+            raise bad(f"{len(ns)} n tags, at most {MAX_NOTES}")
         keys = []
-        for n in ev.all("n"):
-            m = _NKEY.fullmatch(n[0]) if n else None
-            if not m:
-                raise bad("n is not <algorithm>:<H>")
-            keys.append(NoteKey(m.group(1), bytes.fromhex(m.group(2))))
-        if not keys:
-            raise bad("no n tag")
-        closed = None
-        cl = ev.all("closed")
-        if cl:
-            if offer.closes is not None:
-                raise bad("closed while the offer has closes")
-            if len(cl) > 1 or not cl[0] or not is_decimal(cl[0][0]) or int(cl[0][0]) > MAX_CLOSED:
-                raise bad("closed is not one decimal of at most 2^53 - 1")
-            closed = int(cl[0][0])
-        r = rewards[0]
-        return cls(offer.id, Reward(int(r[0]), r[1]), tuple(pays), tuple(keys), _Meta(ev.pubkey, ev.created_at, ev.id), closed)
+        for n in ns:
+            if not n:
+                raise bad("n tag without a key")
+            k2 = _parse_key(n[0])
+            if k2 is None:
+                raise bad(f"n {n[0]!r} is not <algorithm>:<H>")
+            keys.append(k2)
+        if pot and (not pays or not keys):
+            raise bad("a pot receipt without pay or n")
+        if not pot and (not pays) != (not keys):
+            raise bad("a part with pay and no n, or n and no pay")
+        return cls(offer.id, reward, tuple(pays), tuple(keys), _Meta(ev.pubkey, ev.created_at, ev.id), closed, period,
+                   part, final, cap_applied)
+
+
+def _parse_key(s: str) -> Optional[NoteKey]:
+    """``<algorithm>:<64 lowercase hex>`` with a valid algorithm id (SNP-01), split at the last ``:``."""
+    alg, sep, h = s.rpartition(":")
+    if not sep or not alg or not snp01.valid_algorithm_id(alg) or not is_hex64(h):
+        return None
+    return NoteKey(alg, bytes.fromhex(h))
 
 
 def cutoff(offer: Offer, receipt: Receipt, created_at: Optional[int] = None) -> int:
-    """When the issuer stopped counting (SNP-05 §The receipt): the offer's ``closes``, else the receipt's ``closed``,
-    never later than its ``created_at`` (the parsed receipt's, unless given), which is the cutoff when there is
-    neither. A receipt not yet published (no ``created_at``) is cut off at ``closes`` or ``closed`` alone."""
+    """When the issuer stopped counting for a pot receipt (SNP-05 §Pot): the offer's ``closes``, else the receipt's
+    ``closed``, never later than its ``created_at`` (the parsed receipt's, unless given), which is the cutoff when
+    there is neither. A receipt not yet published (no ``created_at``) is cut off at ``closes`` or ``closed`` alone."""
     at = receipt.meta.created_at if created_at is None else created_at
     stop = offer.closes if offer.closes is not None else receipt.closed
     known = [t for t in (at, stop) if t is not None]
@@ -174,12 +313,13 @@ def latest_cutoff(offer: Offer, receipts: Iterable[Receipt]) -> int:
 
 
 def build_receipt(offer: Offer, counted: Mapping[str, Contribution], closed: Optional[int] = None) -> Receipt:
-    """A true receipt for the contributions the issuer counted: amounts by the split, one ``n`` per note, and — for
-    an offer without ``closes``, when given — ``closed``, when counting stopped (the issuer SHOULD give it)."""
-    if closed is not None and (offer.closes is not None or not isinstance(closed, int) or not 0 <= closed <= MAX_CLOSED):
+    """The true pot receipt for the contributions the issuer counted: amounts by the split, one ``n`` per note, and —
+    for an offer without ``closes``, when given — ``closed``, when counting stopped (the issuer SHOULD give it)."""
+    if closed is not None and (offer.closes is not None or not isinstance(closed, int) or isinstance(closed, bool)
+                               or not 0 <= closed <= MAX_CLOSED):
         raise SharenoteError("closed is a Unix time of at most 2^53 - 1, for an offer without closes only")
-    if offer.reward is None:
-        raise SharenoteError("a receipt exists only for an offer with a reward")
+    if offer.pricing is None or offer.pricing.name != PRICING_POT or offer.reward is None:
+        raise SharenoteError("a pot receipt needs an offer priced pot")
     if not counted:
         raise SharenoteError("a receipt exists only once at least one note is counted")
     idents = list(counted)
@@ -187,6 +327,55 @@ def build_receipt(offer: Offer, counted: Mapping[str, Contribution], closed: Opt
     pays = tuple(PayLine(i, s, counted[i].weight, counted[i].min_h.hex()) for i, s in zip(idents, shares))
     keys = tuple(k for i in idents for k in counted[i].tally.keys)
     return Receipt(offer.id, offer.reward, pays, keys, closed=closed)
+
+
+@dataclass(frozen=True)
+class Listed:
+    """A note a part lists, with the created_at of the event the issuer's stratum minted it in: the time that places
+    it in a period and in list order."""
+
+    note: Note
+    created_at: int
+
+
+def before(a: Listed, b: Listed) -> bool:
+    """Whether ``a`` is before ``b`` in list order: (created_at, H)."""
+    return (a.created_at, a.note.h) < (b.created_at, b.note.h)
+
+
+def build_part(
+    offer: Offer, k: int, part: int, final: bool, cap_applied: int, notes: Sequence[Listed]
+) -> tuple[Receipt, int]:
+    """The true part ``part`` of the per_note offer's period ``k``: the notes sorted into (created_at, H) order, each
+    identity's amount spending the cap from ``cap_applied`` on (:func:`.snp04.part_amounts`), its weight and smallest
+    H, the pays in identity order. Returns the part and the units it spent (the next part's cap_applied is
+    ``cap_applied`` plus that). Refuses an offer that is not per_note, a period that is not the offer's, more than
+    700 notes, a note outside the period or in another algorithm, and a note listed twice."""
+    if not offer.per_note:
+        raise SharenoteError("a part needs a per_note offer this reader settles")
+    b = offer.period(k)
+    if b is None or not isinstance(part, int) or isinstance(part, bool) or part < 1 or len(notes) > MAX_NOTES:
+        raise SharenoteError(f"period {k}, part {part} or {len(notes)} notes out of range")
+    if not isinstance(cap_applied, int) or isinstance(cap_applied, bool) or cap_applied < 0:
+        raise TypeError("cap_applied is a non-negative int")
+    start, end = b
+    ns = sorted(notes, key=lambda n: (n.created_at, n.note.h))
+    seen: set[NoteKey] = set()
+    for n in ns:
+        if n.created_at < start or n.created_at >= end or n.note.record.algorithm != offer.algorithm or n.note.key in seen:
+            raise SharenoteError(f"note {n.note.key} outside the period, in another algorithm or listed twice")
+        seen.add(n.note.key)
+    assert offer.pricing is not None and offer.pricing.rate is not None and offer.pricing.cap is not None
+    dues = [NoteDue(n.note.identity, n.note.weight) for n in ns]
+    owed, spent_units = part_amounts(offer.pricing.rate, offer.pricing.cap, offer.w, cap_applied, dues)
+    pays = []
+    for ow in owed:
+        mine = [n.note for n in ns if n.note.identity == ow.identity]
+        pays.append(PayLine(ow.identity.hex(), ow.amount, sum(n.weight for n in mine), min(n.h for n in mine).hex()))
+    pays.sort(key=lambda p: p.identity)
+    r = Receipt(offer.id, None, tuple(pays), tuple(n.note.key for n in ns), period=Period(start, end, k), part=part,
+                final=final, cap_applied=cap_applied)
+    return r, spent_units
 
 
 def receipt_filter(offer: Offer) -> dict:
@@ -197,12 +386,16 @@ def receipt_filter(offer: Offer) -> dict:
 
 
 class Finding(str, Enum):
-    FALSE_AMOUNTS = "provably false: amounts"
+    """The outcomes of an audit (SNP-05 §Auditing), named as the vectors name them."""
+
     FALSE_REWARD = "provably false: reward"
+    FALSE_AMOUNTS = "provably false: amounts"
+    FALSE_CAP = "provably false: cap_applied"
+    FALSE_ORDER = "provably false: order"
     FALSE_NOTES = "provably false: notes"
     FALSE_PAY = "provably false: pay"
     UNVERIFIED = "unverified"
-    OMISSION = "omission"  # left out, on the offer's relays before the cutoff
+    OMISSION = "omission"  # left out, on the offer's relays before the cutoff (a part: minted on the stratum)
     LATE = "late"  # left out, not known on the offer's relays before the cutoff
 
 
@@ -210,10 +403,14 @@ class Finding(str, Enum):
 class Found:
     """A note an auditor holds, with ``shown``: the earliest time, Unix seconds, it knows the note was on one of the
     offer's relays (a relay's ``OK`` when it was published there, or a fetch from there); ``None`` when it does not
-    know. A bare record or :class:`Outcome` given to :func:`audit` is one shown at an unknown time."""
+    know. For a per_note offer, ``created_at`` is the created_at of the ``kind:1723`` event the issuer published the
+    note in (None when unknown) and ``minted`` the auditor's own claim, as the note's minter, that it mined it on the
+    issuer's stratum. A bare record or :class:`Outcome` given to :func:`audit` is one shown at an unknown time."""
 
     note: Union[bytes, Outcome]
     shown: Optional[int] = None
+    created_at: Optional[int] = None
+    minted: bool = False
 
 
 @dataclass(frozen=True)
@@ -238,6 +435,18 @@ class Audit:
         return sorted(f.value for f in self.findings) or ["consistent"]
 
 
+def _found(n: Union[bytes, Outcome, Found]) -> Found:
+    return n if isinstance(n, Found) else Found(n)
+
+
+def _outcome(n: Union[bytes, Outcome], registry: Registry) -> Outcome:
+    if isinstance(n, Outcome):
+        return n
+    if not isinstance(n, (bytes, bytearray, memoryview)):
+        raise TypeError(f"a note is record bytes or an Outcome, not {type(n).__name__}")
+    return snp01.verify(bytes(n), registry)
+
+
 def audit(
     offer: Offer,
     receipt: Receipt,
@@ -246,7 +455,7 @@ def audit(
     registry: Registry = snp02.REGISTRY,
     cutoff_at: Optional[int] = None,
 ) -> Audit:
-    """Audit a receipt against its offer and the notes found (the offer's relays plus what workers hold).
+    """Audit a pot receipt against its offer and the notes found (the offer's relays plus what workers hold).
 
     ``events`` — for a ``via`` offer, the events the notes are bound to. A note that answers and is not listed is an
     omission when shown on the offer's relays before the receipt's :func:`cutoff` — or before ``cutoff_at`` when
@@ -254,12 +463,14 @@ def audit(
     several times counts by its earliest ``shown``.
     """
     f: set[Finding] = set()
-    assert offer.reward is not None
-    if (receipt.reward.amount, receipt.reward.unit) != (offer.reward.amount, offer.reward.unit):
+    if receipt.reward is None or offer.reward is None or (receipt.reward.amount, receipt.reward.unit) != (offer.reward.amount, offer.reward.unit):
         f.add(Finding.FALSE_REWARD)
-    want = snp01.split(receipt.reward.amount, [Recipient(p.weight, int(p.min_h, 16)) for p in receipt.pays])
-    if any(p.amount != w for p, w in zip(receipt.pays, want)):
+    if receipt.reward is None:
         f.add(Finding.FALSE_AMOUNTS)
+    else:
+        want = snp01.split(receipt.reward.amount, [Recipient(p.weight, int(p.min_h, 16)) for p in receipt.pays])
+        if any(p.amount != w for p, w in zip(receipt.pays, want)):
+            f.add(Finding.FALSE_AMOUNTS)
     listed = list(receipt.notes)
     dups = tuple(k for i, k in enumerate(listed) if k in listed[:i])
     if dups:
@@ -268,17 +479,18 @@ def audit(
     by_id = {e.id: e for e in events}
     pool: dict[NoteKey, tuple[Outcome, bool]] = {}
     shown: dict[NoteKey, Optional[int]] = {}
-    for n in notes:
-        at = n.shown if isinstance(n, Found) else None
-        n = n.note if isinstance(n, Found) else n
-        o = n if isinstance(n, Outcome) else snp01.verify(n, registry)
+    for item in notes:
+        fd = _found(item)
+        o = _outcome(fd.note, registry)
         if o.record is None or o.h is None:
             continue
         ev = by_id.get(o.record.binding.hex()) if offer.via else None
         k = NoteKey(o.record.algorithm, o.h)
-        pool.setdefault(k, (o, answer(offer, o, ev, registry).ok))
-        prev = shown.get(k)
-        shown[k] = at if prev is None or (at is not None and at < prev) else prev
+        prev = pool.get(k)
+        if prev is None or not prev[1]:
+            pool[k] = (o, answer(offer, o, ev, registry).ok)
+        p = shown.get(k)
+        shown[k] = fd.shown if p is None or (fd.shown is not None and fd.shown < p) else p
 
     unique = list(dict.fromkeys(listed))
     found = [k for k in unique if k in pool]
@@ -288,19 +500,10 @@ def audit(
         f.add(Finding.FALSE_NOTES)
     if missing:
         f.add(Finding.UNVERIFIED)
-    else:
-        per: dict[str, tuple[int, bytes]] = {}
-        for k in found:
-            rec = pool[k][0].record
-            assert rec is not None
-            ident = rec.identity.hex()
-            w, m = per.get(ident, (0, b"\xff" * 32))
-            per[ident] = (w + rec.weight, min(m, k.h))
-        stated = {p.identity: (p.weight, bytes.fromhex(p.min_h)) for p in receipt.pays}
-        if stated != per:
-            f.add(Finding.FALSE_PAY)
+    elif not _pays_match(receipt, [pool[k][0] for k in found]):
+        f.add(Finding.FALSE_PAY)
     listed_set = set(unique)
-    left = [k for k, (_, ok) in pool.items() if ok and k not in listed_set]
+    left = sorted((k for k, (_, ok) in pool.items() if ok and k not in listed_set), key=str)
     cut = (cutoff(offer, receipt) if cutoff_at is None else cutoff_at) if left else 0
     omitted = tuple(k for k in left if (t := shown[k]) is not None and t < cut)
     late = tuple(k for k in left if k not in omitted)
@@ -311,180 +514,632 @@ def audit(
     return Audit(frozenset(f), omitted, not_answering, missing, dups, late)
 
 
-_LISTED = {"reward": 2, "pay": 4, "n": 1}
+def _pays_match(receipt: Receipt, outs: Sequence[Union[Outcome, Note]]) -> bool:
+    """Weight and smallest H recomputed per identity over the notes, compared with the pay tags both ways."""
+    per: dict[str, tuple[int, bytes]] = {}
+    for o in outs:
+        rec, h = o.record, o.h
+        assert rec is not None and h is not None
+        ident = rec.identity.hex()
+        w, m = per.get(ident, (0, h))
+        per[ident] = (w + rec.weight, min(m, h))
+    stated = {p.identity: (p.weight, bytes.fromhex(p.min_h)) for p in receipt.pays}
+    return stated == per and len(per) == len(receipt.pays)
 
 
-def _canon(ev: Event) -> frozenset:
-    return frozenset((t[0],) + t[1 : 1 + _LISTED[t[0]]] for t in ev.tags if t and t[0] in _LISTED)
+def amounts_follow_weights(offer: Offer, r: Receipt) -> tuple[bool, bool]:
+    """For part ``r`` of per_note ``offer``: ``(binds, ok)`` — whether the cap binds (cap_applied plus rate times the
+    part's total weight above cap·W) and, when it does not, whether every pay amount is ⌊rate·weight / W⌋. When the
+    cap binds, the amounts need the notes in list order and ``ok`` is True."""
+    assert offer.pricing is not None and offer.pricing.rate is not None and offer.pricing.cap is not None
+    rate, cap, w = offer.pricing.rate, offer.pricing.cap, offer.w
+    total = r.cap_applied + rate * sum(p.weight for p in r.pays)
+    if total > cap * w:
+        return True, True
+    return False, all(p.amount == rate * p.weight // w for p in r.pays)
 
 
-def equivocates(a: Event, b: Event, offer: Optional[Offer] = None) -> bool:
-    """Two receipts by one issuer for one offer whose ``reward``, ``pay`` or ``n`` tags differ as sets, on their
-    listed elements, or — given the ``offer`` — whose cutoffs differ (SNP-05 §The receipt). Republishing identical
-    tags with the same cutoff is not equivocation. Without ``offer`` the cutoffs are not compared; with it, both
-    receipts must be well-formed (:class:`MalformedReceipt` otherwise)."""
-    if a.kind != RECEIPT_KIND or b.kind != RECEIPT_KIND or a.pubkey != b.pubkey or a.first("e") != b.first("e"):
+def part_spent(offer: Offer, r: Receipt) -> int:
+    """The units part ``r`` spent, from its pay weights (:func:`.snp04.spent` from its cap_applied)."""
+    assert offer.pricing is not None and offer.pricing.rate is not None and offer.pricing.cap is not None
+    return cap_spent(offer.pricing.rate, offer.pricing.cap, offer.w, r.cap_applied, sum(p.weight for p in r.pays))
+
+
+@dataclass
+class _Pooled:
+    note: Optional[Note]
+    key: NoteKey
+    answers: bool
+    created_at: Optional[int]
+    minted: bool
+
+
+def audit_period(
+    offer: Offer,
+    parts: Sequence[Receipt],
+    found: Iterable[Union[bytes, Outcome, Found]] = (),
+    events: Iterable[Event] = (),
+    registry: Registry = snp02.REGISTRY,
+) -> list[Audit]:
+    """Audit the parts an auditor holds of one period of per_note ``offer`` (each well-formed, by
+    :meth:`Receipt.from_event`) against the notes it found; one :class:`Audit` per part, in part order (parts sharing
+    an index are audited each; :func:`equivocates` names such a pair). Findings:
+
+    * amounts that do not follow from the weights where the cap does not bind (no notes needed);
+    * cap_applied not 0 on part 1, or not the previous part's plus the units it spent (no notes needed);
+    * a key listed twice in the period's parts; a listed note found that does not answer the offer;
+    * when every listed note of a part is found with its created_at: a note outside the period, out of
+      (created_at, H) order, or not after every note an earlier part listed (order); weights and tie-breakers
+      differing from the notes (pay); amounts differing from the notes in list order (amounts);
+    * a listed note found nowhere, or without a created_at: unverified;
+    * with a final part held, a note the auditor minted on the issuer's stratum (``Found.minted``), answering the
+      offer, inside the period and listed by no part: an omission, in its minter's word.
+    """
+    ps = sorted(parts, key=lambda r: r.part)
+    by_id = {e.id: e for e in events}
+    pool: dict[NoteKey, _Pooled] = {}
+    for item in found:
+        fd = _found(item)
+        o = _outcome(fd.note, registry)
+        if o.record is None or o.h is None:
+            continue  # not a canonical record: it has no key
+        k = NoteKey(o.record.algorithm, o.h)
+        prev = pool.get(k)
+        if prev is not None and prev.answers:
+            if prev.created_at is None:
+                prev.created_at = fd.created_at
+            prev.minted = prev.minted or fd.minted
+            continue
+        ev = by_id.get(o.record.binding.hex()) if offer.via else None
+        a = answer(offer, o, ev, registry)
+        pool[k] = _Pooled(a.note if a.ok else None, k, a.ok, fd.created_at, fd.minted)
+
+    reports: list[Audit] = []
+    listed_in: dict[NoteKey, int] = {}
+    prev_last: Optional[Listed] = None
+    final = False
+    for i, r in enumerate(ps):
+        assert r.period is not None
+        f: set[Finding] = set()
+        omitted: list[NoteKey] = []
+        not_answering: list[NoteKey] = []
+        missing: list[NoteKey] = []
+        dups: list[NoteKey] = []
+        final = final or r.final
+        if not amounts_follow_weights(offer, r)[1]:
+            f.add(Finding.FALSE_AMOUNTS)
+        if r.part == 1 and r.cap_applied != 0:
+            f.add(Finding.FALSE_CAP)
+        elif r.part != 1 and i > 0 and ps[i - 1].part == r.part - 1:
+            if ps[i - 1].cap_applied + part_spent(offer, ps[i - 1]) != r.cap_applied:
+                f.add(Finding.FALSE_CAP)
+        listed: set[NoteKey] = set()
+        notes: list[Listed] = []
+        complete = True
+        for k in r.notes:
+            if k in listed or (listed_in.get(k, 0) != 0 and listed_in[k] != r.part):
+                f.add(Finding.FALSE_NOTES)
+                dups.append(k)
+            listed.add(k)
+            listed_in[k] = r.part
+            p = pool.get(k)
+            if p is None or (p.answers and p.created_at is None):
+                complete = False
+                f.add(Finding.UNVERIFIED)
+                missing.append(k)
+            elif not p.answers:
+                complete = False
+                f.add(Finding.FALSE_NOTES)
+                not_answering.append(k)
+            else:
+                assert p.note is not None and p.created_at is not None
+                notes.append(Listed(p.note, p.created_at))
+        if complete and notes:
+            ordered = True
+            for j, n in enumerate(notes):
+                if (n.created_at < r.period.start or n.created_at >= r.period.end
+                        or (j > 0 and not before(notes[j - 1], n))
+                        or (j == 0 and prev_last is not None and not before(prev_last, n))):
+                    ordered = False
+            if not ordered:
+                f.add(Finding.FALSE_ORDER)
+            if not _pays_match(r, [n.note for n in notes]):
+                f.add(Finding.FALSE_PAY)
+            elif not _part_amounts_match(offer, r, notes):
+                f.add(Finding.FALSE_AMOUNTS)
+        if notes:
+            last = notes[-1]
+            if prev_last is None or before(prev_last, last):
+                prev_last = last
+        reports.append(Audit(frozenset(f), tuple(omitted), tuple(not_answering), tuple(missing), tuple(dups)))
+    if final and reports:
+        first = ps[0].period
+        assert first is not None
+        extra = [k for k in sorted(pool, key=str)
+                 if (p := pool[k]).answers and p.minted and k not in listed_in and p.created_at is not None
+                 and first.start <= p.created_at < first.end]
+        if extra:
+            last_r = reports[-1]
+            reports[-1] = Audit(last_r.findings | {Finding.OMISSION}, last_r.omitted + tuple(extra), last_r.not_answering,
+                                last_r.missing, last_r.duplicated, last_r.late)
+    return reports
+
+
+def _part_amounts_match(offer: Offer, r: Receipt, notes: Sequence[Listed]) -> bool:
+    assert offer.pricing is not None and offer.pricing.rate is not None and offer.pricing.cap is not None
+    dues = [NoteDue(n.note.identity, n.note.weight) for n in notes]
+    owed, _ = part_amounts(offer.pricing.rate, offer.pricing.cap, offer.w, r.cap_applied, dues)
+    for ow in owed:
+        p = r.pay_of(ow.identity.hex())
+        if p is None or p.amount != ow.amount:
+            return False
+    return True
+
+
+def _tag_set(r: Receipt, names: tuple[str, ...]) -> frozenset[tuple[str, ...]]:
+    return frozenset(tuple(t) for t in r.tags() if t[0] in names)
+
+
+def equivocates(offer: Offer, a: Receipt, b: Receipt) -> bool:
+    """Whether two receipts of ``offer`` by one issuer equivocate (SNP-05 §Auditing). Two pot receipts equivocate when
+    their reward, pay or n tags differ as sets on their listed elements, or their cutoffs differ; identical tags with
+    the same cutoff do not. Two parts of one period equivocate when they share an index and differ in their tags, or
+    when both are final and are not the same part (another index, or other tags). The same event twice never
+    equivocates; receipts of different offers, issuers, cases or periods are not compared."""
+    if a.offer_id != b.offer_id or a.meta.pubkey != b.meta.pubkey or (a.id == b.id and a.id) or a.is_part != b.is_part:
         return False
-    if _canon(a) != _canon(b):
-        return True
-    return offer is not None and cutoff(offer, Receipt.from_event(a, offer)) != cutoff(offer, Receipt.from_event(b, offer))
+    if not a.is_part:
+        return cutoff(offer, a) != cutoff(offer, b) or _tag_set(a, ("reward", "pay", "n")) != _tag_set(b, ("reward", "pay", "n"))
+    assert a.period is not None and b.period is not None
+    if (a.period.start, a.period.end) != (b.period.start, b.period.end):
+        return False
+    names = ("cap_applied", "pay", "n")
+    same = a.part == b.part and a.final == b.final and _tag_set(a, names) == _tag_set(b, names)
+    if a.part == b.part:
+        return not same
+    return a.final and b.final
 
 
-# ------------------------------------------------------------------------------------------------ asking for a destination
+# ------------------------------------------------------------------------------------------------ zaps
 
-DM_UNITS = ("sat", "msat")
+ZAP_REQUEST_KIND = 9734
+MAX_PAYER_RELAYS = 8
+MAX_ZAP_RELAYS = MAX_RELAYS + MAX_PAYER_RELAYS
 
-
-def owed_msat(amount: int, unit: str) -> int:
-    if unit == "sat":
-        return amount * 1000
-    if unit == "msat":
-        return amount
-    raise SharenoteError("a destination is asked by DM only for sat or msat rewards")
+_ZAP_ESC = {"\n": "\\n", '"': '\\"', "\\": "\\\\", "\r": "\\r", "\t": "\\t", "\b": "\\b", "\f": "\\f"}
 
 
-def destination_request(
-    issuer_sk: "int | bytes", identity: str, receipt_id: str, amount: int, unit: str, content: str, created_at: int
-) -> Event:
-    """The ``kind:14`` rumor asking ``identity`` for an invoice of its ``amount`` in a receipt (send it with
-    :func:`giftwrap.wrap` to the identity's inbox relays)."""
-    owed_msat(amount, unit)
-    if not is_hex64(receipt_id) or not is_hex64(identity):
-        raise SharenoteError("identity and receipt id are 64 lowercase hex")
-    return giftwrap.private_message(issuer_sk, [identity], content, created_at, [["e", receipt_id], ["amount", str(amount), unit]])
+class NoCanonical(SharenoteError):
+    """A zap request holding a character below U+0020 other than the NIP-01 escapes (\\n \\r \\t \\b \\f), or a
+    string that is not valid UTF-8 (a lone surrogate): it has no canonical serialization and is never paid."""
+
+
+def _q(s: str) -> str:
+    return '"' + "".join(_ZAP_ESC.get(c, c) for c in s) + '"'
+
+
+def canonical_zap_request(ev: Event) -> bytes:
+    """The one serialization of a zap request (SNP-05 §Zaps): one JSON object with its keys in the order id, pubkey,
+    created_at, kind, tags, content, sig; no whitespace; created_at and kind in decimal; every string in double
+    quotes with exactly NIP-01's escapes — \\n \\" \\\\ \\r \\t \\b \\f — and every other character as itself, in UTF-8.
+    A zap request read back from any relay, whatever its key order or escaping there, serializes to the same bytes.
+    Raises :class:`NoCanonical`."""
+    sig = ev.sig if ev.sig is not None else ""
+    strs = [ev.id or "", ev.pubkey, ev.content, sig, *(x for t in ev.tags for x in t)]
+    for s in strs:
+        if not isinstance(s, str):
+            raise NoCanonical(f"a {type(s).__name__} where a string belongs")
+        try:
+            s.encode("utf-8")
+        except UnicodeEncodeError:
+            raise NoCanonical("a string that is not valid UTF-8") from None
+        if any(ord(c) < 0x20 and c not in "\n\r\t\b\f" for c in s):
+            raise NoCanonical("a control character without a NIP-01 escape")
+    for v in (ev.created_at, ev.kind):
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            raise NoCanonical("created_at and kind are non-negative integers")
+    tags = "[" + ",".join("[" + ",".join(_q(x) for x in t) + "]" for t in ev.tags) + "]"
+    out = (f'{{"id":{_q(ev.id or "")},"pubkey":{_q(ev.pubkey)},"created_at":{ev.created_at},"kind":{ev.kind},'
+           f'"tags":{tags},"content":{_q(ev.content)},"sig":{_q(sig)}}}')
+    return out.encode("utf-8")
+
+
+def description_hash(ev: Event) -> bytes:
+    """SHA-256 of the zap request's canonical serialization: the description hash its invoice must carry."""
+    return hashlib.sha256(canonical_zap_request(ev)).digest()
+
+
+class ZapError(SharenoteError):
+    """A zap request a Sharenote payee does not count, or a payer does not pay; ``reason`` as the vectors name it."""
+
+    NOT_SIGNED = "not a validly signed kind:9734"
+    PAYEE = "not exactly one p, a 64 lowercase hex key"
+    AMOUNT = "not exactly one amount, a positive number of msat"
+    RELAYS = "relays tag missing or out of bounds"
+    CANONICAL = "no canonical serialization"
+    INVOICE_AMOUNT = "invoice amount is not the zap request's amount"
+    INVOICE_RANGE = "amount outside the server's minSendable and maxSendable"
+    INVOICE_HASH = "invoice description hash is not the SHA-256 of the canonical serialization"
+    INVOICE_NETWORK = "invoice on another network"
+    SERVER_NOSTR = "the LNURL-pay server does not answer allowsNostr with a nostrPubkey"
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def zap_relays(payee: Sequence[str], payer: Sequence[str]) -> list[str]:
+    """The relays tag values of a zap request: the payee's announced relays (at most 8, each wss://), then at most 8
+    of the payer's own not already listed. Raises :class:`ZapRelaysError`."""
+    err = ZapRelaysError("zap request relays: the payee's (at most 8) then at most 8 of the payer's, each wss://")
+    if len(payee) > MAX_RELAYS or not all(is_relay_url(r) for r in payee):
+        raise err
+    out = list(payee)
+    added = 0
+    for r in payer:
+        if not is_relay_url(r):
+            raise err
+        if r in out:
+            continue
+        if added == MAX_PAYER_RELAYS:
+            raise err
+        out.append(r)
+        added += 1
+    return out
+
+
+class ZapRelaysError(SharenoteError):
+    """A relay list breaking the bounds of a zap request."""
 
 
 @dataclass(frozen=True)
-class DestinationRequest:
-    issuer: str
-    identity: str
-    receipt_id: str
-    amount: int
-    unit: str
-    id: str
+class ZapRequest:
+    """What a zap request carries for a Sharenote payment: the payee's key (for a bare Lightning address, its server's
+    nostrPubkey), the amount in msat, the relays (the payee's announced ones, then at most 8 of the payer's), and the
+    tags of what it pays for (settles, an order's e, access)."""
+
+    payee: str
+    amount_msat: int
+    relays: tuple[str, ...] = ()
+    tags: tuple[tuple[str, ...], ...] = ()
+    created_at: int = 0
+    content: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "relays", tuple(self.relays))
+        object.__setattr__(self, "tags", tuple(tuple(t) for t in self.tags))
+        if not isinstance(self.amount_msat, int) or isinstance(self.amount_msat, bool):
+            raise TypeError("amount_msat is an int of msat")
+
+    def event_tags(self) -> list[list[str]]:
+        return [["p", self.payee], ["amount", str(self.amount_msat)], ["relays", *self.relays]] + [list(t) for t in self.tags]
+
+    def event(self) -> Event:
+        """The unsigned kind:9734: tags p, amount, relays, then ``tags``; content ``content``."""
+        return make_event("", ZAP_REQUEST_KIND, self.event_tags(), self.content, self.created_at)
+
+    def sign(self, sk: "int | bytes") -> Event:
+        """Sign with any key; the result reads back (:func:`parse_zap_request`) or this raises :class:`ZapError`."""
+        ev = sign_event(sk, ZAP_REQUEST_KIND, self.event_tags(), self.content, self.created_at)
+        parse_zap_request(ev)
+        return ev
+
+
+def parse_zap_request(ev: Event) -> ZapRequest:
+    """Read a zap request as a Sharenote payee counts it: a kind:9734 with a valid id and signature (any key may
+    sign), exactly one p (64 lowercase hex), exactly one amount (a positive decimal without leading zeros,
+    unbounded), one relays tag of 1 to 16 wss:// values, and a canonical serialization. Raises :class:`ZapError`."""
+    if ev.kind != ZAP_REQUEST_KIND or not verify_event(ev):
+        raise ZapError(ZapError.NOT_SIGNED)
+    ps = ev.all("p")
+    if len(ps) != 1 or len(ps[0]) < 1 or not is_hex64(ps[0][0]):
+        raise ZapError(ZapError.PAYEE)
+    am = ev.all("amount")
+    if len(am) != 1 or len(am[0]) < 1 or not _is_positive(am[0][0]):
+        raise ZapError(ZapError.AMOUNT)
+    rs = ev.all("relays")
+    if len(rs) != 1 or len(rs[0]) < 1 or len(rs[0]) > MAX_ZAP_RELAYS or not all(is_relay_url(r) for r in rs[0]):
+        raise ZapError(ZapError.RELAYS)
+    try:
+        canonical_zap_request(ev)
+    except NoCanonical:
+        raise ZapError(ZapError.CANONICAL) from None
+    rest = tuple(tuple(t) for t in ev.tags if t and t[0] not in ("p", "amount", "relays"))
+    return ZapRequest(ps[0][0], int(am[0][0]), tuple(rs[0]), rest, ev.created_at, ev.content)
+
+
+@dataclass(frozen=True)
+class LnurlPay:
+    """What a payee's LNURL-pay server answered (LUD-06, NIP-57): its bounds in msat and its Nostr support."""
+
+    min_sendable: Optional[int]
+    max_sendable: Optional[int]
+    allows_nostr: bool
+    nostr_pubkey: str
 
     @property
-    def msat(self) -> int:
-        return owed_msat(self.amount, self.unit)
-
-    @classmethod
-    def from_rumor(cls, r: Event) -> "DestinationRequest":
-        p, e, amt = r.all("p"), r.all("e"), r.all("amount")
-        if r.kind != giftwrap.DM_KIND or len(p) != 1 or len(e) != 1 or len(amt) != 1 or len(amt[0]) < 2:
-            raise SharenoteError("not a destination request")
-        if not is_decimal(amt[0][0]) or amt[0][1] not in DM_UNITS:
-            raise SharenoteError("amount is a decimal of sat or msat")
-        return cls(r.pubkey, p[0][0], e[0][0], int(amt[0][0]), amt[0][1], r.id)
+    def zappable(self) -> bool:
+        """allowsNostr exactly ``true`` and a nostrPubkey of 64 lowercase hex; a server that does not is never paid."""
+        return self.allows_nostr is True and is_hex64(self.nostr_pubkey)
 
 
-def invoice_answer(identity_sk: "int | bytes", request: DestinationRequest, invoice: str, created_at: int) -> Event:
-    """The identity's ``kind:14`` answer: tagged ``e`` with the request's rumor id, a BOLT11 invoice as content."""
-    return giftwrap.private_message(identity_sk, [request.issuer], invoice, created_at, [["e", request.id]])
+@dataclass(frozen=True)
+class Invoice:
+    """What a payer reads from the invoice the server returned: its amount in msat (None without one), its
+    description hash (32 bytes) and its network (the BOLT11 prefix: lnbc, lntb, lnbcrt, …)."""
+
+    amount_msat: Optional[int]
+    description_hash: bytes
+    network: str
 
 
-_BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+def _exact_int(v: object) -> Optional[int]:
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
-def _polymod(values: Iterable[int]) -> int:
-    gen = (0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3)
-    chk = 1
-    for v in values:
-        b = chk >> 25
-        chk = (chk & 0x1FFFFFF) << 5 ^ v
-        for i in range(5):
-            chk ^= gen[i] if (b >> i) & 1 else 0
-    return chk
+def check_invoice(zr: Event, server: LnurlPay, inv: Invoice, network: str) -> None:
+    """The payer's check before paying the invoice returned for zap request ``zr`` (SNP-05 §Zaps, Paying): the server
+    zappable, the invoice's amount exactly the request's and within minSendable and maxSendable, its description hash
+    the SHA-256 of the request's canonical serialization, and its network the one the payer pays on. Any failure
+    raises :class:`ZapError`: the payer MUST NOT pay. An amount that is not an ``int`` (a float such as ``1e3``, a
+    bool, a string) never matches."""
+    z = parse_zap_request(zr)
+    if not server.zappable:
+        raise ZapError(ZapError.SERVER_NOSTR)
+    if _exact_int(inv.amount_msat) is None or inv.amount_msat != z.amount_msat:
+        raise ZapError(ZapError.INVOICE_AMOUNT)
+    lo, hi = _exact_int(server.min_sendable), _exact_int(server.max_sendable)
+    if lo is None or hi is None or z.amount_msat < lo or z.amount_msat > hi:
+        raise ZapError(ZapError.INVOICE_RANGE)
+    try:
+        h = description_hash(zr)
+    except NoCanonical:
+        raise ZapError(ZapError.INVOICE_HASH) from None
+    if not isinstance(inv.description_hash, (bytes, bytearray)) or bytes(inv.description_hash) != h:
+        raise ZapError(ZapError.INVOICE_HASH)
+    if not inv.network or inv.network != network:
+        raise ZapError(ZapError.INVOICE_NETWORK)
 
 
-def bech32_decode(s: str) -> Optional[tuple[str, list[int]]]:
-    """Decode a bech32 string (no length limit, as BOLT11 needs); None when the checksum or form is wrong."""
-    if s.lower() != s and s.upper() != s:
+@dataclass(frozen=True)
+class Settled:
+    """What the payee's own wallet confirms of an incoming payment: settled, for an invoice of ``amount_msat`` with
+    ``description_hash`` (32 bytes), at ``settled_at`` (Unix seconds)."""
+
+    amount_msat: Optional[int]
+    settled_at: int
+    description_hash: bytes
+
+
+def received(zr: Event, s: Settled) -> ZapRequest:
+    """A settled payment counts as received for zap request ``zr`` (SNP-05 §Zaps, Received): the request validly
+    signed with exactly one amount equal to the invoice's, and the invoice's description hash the SHA-256 of the
+    request's canonical serialization. A zap receipt (kind:9735) is never proof; only the payee's wallet confirms a
+    payment. Returns the parsed request; raises :class:`ZapError`."""
+    z = parse_zap_request(zr)
+    if _exact_int(s.amount_msat) is None or s.amount_msat != z.amount_msat:
+        raise ZapError(ZapError.INVOICE_AMOUNT)
+    try:
+        h = description_hash(zr)
+    except NoCanonical:
+        raise ZapError(ZapError.INVOICE_HASH) from None
+    if not isinstance(s.description_hash, (bytes, bytearray)) or bytes(s.description_hash) != h:
+        raise ZapError(ZapError.INVOICE_HASH)
+    return z
+
+
+def payout_destination(payee: str, pay: Optional[snp03.Pay], zappable: Callable[[str], bool]) -> Optional[str]:
+    """Where a payout to ``payee`` is paid (SNP-05 §Zaps, Paying): the first lightning destination of its lightning
+    Pay announcement (``d`` = lightning, signed by the payee's key) whose server ``zappable`` reports usable. None
+    when it has no such announcement or none is usable: its amount is held — still owed, paid once it publishes a
+    usable one."""
+    if pay is None or pay.meta.pubkey != payee or pay.d != snp03.LIGHTNING:
         return None
-    s = s.lower()
-    pos = s.rfind("1")
-    if pos < 1 or pos + 7 > len(s) or any(not 33 <= ord(c) <= 126 for c in s):
-        return None
-    hrp, data = s[:pos], s[pos + 1 :]
-    if any(c not in _BECH32 for c in data):
-        return None
-    vals = [_BECH32.index(c) for c in data]
-    if _polymod([ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp] + vals) != 1:
-        return None
-    return hrp, vals[:-6]
+    for d in pay.destinations:
+        if d.method == snp03.LIGHTNING and zappable(d.destination):
+            return d.destination
+    return None
 
 
-def invoice_hrp(invoice: str) -> Optional[str]:
-    """The human-readable part of a BOLT11 invoice with a valid bech32 checksum; a ``lightning:`` URI is not one."""
-    d = bech32_decode(invoice)
-    return d[0] if d else None
+# ------------------------------------------------------------------------------------------------ settling
+
+MAX_SETTLES = 24
 
 
-_PICO = {"m": 10**9, "u": 10**6, "n": 10**3, "p": 1}
+class SettlesError(SharenoteError):
+    """A payout zap whose settles tags break SNP-05 §Settling."""
 
 
-def hrp_amount_msat(hrp: str, network: str = "bc") -> Optional[int]:
-    """The amount of a BOLT11 human-readable part in millisatoshi, for ``network`` (``bc`` mainnet, ``tb``, ``bcrt``,
-    ``sb``); None when it has no amount, is for another network, or is malformed."""
-    prefix = "ln" + network
-    if not hrp.startswith(prefix):
-        return None
-    rest = hrp[len(prefix) :]
-    if not rest or not rest[0].isdigit():
-        return None  # no amount — or a longer network prefix (lnbcrt… under bc)
-    mult = rest[-1] if rest[-1] in _PICO else None
-    num = rest[:-1] if mult else rest
-    if not re.fullmatch(r"[1-9][0-9]*", num):
-        return None
-    pico = int(num) * (_PICO[mult] if mult else 10**12)
-    return pico // 10 if pico % 10 == 0 else None
+@dataclass(frozen=True)
+class Settles:
+    """A payout zap's ``settles`` tag: one receipt — a pot receipt, or a period's final part — with the msat it pays,
+    or with ``last`` set, a range of periods from ``first``'s to ``last``'s (both final parts)."""
+
+    first: str
+    msat: int
+    last: str = ""
+
+    @property
+    def is_range(self) -> bool:
+        return self.last != ""
+
+    def tag(self) -> list[str]:
+        t = ["settles", self.first, str(self.msat)]
+        if self.last:
+            t.append(self.last)
+        return t
 
 
-def invoice_amount_msat(invoice: str, network: str = "bc") -> Optional[int]:
-    hrp = invoice_hrp(invoice)
-    return hrp_amount_msat(hrp, network) if hrp else None
+def parse_settles(tags: Iterable[Sequence[str]], amount: Optional[int]) -> list[Settles]:
+    """The settles tags of a zap request's tags: each ``["settles", <receipt id>, <msat>]`` or ``["settles", <first
+    receipt id>, <msat>, <last receipt id>]`` with 64-hex ids and a decimal msat; 1 to 24 of them, at most one a
+    range, no receipt named twice, their msat adding up to ``amount``. Raises :class:`SettlesError`."""
+    out: list[Settles] = []
+    total, ranges = 0, 0
+    named: set[str] = set()
+    for t in tags:
+        if not t or t[0] != "settles":
+            continue
+        if len(t) < 3 or not is_hex64(t[1]) or not _is_decimal(t[2]) or (len(t) > 3 and not is_hex64(t[3])):
+            raise SettlesError(f"{list(t)!r} not in form")
+        s = Settles(t[1], int(t[2]), t[3] if len(t) > 3 else "")
+        if s.is_range:
+            ranges += 1
+        for rid in (s.first, s.last):
+            if not rid:
+                continue
+            if rid in named:
+                raise SettlesError(f"receipt {rid} named twice")
+            named.add(rid)
+        total += s.msat
+        out.append(s)
+    if not out or len(out) > MAX_SETTLES:
+        raise SettlesError(f"{len(out)} settles tags, want 1 to {MAX_SETTLES}")
+    if ranges > 1:
+        raise SettlesError(f"{ranges} range tags, at most 1")
+    if _exact_int(amount) is None or total != amount:
+        raise SettlesError(f"settles add up to {total} msat, the zap's amount is {amount!r}")
+    return out
 
 
-_SIGNATURE_WORDS = 104  # a BOLT11 signature: 65 bytes in 5-bit words
-_X = 6  # the BOLT11 `x` (expiry) field type
+@dataclass(frozen=True)
+class Due:
+    """One settlement a payee is owed: a pot receipt, or a period (by its index) whose final part is ``receipt``,
+    with the payee's msat over it."""
+
+    receipt: str
+    period: int
+    msat: int
 
 
-def invoice_expiry(invoice: str) -> Optional[int]:
-    """A BOLT11 invoice's own expiry, Unix seconds: its ``timestamp`` (the first 7 data words) plus its first ``x``
-    field, 3600 seconds without one. None when it is not in form: no valid bech32 checksum (all lower or all upper
-    case), a data part shorter than the timestamp and the 104-word signature, or a tagged field overrunning the
-    signature. The signature itself is the wallet's to check."""
-    d = bech32_decode(invoice)
-    if d is None:
-        return None
-    w = d[1]
-    end = len(w) - _SIGNATURE_WORDS
-    if end < 7:
-        return None
-    ts = 0
-    for v in w[:7]:
-        ts = ts << 5 | v
-    i, x = 7, None
-    while i < end:
-        if i + 3 > end:
-            return None
-        typ, n = w[i], w[i + 1] * 32 + w[i + 2]
-        if i + 3 + n > end:
-            return None
-        if typ == _X and x is None:
-            x = 0
-            for v in w[i + 3 : i + 3 + n]:
-                x = x << 5 | v
-        i += 3 + n
-    return ts + (3600 if x is None else x)
+def plan_settles(owed: Sequence[Due]) -> list[Settles]:
+    """The settles tags of one payout zap over ``owed`` (oldest first, one per period, all of one offer, every unpaid
+    period of the payee in that order): one tag per period while they number at most 24; past that the 23 newest one
+    each and the oldest folded into one range tag from the first to the last of them, its msat their sum. Raises
+    :class:`SettlesError` on nothing owed or periods not ascending."""
+    if not owed:
+        raise SettlesError("nothing owed")
+    for a, b in zip(owed, owed[1:]):
+        if b.period <= a.period:
+            raise SettlesError("owed periods not in ascending order")
+    out: list[Settles] = []
+    singles = list(owed)
+    if len(owed) > MAX_SETTLES:
+        fold = owed[: len(owed) - (MAX_SETTLES - 1)]
+        singles = list(owed[len(fold):])
+        out.append(Settles(fold[0].receipt, sum(d.msat for d in fold), fold[-1].receipt))
+    out += [Settles(d.receipt, d.msat) for d in singles]
+    return out
 
 
-def may_pay_invoice(
-    answer_rumor: Event, request: DestinationRequest, paid: Collection[str] = (), network: str = "bc"
-) -> bool:
-    """Whether the issuer pays an invoice answer: from the identity asked, tagged ``e`` with the request, for exactly
-    the amount owed on the issuer's network, and not paid before (``paid`` holds paid request ids and invoices)."""
-    if answer_rumor.kind != giftwrap.DM_KIND or answer_rumor.pubkey != request.identity:
-        return False
-    if answer_rumor.first("e") != request.id or request.id in paid or answer_rumor.content in paid:
-        return False
-    return invoice_amount_msat(answer_rumor.content, network) == request.msat
+@dataclass(frozen=True)
+class ReceiptRef:
+    """What a receipt id names for a payout check: the offer, whether it is a pot receipt, its period index (a part)
+    and whether it is the period's final part."""
+
+    offer: str
+    pot: bool
+    period: int = 0
+    final: bool = False
+
+
+@dataclass(frozen=True)
+class Span:
+    """Settlements of one offer: its pot (``pot``, ``from_`` = ``to`` = 0), or its periods ``from_`` to ``to``, both
+    included."""
+
+    offer: str
+    pot: bool
+    from_: int
+    to: int
+
+
+class Ledger(Protocol):
+    """What a payout check reads about one payee's receipts and payments; spans let a range be checked without
+    walking its periods one by one."""
+
+    def receipt(self, rid: str) -> Optional[ReceiptRef]:
+        """Resolve a receipt id the zap names (None when unknown)."""
+        ...
+
+    def owed(self, span: Span) -> int:
+        """The payee's msat over a span: the pot receipt's amount, or the sum over the parts of its periods."""
+        ...
+
+    def paid(self, span: Span) -> bool:
+        """Whether a received zap already named any settlement of the span for this payee."""
+        ...
+
+
+def check_payout(z: ZapRequest, ledger: Ledger) -> list[Span]:
+    """Check a payout zap's settles against what the payee is owed (SNP-05 §Settling): :func:`parse_settles` for the
+    zap's amount; every receipt of one offer; a pot receipt named only alone, a period only by its final part; a range
+    from an earlier final part to a later one, settling every period between its ends that no other tag of the zap
+    names; each tag's msat the payee's amount over what it settles; and nothing settled twice — by two tags, or by a
+    zap already received. Returns the spans the zap pays, the single tags first. Raises :class:`SettlesError`."""
+    ss = parse_settles(z.tags, z.amount_msat)
+    offer = ""
+
+    def resolve(rid: str) -> ReceiptRef:
+        nonlocal offer
+        r = ledger.receipt(rid)
+        if r is None:
+            raise SettlesError(f"unknown receipt {rid}")
+        if offer and r.offer != offer:
+            raise SettlesError("receipts of two offers")
+        if not r.pot and not r.final:
+            raise SettlesError(f"receipt {rid} is not a period's final part")
+        offer = r.offer
+        return r
+
+    spans: list[Span] = []
+    singles: set[int] = set()
+    pot = False
+    rng: Optional[Settles] = None
+    for s in ss:
+        if s.is_range:
+            rng = s
+            continue
+        r = resolve(s.first)
+        if r.pot:
+            sp = Span(r.offer, True, 0, 0)
+            if pot:
+                raise SettlesError("the pot settled twice")
+            pot = True
+        else:
+            sp = Span(r.offer, False, r.period, r.period)
+            if r.period in singles:
+                raise SettlesError(f"period {r.period} settled twice")
+            singles.add(r.period)
+        _check_span(ledger, sp, s.msat)
+        spans.append(sp)
+    if rng is not None:
+        first, last = resolve(rng.first), resolve(rng.last)
+        if first.pot or last.pot or last.period <= first.period:
+            raise SettlesError(f"range {rng.first}..{rng.last} is not from an earlier final part to a later one")
+        inside = sorted(p for p in singles if first.period <= p <= last.period)
+        cut: list[Span] = []
+        frm = first.period
+        for p in inside:
+            if p > frm:
+                cut.append(Span(offer, False, frm, p - 1))
+            frm = p + 1
+        if frm <= last.period:
+            cut.append(Span(offer, False, frm, last.period))
+        owed = 0
+        for sp in cut:
+            if ledger.paid(sp):
+                raise SettlesError(f"periods {sp.from_} to {sp.to} already paid")
+            owed += ledger.owed(sp)
+            spans.append(sp)
+        if owed != rng.msat:
+            raise SettlesError(f"range settles {rng.msat} msat, the payee is owed {owed}")
+    return spans
+
+
+def _check_span(ledger: Ledger, sp: Span, msat: int) -> None:
+    if ledger.paid(sp):
+        raise SettlesError(f"{sp} already paid")
+    owed = ledger.owed(sp)
+    if owed != msat:
+        raise SettlesError(f"settles {msat} msat, the payee is owed {owed}")

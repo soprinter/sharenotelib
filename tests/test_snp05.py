@@ -1,18 +1,24 @@
-"""SNP-05: receipts, the audit, equivocation, destination requests and the BOLT11 exact-amount rule."""
+"""SNP-05: pot receipts, the audit, equivocation; per_note parts and the period audit; zaps (canonical request,
+invoice check, received) and settling. The snps vector file predates the pricing tag: it is read migrated
+(tests/migrate_legacy.py), every outcome kept."""
 import dataclasses
+import hashlib
+import json
 
 import pytest
 from hypothesis import given, settings, strategies as st
 
-from sharenotelib import giftwrap, snp01, snp04, snp05
+from sharenotelib import snp01, snp04, snp05
 from sharenotelib.nostr import Event, sign_event
 from sharenotelib.snp01 import NoteKey, Record, ZBit
 from sharenotelib.snp04 import Offer, Reward
 from sharenotelib.snp05 import Finding, MalformedReceipt, Receipt
 
-from conftest import ALICE, BOB, CAROL, ISSUER, NOW, pk, vector
+from conftest import ALICE, BOB, CAROL, ISSUER, NOW, pk
+from migrate_legacy import snp05_migrated
 
-V = vector("snp05.json")
+V = snp05_migrated()
+POT = {"pricing": snp04.Pricing("pot"), "methods": ("lightning",)}
 OFFER = Offer.from_event(Event.from_dict(V["offer"]))
 NOTES = [bytes.fromhex(n) for n in V["relay_notes"]]
 
@@ -64,9 +70,8 @@ def test_malformed_closed_vectors(c):
 def test_equivocation_pairs(c):
     """SNP-05: two receipts equivocate when their tags or their cutoffs differ; each is audited against the latest
     cutoff of the two (R1-A-05)."""
-    a, b = (Event.from_dict(x) for x in c["receipts"])
-    assert snp05.equivocates(a, b, OFFER) is c["equivocation"]
-    ra, rb = (Receipt.from_event(x, OFFER) for x in (a, b))
+    ra, rb = (parse(x) for x in c["receipts"])
+    assert snp05.equivocates(OFFER, ra, rb) is c["equivocation"]
     assert snp05.latest_cutoff(OFFER, [ra, rb]) == c["cutoff"]
     for r, want in zip((ra, rb), c["expect"]):
         assert snp05.audit(OFFER, r, found_at(c["shown_at"]), cutoff_at=c["cutoff"]).labels() == sorted(want)
@@ -81,11 +86,11 @@ def test_build_receipt_with_closed():
     c = V["cutoffs"][0]  # counts all four, closed
     r = snp05.build_receipt(OFFER, snp04.contributions(OFFER, NOTES), closed=c["cutoff"])
     ev = r.to_event(ISSUER, c["receipt"]["created_at"])
-    assert ev.id == c["receipt"]["id"] and r.tags()[-1] == ["closed", str(c["cutoff"])]
+    assert sorted(map(tuple, r.tags())) == sorted(map(tuple, c["receipt"]["tags"])) and ["closed", str(c["cutoff"])] in r.tags()
     assert Receipt.from_event(ev, OFFER).closed == c["cutoff"] == snp05.cutoff(OFFER, r)
     with pytest.raises(snp05.SharenoteError):
         snp05.build_receipt(OFFER, snp04.contributions(OFFER, NOTES), closed=snp05.MAX_CLOSED + 1)
-    with_closes = Offer.from_event(Offer("sha256d", ZBit(8), ("wss://relay.example",), reward=Reward(1000, "sat"), closes=NOW).to_event(ISSUER, NOW))
+    with_closes = Offer.from_event(Offer("sha256d", ZBit(8), ("wss://relay.example",), reward=Reward(1000, "sat"), closes=NOW, **POT).to_event(ISSUER, NOW))
     with pytest.raises(snp05.SharenoteError):
         snp05.build_receipt(with_closes, {}, closed=NOW)
     # With closes, the cutoff is closes, never later than created_at.
@@ -111,34 +116,21 @@ def test_build_receipt_reproduces_vector():
     assert sorted(map(tuple, r.tags())) == sorted(map(tuple, full["tags"]))
     assert {p.identity: p.amount for p in r.pays} == {pk(ALICE).hex(): 333, pk(BOB).hex(): 445, pk(CAROL).hex(): 222}
     ev = r.to_event(ISSUER, NOW + 3600)
-    assert ev.id == full["id"]
     assert snp05.audit(OFFER, Receipt.from_event(ev, OFFER), NOTES).consistent
 
 
 def test_equivocation_vector():
     e = V["equivocation"]
-    a, b = (Event.from_dict(x) for x in e["receipts"])
-    assert e["expect"] == "equivocated" and snp05.equivocates(a, b) and not snp05.equivocates(a, a)
-    assert snp05.audit(OFFER, Receipt.from_event(b, OFFER), FOUND).labels() == e["second_receipt_alone"]
-
-
-def test_destination_request_vector():
-    d = V["destination_request"]
-    req = d["request"]
-    receipt_id = req["tags"][1][1]
-    r = snp05.destination_request(ISSUER, pk(CAROL).hex(), receipt_id, 222, "sat", req["content"], req["created_at"])
-    assert (r.pubkey, r.kind, [list(t) for t in r.tags], r.content, r.created_at) == (req["pubkey"], 14, req["tags"], req["content"], req["created_at"])
-    dr = snp05.DestinationRequest.from_rumor(r)
-    assert dr.msat == d["owed_msat"] == 222000
-    for c in d["invoices"]:
-        assert (snp05.hrp_amount_msat(c["hrp"]) == d["owed_msat"]) is c["pay"], c["case"]
+    a, b = (parse(x) for x in e["receipts"])
+    assert e["expect"] == "equivocated" and snp05.equivocates(OFFER, a, b) and not snp05.equivocates(OFFER, a, a)
+    assert snp05.audit(OFFER, b, FOUND).labels() == e["second_receipt_alone"]
 
 
 # ------------------------------------------------------------------------------------------------ malformed
 
 
-def receipt_ev(tags, sk=ISSUER, content=""):
-    return sign_event(sk, 1727, tags, content, NOW)
+def receipt_ev(tags, sk=ISSUER, content="", at=NOW):
+    return sign_event(sk, 1727, tags, content, at)
 
 
 GOOD = V["receipts"][0]["receipt"]["tags"]
@@ -156,18 +148,18 @@ GOOD = V["receipts"][0]["receipt"]["tags"]
         (GOOD + [GOOD[1]], ISSUER, "", "reward"),
         (GOOD[:1] + [["reward", "01000", "sat"]] + GOOD[2:], ISSUER, "", "reward"),
         (GOOD[:1] + [["reward", "1000"]] + GOOD[2:], ISSUER, "", "reward"),
-        ([t for t in GOOD if t[0] != "pay"], ISSUER, "", "no pay"),
-        ([t for t in GOOD if t[0] != "n"], ISSUER, "", "no n"),
-        (GOOD + [["pay", "zz", "1", "1", "00" * 32]], ISSUER, "", "identity"),
+        ([t for t in GOOD if t[0] != "pay"], ISSUER, "", "without pay or n"),
+        ([t for t in GOOD if t[0] != "n"], ISSUER, "", "without pay or n"),
+        (GOOD + [["pay", "zz", "1", "1", "00" * 32]], ISSUER, "", "form"),
         (GOOD + [["pay", "00" * 32, "1", "1", "00" * 32]], ISSUER, "", "identity"),
         (GOOD + [["pay", pk(ISSUER).hex(), "01", "1", "00" * 32]], ISSUER, "", "form"),
         (GOOD + [["pay", pk(ISSUER).hex(), "1", "0", "00" * 32]], ISSUER, "", "form"),
         (GOOD + [["pay", pk(ISSUER).hex(), "1", "1", "AB" * 32]], ISSUER, "", "form"),
-        (GOOD + [["pay", pk(ISSUER).hex(), "1", "1"]], ISSUER, "", "needs"),
+        (GOOD + [["pay", pk(ISSUER).hex(), "1", "1"]], ISSUER, "", "form"),
         (GOOD + [GOOD[2]], ISSUER, "", "share"),
         (GOOD + [["pay", pk(ISSUER).hex(), "1", "1", GOOD[2][4]]], ISSUER, "", "share"),
-        (GOOD + [["n", "sha256d"]], ISSUER, "", "n is not"),
-        (GOOD + [["n", "sha256d:" + "AB" * 32]], ISSUER, "", "n is not"),
+        (GOOD + [["n", "sha256d"]], ISSUER, "", "is not <algorithm>"),
+        (GOOD + [["n", "sha256d:" + "AB" * 32]], ISSUER, "", "is not <algorithm>"),
     ],
 )
 def test_malformed(tags, sk, content, msg):
@@ -177,11 +169,11 @@ def test_malformed(tags, sk, content, msg):
 
 def test_malformed_signature_kind_and_offer_without_reward():
     ev = Event.from_dict(V["receipts"][0]["receipt"])
-    with pytest.raises(MalformedReceipt, match="signed"):
+    with pytest.raises(MalformedReceipt, match="kind"):
         Receipt.from_event(Event(ev.pubkey, ev.created_at, 1, ev.tags, "", ev.id, ev.sig), OFFER)
-    no_reward = Offer.from_event(Offer("sha256d", ZBit(8), ("wss://relay.example",)).to_event(ISSUER, NOW))
-    with pytest.raises(MalformedReceipt, match="no reward"):
-        Receipt.from_event(ev, no_reward)
+    no_pricing = Offer.from_event(Offer("sha256d", ZBit(8), ("wss://relay.example",)).to_event(ISSUER, NOW))
+    with pytest.raises(MalformedReceipt, match="priced pot or per_note"):
+        Receipt.from_event(ev, no_pricing)
 
 
 def test_extra_elements_and_unlisted_tags_ignored():
@@ -235,21 +227,25 @@ def test_build_receipt_requires_reward_and_notes():
 
 
 def test_equivocation_rules():
-    base = Event.from_dict(V["receipts"][0]["receipt"])
-    shuffled = receipt_ev(list(reversed(GOOD)))
-    assert not snp05.equivocates(base, shuffled)  # same sets
-    extra_elems = receipt_ev([t + ["x"] for t in GOOD])
-    assert not snp05.equivocates(base, extra_elems)  # only the listed elements count
-    other_offer = receipt_ev([["e", "11" * 32]] + GOOD[1:])
-    assert not snp05.equivocates(base, other_offer)
-    other_author = sign_event(BOB, 1727, GOOD[:-1], "", NOW)
-    assert not snp05.equivocates(base, other_author)
-    assert snp05.equivocates(base, receipt_ev(GOOD[:-1]))
+    base = parse(V["receipts"][0]["receipt"])
+    at = base.meta.created_at
+    assert snp05.equivocates(OFFER, base, Receipt.from_event(receipt_ev(GOOD), OFFER)) is (at != NOW)  # cutoffs differ
+    shuffled = Receipt.from_event(receipt_ev(list(reversed(GOOD)), at=at), OFFER)
+    assert not snp05.equivocates(OFFER, base, shuffled)  # same sets
+    extra_elems = Receipt.from_event(receipt_ev([t + ["x"] for t in GOOD], at=at), OFFER)
+    assert not snp05.equivocates(OFFER, base, extra_elems)  # only the listed elements count
+    assert not snp05.equivocates(OFFER, base, base)  # the same event twice
+    other_author = dataclasses.replace(base, meta=snp05._Meta(pk(BOB).hex(), base.meta.created_at, "11" * 32))
+    assert not snp05.equivocates(OFFER, base, other_author)
+    other_offer = dataclasses.replace(base, offer_id="22" * 32, meta=snp05._Meta(base.meta.pubkey, base.meta.created_at, "33" * 32))
+    assert not snp05.equivocates(OFFER, base, other_offer)
+    fewer = Receipt.from_event(receipt_ev(GOOD[:-1], at=at), OFFER)
+    assert snp05.equivocates(OFFER, base, fewer)
 
 
 def test_via_offer_audit():
     post = sign_event(CAROL, 1, [], "post", NOW)
-    o = Offer.from_event(Offer("sha256d", ZBit(2), ("wss://r.example",), reward=Reward(10, "sat"), target=post.id, via=(7,)).to_event(ISSUER, NOW))
+    o = Offer.from_event(Offer("sha256d", ZBit(2), ("wss://r.example",), reward=Reward(10, "sat"), target=post.id, via=(7,), **POT).to_event(ISSUER, NOW))
     ev = sign_event(BOB, 7, [["e", post.id]], "", NOW)
     n = snp01.mine(Record("sha256d", pk(BOB), ZBit(2), bytes.fromhex(ev.id))).encode()
     counted = snp04.contributions(o, [n], [ev])
@@ -269,82 +265,426 @@ def test_true_receipts_audit_consistent_by_amounts(weights, reward):
     assert Finding.FALSE_AMOUNTS not in a.findings and sum(shares) == reward
 
 
-# ------------------------------------------------------------------------------------------------ invoices
 
 
-def bech32_encode(hrp, data):
-    cs = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
-    vals = [ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp] + data
-    pm = snp05._polymod(vals + [0] * 6) ^ 1
-    return hrp + "1" + "".join(cs[d] for d in data + [(pm >> 5 * (5 - i)) & 31 for i in range(6)])
+# ------------------------------------------------------------------------------------------------ P3: per_note parts
+
+RIG = pk(ALICE).hex()
+PERIOD = 3600
+
+
+def per_note_offer(rate=1000, cap=10000, z=8, closes=None):
+    return Offer.from_event(Offer("sha256d", ZBit(z), ("wss://r.example",), methods=("lightning",), closes=closes,
+                                  pricing=snp04.Pricing("per_note", rate, cap, PERIOD),
+                                  stratum=(snp04.Stratum("stratum+tcp://p.example:1", RIG),)).to_event(ISSUER, NOW))
+
+
+PN = per_note_offer()
+
+
+def pn_note(who, z, start=0):
+    return snp01.verify(snp01.mine(Record("sha256d", pk(who), ZBit(z), bytes.fromhex(PN.id)), start=start).encode()).note
+
+
+NA, NB, NA2, NC = pn_note(ALICE, 8), pn_note(BOB, 10), pn_note(ALICE, 9, 1 << 20), pn_note(CAROL, 10)
+LISTED = [snp05.Listed(NA, NOW + 10), snp05.Listed(NB, NOW + 20), snp05.Listed(NA2, NOW + 30), snp05.Listed(NC, NOW + 40)]
+
+
+def signed_part(r, sk=ISSUER, at=NOW + PERIOD):
+    return Receipt.from_event(r.to_event(sk, at), PN)
+
+
+def test_part_worked_example():
+    """rate 1000, cap 10000 msat, z 8z00: Alice 8z00, Bob 10z00, Alice 9z00, Carol 10z00 — Alice 1000+2000, Bob 4000,
+    Carol 3000 (the cap binds on her note); a second part pays 0 and starts at cap·W."""
+    r, spent = snp05.build_part(PN, 0, 1, False, 0, list(reversed(LISTED)))  # sorted into list order
+    amounts = {p.identity: p.amount for p in r.pays}
+    assert amounts == {pk(ALICE).hex(): 3000, pk(BOB).hex(): 4000, pk(CAROL).hex(): 3000}
+    assert [p.identity for p in r.pays] == sorted(amounts) and spent == 10000 * PN.w
+    assert list(r.notes) == [n.note.key for n in LISTED]
+    parsed = signed_part(r)
+    assert parsed.period == snp05.Period(NOW, NOW + PERIOD, 0) and parsed.part == 1 and parsed.cap_applied == 0
+    assert snp05.amounts_follow_weights(PN, parsed) == (True, True) and snp05.part_spent(PN, parsed) == spent
+    found = [snp05.Found(n.note.raw, created_at=n.created_at) for n in LISTED]
+    assert snp05.audit_period(PN, [parsed], found)[0].consistent
+    r2, s2 = snp05.build_part(PN, 0, 2, True, spent, [snp05.Listed(pn_note(BOB, 8, 1 << 21), NOW + 50)])
+    assert s2 == 0 and r2.pays[0].amount == 0
+
+
+def test_build_part_refusals():
+    with pytest.raises(snp05.SharenoteError):
+        snp05.build_part(OFFER, 0, 1, False, 0, LISTED)  # pot offer
+    for k, part, notes in ((10**18, 1, LISTED), (0, 0, LISTED), (0, 1, LISTED + LISTED[:1]),
+                           (0, 1, [snp05.Listed(NA, NOW + PERIOD)]), (0, 1, [snp05.Listed(NA, NOW - 1)])):
+        with pytest.raises(snp05.SharenoteError):
+            snp05.build_part(PN, k, part, False, 0, notes)
+    with pytest.raises(TypeError):
+        snp05.build_part(PN, 0, 1, False, 0.0, LISTED)
+
+
+def part_tags(**over):
+    base = {"e": [PN.id], "period": [str(NOW), str(NOW + PERIOD)], "part": ["1"], "cap_applied": ["0"]}
+    base.update(over)
+    tags = [[k, *v] for k, v in base.items() if v is not None]
+    r, _ = snp05.build_part(PN, 0, 1, False, 0, LISTED)
+    return tags + [p.tag() for p in r.pays] + [["n", str(k)] for k in r.notes]
 
 
 @pytest.mark.parametrize(
-    "hrp, network, msat",
+    "tags",
     [
-        ("lnbc2220n", "bc", 222000),
-        ("lnbc2220000p", "bc", 222000),
-        ("lnbc1m", "bc", 100_000_000),
-        ("lnbc1", "bc", 100_000_000_000),
-        ("lnbc25u", "bc", 2_500_000),
-        ("lnbc1p", "bc", None),  # sub-millisatoshi
-        ("lnbc", "bc", None),
-        ("lnbc0n", "bc", None),
-        ("lnbc01n", "bc", None),
-        ("lnbcxn", "bc", None),
-        ("lntb2220n", "bc", None),
-        ("lntb2220n", "tb", 222000),
-        ("lnbcrt2220n", "bc", None),
-        ("lnbcrt2220n", "bcrt", 222000),
-        ("bc2220n", "bc", None),
+        part_tags(period=[str(NOW), str(NOW + PERIOD - 1)]),
+        part_tags(period=[str(NOW + 1), str(NOW + PERIOD + 1)]),
+        part_tags(period=["0" + str(NOW), str(NOW + PERIOD)]),
+        part_tags(period=None),
+        part_tags(part=["0"]),
+        part_tags(part=["01"]),
+        part_tags(part=None),
+        part_tags(cap_applied=["-1"]),
+        part_tags(cap_applied=["1.0"]),
+        part_tags(cap_applied=None),
+        part_tags() + [["final"], ["final"]],
+        part_tags() + [["reward", "1", "sat"]],  # a tag of the other case
+        part_tags() + [["closed", str(NOW)]],
+        [t for t in part_tags() if t[0] != "n"],  # pay without n
+        [t for t in part_tags() if t[0] != "pay"],
+        part_tags() + [["n", "sha256d:" + "00" * 32]] * 700,
     ],
 )
-def test_hrp_amounts(hrp, network, msat):
-    assert snp05.hrp_amount_msat(hrp, network) == msat
+def test_part_malformed(tags):
+    with pytest.raises(MalformedReceipt):
+        Receipt.from_event(sign_event(ISSUER, 1727, tags, "", NOW + PERIOD), PN)
 
 
-def test_full_invoice_and_checksum():
-    inv = bech32_encode("lnbc2220n", [1, 2, 3, 4, 5, 6, 7, 8])
-    assert snp05.invoice_hrp(inv) == "lnbc2220n" and snp05.invoice_amount_msat(inv) == 222000
-    assert snp05.invoice_amount_msat(inv.upper()) == 222000
-    assert snp05.invoice_amount_msat("lightning:" + inv) is None  # a URI, not a BOLT11 invoice (as go and js)
-    broken = inv[:-1] + ("q" if inv[-1] != "q" else "p")
-    assert snp05.invoice_hrp(broken) is None and snp05.invoice_amount_msat(broken) is None
-    for bad in ("", "lnbc", "Lnbc1qqqqqqqq", "lnbc1b" + "q" * 6, "1qqqqqqq"):
-        assert snp05.bech32_decode(bad) is None
+def test_part_empty_and_pot_tags_on_part():
+    empty = Receipt.from_event(sign_event(ISSUER, 1727, part_tags()[:4] + [["final"]], "", NOW + PERIOD), PN)
+    assert empty.final and not empty.pays and not empty.notes  # a final part with nothing to list is well-formed
+    with pytest.raises(MalformedReceipt):  # a part tag on a pot receipt
+        Receipt.from_event(sign_event(ISSUER, 1727, GOOD + [["part", "1"]], "", NOW), OFFER)
 
 
-def test_may_pay_invoice():
-    receipt_id = "ab" * 32
-    req_r = snp05.destination_request(ISSUER, pk(CAROL).hex(), receipt_id, 222, "sat", "please", NOW)
-    req = snp05.DestinationRequest.from_rumor(req_r)
-    good = bech32_encode("lnbc2220n", [0] * 10)
-    ans = snp05.invoice_answer(CAROL, req, good, NOW + 1)
-    assert ans.first("e") == req.id and ans.first("p") == pk(ISSUER).hex()
-    assert snp05.may_pay_invoice(ans, req)
-    assert not snp05.may_pay_invoice(ans, req, paid={req.id})  # never twice
-    assert not snp05.may_pay_invoice(ans, req, paid={good})
-    assert not snp05.may_pay_invoice(snp05.invoice_answer(BOB, req, good, NOW), req)  # not the identity asked
-    assert not snp05.may_pay_invoice(snp05.invoice_answer(CAROL, req, bech32_encode("lnbc2230n", [0] * 10), NOW), req)
-    assert not snp05.may_pay_invoice(snp05.invoice_answer(CAROL, req, bech32_encode("lntb2220n", [0] * 10), NOW), req)
-    regtest = snp05.invoice_answer(CAROL, req, bech32_encode("lnbcrt2220n", [0] * 10), NOW)
-    assert not snp05.may_pay_invoice(regtest, req)  # lnbcrt… is not on lnbc: the issuer's network only
-    assert snp05.may_pay_invoice(regtest, req, network="bcrt")
-    other = giftwrap.private_message(CAROL, [pk(ISSUER).hex()], good, NOW, [["e", "00" * 32]])
-    assert not snp05.may_pay_invoice(other, req)
-    # the full round trip over NIP-17 gift wraps
-    w = giftwrap.wrap(ISSUER, req_r, pk(CAROL).hex(), NOW)
-    assert snp05.DestinationRequest.from_rumor(giftwrap.unwrap(CAROL, w).rumor) == req
+def test_part_equivocation():
+    r, spent = snp05.build_part(PN, 0, 1, False, 0, LISTED)
+    a = signed_part(r)
+    same = signed_part(r, at=NOW + PERIOD + 5)  # identical re-sign: not equivocation
+    assert not snp05.equivocates(PN, a, same) and not snp05.equivocates(PN, a, a)
+    other = signed_part(dataclasses.replace(r, pays=r.pays[:1] + (dataclasses.replace(r.pays[1], amount=1),) + r.pays[2:]))
+    assert snp05.equivocates(PN, a, other)
+    f1 = signed_part(dataclasses.replace(r, final=True))
+    f2 = signed_part(dataclasses.replace(r, final=True, part=2, cap_applied=spent, pays=(), notes=()))
+    assert snp05.equivocates(PN, f1, f2)  # two final parts
+    assert not snp05.equivocates(PN, a, f2)  # parts 1 and 2, one final
+    p2 = per_note_offer(cap=20000)
+    assert not snp05.equivocates(PN, a, Receipt.from_event(snp05.build_part(p2, 0, 1, False, 0, [])[0].to_event(ISSUER, NOW), p2))
 
 
-def test_destination_request_rules():
-    with pytest.raises(snp05.SharenoteError):
-        snp05.destination_request(ISSUER, pk(CAROL).hex(), "ab" * 32, 5, "usd", "", NOW)
-    with pytest.raises(snp05.SharenoteError):
-        snp05.destination_request(ISSUER, "x", "ab" * 32, 5, "sat", "", NOW)
-    assert snp05.owed_msat(5, "msat") == 5
-    bad = giftwrap.private_message(ISSUER, [pk(CAROL).hex()], "", NOW, [["e", "ab" * 32], ["amount", "5", "usd"]])
-    with pytest.raises(snp05.SharenoteError):
-        snp05.DestinationRequest.from_rumor(bad)
-    with pytest.raises(snp05.SharenoteError):
-        snp05.DestinationRequest.from_rumor(giftwrap.private_message(ISSUER, [pk(CAROL).hex()], "", NOW))
+def audit_labels(parts, found):
+    return [a.labels() for a in snp05.audit_period(PN, parts, found)]
+
+
+FOUND_PN = [snp05.Found(n.note.raw, created_at=n.created_at) for n in LISTED]
+
+
+def test_audit_period_findings():
+    r1, s1 = snp05.build_part(PN, 0, 1, False, 0, LISTED[:2])
+    r2, _ = snp05.build_part(PN, 0, 2, True, s1, LISTED[2:])
+    p1, p2 = signed_part(r1), signed_part(r2)
+    assert audit_labels([p2, p1], FOUND_PN) == [["consistent"], ["consistent"]]  # in part order
+    # cap_applied off on part 2; not 0 on part 1
+    bad2 = signed_part(dataclasses.replace(r2, cap_applied=s1 + 1))
+    assert "provably false: cap_applied" in audit_labels([p1, bad2], FOUND_PN)[1]
+    assert audit_labels([signed_part(dataclasses.replace(r1, cap_applied=1))], FOUND_PN)[0][0] == "provably false: cap_applied"
+    # a note found nowhere, or without its created_at: unverified
+    assert audit_labels([p1, p2], FOUND_PN[1:])[0] == ["unverified"]
+    assert audit_labels([p1, p2], [snp05.Found(LISTED[0].note.raw)] + FOUND_PN[1:])[0] == ["unverified"]
+    # a note outside the period / before an earlier part's note: order
+    late = [snp05.Found(n.note.raw, created_at=(NOW + PERIOD + 1 if i == 3 else n.created_at)) for i, n in enumerate(LISTED)]
+    assert "provably false: order" in audit_labels([p1, p2], late)[1]
+    early = [snp05.Found(n.note.raw, created_at=(NOW + 1 if i == 2 else n.created_at)) for i, n in enumerate(LISTED)]
+    assert "provably false: order" in audit_labels([p1, p2], early)[1]
+    # a key listed in two parts
+    dup = signed_part(dataclasses.replace(r2, notes=r2.notes + r1.notes[:1]))
+    assert "provably false: notes" in audit_labels([p1, dup], FOUND_PN)[1]
+    # the minter's omitted note, with the final part held: omission; without a final part: nothing
+    mine = pn_note(BOB, 8, 1 << 22)
+    claim = FOUND_PN + [snp05.Found(mine.raw, created_at=NOW + 99, minted=True)]
+    assert audit_labels([p1, p2], claim)[1] == ["omission"]
+    assert snp05.audit_period(PN, [p1, p2], claim)[1].omitted == (mine.key,)
+    assert audit_labels([p1], claim) == [["consistent"]]
+    # a note found, not minted by the auditor: no omission (only a minter's word counts)
+    assert audit_labels([p1, p2], FOUND_PN + [snp05.Found(mine.raw, created_at=NOW + 99)])[1] == ["consistent"]
+
+
+def test_audit_period_false_amounts_and_pay():
+    r1, _ = snp05.build_part(PN, 0, 1, True, 0, LISTED)
+    # amounts off where the cap does not bind: no notes needed
+    small = per_note_offer(rate=1, cap=10**12)
+    rs, _ = snp05.build_part(small, 0, 1, True, 0, [snp05.Listed(n.note, n.created_at) for n in LISTED[:1]])
+    ps = Receipt.from_event(dataclasses.replace(rs, pays=(dataclasses.replace(rs.pays[0], amount=rs.pays[0].amount + 1),)).to_event(ISSUER, NOW), small)
+    assert snp05.amounts_follow_weights(small, ps) == (False, False)
+    # the cap binds: amounts recomputed from the notes in list order
+    shifted = signed_part(dataclasses.replace(r1, pays=tuple(dataclasses.replace(p, amount=p.amount + (1 if i == 0 else -1 if i == 1 else 0))
+                                                             for i, p in enumerate(r1.pays))))
+    assert audit_labels([shifted], FOUND_PN) == [["provably false: amounts"]]
+    wrong_w = signed_part(dataclasses.replace(r1, pays=(dataclasses.replace(r1.pays[0], weight=r1.pays[0].weight + 1),) + r1.pays[1:]))
+    assert audit_labels([wrong_w], FOUND_PN) == [["provably false: pay"]]
+
+
+# ------------------------------------------------------------------------------------------------ P3: zaps
+
+PAYEE = pk(CAROL).hex()
+
+
+def zap(amount=21000, tags=(), sk=BOB, relays=("wss://r.example",), content="", at=NOW):
+    return snp05.ZapRequest(PAYEE, amount, relays, tags, at, content).sign(sk)
+
+
+def test_canonical_zap_request_is_relay_independent():
+    """A relay re-serializing the request (key order, \\u escapes, \\/, duplicate keys with the last one kept) changes
+    nothing: the canonical bytes, and so the description hash, are the same."""
+    ev = zap(content='é "q" \\ \n\t</script> ')
+    canon = snp05.canonical_zap_request(ev)
+    assert canon.startswith(b'{"id":"' + ev.id.encode() + b'","pubkey":') and b"\\u" not in canon
+    assert '"content":"é \\"q\\" \\\\ \\n\\t</script> "'.encode() in canon
+    d = ev.to_dict()
+    relay_text = ('{"sig":%s,"kind":9734,"content":"x","tags":%s,"created_at":%d,"pubkey":"%s","id":"%s","content":%s}' % (
+        json.dumps(d["sig"]), json.dumps(d["tags"]).replace("/", "\\/"), d["created_at"], d["pubkey"], d["id"],
+        json.dumps(d["content"], ensure_ascii=True)))
+    back = Event.from_json(relay_text)
+    assert snp05.canonical_zap_request(back) == canon and snp05.description_hash(back) == snp05.description_hash(ev)
+    assert snp05.description_hash(ev) == hashlib.sha256(canon).digest()
+
+
+@pytest.mark.parametrize("content", ["a\x00b", "\x1f", "\x7f ok? no:", "\ud800"])
+def test_canonical_refuses_unescapable(content):
+    ev = Event(pk(BOB).hex(), NOW, 9734, (("p", PAYEE), ("amount", "1"), ("relays", "wss://r.example")), content, "00" * 32, "00" * 64)
+    if content.startswith("\x7f"):
+        snp05.canonical_zap_request(ev)  # DEL is printable for NIP-01: kept as itself
+        return
+    with pytest.raises(snp05.NoCanonical):
+        snp05.canonical_zap_request(ev)
+
+
+def test_unicode_normalization_is_not_applied():
+    """NFC and NFD forms of one text are different requests: different bytes, different description hashes."""
+    a, b = zap(content="café"), zap(content="café")
+    assert snp05.description_hash(a) != snp05.description_hash(b)
+
+
+@pytest.mark.parametrize(
+    "mut, reason",
+    [
+        (lambda t: [x for x in t if x[0] != "p"], snp05.ZapError.PAYEE),
+        (lambda t: t + [["p", PAYEE]], snp05.ZapError.PAYEE),
+        (lambda t: [["p", PAYEE.upper()] if x[0] == "p" else x for x in t], snp05.ZapError.PAYEE),
+        (lambda t: [["amount", "0"] if x[0] == "amount" else x for x in t], snp05.ZapError.AMOUNT),
+        (lambda t: [["amount", "01"] if x[0] == "amount" else x for x in t], snp05.ZapError.AMOUNT),
+        (lambda t: [["amount", "1e3"] if x[0] == "amount" else x for x in t], snp05.ZapError.AMOUNT),
+        (lambda t: [["amount", "1000.0"] if x[0] == "amount" else x for x in t], snp05.ZapError.AMOUNT),
+        (lambda t: [["amount", "１"] if x[0] == "amount" else x for x in t], snp05.ZapError.AMOUNT),
+        (lambda t: t + [["amount", "1"]], snp05.ZapError.AMOUNT),
+        (lambda t: [["relays"] if x[0] == "relays" else x for x in t], snp05.ZapError.RELAYS),
+        (lambda t: [["relays", "https://r.example"] if x[0] == "relays" else x for x in t], snp05.ZapError.RELAYS),
+        (lambda t: [["relays"] + ["wss://r%d.example" % i for i in range(17)] if x[0] == "relays" else x for x in t], snp05.ZapError.RELAYS),
+        (lambda t: t + [["e", "a\x01b"]], snp05.ZapError.CANONICAL),
+    ],
+)
+def test_parse_zap_request_refusals(mut, reason):
+    ev = sign_event(BOB, 9734, mut([["p", PAYEE], ["amount", "21000"], ["relays", "wss://r.example"]]), "", NOW)
+    with pytest.raises(snp05.ZapError) as e:
+        snp05.parse_zap_request(ev)
+    assert e.value.reason == reason
+
+
+def test_parse_zap_request_ok_and_forged():
+    ev = zap(tags=(("settles", "ab" * 32, "21000"),))
+    z = snp05.parse_zap_request(ev)
+    assert (z.payee, z.amount_msat, z.relays, z.tags) == (PAYEE, 21000, ("wss://r.example",), (("settles", "ab" * 32, "21000"),))
+    assert snp05.parse_zap_request(zap(amount=10**40)).amount_msat == 10**40  # unbounded
+    forged = Event(ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content, ev.id, "00" * 64)
+    with pytest.raises(snp05.ZapError) as e:
+        snp05.parse_zap_request(forged)
+    assert e.value.reason == snp05.ZapError.NOT_SIGNED
+    with pytest.raises(snp05.ZapError):
+        snp05.parse_zap_request(Event(ev.pubkey, ev.created_at, 9735, ev.tags, ev.content, ev.id, ev.sig))
+    assert snp05.ZapRequest(PAYEE, 1, ("wss://r.example",)).event().pubkey == ""
+    with pytest.raises(TypeError):
+        snp05.ZapRequest(PAYEE, 1.0)
+    with pytest.raises(TypeError):
+        snp05.ZapRequest(PAYEE, True)
+
+
+def test_zap_relays():
+    payee = ["wss://a.example", "wss://b.example"]
+    assert snp05.zap_relays(payee, ["wss://b.example", "wss://c.example"]) == payee + ["wss://c.example"]
+    assert len(snp05.zap_relays(["wss://p%d.example" % i for i in range(8)], ["wss://q%d.example" % i for i in range(8)])) == 16
+    for p, q in ((["wss://p%d.example" % i for i in range(9)], []), (payee, ["wss://q%d.example" % i for i in range(9)]),
+                 (["https://a.example"], []), (payee, ["ws://x.example"])):
+        with pytest.raises(snp05.ZapRelaysError):
+            snp05.zap_relays(p, q)
+
+
+SERVER = snp05.LnurlPay(1000, 10**11, True, "ab" * 32)
+
+
+def invoice_for(ev, amount=21000, network="lnbc", h=None):
+    return snp05.Invoice(amount, snp05.description_hash(ev) if h is None else h, network)
+
+
+def test_check_invoice_and_received():
+    ev = zap()
+    snp05.check_invoice(ev, SERVER, invoice_for(ev), "lnbc")
+    cases = [
+        (SERVER, invoice_for(ev, 21001), snp05.ZapError.INVOICE_AMOUNT),
+        (SERVER, invoice_for(ev, 20999), snp05.ZapError.INVOICE_AMOUNT),
+        (SERVER, invoice_for(ev, None), snp05.ZapError.INVOICE_AMOUNT),
+        (SERVER, invoice_for(ev, 21000.0), snp05.ZapError.INVOICE_AMOUNT),  # float: never equal
+        (SERVER, invoice_for(ev, True), snp05.ZapError.INVOICE_AMOUNT),
+        (snp05.LnurlPay(21001, 10**11, True, "ab" * 32), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
+        (snp05.LnurlPay(1000, 20999, True, "ab" * 32), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
+        (snp05.LnurlPay(1000.0, 10**11, True, "ab" * 32), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
+        (snp05.LnurlPay(None, None, True, "ab" * 32), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
+        (SERVER, invoice_for(ev, h=b"\0" * 32), snp05.ZapError.INVOICE_HASH),
+        (SERVER, invoice_for(ev, h=snp05.description_hash(ev).hex()), snp05.ZapError.INVOICE_HASH),  # str, not bytes
+        (SERVER, invoice_for(ev, network="lntb"), snp05.ZapError.INVOICE_NETWORK),
+        (SERVER, invoice_for(ev, network=""), snp05.ZapError.INVOICE_NETWORK),
+        (snp05.LnurlPay(1000, 10**11, False, "ab" * 32), invoice_for(ev), snp05.ZapError.SERVER_NOSTR),
+        (snp05.LnurlPay(1000, 10**11, "true", "ab" * 32), invoice_for(ev), snp05.ZapError.SERVER_NOSTR),
+        (snp05.LnurlPay(1000, 10**11, 1, "ab" * 32), invoice_for(ev), snp05.ZapError.SERVER_NOSTR),
+        (snp05.LnurlPay(1000, 10**11, True, "AB" * 32), invoice_for(ev), snp05.ZapError.SERVER_NOSTR),
+    ]
+    for srv, inv, reason in cases:
+        with pytest.raises(snp05.ZapError) as e:
+            snp05.check_invoice(ev, srv, inv, "lnbc")
+        assert e.value.reason == reason, (srv, inv)
+    # a request re-serialized by a relay (another hash) is never paid
+    other = snp05.Invoice(21000, hashlib.sha256(json.dumps(ev.to_dict()).encode()).digest(), "lnbc")
+    with pytest.raises(snp05.ZapError):
+        snp05.check_invoice(ev, SERVER, other, "lnbc")
+    # received: only the payee's own wallet's settled amount and hash
+    h = snp05.description_hash(ev)
+    assert snp05.received(ev, snp05.Settled(21000, NOW, h)).amount_msat == 21000
+    for s in (snp05.Settled(21001, NOW, h), snp05.Settled(21000.0, NOW, h), snp05.Settled(21000, NOW, b"\1" * 32),
+              snp05.Settled(21000, NOW, h.hex())):
+        with pytest.raises(snp05.ZapError):
+            snp05.received(ev, s)
+
+
+def test_payout_destination():
+    pay = snp03_pay(CAROL, [("lightning", "carol@ln.example"), ("lightning", "carol2@ln.example")])
+    assert snp05.payout_destination(PAYEE, pay, lambda d: True) == "carol@ln.example"
+    assert snp05.payout_destination(PAYEE, pay, lambda d: d.startswith("carol2")) == "carol2@ln.example"
+    assert snp05.payout_destination(PAYEE, pay, lambda d: False) is None  # held, still owed
+    assert snp05.payout_destination(pk(BOB).hex(), pay, lambda d: True) is None  # another key's announcement
+    assert snp05.payout_destination(PAYEE, None, lambda d: True) is None
+
+
+def snp03_pay(sk, dests):
+    from sharenotelib import snp03
+
+    tags = [["d", "lightning"]] + [["pay", m, d] for m, d in dests]
+    return snp03.Pay.from_event(sign_event(sk, 31726, tags, "", NOW))
+
+
+# ------------------------------------------------------------------------------------------------ P3: settling
+
+R = ["%064x" % (i + 1) for i in range(80)]
+
+
+def test_plan_settles_72_hourly():
+    owed = [snp05.Due(R[i], i, 100) for i in range(72)]
+    tags = snp05.plan_settles(owed)
+    assert len(tags) == 24 and tags[0] == snp05.Settles(R[0], 49 * 100, R[48]) and tags[1] == snp05.Settles(R[49], 100)
+    assert snp05.plan_settles(owed[:24]) == [snp05.Settles(R[i], 100) for i in range(24)]
+    with pytest.raises(snp05.SettlesError):
+        snp05.plan_settles([])
+    with pytest.raises(snp05.SettlesError):
+        snp05.plan_settles([snp05.Due(R[0], 2, 1), snp05.Due(R[1], 2, 1)])
+
+
+@pytest.mark.parametrize(
+    "tags, amount",
+    [
+        ([], 0),
+        ([["settles", R[0], "1"]] * 2, 2),  # a receipt named twice
+        ([["settles", R[0], "1", R[1]], ["settles", R[2], "1", R[3]]], 2),  # two ranges
+        ([["settles", R[i], "1"] for i in range(25)], 25),
+        ([["settles", R[0], "1"]], 2),  # sum != amount
+        ([["settles", R[0], "01"]], 1),
+        ([["settles", R[0], "1.0"]], 1),
+        ([["settles", "AB" * 32, "1"]], 1),
+        ([["settles", R[0], "1", "x"]], 1),
+        ([["settles", R[0], "1"]], 1.0),  # a float amount never matches
+        ([["settles", R[0], "1"]], None),
+    ],
+)
+def test_parse_settles_refusals(tags, amount):
+    with pytest.raises(snp05.SettlesError):
+        snp05.parse_settles(tags, amount)
+
+
+class Ledger:
+    def __init__(self, refs, owed, pot_owed=0, paid=()):
+        self.refs, self.owed_p, self.pot_owed, self.paid_p = refs, owed, pot_owed, set(paid)
+
+    def receipt(self, rid):
+        return self.refs.get(rid)
+
+    def owed(self, s):
+        return self.pot_owed if s.pot else sum(v for p, v in self.owed_p.items() if s.from_ <= p <= s.to)
+
+    def paid(self, s):
+        return not s.pot and any(s.from_ <= p <= s.to for p in self.paid_p)
+
+
+def ledger_for(n, msat=100, paid=(), finals=None):
+    finals = set(range(n)) if finals is None else finals
+    return Ledger({R[i]: snp05.ReceiptRef("of", False, i, i in finals) for i in range(n)}, {i: msat for i in range(n)}, paid=paid)
+
+
+def payout(tags):
+    return snp05.ZapRequest(PAYEE, sum(int(t[2]) for t in tags), tags=tuple(map(tuple, tags)))
+
+
+def test_check_payout():
+    owed = [snp05.Due(R[i], i, 100) for i in range(72)]
+    z = payout([s.tag() for s in snp05.plan_settles(owed)])
+    spans = snp05.check_payout(z, ledger_for(72))
+    assert spans[-1] == snp05.Span("of", False, 0, 48) and len(spans) == 24
+    with pytest.raises(snp05.SettlesError):  # any period settled already
+        snp05.check_payout(z, ledger_for(72, paid={30}))
+    with pytest.raises(snp05.SettlesError):  # the range's msat off by one
+        snp05.check_payout(payout([["settles", R[0], "201", R[1]]]), ledger_for(2))
+    with pytest.raises(snp05.SettlesError):  # not a final part
+        snp05.check_payout(payout([["settles", R[0], "100"]]), ledger_for(2, finals={1}))
+    with pytest.raises(snp05.SettlesError):  # a single inside the range counted twice is cut out, so the range owes less
+        snp05.check_payout(payout([["settles", R[0], "300", R[2]], ["settles", R[1], "100"]]), ledger_for(3))
+    assert snp05.check_payout(payout([["settles", R[0], "200", R[2]], ["settles", R[1], "100"]]), ledger_for(3)) == [
+        snp05.Span("of", False, 1, 1), snp05.Span("of", False, 0, 0), snp05.Span("of", False, 2, 2)]
+    with pytest.raises(snp05.SettlesError):  # a backwards range
+        snp05.check_payout(payout([["settles", R[2], "300", R[0]]]), ledger_for(3))
+    two = ledger_for(2)
+    two.refs[R[1]] = snp05.ReceiptRef("other", False, 1, True)
+    with pytest.raises(snp05.SettlesError):  # receipts of two offers
+        snp05.check_payout(payout([["settles", R[0], "100"], ["settles", R[1], "100"]]), two)
+    with pytest.raises(snp05.SettlesError):  # unknown receipt
+        snp05.check_payout(payout([["settles", R[70], "100"]]), ledger_for(2))
+    huge = Ledger({R[0]: snp05.ReceiptRef("of", False, 0, True), R[1]: snp05.ReceiptRef("of", False, 2**40, True)}, {})
+    assert snp05.check_payout(payout([["settles", R[0], "0", R[1]]]), huge) == [snp05.Span("of", False, 0, 2**40)]  # no walk
+    pot = Ledger({R[0]: snp05.ReceiptRef("of", True)}, {}, pot_owed=5)
+    assert snp05.check_payout(payout([["settles", R[0], "5"]]), pot) == [snp05.Span("of", True, 0, 0)]
+
+
+@settings(max_examples=100, deadline=None)
+@given(st.lists(st.integers(0, 10**6), min_size=1, max_size=80), st.integers(0, 3))
+def test_property_plan_settles_round_trips(msats, gap):
+    """Every plan of up to 80 owed periods (any gaps between them, owing 0) is at most 24 tags, one range at most,
+    and passes check_payout against the ledger it came from, paying every period exactly once."""
+    periods = [i * (gap + 1) for i in range(len(msats))]
+    owed = [snp05.Due(R[i], p, m) for i, (p, m) in enumerate(zip(periods, msats))]
+    tags = [s.tag() for s in snp05.plan_settles(owed)]
+    assert len(tags) <= 24 and sum(len(t) == 4 for t in tags) <= 1
+    led = Ledger({R[i]: snp05.ReceiptRef("of", False, p, True) for i, p in enumerate(periods)}, dict(zip(periods, msats)))
+    spans = snp05.check_payout(payout(tags), led)
+    covered = sorted(p for s in spans for p in periods if s.from_ <= p <= s.to)
+    assert covered == periods
