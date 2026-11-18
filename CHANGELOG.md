@@ -11,6 +11,25 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R1 fixes (go-sharenote p3/integration 7b6e673, snps 39c3718)
+
+- nostr (PAR-01/02): NIP-01 ids write controls without a short escape as `\u00XX`; an unpaired surrogate is U+FFFD
+  in every Event (`scalar_text`); `verify_event` never raises.
+- types: `Network.ANY` for the z-chain (UNSPECIFIED is unknown), `HeaderFormat.BITCOIN80`, P2SH versions in the
+  record, shared address prefixes allowed; `error_code` / `ERROR_CODES`.
+- The CLI defines outcomes for `types.json` (its own registry), `descriptors.json` (`_descriptors`: the generated
+  protos and snp03_terms' hand schema) and `snp01-events.json`; U+2028/U+2029 written escaped as Go does.
+- snp03 (ATT-01): a quoted number is exactly one JSON number token; top-level unknowns ignored (`Nsp.unknowns`);
+  stable reason codes; hourly price ≤ 2^64 − 1; capability grammar, ≤ 32; due 0 is nothing to pay.
+- snp04: username `why` codes, ASCII rig names 1–64, key-looking text refused, `ln:` lowercased, `!rig=<secret>`,
+  pot pays only in sat/msat (`pot_msat`).
+- snp05/snp06: payments by payment hash, the payout `payee` tag, contiguous final ranges, `plan_settles` rest,
+  `ln:` guest period zaps; quote `max_msat` (`unpriced`, `over-limit`); replay-idempotent payments; PAR-06 harness.
+- snp07: stream bounds, script-sig and height checks, segwit outputs and subsidy floor, receipts with versions and
+  `tip_height`, report claims and AuxPoW, refusal reactions and class `request`, feature-name grammar, ReplayGuard.
+- snp08: balance tags name their offer; flags `no-pay-address`, `cap-reached`, `below-min`; an ask created after
+  2^53 − 1 is refused `created-at-range`.
+
 ### Added
 
 - `sharenotelib.types`: `sharenote.types.v1` — the ChainId grammar and registry (`default()`, `Registry`,
