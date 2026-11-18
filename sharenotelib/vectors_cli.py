@@ -142,8 +142,8 @@ def _nsp(ev: Mapping[str, Any]) -> Obj:
     try:
         n = snp03.Nsp.from_event(_event(ev))
     except snp03.AnnouncementError:
-        return {"valid": False}
-    return {"valid": True, "address": n.address, "chains": list(n.chains), "g": list(n.algorithms), "url": n.url, "fee": n.fee_ppm}
+        return {"valid": False, "address": None, "usable": None}
+    return {"valid": True, "address": n.address, "usable": n.usable_groups(snp03.default_reader())}
 
 
 def _pay(ev: Mapping[str, Any]) -> Obj:
@@ -227,7 +227,13 @@ def _offer_valid(ev: Mapping[str, Any]) -> bool:
 
 
 def snp04_file(v: Mapping[str, Any]) -> Obj:
-    o = snp04.Offer.from_event(_event(v["offer"]))
+    try:
+        o = snp04.Offer.from_event(_event(v["offer"]))
+    except snp04.InvalidOffer as e:
+        # The file's offers predate the pricing tag (a reward without ["pricing", "pot"]): not valid now.
+        return {"offer": {"valid": False, "rule": e.rule.value}, "invalid_offers": None, "offer_edges": None, "notes": None,
+                "not_answering": None, "duplicate": None, "contributions": None, "split": None, "on_target": None,
+                "via_events": None}
     reward = [str(o.reward.amount), o.reward.unit] if o.reward else None
     out: Obj = {"offer": {"valid": True, "mode": o.mode.value, "algorithm": o.algorithm, "z": str(o.zbit), "reward": reward}}
     invalid = []
@@ -275,7 +281,15 @@ def snp04_file(v: Mapping[str, Any]) -> Obj:
 
 
 def snp05_file(v: Mapping[str, Any]) -> Obj:
-    o = snp04.Offer.from_event(_event(v["offer"]))
+    try:
+        o: Optional[snp04.Offer] = snp04.Offer.from_event(_event(v["offer"]))
+    except snp04.InvalidOffer:
+        o = None
+    if o is None or o.pricing_case != snp04.PRICING_POT:
+        # The file's offer predates the pricing tag: no receipt of it is well-formed.
+        return {"offer_valid": o is not None, "receipts": None, "cutoffs": None, "malformed": None, "equivocation": None,
+                "equivocation_pairs": None}
+    off = o
 
     def found_at(shown: list) -> list:
         if len(shown) != len(v["relay_notes"]):
@@ -284,34 +298,32 @@ def snp05_file(v: Mapping[str, Any]) -> Obj:
 
     found = found_at(v["relay_shown_at"])
 
-    def labels(ev: Event, notes: Optional[list] = None) -> list[str]:
-        return snp05.audit(o, snp05.Receipt.from_event(ev, o), found if notes is None else notes).labels()
+    def parse(ev: Mapping[str, Any]) -> snp05.Receipt:
+        return snp05.Receipt.from_event(_event(ev), off)
 
     def malformed(c: Mapping[str, Any]) -> bool:
         try:
-            snp05.Receipt.from_event(_event(c["receipt"]), snp04.Offer.from_event(_event(c["offer"])) if "offer" in c else o)
+            snp05.Receipt.from_event(_event(c["receipt"]), snp04.Offer.from_event(_event(c["offer"])) if c.get("offer") else off)
         except snp05.MalformedReceipt:
             return True
         return False
 
-    receipts = [{"case": c["case"], "findings": labels(_event(c["receipt"]))} for c in v["receipts"]]
-    cutoffs = [{"case": c["case"], "cutoff": snp05.cutoff(o, snp05.Receipt.from_event(_event(c["receipt"]), o)),
-                "findings": labels(_event(c["receipt"]), found_at(c["shown_at"]))} for c in v["cutoffs"]]
-    a, b = (_event(x) for x in v["equivocation"]["receipts"][:2])
+    receipts = [{"case": c["case"], "findings": snp05.audit(off, parse(c["receipt"]), found).labels()} for c in v["receipts"]]
+    cutoffs = []
+    for c in v["cutoffs"]:
+        r = parse(c["receipt"])
+        cutoffs.append({"case": c["case"], "cutoff": snp05.cutoff(off, r), "findings": snp05.audit(off, r, found_at(c["shown_at"])).labels()})
+    a, b = (parse(x) for x in v["equivocation"]["receipts"][:2])
     pairs = []
     for c in v.get("equivocation_pairs", []):
-        ra, rb = (_event(x) for x in c["receipts"][:2])
-        pa, pb = (snp05.Receipt.from_event(x, o) for x in (ra, rb))
-        cut = snp05.latest_cutoff(o, [pa, pb])
-        fs = [snp05.audit(o, r, found_at(c["shown_at"]), cutoff_at=cut).labels() for r in (pa, pb)]
-        pairs.append({"case": c["case"], "equivocation": snp05.equivocates(ra, rb, o), "cutoff": cut, "findings": fs})
-    req = snp05.DestinationRequest.from_rumor(_rumor(v["destination_request"]["request"]))
-    invoices = [{"case": c["case"], "pay": snp05.hrp_amount_msat(c["hrp"], "bc") == req.msat}
-                for c in v["destination_request"]["invoices"]]
-    return {"receipts": receipts, "cutoffs": cutoffs, "malformed": [{"case": c["case"], "malformed": malformed(c)} for c in v["malformed"]],
-            "equivocation": {"equivocated": snp05.equivocates(a, b), "second_receipt_alone": labels(b)},
-            "equivocation_pairs": pairs,
-            "destination_request": {"owed_msat": req.msat, "invoices": invoices}}
+        rs = [parse(x) for x in c["receipts"]]
+        cut = snp05.latest_cutoff(off, rs)
+        fs = [snp05.audit(off, r, found_at(c["shown_at"]), cutoff_at=cut).labels() for r in rs]
+        pairs.append({"case": c["case"], "equivocation": snp05.equivocates(off, rs[0], rs[1]), "cutoff": cut, "findings": fs})
+    return {"offer_valid": True, "receipts": receipts, "cutoffs": cutoffs,
+            "malformed": [{"case": c["case"], "malformed": malformed(c)} for c in v["malformed"]],
+            "equivocation": {"equivocated": snp05.equivocates(off, a, b), "second_receipt_alone": snp05.audit(off, b, found).labels()},
+            "equivocation_pairs": pairs}
 
 
 # ------------------------------------------------------------------------------------------------ snp06
@@ -332,7 +344,7 @@ def _decision(d: snp06.Decision) -> Obj:
 
 def _message(m: snp06.Message) -> Obj:
     if isinstance(m, snp06.Quote):
-        return {"kind": snp06.QUOTE_KIND, "e": m.order, "invoice": m.invoice, "expiration": m.expiration}
+        return {"kind": snp06.QUOTE_KIND, "e": m.order, "amount": str(m.amount_msat), "expiration": m.expiration}
     out: Obj = {"kind": snp06.STATUS_KIND, "e": m.order, "state": m.state.value, "notes": list(m.notes)}
     if m.from_:
         out["from"] = m.from_
@@ -352,7 +364,7 @@ def _quote_out(check: Callable[[], Any]) -> Obj:
 def _provider_step(p: snp06.Provider, i: Mapping[str, Any]) -> list:
     kind, now = i["kind"], i["now"]
     if kind == "order":
-        got = p.receive(_rumor(i["rumor"]), now, lambda d: i.get("invoice") or "")
+        got = p.receive(_rumor(i["rumor"]), now, lambda d: int(i["amount"]))
     elif kind == "paid":
         got = p.paid(i["order"], i["settled_at"], now)
     elif kind == "start":
@@ -410,21 +422,33 @@ def snp06_file(v: Mapping[str, Any]) -> Obj:
                  for c in v["decisions"]]
     ps = v["provider_script"]
     p = snp06.Provider(provider, services, ps["max_open"] or None, ps["quote_ttl"])
-    p_steps = [{"case": s["case"], "messages": _provider_step(p, s["input"])} for s in ps["steps"]]
-    quotes = []
-    for c in v["quotes"]:
-        t = _terms(c["announcement"])
-        qo = snp06.Order.from_rumor(_rumor(c["order"]))
-        res = _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), qo, t, c["now"], c["margin"], c["network"], c["paid_before"]))
-        quotes.append({"case": c["case"], **res})
+    # A file written before SNP-06 quotes carried an amount (an order step with an invoice, a quote with an invoice
+    # tag) has null for those sections until snps regenerates it.
+    p_steps: Optional[list] = None
+    if not any("invoice" in s["input"] for s in ps["steps"]):
+        p_steps = [{"case": s["case"], "messages": _provider_step(p, s["input"])} for s in ps["steps"]]
+    quotes: Optional[list] = None
+    if not any(_has_tag(c["quote"], "invoice") for c in v["quotes"]):
+        quotes = []
+        for c in v["quotes"]:
+            t = _terms(c["announcement"])
+            qo = snp06.Order.from_rumor(_rumor(c["order"]))
+            res = _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), qo, t, c["now"], c["margin"], c["paid_before"]))
+            quotes.append({"case": c["case"], **res})
     statuses = [{"case": c["case"], "valid": _status_valid(c["rumor"])} for c in v["statuses"]]
     merges = [{"case": c["case"], "merged": _merged(c["earlier"], c["later"])} for c in v.get("status_merge", [])]
     splits = [{"case": c["case"], "parts": _parts(c["rumor"], c["max_bytes"])} for c in v.get("status_split", [])]
     cs = v["customer_script"]
     received: set = set()
-    customers = {name: snp06.Customer(snp06.Order.from_rumor(_rumor(r)), main, received, cs["network"], cs["margin"])
+    customers = {name: snp06.Customer(snp06.Order.from_rumor(_rumor(r)), main, received, cs["margin"])
                  for name, r in cs["orders"].items()}
-    c_steps = [{"case": s["case"], "result": _customer_step(customers[s["order"]], s["input"])} for s in cs["steps"]]
+    c_steps: Optional[list] = []
+    for s in cs["steps"]:
+        if s["input"]["kind"] == "quote" and _has_tag(s["input"]["rumor"], "invoice"):
+            c_steps = None
+            break
+        assert c_steps is not None
+        c_steps.append({"case": s["case"], "result": _customer_step(customers[s["order"]], s["input"])})
     d_received: set = set()
     d = snp06.Delivery(o, d_received)
     delivered = []
@@ -436,10 +460,12 @@ def snp06_file(v: Mapping[str, Any]) -> Obj:
     o10 = dataclasses.replace(o, count=10)
     rejected = [{"case": c["case"], "check": _check_out(snp06.Delivery(o10, d_received).check(bytes.fromhex(c["record"])))}
                 for c in v["rejected"]]
-    invoices = [{"case": c["case"], "expiry": snp05.invoice_expiry(c["invoice"]), "ok": snp06.invoice_within(c["invoice"], c["now"] + c["quote_ttl"])}
-                for c in v.get("provider_invoices", [])]
-    return {"order": order, "decisions": decisions, "provider_script": p_steps, "provider_invoices": invoices, "quotes": quotes,
+    return {"order": order, "decisions": decisions, "provider_script": p_steps, "quotes": quotes,
             "statuses": statuses, "status_merge": merges, "status_split": splits, "customer_script": c_steps, "delivered": delivered, "rejected": rejected}
+
+
+def _has_tag(ev: Optional[Mapping[str, Any]], name: str) -> bool:
+    return ev is not None and any(t and t[0] == name for t in ev.get("tags") or [])
 
 
 def _merged(a: Mapping[str, Any], b: Mapping[str, Any]) -> Optional[Obj]:
@@ -807,8 +833,10 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
         except snp09.PriceError:
             return {"valid": False}
         return {**_price(h), "header": h.format(), "mcp": snp09.mcp_payment_required("https://api.example", h)["data"]["prices"]}
-    if kind in ("provider", "nsp", "pay"):
-        parsers: dict[str, Callable[[Event], Any]] = {"provider": snp03.Provider.from_event, "nsp": snp03.Nsp.from_event, "pay": snp03.Pay.from_event}
+    if kind == "nsp":
+        return _nsp(c["event"])
+    if kind in ("provider", "pay"):
+        parsers: dict[str, Callable[[Event], Any]] = {"provider": snp03.Provider.from_event, "pay": snp03.Pay.from_event}
         try:
             parsers[kind](_event(c["event"]))
             return {"valid": True}
@@ -836,7 +864,7 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
     if kind == "order_quote":
         o = snp06.Order.from_rumor(_rumor(c["order"]))
         t = _terms(c["announcement"])
-        return _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), o, t, c["now"], c["margin"], c["network"], c["paid_before"]))
+        return _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), o, t, c["now"], c["margin"], c["paid_before"]))
     if kind == "order_status":
         return {"valid": _status_valid(c["rumor"])}
     if kind == "status":
@@ -852,11 +880,11 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
     if kind == "report":
         return {"valid": _report_valid(c["rumor"])}
     if kind == "receipt":
+        off = snp04.Offer.from_event(_event(c["offer"]))  # an invalid offer is an error of the file, as in Go
         try:
-            off = snp04.Offer.from_event(_event(c["offer"]))
             snp05.Receipt.from_event(_event(c["receipt"]), off)
             return {"malformed": False}
-        except (snp04.InvalidOffer, snp05.MalformedReceipt):
+        except snp05.MalformedReceipt:
             return {"malformed": True}
     if kind == "caller_proof":
         return {"ok": _caller_proof(c)}
@@ -868,11 +896,6 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
             return {"valid": False}
     if kind == "rig":
         return {"steps": _run_rig(c["rig"], c["steps"])}
-    if kind == "invoice":
-        network = c["network"]
-        if not network.startswith("ln"):
-            raise SharenoteError(f"network {network!r} is not a BOLT11 prefix")
-        return {"pay": snp05.hrp_amount_msat(c["hrp"], network[2:]) == c["owed_msat"]}
     if kind == "block_zbit":
         try:
             mx: Optional[str] = str(snp07.max_zbit_for_bits(c["bits"]))
@@ -924,13 +947,31 @@ FILES: dict[str, Callable[[Mapping[str, Any]], Obj]] = {
 }
 
 
+def _p3_file(v: Mapping[str, Any]) -> Obj:
+    from .vectors_p3 import p3_file
+
+    return p3_file(v)
+
+
+
 def run(path: Union[str, pathlib.Path]) -> Obj:
     """The outcomes for one file, dispatched on its base name."""
     p = pathlib.Path(path)
+    v = json.loads(p.read_text(encoding="utf-8"))
+    if _is_p3(v):
+        # A file of cases with expectations (the P3 layout), whatever its name: snps may ship it as snpNN.json.
+        return _p3_file(v)
     f = FILES.get(p.stem)
     if f is None:
         raise SharenoteError(f"no outcomes defined for {p.name}")
-    return f(json.loads(p.read_text(encoding="utf-8")))
+    return f(v)
+
+
+def _is_p3(v: Any) -> bool:
+    """A vector file in the P3 layout: ``{"cases": [{"case", "kind", …, "expect"}]}`` with a kind on its first case."""
+    cases = v.get("cases") if isinstance(v, dict) else None
+    return (isinstance(cases, list) and len(cases) > 0 and isinstance(cases[0], dict) and bool(cases[0].get("kind"))
+            and "expect" in cases[0])
 
 
 def main(argv: Optional[list[str]] = None) -> int:

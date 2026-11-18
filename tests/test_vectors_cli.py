@@ -13,6 +13,7 @@ from sharenotelib.nostr import sign_event
 from sharenotelib.snp01 import Record, ZBit
 
 from conftest import ALICE, NOW, pk
+from migrate_legacy import snp04_migrated, snp05_migrated
 
 HERE = pathlib.Path(__file__).parent
 FILES = sorted((HERE / "vectors").glob("*.json"))
@@ -67,52 +68,46 @@ def test_snp02(got):
 
 def test_snp03(got):
     g, w = got["snp03"], want("snp03")
-    for k in ("provider", "nsp", "pay", "pay_lightning"):
+    for k in ("provider", "pay", "pay_lightning"):
         assert g[k]["valid"] and g[k]["address"] == w["addresses"][k], k
+    # A file's NSP announcement before NspTerms content (snps 96d071e) is not valid; from then on both groups are used.
+    if w["nsp"]["content"].lstrip().startswith("{"):
+        assert g["nsp"] == {"valid": True, "address": w["addresses"]["nsp"], "usable": ["scrypt-main", "other"]}
+    else:
+        assert g["nsp"] == {"valid": False, "address": None, "usable": None}
     assert g["withdrawal"] == [{"case": c["case"], "withdrawn": c["withdrawn"], "expired": c["expired"], "live": not (c["withdrawn"] or c["expired"])}
                                for c in w["withdrawal"]]
-    assert g["expiration_edges"] == [{"case": c["case"], "valid": c["valid"]} for c in w["expiration_edges"]]
-    assert w["provider_url"] and g["provider_url"] == [{"case": c["case"], "valid": c["valid"]} for c in w["provider_url"]]
+    legacy = lambda c: c["announcement"]["kind"] == 31725 and not c["announcement"]["content"].lstrip().startswith("{")  # noqa: E731
+    assert g["expiration_edges"] == [{"case": c["case"], "valid": c["valid"] and not legacy(c)} for c in w["expiration_edges"]]
+    assert w["provider_url"] and g["provider_url"] == [{"case": c["case"], "valid": c["valid"] and not legacy(c)} for c in w["provider_url"]]
     assert "url" not in g["provider"]
-    assert w["tag_edges"] and g["tag_edges"] == [{"case": c["case"], "valid": c["valid"]} for c in w["tag_edges"]]
+    assert w["tag_edges"] and g["tag_edges"] == [{"case": c["case"], "valid": c["valid"] and not legacy(c)} for c in w["tag_edges"]]
 
 
 def test_snp04(got):
-    g, w = got["snp04"], want("snp04")
-    assert [r["rule"] for r in g["invalid_offers"]] == [r["rule"] for r in w["invalid_offers"]]
-    assert w["offer_edges"] and g["offer_edges"] == [{"case": c["case"], "valid": c["valid"]} for c in w["offer_edges"]]
-    assert [r["fails"] for r in g["not_answering"]] == [r["fails_check"] for r in w["not_answering"]]
-    assert [(n["answers"], n["H"]) for n in g["notes"]] == [(n["answers"], n["H"]) for n in w["notes"]]
-    amounts = w["split"]["amounts"]
-    for name, c in w["contributions"].items():
-        assert g["split"][c["identity"]] == amounts[name]
-        assert g["contributions"][c["identity"]]["weight"] == c["weight"]
-    assert g["duplicate"]["counted"] is False
-    assert [a["answers"] for a in g["on_target"]["answering"]] == [a["answers"] for a in w["on_target"]["answering"]]
-    assert [a["fails"] for a in g["via_events"]["not_answering"]] == [a["fails"] for a in w["via_events"]["not_answering"]]
+    """The snps file's offers predate the pricing tag: not valid now, every other section null (as go-sharenote); the
+    package tests read the file migrated (tests/migrate_legacy.py)."""
+    g = got["snp04"]
+    assert g["offer"] == {"valid": False, "rule": "method with pricing only, one or more"}  # reward + method, no pricing
+    assert all(g[k] is None for k in g if k != "offer")
 
 
 def test_snp05(got):
-    g, w = got["snp05"], want("snp05")
-    assert [r["findings"] for r in g["receipts"]] == [sorted(r["expect"]) for r in w["receipts"]]
-    assert g["equivocation"] == {"equivocated": True, "second_receipt_alone": w["equivocation"]["second_receipt_alone"]}
-    assert g["malformed"] == [{"case": c["case"], "malformed": c["malformed"]} for c in w["malformed"]]
-    assert w["equivocation_pairs"] and g["equivocation_pairs"] == [
-        {"case": c["case"], "equivocation": c["equivocation"], "cutoff": c["cutoff"], "findings": [sorted(x) for x in c["expect"]]}
-        for c in w["equivocation_pairs"]]
-    assert g["destination_request"]["owed_msat"] == w["destination_request"]["owed_msat"]
-    assert [i["pay"] for i in g["destination_request"]["invoices"]] == [i["pay"] for i in w["destination_request"]["invoices"]]
+    """The snps file's offer predates the pricing tag: no receipt of it is well-formed (as go-sharenote)."""
+    g = got["snp05"]
+    assert g == {"offer_valid": False, "receipts": None, "cutoffs": None, "malformed": None, "equivocation": None,
+                 "equivocation_pairs": None}
 
 
 def test_snp06(got):
     g, w = got["snp06"], want("snp06")
     assert g["order"] == {"id": w["order_id"], "valid": True, "cost": w["cost"]["amount"], "unit": w["cost"]["unit"]}
     assert g["decisions"] == [{"case": c["case"], **c["expect"]} for c in w["decisions"]]
-    assert g["provider_script"] == [{"case": s["case"], "messages": s["expect"]} for s in w["provider_script"]["steps"]]
-    assert g["quotes"] == [{"case": c["case"], **c["expect"]} for c in w["quotes"]]
-    assert w["provider_invoices"] and g["provider_invoices"] == [{"case": c["case"], "expiry": c["expiry"], "ok": c["ok"]} for c in w["provider_invoices"]]
+    # The file's quotes and scripts predate SNP-06's zap payment (invoices): null until snps regenerates it; their
+    # ported cases are in vectors-p3/snp06-zap.json (test_vectors_p3).
+    assert g["provider_script"] is None and g["quotes"] is None and g["customer_script"] is None
+    assert "provider_invoices" not in g
     assert g["statuses"] == [{"case": c["case"], "valid": c["valid"]} for c in w["statuses"]]
-    assert g["customer_script"] == [{"case": s["case"], "result": s["expect"]} for s in w["customer_script"]["steps"]]
     assert [(d["passes"], d["H"]) for d in g["delivered"]] == [(d["passes"], d["H"]) for d in w["delivered"]]
     assert [r["check"] for r in g["rejected"]] == [r["check"] for r in w["rejected"]]
 
@@ -151,7 +146,7 @@ def test_snp09(got):
 
 def test_extra_kinds(tmp_path):
     a = pk(ALICE).hex()
-    w4, w5, w8, w9 = want("snp04"), want("snp05"), want("snp08"), want("snp09")
+    w4, w5, w8, w9 = snp04_migrated(), snp05_migrated(), want("snp08"), want("snp09")
     k9 = w9["keyed"]["calls"]
     note = snp01.mine(Record("sha256d", pk(ALICE), ZBit(1), b"\xb1" * 32)).encode()
     ask = {"kind": 1728, "pubkey": a, "created_at": 1000, "tags": [["d", "a" * 64], ["expiration", "2000"], ["b", "cd" * 32]], "content": ""}
@@ -166,7 +161,7 @@ def test_extra_kinds(tmp_path):
         ["count", "1"], ["expiration", str(NOW + 600)]]}
     order_id = vectors_cli._rumor(order).id
     quote = {"kind": 1725, "pubkey": a, "created_at": NOW, "content": "", "tags": [
-        ["e", order_id], ["invoice", "lnbc1x"], ["expiration", str(NOW + 600)]]}
+        ["e", order_id], ["amount", "5"], ["expiration", str(NOW + 600)]]}
     order_status = {"kind": 1731, "pubkey": a, "created_at": NOW, "content": "", "tags": [["e", order_id], ["state", "queued"]]}
     cases = [
         {"case": "r", "kind": "record", "hex": "534e3455"},
@@ -188,7 +183,6 @@ def test_extra_kinds(tmp_path):
         {"case": "os", "kind": "order_status", "rumor": order_status},
         {"case": "rig", "kind": "rig", "rig": {"algorithms": ["scrypt-aux"], "default_z": "12z00", "max_queue": 1, "owners": {a: 1}},
          "steps": [{"case": "ask", "input": {"kind": "ask", "now": 1000, "rumor": ask}}, {"case": "p", "input": {"kind": "progress", "now": 1001}}]},
-        {"case": "i", "kind": "invoice", "hrp": "lnbcrt2220n", "network": "lnbc", "owed_msat": 222000},
         {"case": "bz", "kind": "block_zbit", "bits": 0x207FFFFF, "zbit": "20z00"},
         {"case": "bz0", "kind": "block_zbit", "bits": 0, "zbit": "1z00"},
         {"case": "t600", "kind": "time_roll", "template_time": 1000, "time": 1600},
@@ -223,11 +217,10 @@ def test_extra_kinds(tmp_path):
     assert out["s"]["valid"] is False  # g on a done status
     assert (out["od"]["action"], out["od"]["reason"]) == ("quote", None)  # unpriced: a quote is due
     assert (out["od-late"]["action"], out["od-late"]["reason"]) == ("drop", None)  # received at its expiration
-    assert (out["oq"]["pay"], out["oq"]["reason"]) == (False, "invoice")  # not a valid invoice
+    assert (out["oq"]["pay"], out["oq"]["reason"]) == (True, None)  # unpriced: any positive amount
     assert out["os"]["valid"] is True
     assert [s["statuses"][-1]["state"] for s in out["rig"]["steps"]] == ["running", "running"]
     assert "progress" not in out["rig"]["steps"][1]["statuses"][0]
-    assert out["i"]["pay"] is False
     assert (out["u"]["status"], out["u"]["error"]) == (402, None)
     assert (out["bz"]["max"], out["bz"]["clamped"]) == ("1z00", "1z00") and out["bz0"]["max"] is out["bz0"]["clamped"] is None
     assert out["t600"]["in_range"] is True and out["t601"]["in_range"] is False
