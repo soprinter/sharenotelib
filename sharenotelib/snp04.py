@@ -21,7 +21,7 @@ from typing import Iterable, Mapping, Optional, Sequence, Union
 
 from . import secp256k1, snp01, snp02
 from .errors import SharenoteError
-from .nostr import Event, is_hex64, sign_event, verify_event
+from .nostr import Event, created_at_in_range, is_hex64, sign_event, verify_event
 from .snp01 import Note, Outcome, Recipient, Registry, Tally, ZBit
 from .snp03 import MAX_RELAYS, is_relay_url
 
@@ -113,6 +113,7 @@ class Rule(str, Enum):
     """The validity conditions of an offer (SNP-04 §The offer), as the vectors name them, in the order checked."""
 
     SIGNED = "a signed kind:1726 event"
+    CREATED_AT = "created-at-range"  # created_at at most 2^53 − 1 (JS-1)
     ONE_G = "exactly one g"
     ONE_Z = "exactly one z"
     RELAY = "at least one relay"
@@ -372,6 +373,8 @@ class Offer:
         one method. Unlisted tags, and elements past those listed, are ignored."""
         if ev.kind != OFFER_KIND:
             raise InvalidOffer(Rule.SIGNED, f"kind {ev.kind}")
+        if not created_at_in_range(ev):
+            raise InvalidOffer(Rule.CREATED_AT, str(ev.created_at))
         if not verify_event(ev):
             raise InvalidOffer(Rule.SIGNED, "id or signature")
         for name, rule, lo, hi in (

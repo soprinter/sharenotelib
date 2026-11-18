@@ -16,7 +16,7 @@ from typing import Iterable, Mapping, Optional, Protocol, Sequence
 
 from . import giftwrap, secp256k1, snp01, snp02
 from .errors import SharenoteError
-from .nostr import Event, is_hex64, is_lower_hex
+from .nostr import CREATED_AT_RANGE, Event, created_at_in_range, is_hex64, is_lower_hex
 from .snp01 import Registry, Tally, ZBit
 from .snp03 import is_decimal, is_relay_url
 
@@ -189,6 +189,8 @@ class Ask:
         """Parse an ask rumor. Raises :class:`InvalidAsk`."""
         if r.kind != ASK_KIND:
             raise InvalidAsk("not kind 1728")
+        if not created_at_in_range(r):
+            raise InvalidAsk(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
         d = _single(r, "d", True)
         exp = _single(r, "expiration", True)
         b = _single(r, "b", True)
@@ -254,6 +256,8 @@ class Status:
         refused and failed, a code of that state. Raises :class:`SharenoteError`."""
         if r.kind != STATUS_KIND:
             raise SharenoteError("not kind 1729")
+        if not created_at_in_range(r):
+            raise SharenoteError(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
 
         def bad(why: str) -> SharenoteError:
             return SharenoteError(f"malformed status: {why}")
@@ -361,6 +365,8 @@ class ReportRequest:
         """Read a request: one valid expiration, at most one ``every`` (a number of at least 60), and no ``e`` tag
         (that marks a report). A request received expired is still well-formed. Raises :class:`SharenoteError`."""
         exp, every = r.all("expiration"), r.all("every")
+        if not created_at_in_range(r):
+            raise SharenoteError(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
         if r.kind != REPORT_KIND or r.count("e") or len(exp) != 1 or len(every) > 1 or not exp[0] or parse_expiration(exp[0][0]) is None:
             raise SharenoteError("a report request has one valid expiration, at most one every and no e")
         ev = parse_number(every[0][0]) if every and every[0] else None
@@ -454,6 +460,9 @@ class Report:
         of a split report. Raises :class:`SharenoteError`."""
         def bad(why: str) -> SharenoteError:
             return SharenoteError(f"malformed report: {why}")
+
+        if not created_at_in_range(r):
+            raise bad(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
 
         def one(name: str) -> Optional[str]:
             vals = r.all(name)

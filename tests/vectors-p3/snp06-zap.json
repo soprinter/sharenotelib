@@ -10662,6 +10662,56 @@
    }
   },
   {
+   "case": "status: created_at 9007199254740992",
+   "expect": {
+    "valid": false
+   },
+   "kind": "status",
+   "rumor": {
+    "id": "7062922c57d9276fa0bda50d16aa3047d44fbbeaafbd88cd98db9ea9c0860ed6",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 9007199254740992,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "queued"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: created_at 9007199254740991",
+   "expect": {
+    "valid": true
+   },
+   "kind": "status",
+   "rumor": {
+    "id": "78e2940e7772c3955b852f32d4d22131e244f9c93caaeacbe11c858929db8e2c",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 9007199254740991,
+    "kind": 1731,
+    "tags": [
+     [
+      "e",
+      "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7"
+     ],
+     [
+      "state",
+      "queued"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
    "case": "status: queued",
    "expect": {
     "valid": true

@@ -21,7 +21,7 @@ from typing import Callable, Iterable, Mapping, Optional, Protocol, Sequence, Un
 
 from . import secp256k1, snp01, snp02, snp03
 from .errors import SharenoteError
-from .nostr import Event, is_hex64, make_event, sign_event, verify_event
+from .nostr import CREATED_AT_RANGE, Event, created_at_in_range, is_hex64, make_event, sign_event, verify_event
 from .snp01 import Note, NoteKey, Outcome, Recipient, Registry
 from .snp03 import MAX_RELAYS, is_relay_url
 from .snp04 import (
@@ -192,6 +192,8 @@ class Receipt:
             raise bad(f"kind {ev.kind}")
         if offer is None or offer.pricing is None or not offer.pricing.known:
             raise bad("e is not a valid SNP-04 offer priced pot or per_note")
+        if not created_at_in_range(ev):
+            raise bad(f"{CREATED_AT_RANGE}: created_at {ev.created_at}")
         if not verify_event(ev):
             raise bad("not a signed kind:1727 event")
         if ev.pubkey != offer.meta.pubkey:
@@ -753,6 +755,7 @@ class ZapError(SharenoteError):
     """A zap request a Sharenote payee does not count, or a payer does not pay; ``reason`` as the vectors name it."""
 
     NOT_SIGNED = "not a validly signed kind:9734"
+    CREATED_AT = "created-at-range"  # created_at above 2^53 − 1 (JS-1)
     PAYEE = "not exactly one p, a 64 lowercase hex key"
     AMOUNT = "not exactly one amount, a positive number of msat"
     RELAYS = "relays tag missing or out of bounds"
@@ -829,6 +832,8 @@ def parse_zap_request(ev: Event) -> ZapRequest:
     """Read a zap request as a Sharenote payee counts it: a kind:9734 with a valid id and signature (any key may
     sign), exactly one p (64 lowercase hex), exactly one amount (a positive decimal without leading zeros,
     unbounded), one relays tag of 1 to 16 wss:// values, and a canonical serialization. Raises :class:`ZapError`."""
+    if ev.kind == ZAP_REQUEST_KIND and not created_at_in_range(ev):
+        raise ZapError(ZapError.CREATED_AT)
     if ev.kind != ZAP_REQUEST_KIND or not verify_event(ev):
         raise ZapError(ZapError.NOT_SIGNED)
     ps = ev.all("p")

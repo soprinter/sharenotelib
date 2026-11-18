@@ -374,6 +374,66 @@
    "kind": "zap_request"
   },
   {
+   "case": "zap request: created_at 2^53",
+   "event": {
+    "id": "6fe8819c5db9187c94113ed27b854248f7f7eceec8a130492729b6d51ebbcaad",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 9007199254740992,
+    "kind": 9734,
+    "tags": [
+     [
+      "p",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+     ],
+     [
+      "amount",
+      "21000"
+     ],
+     [
+      "relays",
+      "wss://relay.example.com"
+     ]
+    ],
+    "content": "",
+    "sig": "7b0ad810c8629f81645a4063bf6b61bd0b439bdcab81a13878cbe17d2d1426d077b48a61028e8d66ae640d30eda9a10aa5b64db7cdc85dcb4ce1a85a555b6348"
+   },
+   "expect": {
+    "error": "created-at-range",
+    "valid": false
+   },
+   "kind": "zap_request"
+  },
+  {
+   "case": "zap request: created_at 2^53 - 1",
+   "event": {
+    "id": "b0eaa61bed94a603cc5e48f5a112631a18f459db2eb61aa4a423cff9b37a5119",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 9007199254740991,
+    "kind": 9734,
+    "tags": [
+     [
+      "p",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+     ],
+     [
+      "amount",
+      "21000"
+     ],
+     [
+      "relays",
+      "wss://relay.example.com"
+     ]
+    ],
+    "content": "",
+    "sig": "1cc3e89a3d7ba83f3e2d546bbad2585326b38237dcf9f4b6584a26f726af1ec991489e2d91817ef8b87ecf646b9a0c9de6623cecfb9dd726c63a68cdd078513a"
+   },
+   "expect": {
+    "error": null,
+    "valid": true
+   },
+   "kind": "zap_request"
+  },
+  {
    "case": "invoice: every check holds",
    "expect": {
     "error": null,

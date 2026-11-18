@@ -6,7 +6,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Parity with go-sharenote P3.5 + P3.6a (plan-nspd P3.7 part A; go-sharenote p3/snp03-05 715dee5). **Breaking** (R-0:
+Parity with go-sharenote P3.5 + P3.6a (plan-nspd P3.7 part A; go-sharenote p3/snp03-05 46165e9). **Breaking** (R-0:
 the v0 forms are replaced, not kept).
 
 ### Added
@@ -30,6 +30,10 @@ the v0 forms are replaced, not kept).
 - PY-1/2/3b (go-sharenote 715dee5): usernames lower A–Z only (a non-ASCII NIP-05 local part or domain is
   `bad-username`); NspTerms content nested deeper than 64 is refused (`snp03_terms.MAX_DEPTH`); no per_note period
   starts or ends past 2^53 − 1, nor exists for an offer created after it.
+- JS-1 (go-sharenote 46165e9): every parser in snp01, snp03, snp04, snp05, snp06 and snp08 refuses an event or rumor
+  whose `created_at` is above 2^53 − 1 (`created-at-range`: an offer's rule, a zap request's reason; a note event
+  check 6; `nostr.verify_event` too, so such an announcement is never a version); `nostr.MAX_CREATED_AT`,
+  `created_at_in_range`, `CREATED_AT_RANGE`.
 
 ### Changed / removed
 

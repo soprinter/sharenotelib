@@ -23,7 +23,7 @@ from typing import Callable, Iterable, Literal, Mapping, MutableSet, Optional, P
 
 from . import giftwrap, secp256k1, snp01, snp02, snp03, snp05
 from .errors import SharenoteError
-from .nostr import Event, event_id, is_hex64, is_lower_hex
+from .nostr import CREATED_AT_RANGE, Event, created_at_in_range, event_id, is_hex64, is_lower_hex
 from .snp01 import Note, NoteKey, Registry, ZBit
 
 __all__ = [
@@ -284,6 +284,8 @@ class Order:
         checks them."""
         if r.kind != ORDER_KIND:
             raise OrderDropped(f"not kind {ORDER_KIND}")
+        if not created_at_in_range(r):
+            raise OrderDropped(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
         exp = expiration(r)
         if exp is None:
             raise OrderDropped("not exactly one expiration, a decimal of at most 2^53 - 1")
@@ -382,6 +384,8 @@ class Quote:
         """Read a quote rumor: exactly one ``e`` (64 lowercase hex), one ``amount`` (a positive decimal of msat
         without leading zeros, unbounded) and one valid ``expiration``. Raises :class:`InvalidQuote`."""
         e, a, exp = _one(r, "e"), _one(r, "amount"), expiration(r)
+        if not created_at_in_range(r):
+            raise InvalidQuote(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
         if (r.kind != QUOTE_KIND or e is None or not is_hex64(e) or a is None or not snp03.is_decimal(a) or a == "0"
                 or exp is None):
             raise InvalidQuote("a quote has one e, one positive amount in msat and one valid expiration")
@@ -623,6 +627,8 @@ class Status:
         ``["part", i, n]``, numbers with 1 ≤ i ≤ n. Raises :class:`InvalidStatus`."""
         if r.kind != STATUS_KIND:
             raise InvalidStatus(f"not kind {STATUS_KIND}")
+        if not created_at_in_range(r):
+            raise InvalidStatus(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
         e, st = _one(r, "e"), _one(r, "state")
         if e is None or not is_hex64(e) or st not in {s.value for s in State}:
             raise InvalidStatus("one e of 64 lowercase hex and one state")
@@ -709,8 +715,8 @@ def decide(
     if held:
         return Decision(Action.REPEAT)
     exp = expiration(r)
-    if exp is None or exp <= now:
-        return Decision(Action.DROP)
+    if exp is None or exp <= now or not created_at_in_range(r):
+        return Decision(Action.DROP)  # §Expiration, and created_at past 2^53 − 1: before any check of §The order
     try:
         o = Order.from_rumor(r)
     except OrderDropped:

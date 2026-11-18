@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from . import secp256k1, snp02, types
 from . import snp03_terms as nt
 from .errors import SharenoteError
-from .nostr import Event, is_hex64, sign_event, verify_event
+from .nostr import CREATED_AT_RANGE, Event, created_at_in_range, is_hex64, sign_event, verify_event
 from .snp01 import Registry, ZBit
 
 __all__ = [
@@ -173,6 +173,7 @@ def _check(cond: bool, msg: str) -> None:
 
 def _signed(ev: Event, kind: int) -> None:
     _check(ev.kind == kind, f"kind is not {kind}")
+    _check(created_at_in_range(ev), f"{CREATED_AT_RANGE}: created_at {ev.created_at} is above 2^53 - 1")
     _check(verify_event(ev), "id or signature does not verify")
 
 

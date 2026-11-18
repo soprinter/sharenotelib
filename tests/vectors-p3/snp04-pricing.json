@@ -1348,15 +1348,8 @@
    }
   },
   {
-   "at": 9007199254740992,
-   "case": "period: an offer created at 2^53: no period",
-   "expect": {
-    "end": null,
-    "period": null,
-    "start": null
-   },
-   "kind": "period_of",
-   "offer": {
+   "case": "offer: created_at 2^53: invalid (created-at-range)",
+   "event": {
     "id": "eb663693e23e8560bf7fa7cf0a2cab2f0e78e31150cf9ecfd39693003ad375e5",
     "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
     "created_at": 9007199254740992,
@@ -1393,7 +1386,62 @@
     ],
     "content": "",
     "sig": "4958d01a1ce7207f426f47bd70c2ed3be045749f8dff86f4d81acc588bbc6d01c3766bea98be824dd2f203390f62b980c8b6dba8463c4696322edf8f4a6bbfad"
-   }
+   },
+   "expect": {
+    "pays": false,
+    "per_note": false,
+    "rule": "created-at-range",
+    "valid": false
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: created_at 2^53 - 1, the largest: valid",
+   "event": {
+    "id": "de4f3bb63533592a363b15213952379d3732802783563c8968509a0680f6517a",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 9007199254740991,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "pricing",
+      "per_note",
+      "1000",
+      "10000",
+      "3600"
+     ],
+     [
+      "method",
+      "lightning"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://pool.example.com:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "cb063ccfe27a2951ad09a8184cc690abfd52484987ddae55486c6b22772d48ce9fd23a6532fcad1e74e38fa34700abf4b48ad53bc854a7e3f9492eefed39e1a5"
+   },
+   "expect": {
+    "pays": true,
+    "per_note": true,
+    "rule": null,
+    "valid": true
+   },
+   "kind": "offer"
   },
   {
    "at": 9007199254740991,

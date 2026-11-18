@@ -184,8 +184,24 @@ def id_matches(ev: Event) -> bool:
     return ev.id == event_id(ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content)
 
 
+#: The largest ``created_at`` a Sharenote event may carry: 2^53 − 1, the SNP number bound every SDK holds exactly
+#: (JS numbers among them). Every parser refuses an event or rumor above it (JS-1).
+MAX_CREATED_AT = 2**53 - 1
+#: The stable name of that bound, as the refusals and the vectors write it.
+CREATED_AT_RANGE = "created-at-range"
+
+
+def created_at_in_range(ev: Event) -> bool:
+    """Whether ``ev.created_at`` is an int (not a bool) from 0 to :data:`MAX_CREATED_AT`."""
+    c = ev.created_at
+    return isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= MAX_CREATED_AT
+
+
 def verify_event(ev: Event) -> bool:
-    """True when the id is right and ``sig`` is a valid BIP-340 signature of it by ``pubkey``."""
+    """True when ``created_at`` is at most 2^53 − 1 (:func:`created_at_in_range`), the id is right and ``sig`` is a
+    valid BIP-340 signature of it by ``pubkey``."""
+    if not created_at_in_range(ev):
+        return False
     if not (is_hex64(ev.pubkey) and is_hex64(ev.id) and isinstance(ev.sig, str)):
         return False
     if not re.fullmatch(r"[0-9a-f]{128}", ev.sig) or not id_matches(ev):

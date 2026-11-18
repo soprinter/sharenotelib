@@ -18,7 +18,7 @@ from typing import Any, Callable, Iterable, Mapping, NamedTuple, Optional, Seque
 
 from . import secp256k1
 from .errors import SharenoteError
-from .nostr import Event, EventError, event_id, is_lower_hex, make_event
+from .nostr import Event, EventError, created_at_in_range, event_id, is_lower_hex, make_event
 
 __all__ = [
     "TAG",
@@ -510,6 +510,8 @@ def accept_event(event: Union[Event, Mapping[str, Any]], registry: Registry = RE
         return env("a tag does not have exactly two elements", rec)
     if sorted(ev.tags) != sorted(note_tags(rec)):
         return env("tags are not exactly the record's g, z and b", rec)
+    if not created_at_in_range(ev):
+        return env("created_at is above 2^53 - 1 (created-at-range)", rec)
     if ev.id != event_id(ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content):
         return env("id is not the NIP-01 id", rec)
     return out
