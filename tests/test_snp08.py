@@ -537,7 +537,7 @@ def test_ask_created_after_the_bound_is_refused_created_at_range():
         Ask.from_rumor(late)
     assert issubclass(snp08.AskCreatedAtRange, InvalidAsk) and Reason.CREATED_AT_RANGE.valid_for(State.REFUSED)
     out = r.receive(late, NOW)
-    assert states(out) == [("a", "refused", "created-at-range")] and out[0].e == late.id  # names the rumor
+    assert states(out) == [("a", "refused", "created-at-range")] and out[0].e == ""  # names no rumor (P3F2E-5)
     assert states(r.receive(late, NOW + 1)) == [("a", "refused", "created-at-range")]  # final: the same answer again
     assert r.queue() == []
 

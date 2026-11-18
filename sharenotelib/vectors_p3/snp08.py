@@ -114,7 +114,7 @@ def report(c: Mapping[str, Any]) -> Obj:
         "workers": [w.name for w in rp.workers],
         "balances": [[b.offer, snp08.unit_name(b.unit), b.chain, str(b.earned), str(b.paid), str(b.unpaid),
                       [f.value for f in b.flags]] for b in rp.balances],
-        "found": [[f.chain, f.hash, f.state.value] for f in rp.found],
+        "found": [[f.chain, f.hash, f.state.value] + ([f.reason] if f.reason else []) for f in rp.found],
         "skipped": [t[0] for t in rp.skipped],
     }
 
@@ -177,7 +177,7 @@ def rig_view(d: Mapping[str, Any]) -> snp08.RigView:
             w["name"], w["algorithm"], int(w["rate"]), w.get("last_share", 0), w.get("since", 0),
             snp08.Shares(*sh) if len(sh) == 3 else None,
             tuple(snp08.Reject(r[0], r[1]) for r in w.get("reject") or []), diff)))
-    found = [snp08.RigFound(snp08.FoundBlock(f["chain"], f["hash"], snp08.BlockState(f["state"])), tuple(f.get("identities") or []))
+    found = [snp08.RigFound(snp08.FoundBlock(f["chain"], f["hash"], snp08.BlockState(f["state"]), f.get("reason") or ""), tuple(f.get("identities") or []))
              for f in d.get("found") or []]
     return snp08.RigView(snp08.RigState(d["state"]), d.get("since", 0), snp08.Work(d["work"]) if d.get("work") else None,  # type: ignore[arg-type]
                          d.get("ask_owner", ""), d.get("ask_d", ""), d.get("queue", 0), tuple(workers),

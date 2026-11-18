@@ -71,6 +71,8 @@ __all__ = [
     "Worker",
     "Balance",
     "FoundBlock",
+    "REASON_NOT_DELIVERED",
+    "FOUND_REASONS",
     "InvalidReport",
     "ReportItemSize",
     "Report",
@@ -517,6 +519,9 @@ class Flag(str, Enum):
     CAP_REACHED = "cap-reached"
     #: Some unpaid amount is below the guest's Pay min (SNP-03) and carried to a later zap (SNP-05).
     BELOW_MIN = "below-min"
+    #: Some unpaid amount is from a period not yet ended, or whose final part is not yet published: it is paid after
+    #: that part (SNP-05 §Settling) — routine settlement lag, never money owed late (P3R2-UX-02).
+    PERIOD_OPEN = "period-open"
 
 
 class BlockState(str, Enum):
@@ -594,8 +599,9 @@ class Worker:
 @dataclass(frozen=True)
 class Balance:
     """A guest's pay under one offer (``offer``, the SNP-04 offer's event id) in one (unit, chain): earned, paid and
-    unpaid over every period of that offer since the guest's identity first worked under it at this rig (SNP-08
-    §Amounts), and why some is not paid yet. ``chain`` is ``""`` for lightning-msat. Amounts of different (unit,
+    unpaid over every period of that offer since the guest's identity first worked under it at any rig of the offer —
+    issuer-wide, as the offer's SNP-05 receipts and payouts know no rig (SNP-08 §Amounts, P3R2-UX-01) —, and why some
+    is not paid yet. ``chain`` is ``""`` for lightning-msat. Amounts of different (unit,
     chain) are never added (:meth:`amounts`)."""
 
     offer: str
@@ -633,14 +639,27 @@ class Balance:
 @dataclass(frozen=True)
 class FoundBlock:
     """A report's ``found`` tag: a block found by the workers the report covers (``hash`` 64 lowercase hex, display
-    order)."""
+    order). ``reason`` is the block's SNP-07 BlockState.reason the rig copied (SNP-08 §Found reasons, P3R2-UX-03):
+    ``""`` none, else a code of a-z 0-9 - (one this reader may not know: shown as an unknown reason).
+    :data:`REASON_NOT_DELIVERED` with ``stale`` is shown as "not sent by the NSP", never as a lost race."""
 
     chain: str
     hash: str
     state: BlockState
+    reason: str = ""
 
     def tag(self) -> list[str]:
-        return ["found", self.chain, self.hash, BlockState(self.state).value]
+        t = ["found", self.chain, self.hash, BlockState(self.state).value]
+        if self.reason:
+            t.append(self.reason)
+        return t
+
+
+#: SNP-07's reason for a block the NSP never sent: with ``stale``, "not sent by the NSP".
+REASON_NOT_DELIVERED = "not-delivered"
+#: SNP-07's reason list, as a found tag carries it (closed and append-only there).
+FOUND_REASONS = ("aux-root-mismatch", "not-delivered", "untracked", "node-rejected", "block-malformed",
+                 "coinbase-mismatch")
 
 
 class InvalidReport(SharenoteError):
@@ -862,7 +881,8 @@ class Report:
         blocks: set[tuple[str, str]] = set()
         for f in self.found:
             k = (f.chain, f.hash)
-            if not valid_chain_id(f.chain) or not is_hex64(f.hash) or f.state not in _BLOCK_STATES or k in blocks:
+            if (not valid_chain_id(f.chain) or not is_hex64(f.hash) or f.state not in _BLOCK_STATES or k in blocks
+                    or f.reason and not _is_reason(f.reason)):
                 raise bad("found")
             blocks.add(k)
 
@@ -987,7 +1007,8 @@ class Report:
                 if t[3] not in _BLOCK_STATES:
                     skipped.append(t)
                     continue
-                found.append(FoundBlock(t[1], t[2], BlockState(t[3])))
+                # a 5th element that is not a reason code is dropped: the state alone is shown (P3F2M-9)
+                found.append(FoundBlock(t[1], t[2], BlockState(t[3]), t[4] if len(t) > 4 and _is_reason(t[4]) else ""))
             elif name == "part":
                 i, k2 = parse_number(_at(t, 1)), parse_number(_at(t, 2))
                 if i is None or k2 is None or i < 1 or i > k2:

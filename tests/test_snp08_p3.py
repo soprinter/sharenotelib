@@ -40,7 +40,7 @@ REG = registry()
 
 
 def test_vector_file_size():
-    assert len(P3) == 177
+    assert len(P3) == 185
 
 
 @pytest.mark.parametrize("case", P3, ids=lambda c: f"{c['kind']}: {c['case']}")
