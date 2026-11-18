@@ -72,6 +72,20 @@ hatch run protos      # regenerate sharenote/types/v1 and sharenote/snp07/v1 fro
 frozen for the package tests' inputs, never synced; `sharenote/types/v1/types.proto` and `sharenote/snp07/v1/snp07.proto`
 are snps' `proto/` files byte for byte, generated under those canonical names into the `sharenote` namespace package): the tests look for an snps checkout at `$SNPS_DIR` or `../snps`; CI checks it out.
 
+### Generated protos and other packages
+
+This wheel owns the `sharenote` namespace's generated files (`sharenote/types/v1`, `sharenote/snp07/v1`). A Python
+package whose protos import these (a `driver.v1` or `admin.v1` client, say) depends on sharenotelib and generates only
+its own files — never the imported ones, which pip would overwrite or delete (P3R4-EXT-05).
+
+### Reading protobuf bytes
+
+Python's protobuf runtime (upb) reads some encodings Go's and JS's refuse (an overlong varint, a field written twice).
+Where the bytes are signed or bound, sharenotelib never relies on the parse alone: a submission is taken only as its
+canonical protobuf (`snp07.read_submission`, `submission_bytes`: one parse for every reader, P3F4-1), receipts are
+checked over their canonical encoding (`receipt_bytes`), and adjustments over `canonical` (P3R4-ATT-04). Templates read
+from a `WorkStream` are judged by the client checks, not by their spelling.
+
 ### Cross-SDK parity
 
 `python -m sharenotelib.vectors_cli <file>` runs this SDK over one vector file (or the parity harness's

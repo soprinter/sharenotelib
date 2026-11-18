@@ -11,6 +11,45 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R4 fixes (go-sharenote p3/integration d8fb722, snps 7dd5cda)
+
+- Vectors: `tests/vectors` = snps `vectors/` 7dd5cda byte for byte (snp01-events `plaintext_read`, snp04 `nip05-root`,
+  snp05 `paid_msat`, snp07 auth `header`, non-canonical block checks, claim answers and `not_landed`, `cap-range`).
+  The parity CLI is byte-identical to the Go CLI on all 23 files (`extra.json` included); the `event_verify` harness
+  reads an object's unpaired surrogates as U+FFFD, as the reference does (P3R4-PAR-03).
+- SNP-01 (P3F4-10): `nostr.read_plaintext` (and `has_replacement`): a seal or rumor plaintext holding U+FFFD in its
+  content or a tag — raw, `\ufffd` in either case, or an unpaired surrogate escape — is malformed, before the
+  created_at bound. `giftwrap.unwrap_with` reads both layers with it, so a remote signer's replaced bytes drop the
+  wrap like the local key's invalid UTF-8 (PAR-02 attack tests on both paths).
+- Strict JSON (P3R4-LAT-01): the 65 536-value budget is counted on the text before `json.loads` builds anything
+  (exact for a valid text); nesting is checked on the brackets, not by a walk; objects of a text without `\u`
+  escapes are built without a constructor call and with the collector paused. A 1 MiB flood is refused in ~6 ms
+  (was ~350 ms).
+- SNP-03/04 (P3F4-6, P3F4O-1/2): `snp03.is_domain` refuses a numeric last label (all digits, or `0x` + hex) — NIP-05,
+  `ln:` and every Lightning address; snp04's DNS name is that one. New why `nip05-root` (`WHY_NIP05_ROOT`): a bare
+  DNS name whose part before the first `.` is not a coin address, checked before `pool-username`.
+- SNP-05 (P3F4-7): `paid_msat(ledger, spans)` / `ln_paid_msat(periods)` — what an accepted payout adds to `<paid>`,
+  a range's msat once.
+- SNP-07 auth (P3F4-5): `read_auth_header` (`AuthHeaderError`): `Nostr ` (case-sensitive), ≤ 16 KiB, canonical padded
+  base64, then `read_event`; `Verifier` uses it, never the lenient `decode_auth_event`.
+- SNP-07 blocks (P3F4-1, P3F4S7-2, ATT-04): `submission_bytes` (canonical protobuf; `SubmissionFormError` for an
+  unknown field), `read_submission` (step 1: size, then the canonical bytes — anything else `block-malformed`,
+  unsigned), `is_canonical_submission`; `submission_digest`, `own_check` and `Client` use the canonical bytes; the
+  server path refuses non-canonical or unparseable submissions `block-malformed`, never INVALID_ARGUMENT;
+  `refusal_disproved` re-runs only on canonical bytes, once per report (`rerun`, `disproves`).
+- SNP-07 reports (P3F4-3, P3F4-8, P3F4-9, P3F4S7-1/6, ATT-05): `ReportClaim.state` / `delivered` / `counts` (only
+  withheld over a pending, not-delivered answer counts); `ReportCounter.not_landed`, an accusation upgrading a
+  did-not-land block whatever the order; a claim tag has exactly 3 elements; `template.chain` must be `parent.chain`;
+  every claim's chain is checked before any backing; list caps (`MAX_REPORT_CHAINS` 255 for `aux` and receipt
+  chains, `MAX_AUX_ENTRIES` for `template.aux`, `MAX_REPORT_BRANCH` 32 per branch) before any entry is read
+  (`_pjson.decode(limits=…)`).
+- SNP-07 credits (P3F4-4, P3F4S7-4, MON-03): refusals in the order `cap-range` (new `CapRangeError`, a cap outside
+  31–400 d) → `received` → `duplicate` → `payment-horizon`; the hash memory is a fixed 400 d; stored state
+  (grace_used, zaps, payment records, paid_until, next.from) outside u64 is `overflow`.
+- SNP-07 error codes (P3F4S7-5): `TimeRollError` is `time-roll`, `DeltaParentError` `delta-parent`, `cap-range` added;
+  a test pins the codes to SNP-07 §Error codes (read from `$SNPS_DIR`).
+- README: the generated-protos rule for other Python packages (EXT-05) and how bound protobuf bytes are read (ATT-04).
+
 ### P3 R3 fixes (go-sharenote p3/integration 77fae94, snps 04a8d98)
 
 - protos: `ReceiptBody.submission_digest` (12); `TemplateParent` → `CheckedTemplate` (+ `slot`, `aux_branch`,

@@ -415,10 +415,11 @@ def test_report_content_bound():
 
 
 def test_report_counter_counts_distinct_blocks():
-    """Attack: one receipt re-published under many keys to inflate the count against an NSP."""
+    """Attack: one receipt re-published under many keys to inflate the count against an NSP (withheld over a pending,
+    not-delivered answer: a counting claim, P3F4-3)."""
     c = snp07.ReportCounter()
-    a = _verify(_report("withheld", signer=F.MINER))
-    b = _verify(_report("withheld", signer=CLIENT))
+    a = _verify(_report("withheld", signer=F.MINER, delivered=False))
+    b = _verify(_report("withheld", signer=CLIENT, delivered=False))
     d = _verify(_report("late", signer=F.key("third")))
     assert [c.add(a), c.add(b), c.add(d)] == [2, 0, 0]
     assert c.against(ANNOUNCER) == 2 and c.against(bytes(32)) == 0

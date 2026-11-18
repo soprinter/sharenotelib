@@ -2099,32 +2099,6 @@
    "kind": "username"
   },
   {
-   "case": "username: bob.rig1",
-   "expect": {
-    "error": "bad-username",
-    "identity": null,
-    "key": null,
-    "name": null,
-    "why": "pool-username",
-    "worker": null
-   },
-   "input": "bob.rig1",
-   "kind": "username"
-  },
-  {
-   "case": "username: bob.rig1/asic1",
-   "expect": {
-    "error": "bad-username",
-    "identity": null,
-    "key": null,
-    "name": null,
-    "why": "pool-username",
-    "worker": null
-   },
-   "input": "bob.rig1/asic1",
-   "kind": "username"
-  },
-  {
    "case": "username: Rig_7.b/a1",
    "expect": {
     "error": "bad-username",
@@ -2239,6 +2213,344 @@
     "worker": null
    },
    "input": "bob.rig 1",
+   "kind": "username"
+  },
+  {
+   "case": "username: 1.2.3.4",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "1.2.3.4",
+   "kind": "username"
+  },
+  {
+   "case": "username: example.123",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "example.123",
+   "kind": "username"
+  },
+  {
+   "case": "username: 0x7f.1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "0x7f.1",
+   "kind": "username"
+  },
+  {
+   "case": "username: rig.",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "rig.",
+   "kind": "username"
+  },
+  {
+   "case": "username: bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq.rig1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq.rig1",
+   "kind": "username"
+  },
+  {
+   "case": "username: 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa.s19/w1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa.s19/w1",
+   "kind": "username"
+  },
+  {
+   "case": "username: example.com",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-root",
+    "worker": null
+   },
+   "input": "example.com",
+   "kind": "username"
+  },
+  {
+   "case": "username: example.com/asic1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-root",
+    "worker": null
+   },
+   "input": "example.com/asic1",
+   "kind": "username"
+  },
+  {
+   "case": "username: Example.COM",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-root",
+    "worker": null
+   },
+   "input": "Example.COM",
+   "kind": "username"
+  },
+  {
+   "case": "username: bob.rig1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-root",
+    "worker": null
+   },
+   "input": "bob.rig1",
+   "kind": "username"
+  },
+  {
+   "case": "username: bob.rig1/asic1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-root",
+    "worker": null
+   },
+   "input": "bob.rig1/asic1",
+   "kind": "username"
+  },
+  {
+   "case": "username: xn--bcher-kva.example",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-root",
+    "worker": null
+   },
+   "input": "xn--bcher-kva.example",
+   "kind": "username"
+  },
+  {
+   "case": "username: _@example.com/asic1",
+   "expect": {
+    "error": null,
+    "identity": "nip05",
+    "key": null,
+    "name": "_@example.com",
+    "why": null,
+    "worker": "asic1"
+   },
+   "input": "_@example.com/asic1",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@0x7f.1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-domain",
+    "worker": null
+   },
+   "input": "alice@0x7f.1",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@example.123",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-domain",
+    "worker": null
+   },
+   "input": "alice@example.123",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@1.2.3.4",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-domain",
+    "worker": null
+   },
+   "input": "alice@1.2.3.4",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@169.254.169.254",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-domain",
+    "worker": null
+   },
+   "input": "alice@169.254.169.254",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@0x7f.0.0.1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-domain",
+    "worker": null
+   },
+   "input": "alice@0x7f.0.0.1",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@example.0xab",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-domain",
+    "worker": null
+   },
+   "input": "alice@example.0xab",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@2130706433.x.0",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-domain",
+    "worker": null
+   },
+   "input": "alice@2130706433.x.0",
+   "kind": "username"
+  },
+  {
+   "case": "username: ln:a@0x7f.0.0.1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "ln-address",
+    "worker": null
+   },
+   "input": "ln:a@0x7f.0.0.1",
+   "kind": "username"
+  },
+  {
+   "case": "username: ln:a@127.0.0.1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "ln-address",
+    "worker": null
+   },
+   "input": "ln:a@127.0.0.1",
+   "kind": "username"
+  },
+  {
+   "case": "username: ln:a@example.99",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "ln-address",
+    "worker": null
+   },
+   "input": "ln:a@example.99",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@0xab.example.com",
+   "expect": {
+    "error": null,
+    "identity": "nip05",
+    "key": null,
+    "name": "alice@0xab.example.com",
+    "why": null,
+    "worker": ""
+   },
+   "input": "alice@0xab.example.com",
+   "kind": "username"
+  },
+  {
+   "case": "username: ln:a@123.example.com",
+   "expect": {
+    "error": null,
+    "identity": "ln",
+    "key": null,
+    "name": "a@123.example.com",
+    "why": null,
+    "worker": ""
+   },
+   "input": "ln:a@123.example.com",
+   "kind": "username"
+  },
+  {
+   "case": "username: BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "rig-name",
+    "worker": null
+   },
+   "input": "BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4",
    "kind": "username"
   },
   {

@@ -113,7 +113,7 @@ def test_property_never_raises_anything_but_bad_username(s):
         u = snp04.parse_username(s)
     except BadUsername as e:
         assert e.why in ("worker", "length", "forbidden-char", "whitespace", "key", "nip05-domain", "scheme",
-                         "nip05-local", "ln-address", "pool-username", "rig-name")
+                         "nip05-local", "ln-address", "nip05-root", "pool-username", "rig-name")
         return
     if u.kind is snp04.IdentityKind.RIG:
         assert u.name is not None and u.name.isascii() and 1 <= len(u.name) <= 64

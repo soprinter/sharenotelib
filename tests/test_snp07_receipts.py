@@ -165,8 +165,10 @@ def test_property_canonical_encoding_is_order_free(order):
 # ------------------------------------------------------------------------------------------------ block report
 
 
-def _report(claim="withheld", receipt=None, parent=None, aux=None, mutate=None, signer=F.MINER, claims=None):
-    """A block report over a receipt naming a real mined block (parent + aux), the aux header with its AuxPoW."""
+def _report(claim="withheld", receipt=None, parent=None, aux=None, mutate=None, signer=F.MINER, claims=None,
+            delivered=True):
+    """A block report over a receipt naming a real mined block (parent + aux), the aux header with its AuxPoW; its
+    chains answered pending, ``delivered`` as given (a withheld claim counts only when not delivered, P3F4-3)."""
     fx = F.new()
     blk = F.mine(fx)
     _, cl = snp07.cleared(fx.template, F.ALGORITHM, blk.header)
@@ -174,7 +176,7 @@ def _report(claim="withheld", receipt=None, parent=None, aux=None, mutate=None, 
     del b.chains[:]
     for c in cl:
         b.chains.append(pb.ChainResult(chain=c.chain, block=c.block, height=c.height, state=pb.STATE_PENDING,
-                                       delivered=True, tip_height=c.height - 1))
+                                       delivered=delivered, tip_height=c.height - 1))
     r = receipt or signed(b)
     parent = parent or pb.ChainHeader(chain=F.PARENT, header=blk.header)
     if aux is None:

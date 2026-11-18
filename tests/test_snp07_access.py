@@ -112,8 +112,8 @@ def test_grace_and_cap_both_bind_the_smaller_wins():
     acc = snp07.Account(ent=snp07.Entitlement(V1, NOW + CAP - 1800))
     o = snp07.credit(acc, pay(50_000 * 2, NOW + 10), b, NOW + 10, CAP)  # cap leaves 1810 s, grace 3600 s
     assert o.seconds == 1810 and o.held.reason == pb.HELD_REASON_OVER_CAP and o.held.cap_seconds == CAP
-    acc = snp07.Account(ent=snp07.Entitlement(V1, NOW + 10 + 3600), grace_used={V2: 0})
-    o = snp07.credit(acc, pay(50_000 * 2, NOW + 10), b, NOW + 10, 7200)  # cap 3600 s left == grace 3600 s
+    acc = snp07.Account(ent=snp07.Entitlement(V1, NOW + 10 + CAP - 3600), grace_used={V2: 0})
+    o = snp07.credit(acc, pay(50_000 * 2, NOW + 10), b, NOW + 10, CAP)  # cap 3600 s left == grace 3600 s
     assert o.seconds == 3600 and o.held.reason == pb.HELD_REASON_OVER_CAP  # tie ⇒ over-cap
 
 
@@ -152,7 +152,7 @@ def test_max_msat_never_overflows_into_credit():
 
 @settings(max_examples=400, deadline=None)
 @given(st.integers(0, U64), st.integers(1, 10**12), st.integers(0, 3599), st.integers(0, 2 * CAP),
-       st.integers(1, 400 * 86400))
+       st.integers(31 * 86400, 400 * 86400))  # a cap outside 31-400 d is cap-range (P3F4S7-4, test_p3r4)
 def test_property_conservation(msat, price, carry, paid, cap):
     """seconds × price + held × 3600 + carry after = msat × 3600 + carry before: nothing is lost or made."""
     carry %= price  # a carry is always below the price it was left by

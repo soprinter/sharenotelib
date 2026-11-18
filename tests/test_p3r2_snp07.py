@@ -297,8 +297,9 @@ def test_report_duplicate_key_and_unknown_tag():
 
 
 def test_report_counter_by_block_not_receipt():
-    """Attack (AUD-03, ATT-06): one block resubmitted earns many receipts; it counts once against the NSP."""
-    a = snp07.verify_block_report(_report("withheld"), KEYS)
+    """Attack (AUD-03, ATT-06): one block resubmitted earns many receipts; it counts once against the NSP. The receipt
+    answers pending and not delivered, so withheld counts (P3F4-3)."""
+    a = snp07.verify_block_report(_report("withheld", delivered=False), KEYS)
     c = snp07.ReportCounter()
     assert c.add(a) == 2
     b = dataclasses.replace(a, receipt_digest=b"\x09" * 32)  # another receipt (another digest) for the same blocks

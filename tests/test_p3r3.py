@@ -198,15 +198,15 @@ def test_withheld_backed_only_on_the_tip(label, edit, why):
 # ------------------------------------------------------------------------------------------------ claims
 
 
-def _claims_report(claims):
+def _claims_report(claims, delivered=True):
     def mutate(tags, content):
         return [t for t in tags if t[0] != "claim"] + [["claim", *c] for c in claims], content
-    return _report(mutate=mutate)
+    return _report(mutate=mutate, delivered=delivered)
 
 
 def test_unknown_claims_listed_never_counted():
     """P3F3-9: a claim value of a newer version is shown, never counted; the report stays valid on a known one."""
-    r = snp07.verify_block_report(_claims_report([(F.PARENT, "withheld"), (F.AUX, "censored")]), KEYS)
+    r = snp07.verify_block_report(_claims_report([(F.PARENT, "withheld"), (F.AUX, "censored")], delivered=False), KEYS)
     assert [(c.chain, c.claim) for c in r.claims] == [(F.PARENT, "withheld")]
     assert [(c.chain, c.claim) for c in r.unknown] == [(F.AUX, "censored")]
     counter = snp07.ReportCounter()
@@ -247,7 +247,7 @@ def test_report_code_precedence():
 
 SNP07_CODES = {
     "id", "token", "prev-block", "branch-hash", "branch-length", "extranonce-size", "aux-header", "no-tree",
-    "chain-name", "aux-duplicate", "version-field", "too-many", "no-target", "coinbase", "coinbase-shape",
+    "chain-name", "aux-duplicate", "too-many", "no-target", "coinbase", "coinbase-shape",
     "height-push", "commit-place", "extranonce-place", "script-sig", "unknown-case", "unknown-base", "unknown-ref",
     "first-not-full", "delta-chain", "stream-chains", "features", "marker", "marker-edge", "tree-size", "slot",
     "aux-slot", "aux-branch", "version", "parent-chain", "aux-chain", "fee-terms", "no-payout", "group", "value",
@@ -256,7 +256,7 @@ SNP07_CODES = {
     "bits-target", "receipt-shape", "receipt-sig", "receipt-key", "receipt-version", "receipt-other", "receipt-time",
     "false-refusal", "checked-template", "claim-version", "report-claim", "report", "key-quota", "nearly-full",
     "unmappable", "overflow", "duplicate", "payment-horizon", "received", "adjust-body", "adjust-event",
-    "adjust-signer", "adjust-mismatch", "adjust-delta", "access-zap",
+    "adjust-signer", "access-zap", "time-roll", "delta-parent", "cap-range",  # P3F4S7-5
 }
 
 
@@ -271,7 +271,7 @@ def _error_classes(base):
 def test_every_snp07_error_has_a_stable_code():
     """P3F3-8: every error the package raises names a code of SNP-07 §Error codes ("other" only for the few Go
     returns no code for either)."""
-    other = {"DeltaParentError", "TimeRollError", "ReplayedError", "ReplayCacheFullError", "NotRefusalError",
+    other = {"ReplayedError", "SubmissionFormError", "ReplayCacheFullError", "NotRefusalError",
              "CheckError", "GroupCheckError", "Snp07Error", "DeliveryError", "_ReportReceiptError"}
     for cls in _error_classes(snp07.Snp07Error):
         if cls.__name__ in other:
@@ -495,7 +495,7 @@ def test_status_tag_without_a_value(tags, valid):
 
 
 @pytest.mark.parametrize("s", [
-    "bob.rig1", "bob.rig1/asic1", "a.b", ".", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+    ".", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",  # bob.rig1, a.b: nip05-root since P3F4-6 (test_p3r4)
     "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", "BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ",
     "DDNqbMaT94iJQrzok63y8a5wQ5Qh3KfJKP",
 ])

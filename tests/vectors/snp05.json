@@ -5730,6 +5730,481 @@
    ]
   },
   {
+   "case": "a long run owing little and a short run owing more: the run with the most periods owed folds",
+   "expect": {
+    "rest": [
+     100,
+     102
+    ],
+    "tags": [
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000033",
+      "500",
+      "0000000000000000000000000000000000000000000000000000000000000037"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000001",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000015",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000029",
+      "100"
+     ],
+     [
+      "settles",
+      "000000000000000000000000000000000000000000000000000000000000003d",
+      "100"
+     ],
+     [
+      "settles",
+      "000000000000000000000000000000000000000000000000000000000000003f",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000041",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000043",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000045",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000047",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000049",
+      "100"
+     ],
+     [
+      "settles",
+      "000000000000000000000000000000000000000000000000000000000000004b",
+      "100"
+     ],
+     [
+      "settles",
+      "000000000000000000000000000000000000000000000000000000000000004d",
+      "100"
+     ],
+     [
+      "settles",
+      "000000000000000000000000000000000000000000000000000000000000004f",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000051",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000053",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000055",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000057",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000059",
+      "100"
+     ],
+     [
+      "settles",
+      "000000000000000000000000000000000000000000000000000000000000005b",
+      "100"
+     ],
+     [
+      "settles",
+      "000000000000000000000000000000000000000000000000000000000000005d",
+      "100"
+     ],
+     [
+      "settles",
+      "000000000000000000000000000000000000000000000000000000000000005f",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000061",
+      "100"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000063",
+      "100"
+     ]
+    ]
+   },
+   "kind": "plan_settles",
+   "owed": [
+    {
+     "msat": "100",
+     "period": 0,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000001"
+    },
+    {
+     "msat": "0",
+     "period": 1,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000002"
+    },
+    {
+     "msat": "0",
+     "period": 2,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000003"
+    },
+    {
+     "msat": "0",
+     "period": 3,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000004"
+    },
+    {
+     "msat": "0",
+     "period": 4,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000005"
+    },
+    {
+     "msat": "0",
+     "period": 5,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000006"
+    },
+    {
+     "msat": "0",
+     "period": 6,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000007"
+    },
+    {
+     "msat": "0",
+     "period": 7,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000008"
+    },
+    {
+     "msat": "0",
+     "period": 8,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000009"
+    },
+    {
+     "msat": "0",
+     "period": 9,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000000a"
+    },
+    {
+     "msat": "0",
+     "period": 10,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000000b"
+    },
+    {
+     "msat": "0",
+     "period": 11,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000000c"
+    },
+    {
+     "msat": "0",
+     "period": 12,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000000d"
+    },
+    {
+     "msat": "0",
+     "period": 13,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000000e"
+    },
+    {
+     "msat": "0",
+     "period": 14,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000000f"
+    },
+    {
+     "msat": "0",
+     "period": 15,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000010"
+    },
+    {
+     "msat": "0",
+     "period": 16,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000011"
+    },
+    {
+     "msat": "0",
+     "period": 17,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000012"
+    },
+    {
+     "msat": "0",
+     "period": 18,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000013"
+    },
+    {
+     "msat": "0",
+     "period": 19,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000014"
+    },
+    {
+     "msat": "100",
+     "period": 20,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000015"
+    },
+    {
+     "msat": "0",
+     "period": 21,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000016"
+    },
+    {
+     "msat": "0",
+     "period": 22,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000017"
+    },
+    {
+     "msat": "0",
+     "period": 23,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000018"
+    },
+    {
+     "msat": "0",
+     "period": 24,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000019"
+    },
+    {
+     "msat": "0",
+     "period": 25,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000001a"
+    },
+    {
+     "msat": "0",
+     "period": 26,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000001b"
+    },
+    {
+     "msat": "0",
+     "period": 27,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000001c"
+    },
+    {
+     "msat": "0",
+     "period": 28,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000001d"
+    },
+    {
+     "msat": "0",
+     "period": 29,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000001e"
+    },
+    {
+     "msat": "0",
+     "period": 30,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000001f"
+    },
+    {
+     "msat": "0",
+     "period": 31,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000020"
+    },
+    {
+     "msat": "0",
+     "period": 32,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000021"
+    },
+    {
+     "msat": "0",
+     "period": 33,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000022"
+    },
+    {
+     "msat": "0",
+     "period": 34,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000023"
+    },
+    {
+     "msat": "0",
+     "period": 35,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000024"
+    },
+    {
+     "msat": "0",
+     "period": 36,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000025"
+    },
+    {
+     "msat": "0",
+     "period": 37,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000026"
+    },
+    {
+     "msat": "0",
+     "period": 38,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000027"
+    },
+    {
+     "msat": "0",
+     "period": 39,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000028"
+    },
+    {
+     "msat": "100",
+     "period": 40,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000029"
+    },
+    {
+     "msat": "100",
+     "period": 50,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000033"
+    },
+    {
+     "msat": "100",
+     "period": 51,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000034"
+    },
+    {
+     "msat": "100",
+     "period": 52,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000035"
+    },
+    {
+     "msat": "100",
+     "period": 53,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000036"
+    },
+    {
+     "msat": "100",
+     "period": 54,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000037"
+    },
+    {
+     "msat": "100",
+     "period": 60,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000003d"
+    },
+    {
+     "msat": "100",
+     "period": 62,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000003f"
+    },
+    {
+     "msat": "100",
+     "period": 64,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000041"
+    },
+    {
+     "msat": "100",
+     "period": 66,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000043"
+    },
+    {
+     "msat": "100",
+     "period": 68,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000045"
+    },
+    {
+     "msat": "100",
+     "period": 70,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000047"
+    },
+    {
+     "msat": "100",
+     "period": 72,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000049"
+    },
+    {
+     "msat": "100",
+     "period": 74,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000004b"
+    },
+    {
+     "msat": "100",
+     "period": 76,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000004d"
+    },
+    {
+     "msat": "100",
+     "period": 78,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000004f"
+    },
+    {
+     "msat": "100",
+     "period": 80,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000051"
+    },
+    {
+     "msat": "100",
+     "period": 82,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000053"
+    },
+    {
+     "msat": "100",
+     "period": 84,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000055"
+    },
+    {
+     "msat": "100",
+     "period": 86,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000057"
+    },
+    {
+     "msat": "100",
+     "period": 88,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000059"
+    },
+    {
+     "msat": "100",
+     "period": 90,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000005b"
+    },
+    {
+     "msat": "100",
+     "period": 92,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000005d"
+    },
+    {
+     "msat": "100",
+     "period": 94,
+     "receipt": "000000000000000000000000000000000000000000000000000000000000005f"
+    },
+    {
+     "msat": "100",
+     "period": 96,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000061"
+    },
+    {
+     "msat": "100",
+     "period": 98,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000063"
+    },
+    {
+     "msat": "100",
+     "period": 100,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000065"
+    },
+    {
+     "msat": "100",
+     "period": 102,
+     "receipt": "0000000000000000000000000000000000000000000000000000000000000067"
+    }
+   ]
+  },
+  {
    "case": "nothing owed",
    "expect": {
     "rest": null,
@@ -5743,6 +6218,7 @@
    "case": "payout: one period, its amount",
    "expect": {
     "ok": true,
+    "paid_msat": "100",
     "spans": [
      [
       false,
@@ -5888,6 +6364,7 @@
    "case": "payout: one period, a msat short",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -6027,6 +6504,7 @@
    "case": "payout: a range with a single inside it, cut out",
    "expect": {
     "ok": true,
+    "paid_msat": "500",
     "spans": [
      [
       false,
@@ -6188,6 +6666,7 @@
    "case": "payout: a range counting the single inside it twice",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -6333,6 +6812,7 @@
    "case": "payout: a period already paid",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -6474,6 +6954,7 @@
    "case": "payout: a range over a period already paid",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -6616,6 +7097,7 @@
    "case": "payout: a part that is not final",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -6755,6 +7237,7 @@
    "case": "payout: a pot receipt",
    "expect": {
     "ok": true,
+    "paid_msat": "445000",
     "spans": [
      [
       true,
@@ -6900,6 +7383,7 @@
    "case": "payout: settles not adding up to the amount",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -7039,6 +7523,7 @@
    "case": "payout: two range tags",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -7185,6 +7670,7 @@
    "case": "payout: a range with a 5th element: ignored",
    "expect": {
     "ok": true,
+    "paid_msat": "200",
     "spans": [
      [
       false,
@@ -7332,6 +7818,7 @@
    "case": "payout: a 4th element that is not a receipt id: not in form",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -7472,6 +7959,7 @@
    "case": "payout: no payee tag",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -7607,6 +8095,7 @@
    "case": "payout: another payee's tag",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -7746,6 +8235,7 @@
    "case": "payout: two payee tags",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -7889,6 +8379,7 @@
    "case": "payout: a range over a non-final middle period",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -8031,6 +8522,7 @@
    "case": "payout: a range whose periods are all final",
    "expect": {
     "ok": true,
+    "paid_msat": "500",
     "spans": [
      [
       false,
@@ -8179,6 +8671,7 @@
    "case": "payout: two ids of one final part in one zap",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -8323,6 +8816,7 @@
    "case": "payout: the other id of a period already paid",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -8464,6 +8958,7 @@
    "case": "payout: signed by a stranger: settles nothing",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -8603,6 +9098,7 @@
    "case": "payout: the issuer's zap after a stranger's for the same period",
    "expect": {
     "ok": true,
+    "paid_msat": "100",
     "spans": [
      [
       false,
@@ -8748,6 +9244,7 @@
    "case": "payout: a single tag of 0 msat",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -8892,6 +9389,7 @@
    "case": "payout: a range holding a period owing nothing",
    "expect": {
     "ok": true,
+    "paid_msat": "200",
     "spans": [
      [
       false,
@@ -9038,6 +9536,7 @@
    "case": "payout: a range ending on a period owing nothing",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -9178,6 +9677,7 @@
    "case": "payout: a range starting on a period owing nothing",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -9314,10 +9814,299 @@
    ]
   },
   {
+   "amount": "300",
+   "case": "payout: a 3-period range: <paid> adds its msat once",
+   "expect": {
+    "ok": true,
+    "paid_msat": "300",
+    "spans": [
+     [
+      false,
+      0,
+      2
+     ]
+    ]
+   },
+   "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "kind": "check_payout",
+   "not_final": [],
+   "paid": [],
+   "payee": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+   "period_owed": {
+    "0": "100",
+    "1": "100",
+    "10": "100",
+    "11": "0",
+    "12": "100",
+    "2": "100",
+    "3": "100",
+    "4": "100",
+    "5": "100",
+    "6": "100",
+    "7": "100",
+    "8": "100",
+    "9": "100"
+   },
+   "pot_owed": "445000",
+   "receipts": {
+    "0000000000000000000000000000000000000000000000000000000000000001": {
+     "final": true,
+     "offer": "o",
+     "period": 0,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000002": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000003": {
+     "final": true,
+     "offer": "o",
+     "period": 2,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000004": {
+     "final": true,
+     "offer": "o",
+     "period": 3,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000005": {
+     "final": true,
+     "offer": "o",
+     "period": 4,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000006": {
+     "final": true,
+     "offer": "o",
+     "period": 5,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000007": {
+     "final": true,
+     "offer": "o",
+     "period": 6,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000008": {
+     "final": true,
+     "offer": "o",
+     "period": 7,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000009": {
+     "final": true,
+     "offer": "o",
+     "period": 8,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000a": {
+     "final": true,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000b": {
+     "final": true,
+     "offer": "o",
+     "period": 10,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000c": {
+     "final": true,
+     "offer": "o",
+     "period": 11,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000d": {
+     "final": true,
+     "offer": "o",
+     "period": 12,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000033": {
+     "final": false,
+     "offer": "o",
+     "period": 0,
+     "pot": true
+    },
+    "000000000000000000000000000000000000000000000000000000000000003d": {
+     "final": false,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000047": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    }
+   },
+   "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "tags": [
+    [
+     "payee",
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+    ],
+    [
+     "settles",
+     "0000000000000000000000000000000000000000000000000000000000000001",
+     "300",
+     "0000000000000000000000000000000000000000000000000000000000000003"
+    ]
+   ]
+  },
+  {
+   "amount": "200",
+   "case": "payout: a range whose sum is a period's amount short: settles none of its periods",
+   "expect": {
+    "ok": false,
+    "paid_msat": "0",
+    "spans": null
+   },
+   "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "kind": "check_payout",
+   "not_final": [],
+   "paid": [],
+   "payee": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+   "period_owed": {
+    "0": "100",
+    "1": "100",
+    "10": "100",
+    "11": "0",
+    "12": "100",
+    "2": "100",
+    "3": "100",
+    "4": "100",
+    "5": "100",
+    "6": "100",
+    "7": "100",
+    "8": "100",
+    "9": "100"
+   },
+   "pot_owed": "445000",
+   "receipts": {
+    "0000000000000000000000000000000000000000000000000000000000000001": {
+     "final": true,
+     "offer": "o",
+     "period": 0,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000002": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000003": {
+     "final": true,
+     "offer": "o",
+     "period": 2,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000004": {
+     "final": true,
+     "offer": "o",
+     "period": 3,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000005": {
+     "final": true,
+     "offer": "o",
+     "period": 4,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000006": {
+     "final": true,
+     "offer": "o",
+     "period": 5,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000007": {
+     "final": true,
+     "offer": "o",
+     "period": 6,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000008": {
+     "final": true,
+     "offer": "o",
+     "period": 7,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000009": {
+     "final": true,
+     "offer": "o",
+     "period": 8,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000a": {
+     "final": true,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000b": {
+     "final": true,
+     "offer": "o",
+     "period": 10,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000c": {
+     "final": true,
+     "offer": "o",
+     "period": 11,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000d": {
+     "final": true,
+     "offer": "o",
+     "period": 12,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000033": {
+     "final": false,
+     "offer": "o",
+     "period": 0,
+     "pot": true
+    },
+    "000000000000000000000000000000000000000000000000000000000000003d": {
+     "final": false,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000047": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    }
+   },
+   "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "tags": [
+    [
+     "payee",
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+    ],
+    [
+     "settles",
+     "0000000000000000000000000000000000000000000000000000000000000001",
+     "200",
+     "0000000000000000000000000000000000000000000000000000000000000003"
+    ]
+   ]
+  },
+  {
    "amount": "100",
    "case": "payout: a range with equal ends",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -9458,6 +10247,7 @@
    "case": "payout: a range with reversed ends",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -9598,6 +10388,7 @@
    "case": "ln payout: two periods",
    "expect": {
     "ok": true,
+    "paid_msat": "2000",
     "periods": [
      [
       "0000000000000000000000000000000000000000000000000000000000000191",
@@ -9658,6 +10449,7 @@
    "case": "ln payout: a period paid before (a retry after a crash)",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -9710,6 +10502,7 @@
    "case": "ln payout: periods not adding up to the amount",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -9757,6 +10550,7 @@
    "case": "ln payout: another guest's payee tag",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -9804,6 +10598,7 @@
    "case": "ln payout: no payee tag",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -9847,6 +10642,7 @@
    "case": "ln payout: a period named twice",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -9894,6 +10690,7 @@
    "case": "ln payout: a settles tag beside the periods",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -9939,6 +10736,7 @@
    "case": "ln payout: a period ending at its start",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -9979,6 +10777,7 @@
    "case": "ln payout: signed by a stranger: pays nothing",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -10026,6 +10825,7 @@
    "case": "ln payout: a period paid 1 msat short",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -10073,6 +10873,7 @@
    "case": "ln payout: a period paid 1 msat over",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -10120,6 +10921,7 @@
    "case": "ln payout: a period with a wrong end",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -10167,6 +10969,7 @@
    "case": "ln payout: not one of the offer's periods",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -10207,6 +11010,7 @@
    "case": "ln payout: another offer's period",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -10247,6 +11051,7 @@
    "case": "ln payout: a period of 0 msat",
    "expect": {
     "ok": false,
+    "paid_msat": "0",
     "periods": null
    },
    "guest": "alice@ln.example",
@@ -10294,6 +11099,7 @@
    "case": "ln payout: one of the two periods",
    "expect": {
     "ok": true,
+    "paid_msat": "800",
     "periods": [
      [
       "0000000000000000000000000000000000000000000000000000000000000191",
