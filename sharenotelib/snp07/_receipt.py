@@ -11,7 +11,7 @@ from google.protobuf.unknown_fields import UnknownFieldSet
 
 from .. import secp256k1
 from sharenote.snp07.v1 import snp07_pb2 as pb
-from ._block import ChainBlock, reason_known
+from ._block import ChainBlock, _receipt_v1_reason
 from ._errors import (FalseRefusalError, ReceiptKeyError, ReceiptOtherError, ReceiptShapeError, ReceiptSigError,
                       ReceiptTimeError, ReceiptVersionError)
 from ._falserefusal import refusal_reason
@@ -48,7 +48,7 @@ def _has_unknown(m: Message) -> bool:
     return len(UnknownFieldSet(m)) > 0
 
 
-_V1_STATE_MIN, _V1_STATE_MAX = pb.STATE_UNSPECIFIED, pb.STATE_ORPHANED  # the State values of snp07-receipt-v1 (0–6)
+_V1_STATE_MIN, _V1_STATE_MAX = 0, 6  # the v1 States, frozen: STATE_UNSPECIFIED (0) … STATE_ORPHANED (6) (P3F6-7)
 
 
 def receipt_bytes(b: Optional[pb.ReceiptBody]) -> bytes:
@@ -65,7 +65,7 @@ def receipt_bytes(b: Optional[pb.ReceiptBody]) -> bytes:
         raise ReceiptShapeError("no receipt body, or one with an unknown field")
     if any(_has_unknown(c) for c in b.chains):
         raise ReceiptShapeError("a chain result with an unknown field")
-    if any(not _V1_STATE_MIN <= c.state <= _V1_STATE_MAX or not reason_known(c.reason) for c in b.chains):
+    if any(not _V1_STATE_MIN <= c.state <= _V1_STATE_MAX or not _receipt_v1_reason(c.reason) for c in b.chains):
         raise ReceiptShapeError("a chain state or reason not of snp07-receipt-v1")
     out = bytearray(RECEIPT_TAG)
 

@@ -157,8 +157,8 @@ message BlockResult {
   SubmitReceipt receipt = 3;
 }
 
-// FROZEN under snp07-receipt-v1 (signed inside ReceiptBody): under that tag state is a v1 State (0-6) and reason a
-// v1 reason code or empty, otherwise the receipt has no encoding (receipt-shape).
+// FROZEN under snp07-receipt-v1 (signed inside ReceiptBody): under that tag state is a v1 State (0-6) and reason one
+// of the frozen v1 receipt reasons (SNP-07 §Receipts) or empty, otherwise the receipt has no encoding (receipt-shape).
 message ChainResult {
   string chain = 1;
   bytes block = 2;                    // the chain's block hash
@@ -232,7 +232,7 @@ message BlockReport {
   repeated ChainHeader aux = 3;       // each aux chain of the receipt: its header
   CheckedTemplate template = 4;       // a false-refusal claim: the template the submission was checked against
   bytes submission = 5;               // a false-refusal claim: the BlockSubmission bytes as sent, at most 64 KiB
-  SubmitReceipt later_receipt = 6;    // a withheld or late claim: a receipt for the same submission, received >= 5 s later
+  SubmitReceipt later_receipt = 6;    // a withheld or late claim: the same server's receipt (instance_id, receipt_pubkey) for the same submission, received >= 5 s later
 }
 
 // The parts of a template the NSP's block check reads (§Blocks steps 3-4); its digest is signed in receipts.

@@ -8,6 +8,7 @@ tells whether a client still lists one against the deletions it holds.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 from dataclasses import dataclass, field
@@ -73,6 +74,7 @@ __all__ = [
     "auto_acceptable",
     "is_decimal",
     "is_secret_destination",
+    "public_addr",
     "is_lightning_destination",
     "decode_lnurl",
     "MAX_LNURL",
@@ -169,9 +171,89 @@ def is_genesis_id(s: object) -> bool:
 
 
 def is_secret_destination(s: object) -> bool:
-    """A destination that carries a secret: a wallet connection (``nostr+walletconnect:``) or anything holding a
-    ``secret=`` parameter. It MUST NOT be announced."""
-    return isinstance(s, str) and (s.lower().startswith("nostr+walletconnect:") or "secret=" in s.lower())
+    """A destination that carries a secret, in any form (SNP-03 §Pay; go-sharenote ``snp03.isSecret``): one starting
+    with a Nostr Wallet Connect URI scheme (``nostr+walletconnect:``), or containing ``secret=`` anywhere, in any case —
+    also once its ``%HH`` escapes are decoded, repeatedly (P3R6-ATT-04, P3F6O-7: a server decodes ``%73ecret=`` and
+    ``%2573ecret=`` as ``secret=``). It MUST NOT be announced."""
+    if not isinstance(s, str):
+        return False
+    for d in (s, _percent_decoded(s.encode("utf-8", "surrogatepass")).decode("utf-8", "replace")):
+        low = d.lower()
+        if low.startswith("nostr+walletconnect:") or "secret=" in low:
+            return True
+    return False
+
+
+_HEX = b"0123456789abcdefABCDEF"
+
+
+def _percent_decoded(b: bytes) -> bytes:
+    """``b`` with every ``%HH`` escape replaced by its byte, repeatedly until none is left (go-sharenote
+    ``snp03.percentDecoded``); anything else is kept."""
+    while b"%" in b:
+        out = bytearray()
+        changed = False
+        i = 0
+        while i < len(b):
+            if b[i] == 0x25 and i + 2 < len(b) and b[i + 1] in _HEX and b[i + 2] in _HEX:
+                out.append(int(b[i + 1:i + 3], 16))
+                i += 3
+                changed = True
+                continue
+            out.append(b[i])
+            i += 1
+        if not changed:
+            break
+        b = bytes(out)
+    return b
+
+
+def _nets(*cidrs: str) -> tuple:
+    return tuple(ipaddress.ip_network(c) for c in cidrs)
+
+
+# What a payer never dials (P3F6O-5; go-sharenote snp03.PublicAddr, netip's predicates written out).
+_V4_NOT_PUBLIC = _nets(
+    "127.0.0.0/8",  # loopback
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",  # private (RFC 1918)
+    "169.254.0.0/16",  # link-local (cloud metadata)
+    "224.0.0.0/4",  # multicast
+    "0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "198.18.0.0/15", "240.0.0.0/4",  # this network, CGNAT, IETF, benchmarking, reserved
+)
+_V6_NOT_PUBLIC = _nets(
+    "::1/128", "::/128",  # loopback, unspecified
+    "fc00::/7",  # private (unique local)
+    "fe80::/10",  # link-local
+    "ff00::/8",  # multicast
+    "64:ff9b:1::/48", "2002::/16", "2001::/32", "fec0::/10",  # NAT64 local-use, 6to4, Teredo, site-local
+    "::/96",  # IPv4-compatible (deprecated)
+)
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
+def public_addr(ip: Union[str, ipaddress.IPv4Address, ipaddress.IPv6Address]) -> bool:
+    """Whether a payer may dial ``ip`` for a Pay destination (SNP-03 §Pay, P3F6-2; go-sharenote ``snp03.PublicAddr``):
+    never loopback, unspecified, private (RFC 1918, fc00::/7), link-local (169.254.0.0/16 — cloud metadata — and
+    fe80::/10), multicast, 0.0.0.0/8, CGNAT 100.64.0.0/10, 192.0.0.0/24, 198.18.0.0/15 or 240.0.0.0/4 (the broadcast
+    address included), nor an IPv6 address that maps, embeds or tunnels to one (``::ffff:0:0/96`` judged as IPv4,
+    NAT64 ``64:ff9b::/96`` judged by the address it embeds; IPv4-compatible ``::/96``, ``64:ff9b:1::/48``, 6to4
+    ``2002::/16``, Teredo ``2001::/32`` and site-local ``fec0::/10`` never). A zone is ignored.
+
+    The check belongs on the address a name resolved to, at the time of dialling (after DNS resolution), so a public
+    name resolving to an internal address — at once or after the grammar was checked — is never reached: a payer's
+    LNURL and Lightning-address lookups MUST dial only addresses this allows. Raises ``ValueError`` on text that is
+    not an IP address."""
+    a = ipaddress.ip_address(ip.split("%", 1)[0] if isinstance(ip, str) else ip)
+    if isinstance(a, ipaddress.IPv6Address):
+        if a.scope_id is not None:
+            a = ipaddress.IPv6Address(a.packed)
+        if a.ipv4_mapped is not None:
+            a = a.ipv4_mapped
+        elif a in _NAT64:
+            return public_addr(ipaddress.IPv4Address(a.packed[12:]))
+        else:
+            return not any(a in n for n in _V6_NOT_PUBLIC)
+    return not any(a in n for n in _V4_NOT_PUBLIC)
 
 
 def _is_algorithm_id(s: object) -> bool:
@@ -464,26 +546,42 @@ MAX_LNURL = 2048
 def decode_lnurl(s: object) -> Optional[str]:
     """A LUD-01 LNURL read (go-sharenote ``snp03.DecodeLNURL``): bech32 (not mixed case, a valid BIP-173 checksum, no
     90-character cap, at most :data:`MAX_LNURL` characters) with the human-readable part ``lnurl``, whose data is the
-    URL's bytes. None for anything else."""
+    URL's bytes, all ASCII (P3R6-PAR-04: a byte past 0x7F is no URL every reader takes alike). None for anything
+    else."""
     if not isinstance(s, str):
         return None
     got = _hostrule.bech32_decode(s, MAX_LNURL)
-    if got is None or got[0] != "lnurl":
+    if got is None or got[0] != "lnurl" or not got[1].isascii():
         return None
-    return got[1].decode("latin-1")  # a non-ASCII byte stays non-ASCII, which the URL grammar refuses
+    return got[1].decode("ascii")
 
 
 def is_lightning_destination(s: object) -> bool:
-    """A Pay announcement's lightning destination (SNP-03 §Pay, P3F5-10, P3F5O-4; go-sharenote
+    """A Pay announcement's lightning destination (SNP-03 §Pay, P3F5-10, P3F6-2; go-sharenote
     ``snp03.IsLightningDestination``): a Lightning address (:func:`is_lightning_address`: its domain a DNS name, never
-    an IP address), or an LNURL (:func:`decode_lnurl`) whose URL is ``https://``, a host[:port] under §NSP's host
-    rule (no IPv4 shorthand; a dotted quad allowed), then nothing, a path, or a path and a query — no user info,
-    fragment, whitespace, non-ASCII character or ``secret=``. A payer SHOULD still refuse a loopback, link-local or
-    private address (network policy, not grammar)."""
+    an IP address), or an LNURL (:func:`decode_lnurl`) whose URL is ``https://``, a host under the same rule — a DNS
+    name (:func:`is_domain`), never an IP literal or a single label such as ``localhost`` — with an optional port,
+    then nothing, a path, or a path and a query: no user info, fragment, whitespace, non-ASCII character or
+    ``secret=`` (:func:`is_secret_destination`). What a name resolves to is checked when dialling
+    (:func:`public_addr`)."""
     if is_lightning_address(s):
         return True
     u = decode_lnurl(s)
-    return u is not None and _hostrule.url(u, "https", False, True) and not is_secret_destination(u)
+    return (u is not None and _hostrule.url(u, "https", False, True) and is_domain(_lnurl_host(u))
+            and not is_secret_destination(u))
+
+
+def _lnurl_host(u: str) -> str:
+    """The host of an https URL :func:`_hostrule.url` accepted: the authority up to the path or query, its port cut
+    (an IPv6 literal is kept whole: never a DNS name)."""
+    a = u[len("https://"):]
+    for i, c in enumerate(a):
+        if c in "/?":
+            a = a[:i]
+            break
+    if a.startswith("["):
+        return a
+    return a.split(":", 1)[0]
 
 
 def is_group_id(s: object) -> bool:

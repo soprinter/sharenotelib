@@ -398,16 +398,37 @@ def read_auth(value: str) -> Event:
         raise AuthReadError(f"Sharenote-Auth not read: {e}") from None
 
 
+def _caller_tags(ev: Event, body: Optional[bytes]) -> bool:
+    """The caller proof's tag shapes (SNP-09 §Caller proof, P3F6-1; go-sharenote ``snp09.callerTags``), checked before
+    the NIP-98 checks: exactly one ``u`` and exactly one ``method`` tag, at most one ``payload`` tag — exactly one
+    when there is a body —, each of exactly two elements, the payload the lowercase hex SHA-256 of the body (of the
+    empty body when there is none). Every tag with one of these names counts, whatever its length: no reader takes the
+    first of two, skips a short one or folds the payload's case."""
+    u = [t for t in ev.tags if t and t[0] == "u"]
+    method = [t for t in ev.tags if t and t[0] == "method"]
+    payload = [t for t in ev.tags if t and t[0] == "payload"]
+    if len(u) != 1 or len(u[0]) != 2 or len(method) != 1 or len(method[0]) != 2 or len(payload) > 1:
+        return False
+    if body is not None and len(payload) != 1:
+        return False
+    if payload:
+        return len(payload[0]) == 2 and payload[0][1] == hashlib.sha256(body or b"").hexdigest()
+    return True
+
+
 def check_caller(call: Call, origin: str, identity: str, records: Sequence[bytes], window: int = 60) -> bool:
     """True when ``call.auth`` is a valid caller proof by ``identity`` for this call and these notes."""
     if call.auth is None:
         return False
     try:
         ev = read_auth(call.auth)
-        check_http_auth(ev, origin + call.target, call.method, call.now, payload=call.body, window=window, pubkey=identity)
     except HttpAuthError:
         return False
-    if call.body is not None and ev.first("payload") is None:
+    if not _caller_tags(ev, call.body):
+        return False
+    try:
+        check_http_auth(ev, origin + call.target, call.method, call.now, payload=call.body, window=window, pubkey=identity)
+    except HttpAuthError:
         return False
     sn = ev.all("sharenote")  # exactly one (SNP-09 §Caller proof)
     return len(sn) == 1 and len(sn[0]) >= 1 and sn[0][0] == notes_digest(records)

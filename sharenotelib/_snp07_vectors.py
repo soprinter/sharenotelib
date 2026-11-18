@@ -11,6 +11,7 @@ from google.protobuf.message import DecodeError
 
 from . import snp01, snp02, snp07
 from .nostr import Event, EventError, read_event
+from .errors import SharenoteError
 from .snp07 import pb
 from sharenote.types.v1 import types_pb2
 
@@ -189,6 +190,22 @@ def _check(i: Mapping[str, Any]) -> Obj:
     return {"check": None, "error": None, "version": v.id}
 
 
+def _share_submission(t: Any, share: Optional[Mapping[str, Any]]) -> Optional[str]:
+    """The canonical submission of a decode case's fixed share on ``t`` (the template's own version and time, P3R6-EXT-01;
+    go-sharenote snp07test ``shareSubmission``), None without a share or when no job can be made of it."""
+    if share is None:
+        return None
+    r = share["record"]
+    try:
+        rec = snp01.Record(r["algorithm"], _h(r["identity"]), snp01.ZBit.parse(r["zbit"]), _h(r["binding"]))
+        j = snp07.new_job(t, rec)
+        cb = j.coinbase(_h(share["extranonce"]))
+        hdr = j.header_at(j.merkle_root(cb), t.version, t.time, share["nonce"])
+        return snp07.submission_bytes(snp07.submission(j, share["group"], cb, hdr)).hex()
+    except (SharenoteError, ValueError):
+        return None
+
+
 def _decode(i: Mapping[str, Any]) -> list[Obj]:
     s = snp07.Stream(i.get("requested"))  # the WorkRequest's features (absent: a v1 client)
     out: list[Obj] = []
@@ -197,14 +214,24 @@ def _decode(i: Mapping[str, Any]) -> list[Obj]:
         try:
             msg.ParseFromString(_h(m))
         except (DecodeError, ValueError):
-            out.append({"error": "wire", "reopen": False, "template": None, "check": None})
+            out.append({"error": "wire", "reopen": False, "template": None, "check": None, "template_digest": None,
+                        "submission": None})
             continue
         try:
             t = s.apply(msg)
         except snp07.Snp07Error as e:
-            out.append({"error": snp07.err_name(e), "reopen": snp07.reopens(e), "template": None, "check": None})
+            out.append({"error": snp07.err_name(e), "reopen": snp07.reopens(e), "template": None, "check": None,
+                        "template_digest": None, "submission": None})
             continue
-        o: Obj = {"error": None, "reopen": False, "template": template_to_json(t), "check": None}
+        o: Obj = {"error": None, "reopen": False, "template": template_to_json(t), "check": None, "template_digest": None,
+                  "submission": None}
+        # What protojson cannot show (P3R6-EXT-01): the CheckedTemplate digest and the submission bytes, so a decoder
+        # that kept an unknown AuxCommit field in either fails here.
+        try:
+            o["template_digest"] = snp07.template_digest_of(t).hex()
+        except snp07.Snp07Error:
+            pass
+        o["submission"] = _share_submission(t, i.get("share"))
         if i.get("terms") is not None:
             try:
                 snp07.check(t, terms_from_json(i["terms"]))
@@ -416,7 +443,8 @@ def _report_outcome(ev: Any, versions: list[snp07.AnnouncedVersion],
         return [{"chain": c.chain, "block": c.block.hex(), "claim": c.claim} for c in cs]
 
     claims = [{"chain": c.chain, "block": c.block.hex(), "claim": c.claim, "state": _state_name(c.state),
-               "delivered": c.delivered, "still_held": c.still_held, "standing": c.standing(view).value}
+               "delivered": c.delivered, "still_held": c.still_held, "standing": c.standing(view).value,
+               "text": c.text(view)}
               for c in r.claims]
     o.update(valid=True, claims=claims, unknown_claims=cl(r.unknown), receipt_digest=r.receipt_digest.hex(),
              author_is_submitter=r.author_is_submitter)
@@ -428,16 +456,21 @@ def _report(i: Mapping[str, Any]) -> Obj:
     view = _chain_view(i.get("chain_view"))
     if i.get("events") is None:
         return _report_outcome(i["event"], versions, view)[0]
-    counter = snp07.ReportCounter()
-    counted = []
+    reps: list[snp07.VerifiedReport] = []
+    valid = []
     for e in i["events"]:
         _, r = _report_outcome(e, versions, view)
-        counted.append(counter.add(r, view) if r is not None else 0)
+        if r is not None:
+            reps.append(r)
+        valid.append(r is not None)
+    j = snp07.judge(reps, view)  # pure: the reports in any order, re-run whenever the view changes (P3F6-3)
+    blocks = [{"announcer": b.announcer.hex(), "chain": b.claim.chain, "block": b.claim.block.hex(), "claim": b.claim.claim,
+               "receipt_digest": b.receipt_digest.hex(), "standing": b.standing.value, "text": b.text} for b in j]
     an = _h(i["against"])
     S = snp07.Standing
-    return {"counted": counted, "against": counter.against(an), "not_landed": counter.count(an, S.NOT_LANDED),
-            "unconfirmed": counter.count(an, S.UNCONFIRMED), "unverified": counter.count(an, S.UNVERIFIED),
-            "landed": counter.count(an, S.LANDED)}
+    return {"valid": valid, "blocks": blocks, "against": j.against(an), "not_landed": j.count(an, S.NOT_LANDED),
+            "unconfirmed": j.count(an, S.UNCONFIRMED), "unverified": j.count(an, S.UNVERIFIED),
+            "landed": j.count(an, S.LANDED)}
 
 
 def _u(s: str) -> int:

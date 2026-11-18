@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, replace
-from typing import Optional, Sequence
+from typing import Callable, Optional, Sequence
 
 from .. import types
 from ..snp01 import sha256d
@@ -18,6 +18,7 @@ from ._template import (
     COMMITMENT_SIZE,
     HEADER_SIZE,
     AuxCommit,
+    SubmissionHead,
     Template,
     _branch,
     header_bits,
@@ -33,7 +34,7 @@ __all__ = [
     "REASON_NOT_DELIVERED",
     "REASON_UNTRACKED",
     "REASON_NODE_REJECTED",
-    "REASON_CODES",
+    "reason_codes",
     "reason_known",
     "submission_digest_of",
     "ChainBlock",
@@ -50,6 +51,7 @@ __all__ = [
     "MAX_SUBMISSION_AUX",
     "MAX_SUBMISSION_BRANCH",
     "canonical_submission_wire",
+    "read_submission_head",
 ]
 
 MAX_SUBMISSION = 64 << 10
@@ -64,14 +66,34 @@ REASON_UNTRACKED = "untracked"
 """The NSP stopped following the block; the state is its last known."""
 REASON_NODE_REJECTED = "node-rejected"
 """The nodes marked it invalid, or one replied with a rejection (node_text)."""
-REASON_CODES = (REASON_AUX_ROOT_MISMATCH, REASON_NOT_DELIVERED, REASON_UNTRACKED, REASON_NODE_REJECTED,
-                "block-malformed", "coinbase-mismatch")
-"""The v1 reason list: the four reasons and the two signed refusal codes."""
+_REASON_CODES = (REASON_AUX_ROOT_MISMATCH, REASON_NOT_DELIVERED, REASON_UNTRACKED, REASON_NODE_REJECTED,
+                 CODES.BLOCK_MALFORMED, CODES.COINBASE_MISMATCH)
+# The reason list for display (SNP-07 §Verdicts): append-only — a reason a feature adds is appended here. It is NOT
+# the v1 receipt list (_RECEIPT_V1_REASONS), which is frozen (P3F6-7).
+
+
+def reason_codes() -> list[str]:
+    """A copy of the reason list for display (SNP-07 §Verdicts; go-sharenote ``ReasonCodes``): the four reasons and
+    the two signed refusal codes. A copy, so no importer changes what this package shows or accepts."""
+    return list(_REASON_CODES)
 
 
 def reason_known(r: str) -> bool:
-    """Whether ``r`` is "" or a v1 reason code."""
-    return r == "" or r in REASON_CODES
+    """Whether ``r`` is "" or a code of the reason list for display (:func:`block_reason_reaction`). A v1 receipt is
+    checked against its own frozen list instead (``_RECEIPT_V1_REASONS``)."""
+    return r == "" or r in _REASON_CODES
+
+
+# The v1 receipt reason list (SNP-07 §Receipts, P3F6-7; go-sharenote receiptV1Reasons): frozen, written out as
+# literals — a reason appended to the display list never widens what a snp07-receipt-v1 receipt may carry; a new one
+# comes with a new receipt tag.
+_RECEIPT_V1_REASONS = frozenset(("aux-root-mismatch", "not-delivered", "untracked", "node-rejected",
+                                 "block-malformed", "coinbase-mismatch"))
+
+
+def _receipt_v1_reason(r: str) -> bool:
+    """Whether ``r`` may stand in a snp07-receipt-v1 ChainResult: "" or a v1 receipt reason."""
+    return r == "" or r in _RECEIPT_V1_REASONS
 
 
 @dataclass(frozen=True)
@@ -193,7 +215,8 @@ def check_block(t: Template, alg: str, m: pb.BlockSubmission,
     SNP-02 algorithm ``alg``, after the size check and the template lookup. A pure function:
 
     - header 80 bytes and zchain_leaf 32 (else block-malformed, before the proof of work, not signable); token,
-      announcement and id ``t``'s (else template-unknown);
+      announcement and id ``t``'s (else template-unknown), and aux at most ``t``'s AuxCommits (else block-malformed,
+      not signable) — step 2's part on ``t`` (:meth:`Template.admits`, P3F6-5);
     - proof of work against ``t``'s chains: the header's bits ``t``'s, and no target cleared ⇒ target-not-met;
     - then (signable refusals) version within version_mask, time within the rolling range, prev_block ``t``'s, coinbase
       and branch reaching the merkle root (block-malformed); the branch ``t``'s and the coinbase ``t``'s byte for byte
@@ -205,8 +228,9 @@ def check_block(t: Template, alg: str, m: pb.BlockSubmission,
     empty = BlockCheck(b"", ())
     if len(m.header) != HEADER_SIZE or len(m.zchain_leaf) != 32:
         return empty, Refusal(CODES.BLOCK_MALFORMED, "header or zchain_leaf of the wrong size")
-    if m.token != t.token or m.announcement != t.announcement or m.template_id != t.id:
-        return empty, Refusal(CODES.TEMPLATE_UNKNOWN, "token, announcement or id not the template's")
+    r = t._admitted(m.template_id, m.token, m.announcement.encode(), len(m.aux))
+    if r is not None:
+        return empty, r
     hdr = bytes(m.header)
     if header_bits(hdr) != t.bits:
         return empty, Refusal(CODES.TARGET_NOT_MET, "the header's bits are not the template's")
@@ -285,7 +309,8 @@ def is_canonical_submission(m: pb.BlockSubmission, raw: bytes) -> bool:
         return False
 
 
-def read_submission(raw: bytes) -> tuple[Optional[pb.BlockSubmission], Optional[Refusal]]:
+def read_submission(raw: bytes, admit: Optional[Callable[[SubmissionHead], Optional[Refusal]]] = None
+                    ) -> tuple[Optional[pb.BlockSubmission], Optional[Refusal]]:
     """Step 1 of the NSP's block check on the bytes as received — the protobuf message inside the gRPC frame,
     uncompressed, binary codec (SNP-07 §Blocks, P3F4-1; go-sharenote ``ReadSubmission``): at most MAX_SUBMISSION
     bytes, a BlockSubmission, and byte for byte that message's canonical protobuf — every field once and in number
@@ -295,23 +320,45 @@ def read_submission(raw: bytes) -> tuple[Optional[pb.BlockSubmission], Optional[
     checked on the wire before any message is built (:func:`canonical_submission_wire`), so 64 KiB of empty
     AuxCommits costs one short scan, not 32 768 messages; Python's parser alone reads some non-canonical bytes (an
     overlong varint, a field written twice) that Go's and JS's refuse (P3R4-ATT-01/04), and the wire pass refuses them
-    all alike."""
+    all alike.
+
+    ``admit``, when given, is step 2 on the head the step-1 pass read (:func:`read_submission_head`, P3F6-5): the
+    NSP's template lookup, or its token check, then :meth:`Template.admits`. Its refusal (template-unknown,
+    block-malformed) is returned before the message is built, so keyless junk costs a scan and a lookup, never a
+    parse."""
     big = check_submission_size(len(raw))
     if big is not None:
         return None, big
-    m = _parse_submission(raw)
+    raw = bytes(raw)
+    head = read_submission_head(raw)
+    if head is None:
+        return None, _not_canonical()
+    if admit is not None:
+        r = admit(head)
+        if r is not None:
+            return None, r
+    m = _decode_submission(raw)  # the wire pass accepted it: no second scan
     if m is None:
-        return None, Refusal(CODES.BLOCK_MALFORMED, "submission is not a canonical BlockSubmission")
+        return None, _not_canonical()
     return m, None
 
 
-def _parse_submission(raw: bytes) -> Optional[pb.BlockSubmission]:
-    """``raw`` as a BlockSubmission when it is that message's canonical protobuf, else None."""
-    from google.protobuf.message import DecodeError
+def _not_canonical() -> Refusal:
+    return Refusal(CODES.BLOCK_MALFORMED, "submission is not a canonical BlockSubmission")
 
+
+def _parse_submission(raw: bytes) -> Optional[pb.BlockSubmission]:
+    """``raw`` as a BlockSubmission when it is that message's canonical protobuf within the list bounds, else None."""
     raw = bytes(raw)
     if not canonical_submission_wire(raw):
         return None
+    return _decode_submission(raw)
+
+
+def _decode_submission(raw: bytes) -> Optional[pb.BlockSubmission]:
+    """``raw``, which the wire pass accepted, as a BlockSubmission, else None."""
+    from google.protobuf.message import DecodeError
+
     m = pb.BlockSubmission()
     try:
         m.ParseFromString(raw)
@@ -369,7 +416,16 @@ def _varint(b: bytes, i: int, end: int) -> tuple[int, int]:
     return -1, -1
 
 
-def _canonical_wire(b: bytes, i: int, end: int, table: _WireTable, depth: int) -> bool:
+# The BlockSubmission field numbers step 2 reads on the wire (checked against the descriptor at import).
+_SUB_TEMPLATE_ID, _SUB_GROUP, _SUB_TOKEN, _SUB_ANNOUNCEMENT, _SUB_AUX = 1, 2, 3, 4, 10
+assert [pb.BlockSubmission.DESCRIPTOR.fields_by_name[n].number
+        for n in ("template_id", "group", "token", "announcement", "aux")] == [1, 2, 3, 4, 10]
+
+
+def _canonical_wire(b: bytes, i: int, end: int, table: _WireTable, depth: int,
+                    head: Optional[dict[int, object]] = None) -> bool:
+    """``b[i:end]`` as the canonical protobuf of a message of ``table``. ``head``, when given (the top level only),
+    receives the fields step 2 reads: field number → bytes, and for aux its count."""
     if depth > _MAX_WIRE_DEPTH:
         return False
     prev = count = 0
@@ -395,6 +451,11 @@ def _canonical_wire(b: bytes, i: int, end: int, table: _WireTable, depth: int) -
             if typ != 2 or n < 0 or n > end - i:
                 return False
             j = i + n
+            if head is not None:
+                if num == _SUB_AUX:
+                    head[num] = count
+                elif num in (_SUB_TEMPLATE_ID, _SUB_GROUP, _SUB_TOKEN, _SUB_ANNOUNCEMENT):
+                    head[num] = b[i:j]
             if kind == _T_MESSAGE:
                 assert nested is not None
                 if not _canonical_wire(b, i, j, nested, depth + 1):
@@ -427,5 +488,22 @@ def canonical_submission_wire(raw: bytes) -> bool:
     written, every string valid UTF-8, each nested AuxCommit canonical in turn, and the list bounds
     (MAX_SUBMISSION_AUX, MAX_SUBMISSION_BRANCH). It accepts exactly the bytes that are the canonical protobuf of the
     BlockSubmission they decode to (:func:`is_canonical_submission`, its oracle) and are within the bounds."""
+    return read_submission_head(raw) is not None
+
+
+def read_submission_head(raw: bytes) -> Optional[SubmissionHead]:
+    """Step 1 (:func:`canonical_submission_wire`) returning the fields step 2 reads (SNP-07 §Blocks, P3F6-5;
+    go-sharenote ``ReadSubmissionHead``): None unless ``raw`` is the canonical bytes of a BlockSubmission within the
+    list bounds. One pass, no message built: an NSP runs step 2 on the head (:meth:`Template.admits`) and parses only
+    a submission its step 2 admits."""
     b = bytes(raw)
-    return _canonical_wire(b, 0, len(b), _SUBMISSION_WIRE, 0)
+    head: dict[int, object] = {}
+    if not _canonical_wire(b, 0, len(b), _SUBMISSION_WIRE, 0, head):
+        return None
+    def get(n: int) -> bytes:
+        v = head.get(n, b"")
+        assert isinstance(v, bytes)
+        return v
+    aux = head.get(_SUB_AUX, 0)
+    assert isinstance(aux, int)
+    return SubmissionHead(get(_SUB_TEMPLATE_ID), get(_SUB_GROUP), get(_SUB_TOKEN), get(_SUB_ANNOUNCEMENT), aux)

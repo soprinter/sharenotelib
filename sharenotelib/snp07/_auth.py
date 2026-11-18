@@ -19,7 +19,7 @@ from ..nostr import (HTTP_AUTH_KIND, Event, EventError, HttpAuthError, authoriza
 from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._errors import Snp07Error
 from ._refusal import CODES, Refusal, parse_feature_list, parse_features
-from ._template import MAX_TEMPLATE_MESSAGE
+from ._template import MAX_TEMPLATE_MESSAGE, SubmissionHead
 
 __all__ = [
     "AUTH_SCHEME",
@@ -36,6 +36,7 @@ __all__ = [
     "WHY_PAYLOAD_MISMATCH",
     "WHY_BAD_SIG",
     "WHY_HEADER",
+    "WHY_SHAPE",
     "WHY_URL",
     "WHY_METHOD",
     "call_url",
@@ -82,6 +83,9 @@ WHY_PAYLOAD_MISMATCH = "payload-mismatch"
 WHY_BAD_SIG = "bad-sig"
 #: The authorization value missing, or not ``"Nostr "`` + canonical padded base64 of an event text SNP-01 reads.
 WHY_HEADER = "header"
+#: A readable event that is no NIP-98 event of a call: another kind, or not exactly one ``u`` and one ``method`` tag,
+#: each with a value (P3F6-6).
+WHY_SHAPE = "shape"
 WHY_URL = "url"
 WHY_METHOD = "method"
 
@@ -288,10 +292,14 @@ class AuthCheck:
     def verify(self, ev: Optional[Event], full_method: str, received: bytes) -> tuple[Optional[str], Optional[Refusal]]:
         """Check one call's auth event over the exact request bytes received: the client key, or auth-invalid (why:
         header for None — no authorization value, or one :func:`read_auth_header` does not read (P3F5-8, P3F5S7-5) —
-        clock-skew, payload-mismatch, bad-sig, url, method) or auth-replayed — each with server_time in unix ms."""
+        shape for a readable event of another kind or without exactly one u and one method tag, each with a value
+        (P3F6-6), then clock-skew, payload-mismatch, bad-sig, url, method) or auth-replayed — each with server_time in
+        unix ms. bad-sig is kept for an id or signature that fails."""
         now = self.now()
         if ev is None:  # no authorization value, or one read_auth_header does not read
             return None, self._refusal(CODES.AUTH_INVALID, WHY_HEADER, now)
+        if not _auth_shape(ev):
+            return None, self._refusal(CODES.AUTH_INVALID, WHY_SHAPE, now)
         if self.started is not None and ev.created_at < self.started and ev.created_at <= 1 << 62:
             return None, self._refusal(CODES.AUTH_REPLAYED, "", now)
         # NIP-98, in nmilat's order: kind and key spelling, signature, window, u and method (tag order), payload.
@@ -301,23 +309,18 @@ class AuthCheck:
         if ev.created_at > _MAX_UNIX or ev.created_at < n - AUTH_WINDOW or ev.created_at > n + AUTH_WINDOW:
             return None, self._refusal(CODES.AUTH_INVALID, WHY_CLOCK_SKEW, now)
         url = call_url(self.endpoint_url, full_method)
-        has_url = has_method = False
         payloads: list[str] = []
-        for t in ev.tags:
+        for t in ev.tags:  # _auth_shape: exactly one u and one method, each with a value
             if len(t) < 2:
                 continue
             if t[0] == "u":
-                has_url = True
                 if t[1] != url:
                     return None, self._refusal(CODES.AUTH_INVALID, WHY_URL, now)
             elif t[0] == "method":
-                has_method = True
                 if t[1] != "POST":
                     return None, self._refusal(CODES.AUTH_INVALID, WHY_METHOD, now)
             elif t[0] == "payload":
                 payloads.append(t[1])
-        if not has_url or not has_method:
-            return None, self._refusal(CODES.AUTH_INVALID, WHY_BAD_SIG, now)
         want = payload_hash(bytes(received))
         if not payloads or any(p.lower() != want for p in payloads):
             return None, self._refusal(CODES.AUTH_INVALID, WHY_PAYLOAD_MISMATCH, now)
@@ -335,6 +338,26 @@ class AuthCheck:
                 return None, Refusal(CODES.RATE_LIMITED, "auth replay memory nearly full: only keys this NSP serves get "
                                      "in until ids expire", {"retry_after": "1"})
         return ev.pubkey, None
+
+
+def _auth_shape(ev: Event) -> bool:
+    """Whether a readable event has the shape of a call's NIP-98 event (SNP-07 §Auth, P3F6-6; go-sharenote
+    ``snp07.authShape``): kind 27235 and exactly one ``u`` and exactly one ``method`` tag, each with a value. A
+    repeated tag is refused, never read first-wins, so every reader checks the one u and method the signer wrote."""
+    if ev.kind != HTTP_AUTH_KIND:
+        return False
+    u = m = 0
+    for t in ev.tags:
+        if not t:
+            continue
+        if t[0] in ("u", "method"):
+            if len(t) < 2:
+                return False
+            if t[0] == "u":
+                u += 1
+            else:
+                m += 1
+    return u == 1 and m == 1
 
 
 def clock_offset(server_time_ms: int, local: float, rtt: float) -> float:
@@ -441,6 +464,12 @@ class Verifier:
 
     check: AuthCheck
     deferred: frozenset[str] = frozenset({f"/{SERVICE}/SubmitBlock"})
+    #: §Blocks step 2 on a SubmitBlock request's wire fields (P3F6-5; go-sharenote ``Verifier.Admit``): called once
+    #: step 1 passed (:func:`read_submission_head`) and before the message is built — the NSP's template lookup, or
+    #: its token check, then :meth:`Template.admits`. A refusal (template-unknown, block-malformed) is answered
+    #: unsigned before auth, and the submission is never parsed. None admits every step-1 submission to the parse
+    #: (the handler then runs step 2 on the message).
+    admit: Optional[Callable[[SubmissionHead], Optional[Refusal]]] = None
 
     def call_auth(self, metadata: Sequence[tuple[str, Any]], method: str, raw: bytes, req: Any) -> CallAuth:
         md: dict[str, list[str]] = {}
@@ -478,10 +507,11 @@ class Verifier:
                 if method == f"/{SERVICE}/SubmitBlock":
                     from ._block import read_submission
 
-                    # Step 1: a server run with a larger limit still refuses the submission by its size, and bytes
-                    # that are not the canonical BlockSubmission — no parse at all included — are refused unsigned,
-                    # block-malformed, before the proof of work (P3F4-1, P3F4S7-2): never a transport error.
-                    sub, refused = read_submission(raw)
+                    # Steps 1 and 2: a server run with a larger limit still refuses the submission by its size,
+                    # bytes that are not the canonical BlockSubmission — no parse at all included — and a head
+                    # admit refuses are refused unsigned, before auth and the proof of work (P3F4-1, P3F4S7-2,
+                    # P3F6-5): never a transport error, and only an admitted submission is parsed.
+                    sub, refused = read_submission(raw, verifier.admit)
                     if refused is not None:
                         refused.abort(context)
                     req = sub

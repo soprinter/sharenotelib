@@ -6,8 +6,9 @@
 //   2. Every enum starts with <ENUM>_UNSPECIFIED = 0 and prefixes its values with the enum's name; an unknown or
 //      UNSPECIFIED value means "not supported" and is never guessed.
 //   3. A concept that grows is a oneof; a new case is a new feature.
-//   4. Readers ignore unknown fields, in binary and in protojson (discard unknown) — except in a message marked FROZEN
-//      (SNP-07 lists them): hashed or signed bytes, where an unknown field has no canonical form.
+//   4. Readers ignore unknown fields, in binary and in protojson (discard unknown). A message marked FROZEN (SNP-07
+//      lists them) never carries one into what is hashed or signed: an ignored field is dropped before copying, and
+//      received bytes that must be canonical with one are refused (SNP-07 §Canonical protobuf).
 //   5. Capabilities are negotiated (feature and capability lists), never inferred.
 //   6. A new capability is a new field or call, never a changed meaning.
 //   7. protojson uses the proto field names and the enum value names.

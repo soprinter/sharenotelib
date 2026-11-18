@@ -1,5 +1,5 @@
 """P3 vector kinds of SNP-05 (see the package docstring): canonical, zap_request, check_invoice, part,
-audit_period, equivocation, plan_settles, check_payout, ln_payout."""
+audit_period, equivocation, plan_settles, judge_payouts, judge_ln_payouts."""
 from __future__ import annotations
 
 from typing import Any, Callable, Mapping, Optional
@@ -101,8 +101,7 @@ def _plan_settles(c: Mapping[str, Any]) -> Obj:
 
 
 class _Ledger:
-    """A check_payout case's ledger: receipts by id, msat owed per period of the one offer, the pot's, and the
-    periods already paid."""
+    """A judge_payouts case's ledger: receipts by id, msat owed per period of the one offer, and the pot's."""
 
     def __init__(self, c: Mapping[str, Any]):
         self.c = c
@@ -128,20 +127,26 @@ class _Ledger:
             return _int(self.c["pot_owed"])
         return sum(_int(v) for k, v in (self.c["period_owed"] or {}).items() if s.from_ <= int(k) <= s.to)
 
-    def paid(self, s: snp05.Span) -> bool:
-        return any(not s.pot and s.from_ <= p <= s.to for p in self.c["paid"] or [])
+
+def _zaps(c: Mapping[str, Any]) -> list[snp05.ZapRequest]:
+    """A judge_payouts / judge_ln_payouts case's zaps (P3F6-4), in the order the file lists them (the order a reader
+    met them, which the judgement ignores)."""
+    return [snp05.ZapRequest("", _int(z["amount"]), tags=tuple(tuple(t) for t in z["tags"] or []),
+                             created_at=z["created_at"], signer=str(z.get("signer") or ""), id=str(z.get("id") or ""))
+            for z in c["zaps"] or []]
 
 
-def _check_payout(c: Mapping[str, Any]) -> Obj:
-    z = snp05.ZapRequest("", _int(c["amount"]), tags=tuple(tuple(t) for t in c["tags"] or []),
-                         signer=str(c.get("signer") or ""))
-    try:
-        led = _Ledger(c)
-        po = snp05.check_payout(z, led)
-    except snp05.SettlesError:
-        return {"ok": False, "spans": None, "refused": None, "paid_msat": "0"}
-    return {"ok": True, "spans": [[s.pot, s.from_, s.to] for s in po.spans], "refused": _refused(po.refused),
-            "paid_msat": str(snp05.paid_msat(led, po.spans))}
+def _judge_payouts(c: Mapping[str, Any]) -> Obj:
+    out = []
+    total = 0
+    for v in snp05.judge_payouts(_zaps(c), _Ledger(c)):
+        e: dict[str, Any] = {"id": v.zap.id, "ok": v.ok, "spans": None, "refused": None, "paid_msat": str(v.paid_msat)}
+        if v.ok:
+            e["spans"] = [[s.pot, s.from_, s.to] for s in v.spans]
+            e["refused"] = _refused(v.refused)
+        total += v.paid_msat
+        out.append(e)
+    return {"verdicts": out, "paid_msat": str(total)}
 
 
 def _refused(rs: Any) -> list[list[Any]]:
@@ -173,8 +178,8 @@ def _pot_pair(c: Mapping[str, Any]) -> Obj:
 
 
 class _LnLedger:
-    """An ln_payout case's ledger: ln_owed lists the issuer's periods [offer, start, end, msat] the guest is owed;
-    ln_paid the (offer, start) already paid by the issuer's zaps."""
+    """A judge_ln_payouts case's ledger: ln_owed lists the issuer's periods [offer, start, end, msat] the guest is
+    owed."""
 
     def __init__(self, c: Mapping[str, Any]):
         self.c = c
@@ -190,19 +195,18 @@ class _LnLedger:
                 return end, int(m) if snp04._is_decimal(m) else -1  # an unreadable msat equals no pay
         return None
 
-    def paid(self, offer: str, start: int) -> bool:
-        return any(len(p) == 2 and p[0] == offer and str(p[1]) == str(start) for p in self.c.get("ln_paid") or [])
 
-
-def _ln_payout(c: Mapping[str, Any]) -> Obj:
-    z = snp05.ZapRequest("", _int(c["amount"]), tags=tuple(tuple(t) for t in c["tags"] or []),
-                         signer=str(c.get("signer") or ""))
-    try:
-        lp = snp05.check_ln_guest_payout(z, c["guest"], _LnLedger(c))
-    except snp05.SettlesError:
-        return {"ok": False, "periods": None, "refused": None, "paid_msat": "0"}
-    return {"ok": True, "periods": [[p.offer, p.start, p.end, str(p.msat)] for p in lp.periods],
-            "refused": _refused(lp.refused), "paid_msat": str(snp05.ln_paid_msat(lp.periods))}
+def _judge_ln_payouts(c: Mapping[str, Any]) -> Obj:
+    out = []
+    total = 0
+    for v in snp05.judge_ln_payouts(_zaps(c), c["guest"], _LnLedger(c)):
+        e: dict[str, Any] = {"id": v.zap.id, "ok": v.ok, "periods": None, "refused": None, "paid_msat": str(v.paid_msat)}
+        if v.ok:
+            e["periods"] = [[p.offer, p.start, p.end, str(p.msat)] for p in v.periods]
+            e["refused"] = _refused(v.refused)
+        total += v.paid_msat
+        out.append(e)
+    return {"verdicts": out, "paid_msat": str(total)}
 
 
 KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
@@ -213,8 +217,8 @@ KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "audit_period": _audit_period,
     "equivocation": _equivocation,
     "plan_settles": _plan_settles,
-    "check_payout": _check_payout,
-    "ln_payout": _ln_payout,
+    "judge_payouts": _judge_payouts,
+    "judge_ln_payouts": _judge_ln_payouts,
     "receipt": _part,
     "pot_audit": _pot_audit,
     "pot_pair": _pot_pair,

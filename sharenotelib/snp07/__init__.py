@@ -9,7 +9,7 @@
 * submission receipts — canonical encoding, BIP-340 signing and validity (:func:`receipt_bytes`,
   :class:`ReceiptSigner`, :func:`verify_receipt` with the newest-version key rule, :func:`receipt_names` with the
   client's window) — and the kind:1736 block report with its claims per chain and AuxPoW proofs
-  (:func:`new_block_report`, :meth:`Job.aux_pow`, :func:`verify_block_report`, :class:`ReportCounter`);
+  (:func:`new_block_report`, :meth:`Job.aux_pow`, :func:`verify_block_report`, the pure :func:`judge` readers re-run whenever their chain view changes);
 * access as pure functions: the order-fit rule (:func:`order_fit`), crediting (:func:`credit`), the fold of next,
   adjustments (:func:`adjustment_bytes`, :func:`verify_adjustment`, :func:`check_adjustment`) and the incremental
   billing state digest (:class:`StateDigest`), on the canonical protobuf (:func:`canonical`);

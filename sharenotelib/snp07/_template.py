@@ -32,9 +32,10 @@ from ._errors import (
     UnknownCaseError,
     UnknownRefError,
 )
-from ._refusal import feature_name
+from ._refusal import CODES, Refusal, feature_name
 
 __all__ = [
+    "SubmissionHead",
     "MIN_EXTRANONCE",
     "MAX_EXTRANONCE",
     "MAX_TEMPLATE_ID",
@@ -192,6 +193,19 @@ class Omitted:
 
 
 @dataclass(frozen=True)
+class SubmissionHead:
+    """What SNP-07 §Blocks step 2 reads of a submission, taken from the wire by the step-1 pass before any message is
+    built (P3F6-5; go-sharenote ``SubmissionHead``): the template id, group, token and announcement as bytes, and how
+    many AuxCommits it carries (:func:`read_submission_head`)."""
+
+    template_id: bytes
+    group: bytes
+    token: bytes
+    announcement: bytes
+    aux: int
+
+
+@dataclass(frozen=True)
 class Template:
     """One template of a stream as a client mines it: a Full, or the template a delta or references produced, with
     every AuxCommit resolved (:meth:`Stream.apply`). ``version`` is unsigned 32-bit; hashes are raw byte order."""
@@ -232,6 +246,22 @@ class Template:
         for a in self.aux:
             if a.chain == chain:
                 return a
+        return None
+
+    def admits(self, head: "SubmissionHead") -> Optional[Refusal]:
+        """Step 2's part on a template the NSP found for a submission's head (SNP-07 §Blocks step 2, P3F6-5;
+        go-sharenote ``Template.Admits``): the submission's template id, token and announcement must be this
+        template's (else template-unknown), and it carries at most as many AuxCommits as this template (else
+        block-malformed): an admitted parse is bounded by the template, not by the step-1 bounds. Both refusals come
+        before the proof of work, so neither is ever signed. An NSP calls it from :attr:`Verifier.admit`, on the wire,
+        before the message is built; :func:`check_block` runs the same check on the message."""
+        return self._admitted(head.template_id, head.token, head.announcement, head.aux)
+
+    def _admitted(self, template_id: bytes, token: bytes, announcement: bytes, aux: int) -> Optional[Refusal]:
+        if bytes(template_id) != self.id or bytes(token) != self.token or bytes(announcement) != self.announcement.encode():
+            return Refusal(CODES.TEMPLATE_UNKNOWN, "token, announcement or id not the template's")
+        if aux > len(self.aux):
+            return Refusal(CODES.BLOCK_MALFORMED, "more AuxCommits than the template's")
         return None
 
     def check_time(self, time: int) -> None:

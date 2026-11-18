@@ -1,5 +1,5 @@
 """P3 vector kinds of SNP-03 (see the package docstring): nsp, auto_accept, group_newest, group_id,
-provider_payment, pay. A v1 reader: the built-in registry, no capability."""
+provider_payment, pay, public_addr. A v1 reader: the built-in registry, no capability."""
 from __future__ import annotations
 
 from typing import Any, Callable, Mapping
@@ -69,6 +69,10 @@ def pay(c: Mapping[str, Any]) -> dict[str, Any]:
     return {"valid": True, "lightning": None if d is None else d.destination}
 
 
+def public_addr(c: Mapping[str, Any]) -> dict[str, Any]:
+    return {"public": snp03.public_addr(c["ip"])}
+
+
 KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "nsp": nsp,
     "auto_accept": auto_accept,
@@ -77,4 +81,5 @@ KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "group_newest": group_newest,
     "provider_payment": provider_payment,
     "pay": pay,
+    "public_addr": public_addr,
 }
