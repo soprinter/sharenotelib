@@ -315,6 +315,12 @@ def check(t: Template, terms: Terms) -> VersionTerms:
     if push_len is None:
         raise _fail(1, HeightPushError("the parent coinbase's first input script does not start with the template "
                                        "height as a minimal BIP34 push"))
+    # The commitment and the extra-nonce sit after the push, so rolling neither changes the height (P3R3-COR-04).
+    if commit_at < start + push_len:
+        raise _fail(1, CommitPlaceError("the commitment is not inside the first input's script, after its height push"))
+    if extra_at < start + push_len:
+        raise _fail(1, ExtranoncePlaceError("the extra-nonce is not inside the first input's script, after its height "
+                                            "push"))
     if len(fs) - push_len - COMMITMENT_SIZE - t.extranonce_size > MAX_COINBASE_FREE:
         raise _fail(1, ScriptSigError("the parent coinbase's first input script carries more than 16 bytes besides "
                                       "the height push, the commitment and the extra-nonce"))

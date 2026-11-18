@@ -213,7 +213,8 @@ message ReceiptBody {
   uint64 received_at = 8;             // unix ms, the NSP's clock, when the request arrived
   repeated ChainResult chains = 9;    // as answered
   uint64 journal_seq = 10;            // the NSP's durable record the receipt stands on
-  bytes template_digest = 11;         // 32 bytes: SHA-256 of the template's TemplateParent (§Receipts)
+  bytes template_digest = 11;         // 32 bytes: SHA-256 of the template's CheckedTemplate (§Receipts)
+  bytes submission_digest = 12;       // 32 bytes: SHA-256 of the BlockSubmission bytes as received
 }
 
 // The content of a kind:1736 block report, in protojson.
@@ -221,12 +222,12 @@ message BlockReport {
   SubmitReceipt receipt = 1;
   ChainHeader parent = 2;             // the submitted parent header
   repeated ChainHeader aux = 3;       // each aux chain of the receipt: its header
-  TemplateParent template = 4;        // a false-refusal claim on a parent refusal: the template's parent part
-  bytes coinbase = 5;                 // with template: the parent coinbase submitted
+  CheckedTemplate template = 4;       // a false-refusal claim: the template the submission was checked against
+  bytes submission = 5;               // a false-refusal claim: the BlockSubmission bytes as sent, at most 64 KiB
 }
 
-// The parent part of a template, as the NSP's step-4 check reads it (§Blocks); its digest is signed in receipts.
-message TemplateParent {
+// The parts of a template the NSP's block check reads (§Blocks steps 3-4); its digest is signed in receipts.
+message CheckedTemplate {
   string chain = 1;
   uint64 height = 2;
   uint32 version = 3;
@@ -241,6 +242,9 @@ message TemplateParent {
   repeated bytes coinbase_branch = 12;
   uint32 tree_size = 13;
   uint32 merkle_nonce = 14;
+  uint32 slot = 15;                   // the z-chain's slot
+  repeated bytes aux_branch = 16;
+  repeated AuxCommit aux = 17;        // the template's AuxCommits in full, references resolved
 }
 
 message ChainHeader {

@@ -121,7 +121,8 @@ def _receipt_from_json(j: Mapping[str, Any]) -> pb.SubmitReceipt:
     b = pb.ReceiptBody(instance_id=j["instance_id"], receipt_pubkey=_h(j["receipt_pubkey"]), announcer=_h(j["announcer"]),
                        group=j["group"], submitter=_h(j["submitter"]), template_id=_h(j["template_id"]),
                        token_digest=_h(j["token_digest"]), received_at=j["received_at"], journal_seq=j["journal_seq"],
-                       template_digest=_h(j.get("template_digest") or ""))
+                       template_digest=_h(j.get("template_digest") or ""),
+                       submission_digest=_h(j.get("submission_digest") or ""))
     for c in j["chains"] or ():
         cr = pb.ChainResult(chain=c["chain"], block=_h(c["block"]), height=c["height"], state=c["state"],
                             reason=c["reason"], delivered=c["delivered"], tip_height=c.get("tip_height", 0))
@@ -361,7 +362,8 @@ def _receipt(i: Mapping[str, Any]) -> Obj:
     r = _receipt_from_json(i["receipt"])
     s = i["submitted"]
     sub = snp07.Submitted(_fixed32(s["submitter"]), _fixed32(s["announcer"]), s["group"], _h(s["template_id"]),
-                          _fixed32(s.get("template_digest") or ""), _h(s["token"]),
+                          _fixed32(s.get("template_digest") or ""), _fixed32(s.get("submission_digest") or ""),
+                          _h(s["token"]),
                           tuple(snp07.ChainBlock(b["chain"], _fixed32(b["block"]), b.get("height") or 0,
                                                  b.get("reason") or "") for b in s["blocks"] or ()),
                           s.get("refusal") or "", s["sent_at"], s["answered_at"])
@@ -377,22 +379,23 @@ def _receipt(i: Mapping[str, Any]) -> Obj:
 
 
 def _report_outcome(ev: Any, versions: list[snp07.AnnouncedVersion]) -> tuple[Obj, Optional[snp07.VerifiedReport]]:
-    o: Obj = {"valid": False, "claim_backed": True, "claims": None, "receipt_digest": None,
-              "author_is_submitter": None, "unknown_version": False}
+    o: Obj = {"valid": False, "why": None, "claim_backed": True, "claims": None, "unknown_claims": None,
+              "receipt_digest": None, "author_is_submitter": None, "unknown_version": False}
     # the event as SNP-01 §Reading an event reads its text (go-sharenote snp01.ReadEvent)
     e = read_event(json.dumps(ev, ensure_ascii=False))
     try:
         r = snp07.verify_block_report(e, versions)
-    except snp07.ReportClaimError:
-        o["claim_backed"] = False
+    except (snp07.Snp07Error, EventError) as err:
+        o["why"] = snp07.err_name(err)
+        o["claim_backed"] = not isinstance(err, snp07.ReportClaimError)
+        o["unknown_version"] = isinstance(err, (snp07.ReceiptVersionError, snp07.ClaimVersionError))
         return o, None
-    except snp07.ReceiptVersionError:
-        o["unknown_version"] = True
-        return o, None
-    except (snp07.Snp07Error, EventError):
-        return o, None
-    o.update(valid=True, claims=[{"chain": c.chain, "block": c.block.hex(), "claim": c.claim} for c in r.claims],
-             receipt_digest=r.receipt_digest.hex(), author_is_submitter=r.author_is_submitter)
+
+    def cl(cs: tuple[snp07.ReportClaim, ...]) -> list[Obj]:
+        return [{"chain": c.chain, "block": c.block.hex(), "claim": c.claim} for c in cs]
+
+    o.update(valid=True, claims=cl(r.claims), unknown_claims=cl(r.unknown), receipt_digest=r.receipt_digest.hex(),
+             author_is_submitter=r.author_is_submitter)
     return o, r
 
 

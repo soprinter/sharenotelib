@@ -20,13 +20,14 @@ ANNOUNCER = secp256k1.xonly_public_key(ANNOUNCER_SK)
 CLIENT = F.key("client")
 AUX = bytes(32)
 TD = hashlib.sha256(b"a template digest").digest()  # the receipt's template_digest (P3F2S-2)
+SD = hashlib.sha256(b"a submission").digest()  # the receipt's submission_digest (P3F3-1)
 
 
 def body(**kw) -> pb.ReceiptBody:
     b = pb.ReceiptBody(instance_id="nspd-1", receipt_pubkey=secp256k1.xonly_public_key(RK), announcer=ANNOUNCER,
                        group=F.GROUP, submitter=secp256k1.xonly_public_key(CLIENT), template_id=b"tpl-0001",
                        token_digest=hashlib.sha256(b"token-0001-mac").digest(), received_at=1_800_000_000_500,
-                       journal_seq=42, template_digest=TD)
+                       journal_seq=42, template_digest=TD, submission_digest=SD)
     b.chains.append(pb.ChainResult(chain=F.PARENT, block=b"\x01" * 32, height=120, state=pb.STATE_PENDING, delivered=True,
                                    tip_height=119))
     b.chains.append(pb.ChainResult(chain=F.AUX, block=b"\x02" * 32, height=300, state=pb.STATE_REJECTED,
@@ -39,7 +40,8 @@ def body(**kw) -> pb.ReceiptBody:
 KEYS = [snp07.AnnouncedVersion(ANNOUNCER, F.GROUP, "aa" * 32, 1_800_000_000, (secp256k1.xonly_public_key(RK),),
                                (F.GROUP,))]
 # the client's own check reproduces the aux refusal: not a false refusal
-SUBMITTED = snp07.Submitted(secp256k1.xonly_public_key(CLIENT), ANNOUNCER, F.GROUP, b"tpl-0001", TD, b"token-0001-mac",
+SUBMITTED = snp07.Submitted(secp256k1.xonly_public_key(CLIENT), ANNOUNCER, F.GROUP, b"tpl-0001", TD, SD,
+                            b"token-0001-mac",
                             (snp07.ChainBlock(F.PARENT, b"\x01" * 32, 120),
                              snp07.ChainBlock(F.AUX, b"\x02" * 32, 300, "aux-root-mismatch")), "",
                             1_800_000_000_400, 1_800_000_000_600)

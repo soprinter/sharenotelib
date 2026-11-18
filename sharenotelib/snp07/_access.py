@@ -270,10 +270,13 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
     (unmappable, never sent) with ``error`` set to an :class:`UnmappableError`.
 
     A payment is taken once, by payment hash (P3F2-5): a hash the account holds is :class:`DuplicateError`, a payment
-    settled a cap or more before ``now`` is :class:`PaymentHorizonError` (the account keeps hashes only that long),
-    each with the account unchanged. Received msat above the zap request's amount is the ``excess``, held for refund
-    (overpaid); below it, :class:`ReceivedError`. Every amount and time, the version's price included, is a uint64:
-    a larger one is :class:`CreditOverflowError` (P3F2-6, MON-03).
+    settled a cap or more before ``now`` is :class:`PaymentHorizonError`, each with the account unchanged. The account
+    keeps each hash until MAX_CAP_SECONDS (400 d, or ``cap_seconds`` when larger) after its settled_at — a fixed
+    horizon, so a cap raised later never reopens a replay (P3F3-6). Received msat above the zap request's amount is
+    the ``excess``, held for refund (overpaid) whatever the payment's fate — unmappable and whole holds included;
+    below it, :class:`ReceivedError`. On :class:`UnmappableError` the returned account holds the new hash and MUST be
+    stored. Every amount and time, the version's price and the account's carry and credit_seq included, is a uint64:
+    one outside 0 … 2^64 − 1 (a negative one included) is :class:`CreditOverflowError` (P3F2-6, MON-03, P3R3-MON-06).
 
     0. A passed next is folded first.
     1. Version: among the group's versions newer than e and not auto-acceptable from it, one effective earlier than
@@ -300,7 +303,8 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
         # money math never wraps (B-12): refused, the account unchanged, the payment left for the operator
         return refuse(CreditOverflowError("a time or amount of the credit passes 2^64 - 1"))
 
-    if any(not 0 <= x <= _U64 for x in (p.msat, p.received_msat, p.settled_at, now, cap_seconds)):
+    if any(not 0 <= x <= _U64 for x in (p.msat, p.received_msat, p.settled_at, now, cap_seconds, acc.carry,
+                                        acc.credit_seq)):
         return overflow()
     received = p.received_msat or p.msat
     if received < p.msat:
@@ -309,21 +313,22 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
         return refuse(PaymentHorizonError("the payment settled before the account's payment-hash horizon"))
     if any(r.hash == bytes(p.hash) for r in acc.payments):
         return refuse(DuplicateError("a payment of this hash was already credited or held"))
+    e = book.find(p.version)
+    if e is not None and e.hourly and not 0 <= e.price_msat <= _U64:  # MON-03/06: a price no uint64 holds
+        return overflow()
     acc = copy.deepcopy(acc)
-    acc.payments = [r for r in acc.payments if not (r.settled_at + cap_seconds <= _U64 and r.settled_at + cap_seconds <= now)]
+    keep = max(MAX_CAP_SECONDS, cap_seconds)  # the hash memory's fixed horizon (P3F3-6), never the current cap
+    acc.payments = [r for r in acc.payments if not (r.settled_at + keep <= _U64 and r.settled_at + keep <= now)]
     acc.payments.append(PaymentRecord(bytes(p.hash), p.settled_at))
     if acc.ent is not None:
         acc.ent.fold(now)
-    e = book.find(p.version)
+    x = received - p.msat  # the excess: held overpaid whatever the payment's fate (P3F3-6)
     if e is None or not e.hourly or e.price_msat == 0:
+        # the excess, if any, is not listed: there is no price to weigh it by
         return CreditOutcome(False, 0, 0, Held(pb.HELD_REASON_UNMAPPABLE, p.msat, whole=True), acc,
-                             UnmappableError("the payment names no hourly version of the group"))
-    if e.price_msat > _U64:  # MON-03: a price no uint64 holds (go's type cannot)
-        return overflow()
-    excess: Optional[Held] = None
-    if received > p.msat:
-        x = received - p.msat
-        excess = Held(pb.HELD_REASON_OVERPAID, x, listed=x >= e.price_msat)
+                             UnmappableError("the payment names no hourly version of the group"),
+                             excess=Held(pb.HELD_REASON_OVERPAID, x) if x > 0 else None)
+    excess = Held(pb.HELD_REASON_OVERPAID, x, listed=x >= e.price_msat) if x > 0 else None
 
     def whole(reason: int, by: Optional[Version]) -> CreditOutcome:
         return CreditOutcome(False, 0, 0, Held(reason, p.msat, by, 0, p.msat >= e.price_msat, True), acc,

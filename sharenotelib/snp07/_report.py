@@ -13,8 +13,9 @@ from .. import _pjson, types
 from ..nostr import Event, make_event, verify_event
 from ..snp02 import bits_to_target, parent_hash
 from sharenote.snp07.v1 import snp07_pb2 as pb
-from ._errors import ReceiptVersionError, ReportClaimError, ReportError, Snp07Error
-from ._falserefusal import TemplateParentError, parent_passes, refusal_reason, template_digest
+from ._block import MAX_SUBMISSION
+from ._errors import ClaimVersionError, ReceiptVersionError, ReportClaimError, ReportError, Snp07Error
+from ._falserefusal import refusal_disproved, refusal_reason
 from ._receipt import RECEIPT_TAG, AnnouncedVersion, receipt_digest, verify_receipt
 from ._template import HEADER_SIZE, display_hex, header_bits
 
@@ -41,14 +42,17 @@ class ReportClaim:
 
 @dataclass(frozen=True)
 class VerifiedReport:
-    """A valid block report: its claims (sorted by chain), the digest of its receipt (:func:`receipt_digest`), the
-    receipt's announcer, and the event's author — the miner only when ``author_is_submitter``."""
+    """A valid block report: its claims (sorted by chain), the claims of a newer version it carries beside them
+    (``unknown``, sorted by chain, ``claim`` the value as written: shown as unknown, never counted, their backing not
+    judged), the digest of its receipt (:func:`receipt_digest`), the receipt's announcer, and the event's author — the
+    miner only when ``author_is_submitter``."""
 
     claims: tuple[ReportClaim, ...]
     receipt_digest: bytes
     announcer: bytes
     author: str
     author_is_submitter: bool
+    unknown: tuple[ReportClaim, ...] = ()
 
 
 def report_content(m: pb.BlockReport) -> str:
@@ -86,7 +90,22 @@ def decode_report_content(content: str) -> pb.BlockReport:
 
 class _ReportVersionError(ReportError, ReceiptVersionError):  # type: ignore[valid-type,misc]
     """A block report whose receipt is of an encoding this reader does not know: both a report error and
-    unknown-version."""
+    unknown-version; its code is the receipt's (``receipt-version``)."""
+
+    name = "receipt-version"
+
+
+class _ReportReceiptError(ReportError):  # type: ignore[valid-type,misc]
+    """A block report whose receipt is not valid: a report error whose code is the receipt's (``receipt-*`` before
+    ``report``, SNP-07 §Error codes); ``cause`` the receipt error."""
+
+    def __init__(self, cause: Snp07Error) -> None:
+        super().__init__(f"receipt: {cause}")
+        self.cause = cause
+
+    @property
+    def name(self) -> str:  # type: ignore[override]
+        return self.cause.name
 
 
 def new_block_report(receipt: pb.SubmitReceipt, parent: pb.ChainHeader, aux: Sequence[pb.ChainHeader],
@@ -95,16 +114,16 @@ def new_block_report(receipt: pb.SubmitReceipt, parent: pb.ChainHeader, aux: Seq
     report to name the miner): tags p = the receipt's announcer, one x per chain of the receipt (its block hash in
     display order) and one claim per accused chain (``["claim", chain, withheld|late|false-refusal]``); content the
     BlockReport with the submitted parent header and each aux chain's header and AuxPoW proof (:meth:`Job.aux_pow`).
-    A false-refusal claim on a parent refusal also needs the template's parent part and the submitted coinbase:
-    :func:`new_block_report_of`."""
+    A false-refusal claim also needs the template the submission was checked against and the submission bytes as
+    sent: :func:`new_block_report_of`."""
     return new_block_report_of(pb.BlockReport(receipt=receipt, parent=parent, aux=list(aux)), claims, created_at,
                                pubkey)
 
 
 def new_block_report_of(rep: pb.BlockReport, claims: Mapping[str, str], created_at: int, pubkey: str) -> Event:
-    """:func:`new_block_report` over a whole BlockReport content: with ``template`` (:func:`template_parent_of`) and
-    the submitted parent ``coinbase`` set for a false-refusal claim on a block-malformed or coinbase-mismatch
-    refusal."""
+    """:func:`new_block_report` over a whole BlockReport content: with ``template`` (:func:`checked_template_of`) and
+    ``submission`` (the bytes the client sent, which the receipt's ``submission_digest`` hashes) set for a
+    false-refusal claim."""
     if not claims:
         raise ReportError("no claim")
     receipt = rep.receipt
@@ -125,37 +144,19 @@ def new_block_report_of(rep: pb.BlockReport, claims: Mapping[str, str], created_
 
 
 def _backs(c: pb.ChainResult, claim: str) -> bool:
-    """Whether the receipt's answer for one chain backs a claim (P3F2-4): withheld on any chain not answered with a
-    refusal (pending, delivered or accepted alike: the reader shows the receipt's own answer); late only on a chain
-    not refused whose block was at the NSP's tip + 1 when the request arrived; false-refusal only on a refused chain,
-    whose disproof is checked apart (:func:`_false_refusal_backed`)."""
-    refused = refusal_reason(c.reason)
+    """Whether the receipt's answer for one chain backs a claim: withheld only on a chain answered pending (delivered
+    or not) or accepted, with no reason, at the NSP's tip + 1 (P3F3-2) — a stale, rejected, orphaned or matured
+    answer, or a block already behind the NSP's tip, shows the block lost or too late; late only on a chain not
+    refused whose block was at the NSP's tip + 1 when the request arrived; false-refusal only on a refused chain,
+    whose disproof is checked after the signatures (:func:`refusal_disproved`)."""
+    on_tip = c.tip_height < c.height and c.height == c.tip_height + 1
     if claim == CLAIM_WITHHELD:
-        return not refused
+        return c.state in (pb.STATE_PENDING, pb.STATE_ACCEPTED) and c.reason == "" and on_tip
     if claim == CLAIM_LATE:
-        return not refused and c.tip_height < c.height and c.height == c.tip_height + 1
+        return not refusal_reason(c.reason) and on_tip
     if claim == CLAIM_FALSE_REFUSAL:
-        return refused
+        return refusal_reason(c.reason)
     return False
-
-
-def _false_refusal_backed(rep: pb.BlockReport, c: pb.ChainResult) -> bool:
-    """Whether a report disproves the refusal its receipt signed for chain ``c``: for aux-root-mismatch, the chain's
-    AuxPoW links the aux block to the report's parent header (checked with the headers), so the aux root was
-    committed; for a parent refusal, the report's template hashes to the receipt's template_digest and step 4's parent
-    part re-run on it, the parent header and the submitted coinbase passes."""
-    if c.reason == "aux-root-mismatch":
-        return c.chain != rep.parent.chain
-    try:
-        d = template_digest(rep.template if rep.HasField("template") else None)
-    except TemplateParentError:
-        return False
-    if d != rep.receipt.body.template_digest or len(rep.parent.header) != HEADER_SIZE:
-        return False
-    try:
-        return parent_passes(rep.template, bytes(rep.parent.header), bytes(rep.coinbase))
-    except TemplateParentError:
-        return False
 
 
 def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
@@ -163,14 +164,19 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
     """Check a block report (SNP-07 §Block report), cheapest first — tags, content, the announcer and the receipt key
     before any signature, the signatures before any proof-of-work hash:
 
-    * a kind:1736 with content of at most 1 MiB, exactly one p (the receipt's announcer), x tags listing exactly the
-      receipt's chains, and one or more claims, at most one per chain, each on a chain of the receipt;
+    * a kind:1736 with content of at most 1 MiB and a submission of at most MAX_SUBMISSION bytes, exactly one p (the
+      receipt's announcer), x tags listing exactly the receipt's chains, and one or more claims of three elements, at
+      most one per chain, each on a chain of the receipt; a claim value this reader does not know is of a newer
+      version (P3F3-9): not counted, its backing not judged, listed in :attr:`VerifiedReport.unknown` — and a report
+      with no known claim is :class:`ClaimVersionError` (unknown-version);
     * the content read by :func:`decode_report_content` (strict; a receipt of an unknown tag is
       :class:`ReceiptVersionError`, unknown-version);
-    * the receipt valid (:func:`verify_receipt`) and backing each claim (withheld and late never on a refused chain,
-      late needs the block at tip_height + 1; false-refusal only on a refused chain the report disproves) —
-      :class:`ReportClaimError` otherwise;
+    * the receipt valid (:func:`verify_receipt`) and its answer backing each known claim (withheld only on a pending
+      or accepted answer with no reason at tip_height + 1; late on a chain not refused at tip_height + 1;
+      false-refusal only on a refused chain) — :class:`ReportClaimError` otherwise;
     * the event signed;
+    * each false-refusal disproved (:func:`refusal_disproved`: the submission and template the receipt binds, the
+      NSP's check re-run on them — hashes, so after the signatures);
     * each header hashing to its chain's block: the parent header when the parent is a chain of the receipt, its own
       work meeting its bits; and each aux chain of the receipt carrying its header and an AuxPoW proof whose parent
       header is the report's parent, linking the aux block to it, the parent's work meeting the aux header's bits.
@@ -187,6 +193,7 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
         raise ReportError("content past 1 MiB")
     p: list[str] = []
     claims: dict[str, str] = {}
+    unknown: dict[str, str] = {}
     xs: dict[str, str] = {}
     for t in ev.tags:
         if not t:
@@ -196,20 +203,24 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
                 raise ReportError("p tag")
             p.append(t[1])
         elif t[0] == "claim":
-            if len(t) < 3 or t[2] not in _CLAIMS:
+            if len(t) < 3:
                 raise ReportError("claim tag")
-            if t[1] in claims:
+            if t[1] in claims or t[1] in unknown:
                 raise ReportError(f"two claims on {t[1]}")
-            claims[t[1]] = t[2]
+            (claims if t[2] in _CLAIMS else unknown)[t[1]] = t[2]
         elif t[0] == "x":
             if len(t) < 3:
                 raise ReportError("x tag")
             if t[1] in xs:
                 raise ReportError(f"x tag twice for {t[1]}")
             xs[t[1]] = t[2]
-    if len(p) != 1 or not claims:
+    if len(p) != 1 or not (claims or unknown):
         raise ReportError("exactly one p and at least one claim")
+    if not claims:
+        raise ClaimVersionError("every claim is of a newer version (unknown-version)")
     rep = decode_report_content(ev.content)
+    if len(rep.submission) > MAX_SUBMISSION:
+        raise ReportError(f"submission past {MAX_SUBMISSION} bytes")
     b = rep.receipt.body
     if p[0] != b.announcer.hex():
         raise ReportError("p is not the receipt's announcer")
@@ -227,13 +238,16 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
         if r is None:
             raise ReportError(f"a claim on {chain}, not a chain of the receipt")
         claim = claims[chain]
-        if not _backs(r, claim) or (claim == CLAIM_FALSE_REFUSAL and not _false_refusal_backed(rep, r)):
-            raise ReportClaimError(f"the receipt does not back the claim: {claims[chain]} {chain}")
+        if not _backs(r, claim):
+            raise ReportClaimError(f"the receipt does not back the claim: {claim} {chain}")
+    for chain in unknown:
+        if chain not in results:
+            raise ReportError(f"a claim on {chain}, not a chain of the receipt")
     # The receipt: its key listed, then its signature; then the event's.
     try:
         verify_receipt(rep.receipt, versions)
     except Snp07Error as e:
-        raise ReportError(f"receipt: {e}") from None
+        raise _ReportReceiptError(e) from None
     if not verify_event(ev):
         raise ReportError("event signature or id does not verify")
     # The headers and the proofs of work.
@@ -241,6 +255,11 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
     pc = reg.lookup(parent_chain)
     if pc is None or len(rep.parent.header) != HEADER_SIZE:
         raise ReportError("parent header")
+    # The false refusals: the NSP's check re-run on the bytes the receipt binds (hashes, after the signatures).
+    for chain in sorted(claims, key=lambda c: c.encode("utf-8", "surrogatepass")):
+        if claims[chain] == CLAIM_FALSE_REFUSAL and not refusal_disproved(rep, results[chain], pc.algorithm + "-aux",
+                                                                         reg):
+            raise ReportClaimError(f"the receipt does not back the claim: {claims[chain]} {chain}")
     parent = bytes(rep.parent.header)
     aux: dict[str, pb.ChainHeader] = {}
     for a in rep.aux:
@@ -284,10 +303,13 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
             raise ReportError(f"the parent proof of work does not meet {c.chain}'s bits")
     if aux:
         raise ReportError("an aux header for a chain not in the receipt")
-    out = tuple(ReportClaim(ch, bytes(results[ch].block), cl) for ch, cl in claims.items())
-    return VerifiedReport(claims=tuple(sorted(out, key=lambda x: x.chain.encode("utf-8", "surrogatepass"))),
-                          receipt_digest=receipt_digest(b), announcer=bytes(b.announcer), author=ev.pubkey,
-                          author_is_submitter=ev.pubkey == b.submitter.hex())
+    def by_chain(m: dict[str, str]) -> tuple[ReportClaim, ...]:
+        out = (ReportClaim(ch, bytes(results[ch].block), cl) for ch, cl in m.items())
+        return tuple(sorted(out, key=lambda x: x.chain.encode("utf-8", "surrogatepass")))
+
+    return VerifiedReport(claims=by_chain(claims), receipt_digest=receipt_digest(b), announcer=bytes(b.announcer),
+                          author=ev.pubkey, author_is_submitter=ev.pubkey == b.submitter.hex(),
+                          unknown=by_chain(unknown))
 
 
 @dataclass

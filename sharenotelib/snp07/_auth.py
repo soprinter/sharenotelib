@@ -15,6 +15,7 @@ from typing import Any, Callable, Iterator, Mapping, Optional, Sequence
 
 from ..nostr import HTTP_AUTH_KIND, Event, HttpAuthError, authorization_header, decode_auth_event, sign_event, verify_event
 from sharenote.snp07.v1 import snp07_pb2 as pb
+from ._errors import Snp07Error
 from ._refusal import CODES, Refusal, parse_feature_list, parse_features
 from ._template import MAX_TEMPLATE_MESSAGE
 
@@ -95,23 +96,27 @@ def auth_event(sk: "int | bytes", endpoint_url: str, full_method: str, request: 
     return sign_event(sk, HTTP_AUTH_KIND, tags, "", created_at)
 
 
-class ReplayedError(Exception):
+class ReplayedError(Snp07Error):
     """An auth event id already accepted."""
 
 
-class ReplayCacheFullError(Exception):
+class ReplayCacheFullError(Snp07Error):
     """The replay memory holds its capacity of live ids: every call is refused until ids expire."""
 
 
-class KeyQuotaError(Exception):
+class KeyQuotaError(Snp07Error):
     """A key holding its quota of live auth ids: that key alone is refused (rate-limited), every other key keeps
     authenticating."""
 
+    name = "key-quota"
 
-class MemoryNearlyFullError(Exception):
+
+class MemoryNearlyFullError(Snp07Error):
     """The live ids are within the priority reserve of the capacity and the key is not one the NSP serves: refused
     (rate-limited) until ids expire; keys with a session, an entitlement or a block in flight still get in
     (P3R2-ATT-09)."""
+
+    name = "nearly-full"
 
 
 DEFAULT_PER_KEY_IDS = 64

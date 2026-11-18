@@ -320,7 +320,7 @@ class SubmitReceipt(_message.Message):
     def __init__(self, body: _Optional[_Union[ReceiptBody, _Mapping]] = ..., sig: _Optional[bytes] = ..., tag: _Optional[str] = ...) -> None: ...
 
 class ReceiptBody(_message.Message):
-    __slots__ = ("instance_id", "receipt_pubkey", "announcer", "group", "submitter", "template_id", "token_digest", "received_at", "chains", "journal_seq", "template_digest")
+    __slots__ = ("instance_id", "receipt_pubkey", "announcer", "group", "submitter", "template_id", "token_digest", "received_at", "chains", "journal_seq", "template_digest", "submission_digest")
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
     RECEIPT_PUBKEY_FIELD_NUMBER: _ClassVar[int]
     ANNOUNCER_FIELD_NUMBER: _ClassVar[int]
@@ -332,6 +332,7 @@ class ReceiptBody(_message.Message):
     CHAINS_FIELD_NUMBER: _ClassVar[int]
     JOURNAL_SEQ_FIELD_NUMBER: _ClassVar[int]
     TEMPLATE_DIGEST_FIELD_NUMBER: _ClassVar[int]
+    SUBMISSION_DIGEST_FIELD_NUMBER: _ClassVar[int]
     instance_id: str
     receipt_pubkey: bytes
     announcer: bytes
@@ -343,24 +344,25 @@ class ReceiptBody(_message.Message):
     chains: _containers.RepeatedCompositeFieldContainer[ChainResult]
     journal_seq: int
     template_digest: bytes
-    def __init__(self, instance_id: _Optional[str] = ..., receipt_pubkey: _Optional[bytes] = ..., announcer: _Optional[bytes] = ..., group: _Optional[str] = ..., submitter: _Optional[bytes] = ..., template_id: _Optional[bytes] = ..., token_digest: _Optional[bytes] = ..., received_at: _Optional[int] = ..., chains: _Optional[_Iterable[_Union[ChainResult, _Mapping]]] = ..., journal_seq: _Optional[int] = ..., template_digest: _Optional[bytes] = ...) -> None: ...
+    submission_digest: bytes
+    def __init__(self, instance_id: _Optional[str] = ..., receipt_pubkey: _Optional[bytes] = ..., announcer: _Optional[bytes] = ..., group: _Optional[str] = ..., submitter: _Optional[bytes] = ..., template_id: _Optional[bytes] = ..., token_digest: _Optional[bytes] = ..., received_at: _Optional[int] = ..., chains: _Optional[_Iterable[_Union[ChainResult, _Mapping]]] = ..., journal_seq: _Optional[int] = ..., template_digest: _Optional[bytes] = ..., submission_digest: _Optional[bytes] = ...) -> None: ...
 
 class BlockReport(_message.Message):
-    __slots__ = ("receipt", "parent", "aux", "template", "coinbase")
+    __slots__ = ("receipt", "parent", "aux", "template", "submission")
     RECEIPT_FIELD_NUMBER: _ClassVar[int]
     PARENT_FIELD_NUMBER: _ClassVar[int]
     AUX_FIELD_NUMBER: _ClassVar[int]
     TEMPLATE_FIELD_NUMBER: _ClassVar[int]
-    COINBASE_FIELD_NUMBER: _ClassVar[int]
+    SUBMISSION_FIELD_NUMBER: _ClassVar[int]
     receipt: SubmitReceipt
     parent: ChainHeader
     aux: _containers.RepeatedCompositeFieldContainer[ChainHeader]
-    template: TemplateParent
-    coinbase: bytes
-    def __init__(self, receipt: _Optional[_Union[SubmitReceipt, _Mapping]] = ..., parent: _Optional[_Union[ChainHeader, _Mapping]] = ..., aux: _Optional[_Iterable[_Union[ChainHeader, _Mapping]]] = ..., template: _Optional[_Union[TemplateParent, _Mapping]] = ..., coinbase: _Optional[bytes] = ...) -> None: ...
+    template: CheckedTemplate
+    submission: bytes
+    def __init__(self, receipt: _Optional[_Union[SubmitReceipt, _Mapping]] = ..., parent: _Optional[_Union[ChainHeader, _Mapping]] = ..., aux: _Optional[_Iterable[_Union[ChainHeader, _Mapping]]] = ..., template: _Optional[_Union[CheckedTemplate, _Mapping]] = ..., submission: _Optional[bytes] = ...) -> None: ...
 
-class TemplateParent(_message.Message):
-    __slots__ = ("chain", "height", "version", "prev_block", "time", "bits", "version_mask", "coinbase_head", "coinbase_middle", "coinbase_tail", "extranonce_size", "coinbase_branch", "tree_size", "merkle_nonce")
+class CheckedTemplate(_message.Message):
+    __slots__ = ("chain", "height", "version", "prev_block", "time", "bits", "version_mask", "coinbase_head", "coinbase_middle", "coinbase_tail", "extranonce_size", "coinbase_branch", "tree_size", "merkle_nonce", "slot", "aux_branch", "aux")
     CHAIN_FIELD_NUMBER: _ClassVar[int]
     HEIGHT_FIELD_NUMBER: _ClassVar[int]
     VERSION_FIELD_NUMBER: _ClassVar[int]
@@ -375,6 +377,9 @@ class TemplateParent(_message.Message):
     COINBASE_BRANCH_FIELD_NUMBER: _ClassVar[int]
     TREE_SIZE_FIELD_NUMBER: _ClassVar[int]
     MERKLE_NONCE_FIELD_NUMBER: _ClassVar[int]
+    SLOT_FIELD_NUMBER: _ClassVar[int]
+    AUX_BRANCH_FIELD_NUMBER: _ClassVar[int]
+    AUX_FIELD_NUMBER: _ClassVar[int]
     chain: str
     height: int
     version: int
@@ -389,7 +394,10 @@ class TemplateParent(_message.Message):
     coinbase_branch: _containers.RepeatedScalarFieldContainer[bytes]
     tree_size: int
     merkle_nonce: int
-    def __init__(self, chain: _Optional[str] = ..., height: _Optional[int] = ..., version: _Optional[int] = ..., prev_block: _Optional[bytes] = ..., time: _Optional[int] = ..., bits: _Optional[int] = ..., version_mask: _Optional[int] = ..., coinbase_head: _Optional[bytes] = ..., coinbase_middle: _Optional[bytes] = ..., coinbase_tail: _Optional[bytes] = ..., extranonce_size: _Optional[int] = ..., coinbase_branch: _Optional[_Iterable[bytes]] = ..., tree_size: _Optional[int] = ..., merkle_nonce: _Optional[int] = ...) -> None: ...
+    slot: int
+    aux_branch: _containers.RepeatedScalarFieldContainer[bytes]
+    aux: _containers.RepeatedCompositeFieldContainer[AuxCommit]
+    def __init__(self, chain: _Optional[str] = ..., height: _Optional[int] = ..., version: _Optional[int] = ..., prev_block: _Optional[bytes] = ..., time: _Optional[int] = ..., bits: _Optional[int] = ..., version_mask: _Optional[int] = ..., coinbase_head: _Optional[bytes] = ..., coinbase_middle: _Optional[bytes] = ..., coinbase_tail: _Optional[bytes] = ..., extranonce_size: _Optional[int] = ..., coinbase_branch: _Optional[_Iterable[bytes]] = ..., tree_size: _Optional[int] = ..., merkle_nonce: _Optional[int] = ..., slot: _Optional[int] = ..., aux_branch: _Optional[_Iterable[bytes]] = ..., aux: _Optional[_Iterable[_Union[AuxCommit, _Mapping]]] = ...) -> None: ...
 
 class ChainHeader(_message.Message):
     __slots__ = ("chain", "header", "auxpow")

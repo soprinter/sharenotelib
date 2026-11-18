@@ -317,12 +317,11 @@ def parse_feature_list(items: "list[str] | tuple[str, ...]") -> list[str]:
 
 def parse_features(header: str) -> list[str]:
     """The snp-features metadata header: names separated by ",", each with ASCII spaces and tabs around it dropped (no
-    other character is trimmed); absent ⇒ the v1 set (empty). A name outside the grammar (:func:`feature_name`) is
-    skipped, a repeat counts once, and names past the first 32 distinct ones are ignored."""
+    other character is trimmed); absent ⇒ the v1 set (empty). Only the first 32 comma-separated elements are read — a
+    skipped or repeated one counts among them, as in the signed list (:func:`parse_feature_list`, P3F3-9); a name
+    outside the grammar (:func:`feature_name`) is skipped and a repeat counts once."""
     out: list[str] = []
-    for f in header.split(","):
-        if len(out) == _MAX_FEATURES:
-            break
+    for f in header.split(",", _MAX_FEATURES)[:_MAX_FEATURES]:
         f = f.strip(" \t")
         if feature_name(f) and f not in out:
             out.append(f)

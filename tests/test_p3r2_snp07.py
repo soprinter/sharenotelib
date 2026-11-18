@@ -17,7 +17,7 @@ from hypothesis import strategies as st
 import snp07fx as F
 from sharenotelib import nostr, snp07
 from sharenotelib.snp07 import pb
-from test_snp07_receipts import CLIENT, KEYS, SUBMITTED, TD, _report, body, signed
+from test_snp07_receipts import CLIENT, KEYS, SD, SUBMITTED, TD, _report, body, signed
 
 R = dataclasses.replace
 NOW = 1_800_000_000
@@ -166,36 +166,39 @@ def test_tip_churn_still_ages_into_the_check():
 
 
 def test_template_digest_bound_and_malformed():
+    """The receipt's template_digest is over the whole CheckedTemplate (P3F3REP-1): the parent part, the tree and every
+    AuxCommit; a part of the wrong shape has none."""
     fx = F.new()
-    tp = snp07.template_parent_of(fx.template)
-    d = snp07.template_digest(tp)
+    ct = snp07.checked_template_of(fx.template)
+    d = snp07.template_digest(ct)
     assert d == snp07.template_digest_of(fx.template) and len(d) == 32
     for mut in (lambda p: setattr(p, "prev_block", b"\x00" * 31), lambda p: setattr(p, "extranonce_size", 3),
                 lambda p: setattr(p, "extranonce_size", 17), lambda p: p.coinbase_branch.append(b"\x00" * 31),
-                lambda p: p.coinbase_branch.extend([b"\x00" * 32] * 31)):
-        q = pb.TemplateParent()
-        q.CopyFrom(tp)
+                lambda p: p.coinbase_branch.extend([b"\x00" * 32] * 31), lambda p: p.aux_branch.append(b"\x00"),
+                lambda p: setattr(p.aux[0], "header", b"\x00" * 79), lambda p: p.aux.append(p.aux[0]),
+                lambda p: setattr(p.aux[0], "chain", "not a chain")):
+        q = pb.CheckedTemplate()
+        q.CopyFrom(ct)
         mut(q)
-        with pytest.raises(snp07.TemplateParentError):
+        with pytest.raises(snp07.CheckedTemplateError) as e:
             snp07.template_digest(q)
-    unknown = pb.TemplateParent()
-    unknown.ParseFromString(tp.SerializeToString() + bytes([0xA0, 0x06, 0x01]))  # field 100
-    with pytest.raises(snp07.TemplateParentError):
+        assert e.value.name == "checked-template"
+    unknown = pb.CheckedTemplate()
+    unknown.ParseFromString(ct.SerializeToString() + bytes([0xA0, 0x06, 0x01]))  # field 100
+    with pytest.raises(snp07.CheckedTemplateError):
         snp07.template_digest(unknown)
-    other = pb.TemplateParent()
-    other.CopyFrom(tp)
-    other.time += 1
-    assert snp07.template_digest(other) != d
+    for edit in (lambda p: setattr(p, "time", p.time + 1), lambda p: setattr(p, "slot", p.slot + 1),
+                 lambda p: setattr(p.aux[0], "coinbase", p.aux[0].coinbase + b"\x00"),
+                 lambda p: setattr(p.aux[0], "slot", p.aux[0].slot + 1)):
+        other = pb.CheckedTemplate()
+        other.CopyFrom(ct)
+        edit(other)
+        assert snp07.template_digest(other) != d
 
 
-def test_parent_passes_and_own_check():
+def test_own_check_passes_on_a_mined_block():
     fx = F.new()
     blk = F.mine(fx)
-    tp = snp07.template_parent_of(fx.template)
-    assert snp07.parent_passes(tp, blk.header, blk.coinbase)
-    bad = bytearray(blk.coinbase)
-    bad[-5] ^= 1
-    assert not snp07.parent_passes(tp, blk.header, bytes(bad))
     chains, code = snp07.own_check(fx.template, F.ALGORITHM, blk.submission)
     assert code == "" and {c.chain for c in chains} >= {F.PARENT}
 
@@ -238,11 +241,12 @@ def test_receipt_tag(tag, want):
     assert name(lambda: snp07.verify_receipt(r, KEYS)) == want
 
 
-def test_receipt_canonical_appends_template_digest():
+def test_receipt_canonical_appends_template_and_submission_digests():
     enc = snp07.receipt_bytes(body())
-    assert enc.endswith(TD)
-    with pytest.raises(snp07.ReceiptShapeError):
-        snp07.receipt_bytes(body(template_digest=b"\x01" * 31))
+    assert enc.endswith(TD + SD)
+    for f in ("template_digest", "submission_digest"):
+        with pytest.raises(snp07.ReceiptShapeError):
+            snp07.receipt_bytes(body(**{f: b"\x01" * 31}))
 
 
 # ------------------------------------------------------------------------------------------------ report content
@@ -328,9 +332,13 @@ def test_credit_once_by_payment_hash():
 
 
 def test_credit_horizon_prunes_old_hashes():
+    """Hashes are kept MAX_CAP_SECONDS (400 d) after settled_at, never only the current cap (P3F3-6)."""
     o = snp07.credit(snp07.Account(), _pay(1, settled=NOW), BOOK, NOW, CAP)
     o2 = snp07.credit(o.account, _pay(2, settled=NOW + CAP), BOOK, NOW + CAP, CAP)
-    assert [r.hash[0] for r in o2.account.payments] == [2]
+    assert [r.hash[0] for r in o2.account.payments] == [1, 2]
+    later = NOW + snp07.MAX_CAP_SECONDS
+    o3 = snp07.credit(o2.account, _pay(3, settled=later), BOOK, later, CAP)
+    assert [r.hash[0] for r in o3.account.payments] == [2, 3]
 
 
 @pytest.mark.parametrize("received, err, excess", [(49_999, "received", None), (50_000, None, None),

@@ -50,7 +50,7 @@ def _has_unknown(m: Message) -> bool:
 
 def receipt_bytes(b: Optional[pb.ReceiptBody]) -> bytes:
     """A receipt body's canonical encoding: the domain tag, then each field in number order — strings and
-    template_id as u16 length + bytes, keys and digests (template_digest included, after journal_seq) as 32 bytes,
+    template_id as u16 length + bytes, keys and digests (template_digest and submission_digest included, after journal_seq) as 32 bytes,
     integers as big-endian u64, chains as a u16 count then each chain, sorted by its chain bytes. Raises
     :class:`ReceiptShapeError` for a body without one.
 
@@ -103,6 +103,7 @@ def receipt_bytes(b: Optional[pb.ReceiptBody]) -> bytes:
         u64(c.tip_height)
     u64(b.journal_seq)
     fixed(b.template_digest)
+    fixed(b.submission_digest)
     return bytes(out)
 
 
@@ -191,13 +192,16 @@ class Submitted:
     version the submission names) and the group, the template id, its digest (:func:`template_digest_of`) and token,
     and the client's own run of the NSP's check on it (:func:`own_check`) — every chain the header clears with its
     raw block hash, height and reason, and the refusal code it gives (``""`` none) — and when it sent the call and got
-    the answer, unix ms on the NSP's clock (local time + the endpoint's clock offset)."""
+    the answer, unix ms on the NSP's clock (local time + the endpoint's clock offset). ``submission_digest`` is SHA-256
+    of the bytes the client sent (:func:`submission_digest_of`; :func:`submission_digest` for a client that sends the
+    deterministic encoding): the client keeps those bytes, a block report's false-refusal claim carries them."""
 
     submitter: bytes
     announcer: bytes
     group: str
     template_id: bytes
     template_digest: bytes
+    submission_digest: bytes
     token: bytes
     blocks: tuple[ChainBlock, ...]
     refusal: str
@@ -207,7 +211,7 @@ class Submitted:
 
 def receipt_names(r: pb.SubmitReceipt, s: Submitted) -> None:
     """Check that a receipt counts for a submission: its submitter is the client key that sent it, announcer and group
-    are the submission's, template_id, template_digest and token_digest match it, its chains are exactly the chains
+    are the submission's, template_id, template_digest, token_digest and submission_digest match it, its chains are exactly the chains
     the header clears, each with its block hash and the template's height for that chain, a tip_height of at least
     that height − 1, and received_at lies in [sent_at − 2 s, answered_at + 2 s]. A receipt for another submission
     counts as missing (:class:`ReceiptOtherError`, :class:`ReceiptTimeError`).
@@ -219,6 +223,7 @@ def receipt_names(r: pb.SubmitReceipt, s: Submitted) -> None:
     b = r.body
     if (b.submitter != s.submitter or b.announcer != s.announcer or b.group != s.group
             or b.template_id != s.template_id or b.template_digest != bytes(s.template_digest)
+            or b.submission_digest != bytes(s.submission_digest)
             or b.token_digest != hashlib.sha256(s.token).digest() or len(b.chains) != len(s.blocks)):
         raise ReceiptOtherError("the receipt names another submission")
     want = {w.chain: w for w in s.blocks}

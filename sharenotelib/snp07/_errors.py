@@ -1,5 +1,6 @@
-"""SNP-07 errors. Every one is a :class:`Snp07Error` whose ``name`` is the stable string the shared vectors use
-(go-sharenote ``snp07test.ErrName``); ``"other"`` for an error outside that table."""
+"""SNP-07 errors. Every one is a :class:`Snp07Error` whose ``name`` is its stable code (SNP-07 §Error codes, P3F3-8;
+go-sharenote ``snp07.ErrorCode``): the vectors' error, valid and names values, the key a UI translates by. The codes
+are append-only; ``"other"`` only for an error outside the list."""
 from __future__ import annotations
 
 from typing import Optional
@@ -28,7 +29,7 @@ __all__ = [
     # receipts, reports
     "ReceiptShapeError", "ReceiptSigError", "ReceiptKeyError", "ReceiptOtherError", "ReceiptTimeError", "ReceiptVersionError",
     "FalseRefusalError", "ReportError",
-    "ReportClaimError",
+    "ReportClaimError", "ClaimVersionError",
     # access
     "AdjustBodyError", "AdjustEventError", "AdjustSignerError", "AdjustDeltaError", "AccessZapError", "UnmappableError", "CreditOverflowError",
     "DuplicateError", "PaymentHorizonError", "ReceivedError",
@@ -85,9 +86,10 @@ DeltaParentError = _e("DeltaParentError", "other", "a delta changes only aux com
 # Client check failures.
 NoTargetError = _e("NoTargetError", "no-target", "bits encode no target above zero")
 CoinbaseParseError = _e("CoinbaseParseError", "coinbase", "the assembled coinbase does not parse")
-CommitPlaceError = _e("CommitPlaceError", "commit-place", "the commitment is not inside the first input's script")
+CommitPlaceError = _e("CommitPlaceError", "commit-place",
+                      "the commitment is not inside the first input's script, after its height push")
 ExtranoncePlaceError = _e("ExtranoncePlaceError", "extranonce-place",
-                          "the extra-nonce is not inside the first input's script")
+                          "the extra-nonce is not inside the first input's script, after its height push")
 MarkerError = _e("MarkerError", "marker", "FA BE 6D 6D occurs in the parent coinbase outside the commitment")
 MarkerEdgeError = _e("MarkerEdgeError", "marker-edge",
                      "the bytes beside the extra-nonce begin or end FA BE 6D 6D, so some extra-nonces form a second marker")
@@ -144,12 +146,12 @@ class GroupCheckError(Snp07Error):
 
 
 # Job.
-VersionMaskError = _e("VersionMaskError", "other", "version differs from the template's outside version_mask")
+VersionMaskError = _e("VersionMaskError", "version-mask", "version differs from the template's outside version_mask")
 TimeRollError = _e("TimeRollError", "other", "header time outside the template's rolling range (time to time + 600 s)")
-AuxRootMarkerError = _e("AuxRootMarkerError", "other", "the aux root puts a second FA BE 6D 6D in the coinbase")
-ExtranonceMarkerError = _e("ExtranonceMarkerError", "other", "the extra-nonce puts a second FA BE 6D 6D in the coinbase")
-BitsTargetError = _e("BitsTargetError", "other", "bits encode no target a Z-bit's target can reach")
-EventShapeError = _e("EventShapeError", "other", "a ChainEvent's block or prev_block is not 32 bytes")
+AuxRootMarkerError = _e("AuxRootMarkerError", "aux-root-marker", "the aux root puts a second FA BE 6D 6D in the coinbase")
+ExtranonceMarkerError = _e("ExtranonceMarkerError", "extranonce-marker", "the extra-nonce puts a second FA BE 6D 6D in the coinbase")
+BitsTargetError = _e("BitsTargetError", "bits-target", "bits encode no target a Z-bit's target can reach")
+EventShapeError = _e("EventShapeError", "event-shape", "a ChainEvent's block or prev_block is not 32 bytes")
 
 # Receipts and reports.
 ReceiptShapeError = _e("ReceiptShapeError", "receipt-shape",
@@ -167,7 +169,9 @@ FalseRefusalError = _e("FalseRefusalError", "false-refusal",
 ReceiptTimeError = _e("ReceiptTimeError", "receipt-time",
                       "the receipt's received_at lies outside the client's send-to-answer window")
 ReportError = _e("ReportError", "report", "block report not valid")
-ReportClaimError = _e("ReportClaimError", "report", "the receipt does not back the claim", ReportError)
+ReportClaimError = _e("ReportClaimError", "report-claim", "the receipt does not back the claim", ReportError)
+ClaimVersionError = _e("ClaimVersionError", "claim-version",
+                       "every claim of the block report is of a newer version (unknown-version)", ReportError)
 
 # Access.
 AdjustBodyError = _e("AdjustBodyError", "adjust-body",
