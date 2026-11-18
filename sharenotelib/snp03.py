@@ -422,8 +422,11 @@ _TOP_KEYS = ("groups", "payment", "info", "required_capabilities", "capabilities
 
 def is_domain(s: object) -> bool:
     """A lowercase DNS name of at least two dot-joined labels, each 1 to 63 bytes of letters, digits and inner
-    hyphens, the whole at most 253 bytes (internationalized names in their A-label form)."""
-    if not isinstance(s, str) or not 0 < len(s.encode("utf-8", "surrogatepass")) <= 253:
+    hyphens, the whole at most 253 bytes, whose last label is neither all digits nor ``0x`` and hex digits (SNP-04
+    §Username, P3F4-6): a NIP-05 or Lightning-address domain is a name, never an IP address — not a dotted quad, and
+    not one of the shorthand forms a WHATWG URL parser or ``inet_aton`` reads as one (``0x7f.1``, ``example.123``).
+    Internationalized names are given in their A-label form. go-sharenote ``snp03.IsDomain``."""
+    if not isinstance(s, str) or not 0 < len(s.encode("utf-8", "surrogatepass")) <= 253 or _ends_in_number(s):
         return False
     labels = s.split(".")
     if len(labels) < 2:

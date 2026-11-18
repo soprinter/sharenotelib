@@ -89,6 +89,7 @@ __all__ = [
     "Span",
     "Ledger",
     "check_payout",
+    "paid_msat",
     "PayeeError",
     "PayoutSignerError",
     "LnLedger",
@@ -97,6 +98,7 @@ __all__ = [
     "ln_guest_zap",
     "parse_ln_periods",
     "check_ln_guest_payout",
+    "ln_paid_msat",
 ]
 
 RECEIPT_KIND = 1727
@@ -1266,6 +1268,14 @@ def check_payout(z: ZapRequest, ledger: Ledger) -> list[Span]:
     return spans
 
 
+def paid_msat(ledger: Ledger, spans: Sequence[Span]) -> int:
+    """What a payout zap :func:`check_payout` accepted adds to the guest's SNP-08 ``<paid>`` (P3F4-7; go-sharenote
+    ``snp05.PaidMsat``): the payee's amounts over the spans it settles, each period and pot once — a range tag's msat
+    once, never once per period it covers. It equals the zap's amount; a zap :func:`check_payout` refuses adds
+    nothing (0)."""
+    return sum((ledger.owed(sp) for sp in spans), 0)
+
+
 def _check_span(ledger: Ledger, sp: Span, msat: int) -> None:
     if ledger.paid(sp):
         raise SettlesError(f"{sp} already paid")
@@ -1380,3 +1390,9 @@ def check_ln_guest_payout(z: ZapRequest, guest: str, ledger: LnLedger) -> list[L
         if ledger.paid(p.offer, p.start):
             raise SettlesError(f"period {p.offer}:{p.start} already paid to {guest}")
     return ps
+
+
+def ln_paid_msat(periods: Sequence[LnPeriod]) -> int:
+    """What an ln: guest's payout zap that :func:`check_ln_guest_payout` accepted adds to its SNP-08 ``<paid>``: the
+    sum of its period tags' msat, each tag once (P3F4-7; go-sharenote ``snp05.LnPaidMsat``)."""
+    return sum((p.msat for p in periods), 0)

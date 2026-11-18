@@ -136,10 +136,11 @@ def _check_payout(c: Mapping[str, Any]) -> Obj:
     z = snp05.ZapRequest("", _int(c["amount"]), tags=tuple(tuple(t) for t in c["tags"] or []),
                          signer=str(c.get("signer") or ""))
     try:
-        spans = snp05.check_payout(z, _Ledger(c))
+        led = _Ledger(c)
+        spans = snp05.check_payout(z, led)
     except snp05.SettlesError:
-        return {"ok": False, "spans": None}
-    return {"ok": True, "spans": [[s.pot, s.from_, s.to] for s in spans]}
+        return {"ok": False, "spans": None, "paid_msat": "0"}
+    return {"ok": True, "spans": [[s.pot, s.from_, s.to] for s in spans], "paid_msat": str(snp05.paid_msat(led, spans))}
 
 
 def _pot_found(c: Mapping[str, Any]) -> list[snp05.Found]:
@@ -192,8 +193,9 @@ def _ln_payout(c: Mapping[str, Any]) -> Obj:
     try:
         ps = snp05.check_ln_guest_payout(z, c["guest"], _LnLedger(c))
     except snp05.SettlesError:
-        return {"ok": False, "periods": None}
-    return {"ok": True, "periods": [[p.offer, p.start, p.end, str(p.msat)] for p in ps]}
+        return {"ok": False, "periods": None, "paid_msat": "0"}
+    return {"ok": True, "periods": [[p.offer, p.start, p.end, str(p.msat)] for p in ps],
+            "paid_msat": str(snp05.ln_paid_msat(ps))}
 
 
 KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {

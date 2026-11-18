@@ -8,8 +8,10 @@ rule (:func:`is_uint`, :func:`is_int`).
 """
 from __future__ import annotations
 
+import gc
 import json
 import re
+from itertools import accumulate, repeat
 from typing import Any, Union
 
 __all__ = ["StrictJSONError", "Num", "Obj", "MAX_DEPTH", "MAX_VALUES", "parse", "is_uint", "is_int", "all_integers",
@@ -58,20 +60,44 @@ class Obj:
     __slots__ = ("keys", "vals")
 
     def __init__(self, pairs: list[tuple[str, Any]]) -> None:
-        self.keys: list[str] = []
-        self.vals: dict[str, Any] = {}
+        vals: dict[str, Any] = dict(pairs)
+        if len(vals) == len(pairs) and all(map(str.isascii, vals)):  # the common case, at C speed
+            self.keys: list[str] = list(vals)
+            self.vals: dict[str, Any] = vals
+            return
+        vals = {}
+        keys: list[str] = []
         for k, v in pairs:
-            k = _clean(k)  # two lone surrogates are one U+FFFD each: the same key, as Go reads them
-            if k in self.vals:
+            if not k.isascii():
+                k = _clean(k)  # two lone surrogates are one U+FFFD each: the same key, as Go reads them
+            if k in vals:
                 raise StrictJSONError(f"duplicate key {k!r}")
-            self.keys.append(k)
-            self.vals[k] = v
+            keys.append(k)
+            vals[k] = v
+        self.keys = keys
+        self.vals = vals
 
     def get(self, k: str) -> Any:
         return self.vals.get(k)
 
     def __contains__(self, k: object) -> bool:
         return k in self.vals
+
+
+_new = object.__new__
+
+
+def _obj(pairs: list[tuple[str, Any]]) -> Obj:
+    """:class:`Obj` of a text with no ``\\u`` escape — no key needs cleaning — built without its constructor."""
+    vals = dict(pairs)
+    if len(vals) != len(pairs):
+        seen: set[str] = set()
+        dup = next(k for k, _ in pairs if k in seen or seen.add(k))  # type: ignore[func-returns-value]
+        raise StrictJSONError(f"duplicate key {dup!r}")
+    o: Obj = _new(Obj)
+    o.keys = list(vals)
+    o.vals = vals
+    return o
 
 
 def _reject_constant(name: str) -> Any:
@@ -94,49 +120,90 @@ def decode_text(text: Union[str, bytes, bytearray]) -> str:
     return _clean(s)
 
 
-def _fix(v: Any) -> Any:
-    """Strings with lone surrogates (from escapes) read as U+FFFD; the nesting and value bounds checked without
-    recursion (every value is visited once: the count is exact)."""
+def _fix(v: Any, clean: bool) -> Any:
+    """Strings with lone surrogates (from escapes; only when ``clean``: the text holds a ``\\u`` escape) read as
+    U+FFFD, and the nesting bound checked, without recursion: only containers are walked into."""
     root: list[Any] = [v]
-    stack: list[tuple[Any, Any, int]] = [(root, 0, 1)]
-    n = 0
+    stack: list[tuple[Any, int]] = [(root, 0)]
     while stack:
-        parent, key, depth = stack.pop()
-        n += 1
-        if n > MAX_VALUES:
-            raise StrictJSONError(f"more than {MAX_VALUES} values")
-        x = parent[key] if not isinstance(parent, Obj) else parent.vals[key]
-        if isinstance(x, str):
-            c = _clean(x)
-            if c is not x:
-                if isinstance(parent, Obj):
-                    parent.vals[key] = c
-                else:
-                    parent[key] = c
-        elif isinstance(x, Obj):
-            if depth > MAX_DEPTH:
-                raise StrictJSONError(f"nested deeper than {MAX_DEPTH}")
-            stack.extend((x, k, depth + 1) for k in x.keys)
-        elif isinstance(x, list):
-            if depth > MAX_DEPTH:
-                raise StrictJSONError(f"nested deeper than {MAX_DEPTH}")
-            stack.extend((x, i, depth + 1) for i in range(len(x)))
+        x, depth = stack.pop()
+        if depth > MAX_DEPTH:
+            raise StrictJSONError(f"nested deeper than {MAX_DEPTH}")
+        if isinstance(x, Obj):
+            d = x.vals
+            for k in x.keys:
+                y = d[k]
+                if isinstance(y, (Obj, list)):
+                    stack.append((y, depth + 1))
+                elif clean and isinstance(y, str):
+                    d[k] = _clean(y)
+        else:
+            for i, y in enumerate(x):
+                if isinstance(y, (Obj, list)):
+                    stack.append((y, depth + 1))
+                elif clean and isinstance(y, str):
+                    x[i] = _clean(y)
     return root[0]
+
+
+_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"', re.DOTALL)
+_WS = str.maketrans("", "", " \t\n\r")
+
+
+# Outside strings a valid JSON text holds only ASCII: everything but the brackets is dropped.
+_ONLY_BRACKETS = str.maketrans("", "", "".join(chr(c) for c in range(128) if chr(c) not in "[]{}"))
+_STEP = {"[": 1, "{": 1, "]": -1, "}": -1}
+
+
+def _depth_ok(s: str) -> bool:
+    """Whether ``s``, a valid JSON text, nests at most :data:`MAX_DEPTH` deep: the running depth over its brackets
+    outside strings, at C speed (no walk of the values)."""
+    b = _STRING.sub("", s).translate(_ONLY_BRACKETS)
+    return max(accumulate(map(_STEP.get, b, repeat(0))), default=0) <= MAX_DEPTH
+
+
+def _too_many_values(s: str) -> bool:
+    """Whether ``s``, if it is valid JSON, holds more than :data:`MAX_VALUES` values, counted on the text at C speed
+    before any value is built (P3R4-LAT-01). Outside strings a valid text holds exactly 1 + commas + opening brackets
+    − empty containers values (object keys are not values); counting inside strings too, and not subtracting, only
+    adds, so that bound is tried first. An invalid text is refused by the parse anyway, so refusing it here never
+    changes a verdict."""
+    if 1 + s.count(",") + s.count("[") + s.count("{") <= MAX_VALUES:
+        return False
+    t = _STRING.sub('""', s).translate(_WS)
+    n = 1 + t.count(",") + t.count("[") + t.count("{") - t.count("[]") - t.count("{}")
+    return n > MAX_VALUES
 
 
 def parse(text: Union[str, bytes, bytearray]) -> Any:
     """Exactly one JSON value: objects as :class:`Obj`, arrays as lists, numbers as :class:`Num`, strings, bools and
-    None. Raises :class:`StrictJSONError`."""
+    None. The value budget (:data:`MAX_VALUES`) is counted on the text before ``json.loads`` builds anything (SNP-01
+    §Reading JSON: "a reader stops at the first value past the budget", P3R4-LAT-01) — exactly, for a text that then
+    parses. Raises :class:`StrictJSONError`."""
     s = decode_text(text)
+    if len(s) > MAX_VALUES and _too_many_values(s):  # every value is at least one character
+        raise StrictJSONError(f"more than {MAX_VALUES} values")
+    escapes = "\\u" in s  # only an escape can put a lone surrogate in a key or string
+    # The tree holds no cycle: the collector is paused while it is built, which is most of a large text's cost.
+    collecting = gc.isenabled()
+    gc.disable()
     try:
-        v = json.loads(s, object_pairs_hook=Obj, parse_int=Num, parse_float=Num, parse_constant=_reject_constant)
+        v = json.loads(s, object_pairs_hook=Obj if escapes else _obj, parse_int=Num, parse_float=Num,
+                       parse_constant=_reject_constant)
     except RecursionError:
         raise StrictJSONError("JSON nested too deeply") from None
     except StrictJSONError:
         raise
     except ValueError as e:
         raise StrictJSONError(str(e)) from None
-    return _fix(v)
+    finally:
+        if collecting:
+            gc.enable()
+    if escapes:  # every string is visited
+        return _fix(v, True)
+    if s.count("[") + s.count("{") > MAX_DEPTH and not _depth_ok(s):
+        raise StrictJSONError(f"nested deeper than {MAX_DEPTH}")
+    return v
 
 
 def is_uint(s: str) -> bool:

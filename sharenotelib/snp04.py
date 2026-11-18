@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Iterable, Mapping, Optional, Sequence, Union
 
-from . import secp256k1, snp01, snp02
+from . import secp256k1, snp01, snp02, snp03
 from .errors import SharenoteError
 from .nostr import Event, created_at_in_range, is_hex64, scalar_text, sign_event, verify_event
 from .snp01 import Note, Outcome, Recipient, Registry, Tally, ZBit
@@ -65,6 +65,7 @@ __all__ = [
     "WHY_SCHEME",
     "WHY_NIP05_LOCAL",
     "WHY_LN_ADDRESS",
+    "WHY_NIP05_ROOT",
     "WHY_POOL_USERNAME",
     "WHY_RIG_NAME",
     "OPTION_RIG",
@@ -724,6 +725,10 @@ WHY_LN_ADDRESS = "ln-address"  # ln: not followed by a Lightning address
 # bytes, or bech32/bech32m with a valid checksum): the miner is pointed to its npub, NIP-05 name or ln: address
 # (P3F3-8), never to a rig secret it has never heard of.
 WHY_POOL_USERNAME = "pool-username"
+# A row-4 identity that is a bare domain — a NIP-05 root name as Nostr clients show ``_@example.com`` (P3F4-6,
+# P3R4-UX-01): the miner is told to write it ``_@example.com``. It is never taken as ``_@<domain>``, since a pool's
+# ``user.worker`` is a DNS name too; checked before pool-username, except for a ``<user>`` that is a coin address.
+WHY_NIP05_ROOT = "nip05-root"
 WHY_RIG_NAME = "rig-name"  # row 4 not 1 to 64 of A-Z a-z 0-9 _ -
 
 #: The option key carrying the server's rig secret, written critical (``!rig=<secret>``).
@@ -844,16 +849,9 @@ def _ascii_lower(s: str) -> str:
 
 
 def _is_domain(s: str) -> bool:
-    """A lowercase DNS name of at least two labels, each 1 to 63 of a-z 0-9 and inner hyphens, at most 253 bytes."""
-    if not s or len(s) > 253:
-        return False
-    labels = s.split(".")
-    if len(labels) < 2:
-        return False
-    return all(
-        l and len(l) <= 63 and l[0] != "-" and l[-1] != "-" and all("a" <= c <= "z" or "0" <= c <= "9" or c == "-" for c in l)
-        for l in labels
-    )
+    """A DNS name (SNP-04 §Username): :func:`snp03.is_domain` — at least two labels of a-z 0-9 and inner hyphens, at
+    most 253 bytes, the last label neither all digits nor ``0x`` and hex (no IP address, P3F4-6)."""
+    return snp03.is_domain(s)
 
 
 def _is_lightning_address(s: str) -> bool:
@@ -939,8 +937,10 @@ def parse_username(s: object) -> Username:
     matched in the spec's order: an npub or 64 lowercase hex that is a valid x-only key; anything else that looks like
     a key (npub1… or 64 hex, in any case) is refused (key); ``<local>@<domain>`` whose local part, lowercased, is of
     a-z 0-9 - _ . — always a NIP-05 name; a scheme ``^[a-z][a-z0-9-]{0,15}:`` — ``ln:<name>@<domain>`` is a Lightning
-    address, ASCII-lowercased; any other scheme is refused; a pool's username — ``<user>.<worker>``, or a coin address
-    — is refused (pool-username); else a rig name of 1 to 64 of A-Z a-z 0-9 _ -. Raises
+    address, ASCII-lowercased; any other scheme is refused; a bare DNS name whose ``<user>`` (the part before the first
+    ``.``) is not a coin address is refused (nip05-root: written ``_@example.com``); a pool's username —
+    ``<user>.<worker>``, or a coin address — is refused (pool-username); else a rig name of 1 to 64 of A-Z a-z 0-9 _ -.
+    Raises
     :class:`BadUsername` naming the first rule broken (``WHY_*``; also for a value that is not a ``str``: bytes are not
     decoded)."""
     if not isinstance(s, str):
@@ -978,6 +978,8 @@ def parse_username(s: object) -> Username:
         raise BadUsername(WHY_SCHEME)
     if "@" in ident:
         raise BadUsername(WHY_NIP05_LOCAL)
+    if _looks_like_nip05_root(ident):
+        raise BadUsername(WHY_NIP05_ROOT)
     if _looks_like_pool_username(ident):
         raise BadUsername(WHY_POOL_USERNAME)
     if _RIG_NAME.fullmatch(ident) is None:  # 1 to 64 (MAX_RIG_NAME) of A-Z a-z 0-9 _ -
@@ -987,6 +989,15 @@ def parse_username(s: object) -> Username:
 
 _RIG_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def _looks_like_nip05_root(s: str) -> bool:
+    """A row-4 identity that, ASCII-lowercased, is a DNS name (:func:`snp03.is_domain`: no IP address) and whose part
+    before the first ``.`` is not a coin address: the bare domain a Nostr client shows for ``_@<domain>`` (SNP-04
+    §Username, nip05-root, P3F4-6, P3F4O-1). A ``<user>.<worker>`` whose ``<user>`` is a coin address stays
+    pool-username."""
+    user = s.partition(".")[0]
+    return snp03.is_domain(_ascii_lower(s)) and not _is_base58_address(user) and not _is_bech32(user)
 
 
 def _looks_like_pool_username(s: str) -> bool:

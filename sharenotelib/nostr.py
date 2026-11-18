@@ -29,6 +29,8 @@ __all__ = [
     "MALFORMED",
     "MAX_KIND",
     "read_event",
+    "read_plaintext",
+    "has_replacement",
     "read_code",
     "Tags",
     "serialize_for_id",
@@ -331,6 +333,33 @@ def read_event(text: "str | bytes") -> Event:
     ev = Event(pubkey, n, int(kind.raw), _freeze_tags(tags), content, eid, sig or None)
     if n > MAX_CREATED_AT:
         raise CreatedAtRangeError(ev)
+    return ev
+
+
+_REPLACEMENT = "\ufffd"
+
+
+def has_replacement(ev: Event) -> bool:
+    """Whether the event's content or any tag element holds U+FFFD REPLACEMENT CHARACTER."""
+    return _REPLACEMENT in ev.content or any(_REPLACEMENT in v for t in ev.tags for v in t)
+
+
+def read_plaintext(text: "str | bytes") -> Event:
+    """Read a NIP-44 plaintext — a gift wrap's seal or rumor — under SNP-01 §Reading JSON (P3F4-10; go-sharenote
+    ``snp01.ReadPlaintext``): :func:`read_event`, and then a content or tag element holding U+FFFD — however the text
+    wrote it: the bytes EF BF BD, the escape ``\\ufffd`` in either case, or an unpaired surrogate escape (which
+    :func:`read_event` reads as U+FFFD) — raises :class:`MalformedEventError`. A remote signer (NIP-46) returns a
+    plaintext it already decoded with its own replacement policy, so a U+FFFD may stand for invalid bytes: dropping
+    every such text makes every reader, local key or remote signer, drop the same wraps. U+FFFD is checked before the
+    created_at bound: a rumor holding it is malformed, never :class:`CreatedAtRangeError`."""
+    try:
+        ev = read_event(text)
+    except CreatedAtRangeError as e:
+        if has_replacement(e.event):
+            raise MalformedEventError(f"{MALFORMED}: U+FFFD in a seal or rumor") from None
+        raise
+    if has_replacement(ev):
+        raise MalformedEventError(f"{MALFORMED}: U+FFFD in a seal or rumor")
     return ev
 
 
