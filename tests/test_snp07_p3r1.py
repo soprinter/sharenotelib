@@ -14,7 +14,7 @@ import pytest
 import snp07fx as F
 from sharenotelib import secp256k1, snp02, snp07
 from sharenotelib.snp07 import pb
-from test_snp07_receipts import ANNOUNCER, CLIENT, KEYS, RK, SUBMITTED, _report, body, signed
+from test_snp07_receipts import ANNOUNCER, CLIENT, KEYS, RK, SUBMITTED, NOT_LANDED, _report, body, later_by, signed
 
 R = dataclasses.replace
 NOW = 1_800_000_000
@@ -418,10 +418,10 @@ def test_report_counter_counts_distinct_blocks():
     """Attack: one receipt re-published under many keys to inflate the count against an NSP (withheld over a pending,
     not-delivered answer: a counting claim, P3F4-3)."""
     c = snp07.ReportCounter()
-    a = _verify(_report("withheld", signer=F.MINER, delivered=False))
-    b = _verify(_report("withheld", signer=CLIENT, delivered=False))
+    a = _verify(_report("withheld", signer=F.MINER, delivered=False, later=later_by()))
+    b = _verify(_report("withheld", signer=CLIENT, delivered=False, later=later_by()))
     d = _verify(_report("late", signer=F.key("third")))
-    assert [c.add(a), c.add(b), c.add(d)] == [2, 0, 0]
+    assert [c.add(a, NOT_LANDED), c.add(b, NOT_LANDED), c.add(d, NOT_LANDED)] == [2, 0, 0]
     assert c.against(ANNOUNCER) == 2 and c.against(bytes(32)) == 0
 
 

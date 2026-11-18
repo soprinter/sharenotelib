@@ -6219,6 +6219,7 @@
    "expect": {
     "ok": true,
     "paid_msat": "100",
+    "refused": [],
     "spans": [
      [
       false,
@@ -6361,11 +6362,17 @@
   },
   {
    "amount": "99",
-   "case": "payout: one period, a msat short",
+   "case": "payout: one period, a msat short: the tag settles nothing",
    "expect": {
-    "ok": false,
+    "ok": true,
     "paid_msat": "0",
-    "spans": null
+    "refused": [
+     [
+      0,
+      "amount"
+     ]
+    ],
+    "spans": []
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
    "kind": "check_payout",
@@ -6500,11 +6507,634 @@
    ]
   },
   {
+   "amount": "199",
+   "case": "payout: one good tag and one short tag: the good one settles, the short one settles nothing",
+   "expect": {
+    "ok": true,
+    "paid_msat": "100",
+    "refused": [
+     [
+      1,
+      "amount"
+     ]
+    ],
+    "spans": [
+     [
+      false,
+      0,
+      0
+     ]
+    ]
+   },
+   "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "kind": "check_payout",
+   "not_final": [],
+   "paid": [],
+   "payee": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+   "period_owed": {
+    "0": "100",
+    "1": "100",
+    "10": "100",
+    "11": "0",
+    "12": "100",
+    "2": "100",
+    "3": "100",
+    "4": "100",
+    "5": "100",
+    "6": "100",
+    "7": "100",
+    "8": "100",
+    "9": "100"
+   },
+   "pot_owed": "445000",
+   "receipts": {
+    "0000000000000000000000000000000000000000000000000000000000000001": {
+     "final": true,
+     "offer": "o",
+     "period": 0,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000002": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000003": {
+     "final": true,
+     "offer": "o",
+     "period": 2,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000004": {
+     "final": true,
+     "offer": "o",
+     "period": 3,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000005": {
+     "final": true,
+     "offer": "o",
+     "period": 4,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000006": {
+     "final": true,
+     "offer": "o",
+     "period": 5,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000007": {
+     "final": true,
+     "offer": "o",
+     "period": 6,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000008": {
+     "final": true,
+     "offer": "o",
+     "period": 7,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000009": {
+     "final": true,
+     "offer": "o",
+     "period": 8,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000a": {
+     "final": true,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000b": {
+     "final": true,
+     "offer": "o",
+     "period": 10,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000c": {
+     "final": true,
+     "offer": "o",
+     "period": 11,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000d": {
+     "final": true,
+     "offer": "o",
+     "period": 12,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000033": {
+     "final": false,
+     "offer": "o",
+     "period": 0,
+     "pot": true
+    },
+    "000000000000000000000000000000000000000000000000000000000000003d": {
+     "final": false,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000047": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    }
+   },
+   "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "tags": [
+    [
+     "payee",
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+    ],
+    [
+     "settles",
+     "0000000000000000000000000000000000000000000000000000000000000001",
+     "100"
+    ],
+    [
+     "settles",
+     "0000000000000000000000000000000000000000000000000000000000000002",
+     "99"
+    ]
+   ]
+  },
+  {
+   "amount": "100",
+   "case": "payout: the short period repaid by a later correct zap: a refused tag blocked nothing",
+   "expect": {
+    "ok": true,
+    "paid_msat": "100",
+    "refused": [],
+    "spans": [
+     [
+      false,
+      1,
+      1
+     ]
+    ]
+   },
+   "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "kind": "check_payout",
+   "not_final": [],
+   "paid": [
+    0
+   ],
+   "payee": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+   "period_owed": {
+    "0": "100",
+    "1": "100",
+    "10": "100",
+    "11": "0",
+    "12": "100",
+    "2": "100",
+    "3": "100",
+    "4": "100",
+    "5": "100",
+    "6": "100",
+    "7": "100",
+    "8": "100",
+    "9": "100"
+   },
+   "pot_owed": "445000",
+   "receipts": {
+    "0000000000000000000000000000000000000000000000000000000000000001": {
+     "final": true,
+     "offer": "o",
+     "period": 0,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000002": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000003": {
+     "final": true,
+     "offer": "o",
+     "period": 2,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000004": {
+     "final": true,
+     "offer": "o",
+     "period": 3,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000005": {
+     "final": true,
+     "offer": "o",
+     "period": 4,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000006": {
+     "final": true,
+     "offer": "o",
+     "period": 5,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000007": {
+     "final": true,
+     "offer": "o",
+     "period": 6,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000008": {
+     "final": true,
+     "offer": "o",
+     "period": 7,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000009": {
+     "final": true,
+     "offer": "o",
+     "period": 8,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000a": {
+     "final": true,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000b": {
+     "final": true,
+     "offer": "o",
+     "period": 10,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000c": {
+     "final": true,
+     "offer": "o",
+     "period": 11,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000d": {
+     "final": true,
+     "offer": "o",
+     "period": 12,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000033": {
+     "final": false,
+     "offer": "o",
+     "period": 0,
+     "pot": true
+    },
+    "000000000000000000000000000000000000000000000000000000000000003d": {
+     "final": false,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000047": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    }
+   },
+   "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "tags": [
+    [
+     "payee",
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+    ],
+    [
+     "settles",
+     "0000000000000000000000000000000000000000000000000000000000000002",
+     "100"
+    ]
+   ]
+  },
+  {
+   "amount": "200",
+   "case": "payout: a crash retry naming a period paid before and a new one: the new one settles",
+   "expect": {
+    "ok": true,
+    "paid_msat": "100",
+    "refused": [
+     [
+      1,
+      "paid"
+     ]
+    ],
+    "spans": [
+     [
+      false,
+      0,
+      0
+     ]
+    ]
+   },
+   "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "kind": "check_payout",
+   "not_final": [],
+   "paid": [
+    1
+   ],
+   "payee": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+   "period_owed": {
+    "0": "100",
+    "1": "100",
+    "10": "100",
+    "11": "0",
+    "12": "100",
+    "2": "100",
+    "3": "100",
+    "4": "100",
+    "5": "100",
+    "6": "100",
+    "7": "100",
+    "8": "100",
+    "9": "100"
+   },
+   "pot_owed": "445000",
+   "receipts": {
+    "0000000000000000000000000000000000000000000000000000000000000001": {
+     "final": true,
+     "offer": "o",
+     "period": 0,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000002": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000003": {
+     "final": true,
+     "offer": "o",
+     "period": 2,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000004": {
+     "final": true,
+     "offer": "o",
+     "period": 3,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000005": {
+     "final": true,
+     "offer": "o",
+     "period": 4,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000006": {
+     "final": true,
+     "offer": "o",
+     "period": 5,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000007": {
+     "final": true,
+     "offer": "o",
+     "period": 6,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000008": {
+     "final": true,
+     "offer": "o",
+     "period": 7,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000009": {
+     "final": true,
+     "offer": "o",
+     "period": 8,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000a": {
+     "final": true,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000b": {
+     "final": true,
+     "offer": "o",
+     "period": 10,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000c": {
+     "final": true,
+     "offer": "o",
+     "period": 11,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000d": {
+     "final": true,
+     "offer": "o",
+     "period": 12,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000033": {
+     "final": false,
+     "offer": "o",
+     "period": 0,
+     "pot": true
+    },
+    "000000000000000000000000000000000000000000000000000000000000003d": {
+     "final": false,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000047": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    }
+   },
+   "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "tags": [
+    [
+     "payee",
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+    ],
+    [
+     "settles",
+     "0000000000000000000000000000000000000000000000000000000000000001",
+     "100"
+    ],
+    [
+     "settles",
+     "0000000000000000000000000000000000000000000000000000000000000002",
+     "100"
+    ]
+   ]
+  },
+  {
+   "amount": "105",
+   "case": "payout: an unknown receipt beside a good tag: the good one settles",
+   "expect": {
+    "ok": true,
+    "paid_msat": "100",
+    "refused": [
+     [
+      1,
+      "unknown"
+     ]
+    ],
+    "spans": [
+     [
+      false,
+      0,
+      0
+     ]
+    ]
+   },
+   "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "kind": "check_payout",
+   "not_final": [],
+   "paid": [],
+   "payee": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+   "period_owed": {
+    "0": "100",
+    "1": "100",
+    "10": "100",
+    "11": "0",
+    "12": "100",
+    "2": "100",
+    "3": "100",
+    "4": "100",
+    "5": "100",
+    "6": "100",
+    "7": "100",
+    "8": "100",
+    "9": "100"
+   },
+   "pot_owed": "445000",
+   "receipts": {
+    "0000000000000000000000000000000000000000000000000000000000000001": {
+     "final": true,
+     "offer": "o",
+     "period": 0,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000002": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000003": {
+     "final": true,
+     "offer": "o",
+     "period": 2,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000004": {
+     "final": true,
+     "offer": "o",
+     "period": 3,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000005": {
+     "final": true,
+     "offer": "o",
+     "period": 4,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000006": {
+     "final": true,
+     "offer": "o",
+     "period": 5,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000007": {
+     "final": true,
+     "offer": "o",
+     "period": 6,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000008": {
+     "final": true,
+     "offer": "o",
+     "period": 7,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000009": {
+     "final": true,
+     "offer": "o",
+     "period": 8,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000a": {
+     "final": true,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000b": {
+     "final": true,
+     "offer": "o",
+     "period": 10,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000c": {
+     "final": true,
+     "offer": "o",
+     "period": 11,
+     "pot": false
+    },
+    "000000000000000000000000000000000000000000000000000000000000000d": {
+     "final": true,
+     "offer": "o",
+     "period": 12,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000033": {
+     "final": false,
+     "offer": "o",
+     "period": 0,
+     "pot": true
+    },
+    "000000000000000000000000000000000000000000000000000000000000003d": {
+     "final": false,
+     "offer": "o",
+     "period": 9,
+     "pot": false
+    },
+    "0000000000000000000000000000000000000000000000000000000000000047": {
+     "final": true,
+     "offer": "o",
+     "period": 1,
+     "pot": false
+    }
+   },
+   "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "tags": [
+    [
+     "payee",
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+    ],
+    [
+     "settles",
+     "0000000000000000000000000000000000000000000000000000000000000001",
+     "100"
+    ],
+    [
+     "settles",
+     "000000000000000000000000000000000000000000000000000000000000012d",
+     "5"
+    ]
+   ]
+  },
+  {
    "amount": "500",
    "case": "payout: a range with a single inside it, cut out",
    "expect": {
     "ok": true,
     "paid_msat": "500",
+    "refused": [],
     "spans": [
      [
       false,
@@ -6663,11 +7293,23 @@
   },
   {
    "amount": "600",
-   "case": "payout: a range counting the single inside it twice",
+   "case": "payout: a range counting the single inside it twice: the range settles nothing, the single settles",
    "expect": {
-    "ok": false,
-    "paid_msat": "0",
-    "spans": null
+    "ok": true,
+    "paid_msat": "100",
+    "refused": [
+     [
+      0,
+      "amount"
+     ]
+    ],
+    "spans": [
+     [
+      false,
+      2,
+      2
+     ]
+    ]
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
    "kind": "check_payout",
@@ -6811,9 +7453,15 @@
    "amount": "100",
    "case": "payout: a period already paid",
    "expect": {
-    "ok": false,
+    "ok": true,
     "paid_msat": "0",
-    "spans": null
+    "refused": [
+     [
+      0,
+      "paid"
+     ]
+    ],
+    "spans": []
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
    "kind": "check_payout",
@@ -6953,9 +7601,15 @@
    "amount": "500",
    "case": "payout: a range over a period already paid",
    "expect": {
-    "ok": false,
+    "ok": true,
     "paid_msat": "0",
-    "spans": null
+    "refused": [
+     [
+      0,
+      "paid"
+     ]
+    ],
+    "spans": []
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
    "kind": "check_payout",
@@ -7093,12 +7747,18 @@
    ]
   },
   {
-   "amount": "0",
+   "amount": "100",
    "case": "payout: a part that is not final",
    "expect": {
-    "ok": false,
+    "ok": true,
     "paid_msat": "0",
-    "spans": null
+    "refused": [
+     [
+      0,
+      "not-final"
+     ]
+    ],
+    "spans": []
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
    "kind": "check_payout",
@@ -7228,7 +7888,7 @@
     [
      "settles",
      "000000000000000000000000000000000000000000000000000000000000003d",
-     "0"
+     "100"
     ]
    ]
   },
@@ -7238,6 +7898,7 @@
    "expect": {
     "ok": true,
     "paid_msat": "445000",
+    "refused": [],
     "spans": [
      [
       true,
@@ -7384,6 +8045,7 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
+    "refused": null,
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -7524,6 +8186,7 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
+    "refused": null,
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -7671,6 +8334,7 @@
    "expect": {
     "ok": true,
     "paid_msat": "200",
+    "refused": [],
     "spans": [
      [
       false,
@@ -7819,6 +8483,7 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
+    "refused": null,
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -7960,6 +8625,7 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
+    "refused": null,
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -8096,6 +8762,7 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
+    "refused": null,
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -8236,6 +8903,7 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
+    "refused": null,
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -8378,9 +9046,15 @@
    "amount": "500",
    "case": "payout: a range over a non-final middle period",
    "expect": {
-    "ok": false,
+    "ok": true,
     "paid_msat": "0",
-    "spans": null
+    "refused": [
+     [
+      0,
+      "not-final"
+     ]
+    ],
+    "spans": []
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
    "kind": "check_payout",
@@ -8523,6 +9197,7 @@
    "expect": {
     "ok": true,
     "paid_msat": "500",
+    "refused": [],
     "spans": [
      [
       false,
@@ -8672,6 +9347,7 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
+    "refused": null,
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -8815,9 +9491,15 @@
    "amount": "100",
    "case": "payout: the other id of a period already paid",
    "expect": {
-    "ok": false,
+    "ok": true,
     "paid_msat": "0",
-    "spans": null
+    "refused": [
+     [
+      0,
+      "paid"
+     ]
+    ],
+    "spans": []
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
    "kind": "check_payout",
@@ -8959,6 +9641,7 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
+    "refused": null,
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -9099,6 +9782,7 @@
    "expect": {
     "ok": true,
     "paid_msat": "100",
+    "refused": [],
     "spans": [
      [
       false,
@@ -9245,6 +9929,7 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
+    "refused": null,
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -9390,6 +10075,7 @@
    "expect": {
     "ok": true,
     "paid_msat": "200",
+    "refused": [],
     "spans": [
      [
       false,
@@ -9535,9 +10221,15 @@
    "amount": "100",
    "case": "payout: a range ending on a period owing nothing",
    "expect": {
-    "ok": false,
+    "ok": true,
     "paid_msat": "0",
-    "spans": null
+    "refused": [
+     [
+      0,
+      "range-end"
+     ]
+    ],
+    "spans": []
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
    "kind": "check_payout",
@@ -9676,9 +10368,15 @@
    "amount": "100",
    "case": "payout: a range starting on a period owing nothing",
    "expect": {
-    "ok": false,
+    "ok": true,
     "paid_msat": "0",
-    "spans": null
+    "refused": [
+     [
+      0,
+      "range-end"
+     ]
+    ],
+    "spans": []
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
    "kind": "check_payout",
@@ -9819,6 +10517,7 @@
    "expect": {
     "ok": true,
     "paid_msat": "300",
+    "refused": [],
     "spans": [
      [
       false,
@@ -9964,9 +10663,15 @@
    "amount": "200",
    "case": "payout: a range whose sum is a period's amount short: settles none of its periods",
    "expect": {
-    "ok": false,
+    "ok": true,
     "paid_msat": "0",
-    "spans": null
+    "refused": [
+     [
+      0,
+      "amount"
+     ]
+    ],
+    "spans": []
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
    "kind": "check_payout",
@@ -10107,6 +10812,7 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
+    "refused": null,
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10248,6 +10954,7 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
+    "refused": null,
     "spans": null
    },
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10402,7 +11109,8 @@
       1731007200,
       "800"
      ]
-    ]
+    ],
+    "refused": []
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10446,11 +11154,24 @@
   },
   {
    "amount": "2000",
-   "case": "ln payout: a period paid before (a retry after a crash)",
+   "case": "ln payout: a period paid before (a retry after a crash): the other period settles",
    "expect": {
-    "ok": false,
-    "paid_msat": "0",
-    "periods": null
+    "ok": true,
+    "paid_msat": "1200",
+    "periods": [
+     [
+      "0000000000000000000000000000000000000000000000000000000000000191",
+      1731000000,
+      1731003600,
+      "1200"
+     ]
+    ],
+    "refused": [
+     [
+      1,
+      "paid"
+     ]
+    ]
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10498,12 +11219,65 @@
    ]
   },
   {
+   "amount": "800",
+   "case": "ln payout: the period paid before, repaid alone: settles nothing",
+   "expect": {
+    "ok": true,
+    "paid_msat": "0",
+    "periods": [],
+    "refused": [
+     [
+      0,
+      "paid"
+     ]
+    ]
+   },
+   "guest": "alice@ln.example",
+   "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "kind": "ln_payout",
+   "ln_owed": [
+    [
+     "0000000000000000000000000000000000000000000000000000000000000191",
+     "1731000000",
+     "1731003600",
+     "1200"
+    ],
+    [
+     "0000000000000000000000000000000000000000000000000000000000000191",
+     "1731003600",
+     "1731007200",
+     "800"
+    ]
+   ],
+   "ln_paid": [
+    [
+     "0000000000000000000000000000000000000000000000000000000000000191",
+     "1731003600"
+    ]
+   ],
+   "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "tags": [
+    [
+     "payee",
+     "ln:alice@ln.example"
+    ],
+    [
+     "period",
+     "0000000000000000000000000000000000000000000000000000000000000191",
+     "1731003600",
+     "1731007200",
+     "800"
+    ]
+   ]
+  },
+  {
    "amount": "2001",
    "case": "ln payout: periods not adding up to the amount",
    "expect": {
     "ok": false,
     "paid_msat": "0",
-    "periods": null
+    "periods": null,
+    "refused": null
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10551,7 +11325,8 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
-    "periods": null
+    "periods": null,
+    "refused": null
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10599,7 +11374,8 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
-    "periods": null
+    "periods": null,
+    "refused": null
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10643,7 +11419,8 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
-    "periods": null
+    "periods": null,
+    "refused": null
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10691,7 +11468,8 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
-    "periods": null
+    "periods": null,
+    "refused": null
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10737,7 +11515,8 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
-    "periods": null
+    "periods": null,
+    "refused": null
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10778,7 +11557,8 @@
    "expect": {
     "ok": false,
     "paid_msat": "0",
-    "periods": null
+    "periods": null,
+    "refused": null
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10822,11 +11602,24 @@
   },
   {
    "amount": "1999",
-   "case": "ln payout: a period paid 1 msat short",
+   "case": "ln payout: a period paid 1 msat short: the other period settles",
    "expect": {
-    "ok": false,
-    "paid_msat": "0",
-    "periods": null
+    "ok": true,
+    "paid_msat": "800",
+    "periods": [
+     [
+      "0000000000000000000000000000000000000000000000000000000000000191",
+      1731003600,
+      1731007200,
+      "800"
+     ]
+    ],
+    "refused": [
+     [
+      0,
+      "amount"
+     ]
+    ]
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10869,12 +11662,79 @@
    ]
   },
   {
-   "amount": "2001",
-   "case": "ln payout: a period paid 1 msat over",
+   "amount": "1200",
+   "case": "ln payout: the short period repaid by a later correct zap: a refused tag blocked nothing",
    "expect": {
-    "ok": false,
-    "paid_msat": "0",
-    "periods": null
+    "ok": true,
+    "paid_msat": "1200",
+    "periods": [
+     [
+      "0000000000000000000000000000000000000000000000000000000000000191",
+      1731000000,
+      1731003600,
+      "1200"
+     ]
+    ],
+    "refused": []
+   },
+   "guest": "alice@ln.example",
+   "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "kind": "ln_payout",
+   "ln_owed": [
+    [
+     "0000000000000000000000000000000000000000000000000000000000000191",
+     "1731000000",
+     "1731003600",
+     "1200"
+    ],
+    [
+     "0000000000000000000000000000000000000000000000000000000000000191",
+     "1731003600",
+     "1731007200",
+     "800"
+    ]
+   ],
+   "ln_paid": [
+    [
+     "0000000000000000000000000000000000000000000000000000000000000191",
+     "1731003600"
+    ]
+   ],
+   "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "tags": [
+    [
+     "payee",
+     "ln:alice@ln.example"
+    ],
+    [
+     "period",
+     "0000000000000000000000000000000000000000000000000000000000000191",
+     "1731000000",
+     "1731003600",
+     "1200"
+    ]
+   ]
+  },
+  {
+   "amount": "2001",
+   "case": "ln payout: a period paid 1 msat over: the other period settles",
+   "expect": {
+    "ok": true,
+    "paid_msat": "800",
+    "periods": [
+     [
+      "0000000000000000000000000000000000000000000000000000000000000191",
+      1731003600,
+      1731007200,
+      "800"
+     ]
+    ],
+    "refused": [
+     [
+      0,
+      "amount"
+     ]
+    ]
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10918,11 +11778,24 @@
   },
   {
    "amount": "2000",
-   "case": "ln payout: a period with a wrong end",
+   "case": "ln payout: a period with a wrong end: the other period settles",
    "expect": {
-    "ok": false,
-    "paid_msat": "0",
-    "periods": null
+    "ok": true,
+    "paid_msat": "800",
+    "periods": [
+     [
+      "0000000000000000000000000000000000000000000000000000000000000191",
+      1731003600,
+      1731007200,
+      "800"
+     ]
+    ],
+    "refused": [
+     [
+      0,
+      "unknown"
+     ]
+    ]
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -10968,9 +11841,15 @@
    "amount": "1200",
    "case": "ln payout: not one of the offer's periods",
    "expect": {
-    "ok": false,
+    "ok": true,
     "paid_msat": "0",
-    "periods": null
+    "periods": [],
+    "refused": [
+     [
+      0,
+      "unknown"
+     ]
+    ]
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -11009,9 +11888,15 @@
    "amount": "1200",
    "case": "ln payout: another offer's period",
    "expect": {
-    "ok": false,
+    "ok": true,
     "paid_msat": "0",
-    "periods": null
+    "periods": [],
+    "refused": [
+     [
+      0,
+      "unknown"
+     ]
+    ]
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -11047,12 +11932,62 @@
    ]
   },
   {
+   "amount": "2000",
+   "case": "ln payout: periods of two offers: not in form",
+   "expect": {
+    "ok": false,
+    "paid_msat": "0",
+    "periods": null,
+    "refused": null
+   },
+   "guest": "alice@ln.example",
+   "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "kind": "ln_payout",
+   "ln_owed": [
+    [
+     "0000000000000000000000000000000000000000000000000000000000000191",
+     "1731000000",
+     "1731003600",
+     "1200"
+    ],
+    [
+     "0000000000000000000000000000000000000000000000000000000000000191",
+     "1731003600",
+     "1731007200",
+     "800"
+    ]
+   ],
+   "ln_paid": [],
+   "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+   "tags": [
+    [
+     "payee",
+     "ln:alice@ln.example"
+    ],
+    [
+     "period",
+     "0000000000000000000000000000000000000000000000000000000000000191",
+     "1731000000",
+     "1731003600",
+     "1200"
+    ],
+    [
+     "period",
+     "0000000000000000000000000000000000000000000000000000000000000192",
+     "1731003600",
+     "1731007200",
+     "800"
+    ]
+   ]
+  },
+  {
    "amount": "800",
    "case": "ln payout: a period of 0 msat",
    "expect": {
     "ok": false,
     "paid_msat": "0",
-    "periods": null
+    "periods": null,
+    "refused": null
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -11107,7 +12042,8 @@
       1731007200,
       "800"
      ]
-    ]
+    ],
+    "refused": []
    },
    "guest": "alice@ln.example",
    "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",

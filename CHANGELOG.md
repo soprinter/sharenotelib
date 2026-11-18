@@ -11,6 +11,56 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R5 fixes (go-sharenote p3/integration e191a1c, snps 1056399)
+
+- Vectors: `tests/vectors` = snps `vectors/` 1056399 byte for byte (descriptors `BlockReport.later_receipt`,
+  snp03-nsp 289, snp04 201, snp05 160 with `refused`, snp07 report standings / `chain_view` / auth `header` / step-1
+  bounds / v1 receipt values / credit order, snp09 `keyed.calls` 31). Protos copied from snps and regenerated
+  (`BlockReport.later_receipt = 6`, FROZEN comments). The parity CLI is byte-identical to the Go CLI on all 23 files
+  (`extra.json` included); `auth` reads an input with neither `header` nor `event` as no value at all.
+- Strict JSON (P3R5-LAT-01): the string pattern of the value-budget pre-count is linear — every opening quote matches,
+  an unterminated string runs to the end — so ~1 MiB of 70 000 commas and escaped quotes is refused in ~50 ms (was
+  O(n²): 390 kB took 279 s). `parse` no longer pauses the collector: `gc.disable()` is process-wide and not safe under
+  threads (it stops every thread's collection and races an application's own setting); `Obj` keeps one dict, `keys`
+  is a property, so a large text still parses within the budget.
+- Hosts (P3F4-11, P3F5-10, P3F5O-1/4/5): `_hostrule` (go `internal/hostrule`): one host rule for endpoints, relay URLs
+  (`snp03.is_relay_url`: `wss://` + host rule + optional path, no query, fragment or user info — every SNP's relays),
+  stratum URLs (`snp04.is_stratum_url`: lowercase scheme, host rule, port required) and LNURLs.
+  `snp03.decode_lnurl` (LUD-01 bech32, hrp `lnurl`, ≤ 2048 chars, no 90-char cap) and `snp03.is_lightning_destination`:
+  a Pay `lightning` destination outside it makes the whole announcement not valid.
+- SNP-09 (P3F5-1, P3F5O-6): `snp09.read_auth` (`AuthReadError`, `MAX_AUTH` 16 KiB): `Sharenote-Auth` read by
+  `nostr.read_base64_event` — canonical padded base64, then `read_event` — the reader SNP-07's `read_auth_header` now
+  shares; `check_caller` uses it (an unreadable value fails check 9).
+- SNP-08 sender side (P3R5-PAR-02): `giftwrap.seal_with` / `wrap_with` refuse a rumor holding U+FFFD or a lone
+  surrogate (`RumorTextError`); a seal holding U+FFFD is dropped on both unwrap paths (test).
+- SNP-05 payouts (P3F5-4, P3F5-5, P3F5O-2/3), **breaking**: `check_payout` returns `Payout(spans, refused)` and
+  `check_ln_guest_payout` `LnPayout(periods, refused)` (`TagRefusal(index, reason)`, `TAG_UNKNOWN`, `TAG_NOT_FINAL`,
+  `TAG_RANGE_END`, `TAG_PAID`, `TAG_AMOUNT`): zap-level faults still raise; a bad tag settles nothing and blocks
+  nothing; `paid_msat` / `ln_paid_msat` sum the good tags; an `ln:` payout's period tags name one offer.
+- SNP-04 (P3R5-UX-L02): `HELP_POOL_USERNAME`, `HELP_NIP05_ROOT` — SNP-04's SHOULD texts word for word (test).
+- SNP-07 auth (P3F5-8, P3F5S7-5): `WHY_HEADER` — no authorization value, or one `read_auth_header` does not read, is
+  auth-invalid why `header`; a forged signature stays `bad-sig`.
+- SNP-07 step 1 (P3F5-6, LAT-02): `canonical_submission_wire` — one linear pass over the received bytes before any
+  message is built, with the list bounds `MAX_SUBMISSION_AUX` 255 and `MAX_SUBMISSION_BRANCH` 30 (submission and each
+  AuxCommit); `read_submission` uses it (a 64 KiB empty-AuxCommit flood stops at entry 256); `check_block` indexes the
+  submission's aux by chain once.
+- SNP-07 receipts (P3F5-9): under `snp07-receipt-v1` a chain state outside 0–6 or a reason neither empty nor a v1 code
+  has no encoding (`receipt-shape`).
+- SNP-07 reports (P3F5-2/3/8, P3F5S7-1/2/3/7), **breaking**: `BlockReport.later_receipt` read as signed (unknown key
+  not valid, unknown tag unknown-version), same announcer / group / submitter / template / submission received
+  ≥ `LATER_RECEIPT_GAP` (5 000 ms) later, verified after the receipt (its own code, e.g. `receipt-sig`);
+  `ReportClaim.still_held`, `ReportClaim.standing(view)` (`Standing`: accusation, landed, not-landed, unconfirmed,
+  unverified; `Landed`, `ChainView`) and `text(view)` (SNP-07's table); `ReportCounter.add(report, view)` keeps each
+  block's strongest standing, `count(announcer, standing)` replaces `not_landed`, `ReportClaim.counts` removed;
+  `will_count` for the publishing side; `x` tags exactly 3 elements, `p` exactly 2.
+- SNP-07 credits (P3F5-7, P3F5S7-4, MON-02): refusal order `cap-range` (2^64 and negative caps too) → `overflow` →
+  `duplicate` → `payment-horizon` → `unmappable` → `received`; an unmappable payment received short is held whole at
+  what arrived.
+- Tests: `tests/test_p3r5.py` (145 attack and property tests: the 1 MiB unterminated string on `parse`, `read_event`
+  and `decode_report_content`, the collector under threads, relay/stratum/LNURL host attacks, 13 `Sharenote-Auth`
+  spellings, why header, wire bounds and a wire = re-encoding oracle property, v1 receipt values, the credit order,
+  later-receipt mismatches, x/p arity, standings and texts, sender-side U+FFFD, help texts).
+
 ### P3 R4 fixes (go-sharenote p3/integration d8fb722, snps 7dd5cda)
 
 - Vectors: `tests/vectors` = snps `vectors/` 7dd5cda byte for byte (snp01-events `plaintext_read`, snp04 `nip05-root`,

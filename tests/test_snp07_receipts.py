@@ -98,7 +98,7 @@ def test_receipt_group_altered_is_unlisted():
 
 def test_receipt_chain_result_altered_fails_the_signature():
     for mutate in (lambda c: setattr(c, "state", pb.STATE_ACCEPTED), lambda c: setattr(c, "delivered", False),
-                   lambda c: setattr(c, "reason", "x"), lambda c: setattr(c, "height", 121)):
+                   lambda c: setattr(c, "reason", "untracked"), lambda c: setattr(c, "height", 121)):
         r = signed()
         mutate(r.body.chains[0])
         assert err(lambda: snp07.verify_receipt(r, KEYS)) == "receipt-sig"
@@ -165,10 +165,29 @@ def test_property_canonical_encoding_is_order_free(order):
 # ------------------------------------------------------------------------------------------------ block report
 
 
+def later_by(ms=5000, **fields):
+    """A ``later`` for :func:`_report`: the same body received ``ms`` later, its chains still pending and not
+    delivered (P3F5-3), ``fields`` set on the body."""
+    def f(b):
+        b.received_at += ms
+        for c in b.chains:
+            c.state, c.delivered, c.reason = pb.STATE_PENDING, False, ""
+        for k, v in fields.items():
+            setattr(b, k, v)
+        return b
+    return f
+
+
+def NOT_LANDED(chain, block):  # noqa: N802  a reader's chain view: every block out of its main chain
+    return snp07.Landed.NO
+
+
 def _report(claim="withheld", receipt=None, parent=None, aux=None, mutate=None, signer=F.MINER, claims=None,
-            delivered=True):
+            delivered=True, later=None):
     """A block report over a receipt naming a real mined block (parent + aux), the aux header with its AuxPoW; its
-    chains answered pending, ``delivered`` as given (a withheld claim counts only when not delivered, P3F4-3)."""
+    chains answered pending, ``delivered`` as given (a withheld claim counts only when not delivered, P3F4-3).
+    ``later`` (P3F5-3): a function of the receipt's body giving the later receipt's body (signed by the same key), or
+    a ready SubmitReceipt."""
     fx = F.new()
     blk = F.mine(fx)
     _, cl = snp07.cleared(fx.template, F.ALGORITHM, blk.header)
@@ -185,7 +204,15 @@ def _report(claim="withheld", receipt=None, parent=None, aux=None, mutate=None, 
     pub = secp256k1.xonly_public_key(signer).hex()
     if claims is None:
         claims = {c.chain: claim for c in r.body.chains}
-    ev = snp07.new_block_report(r, parent, aux, claims, 1_800_000_100, pub)
+    rep = pb.BlockReport(receipt=r, parent=parent, aux=list(aux))
+    if later is not None:
+        if isinstance(later, pb.SubmitReceipt):
+            rep.later_receipt.CopyFrom(later)
+        else:
+            lb = pb.ReceiptBody()
+            lb.CopyFrom(r.body)
+            rep.later_receipt.CopyFrom(signed(later(lb)))
+    ev = snp07.new_block_report_of(rep, claims, 1_800_000_100, pub)
     tags, content = [list(t) for t in ev.tags], ev.content
     if mutate:
         tags, content = mutate(tags, content)
@@ -413,7 +440,7 @@ def test_auth_tag_tricks():
     ev = mk(good)
     shouting = nostr.Event(ev.pubkey.upper(), ev.created_at, ev.kind, ev.tags, ev.content, ev.id, ev.sig)
     assert check().verify(shouting, WS, req)[1].metadata["why"] == "bad-sig"
-    assert check().verify(None, WS, req)[1].metadata["why"] == "bad-sig"
+    assert check().verify(None, WS, req)[1].metadata["why"] == "header"  # no value at all (P3F5S7-5)
 
 
 def test_clock_offset():

@@ -294,21 +294,23 @@ def test_nip05_root_before_pool_username(s, why):
 def test_paid_msat_counts_a_range_once():
     """P3F4-7: <paid> adds a range tag's msat once, never once per period it covers; a refused payout adds 0."""
     led = ledger_for(3)
-    spans = snp05.check_payout(payout([["settles", R[0], "300", R[2]]]), led)
-    assert spans == [snp05.Span("of", False, 0, 2)] and snp05.paid_msat(led, spans) == 300
-    two = snp05.check_payout(payout([["settles", R[0], "100"], ["settles", R[1], "200", R[2]]]), led)
+    spans = snp05.check_payout(payout([["settles", R[0], "300", R[2]]]), led).spans
+    assert spans == (snp05.Span("of", False, 0, 2),) and snp05.paid_msat(led, spans) == 300
+    two = snp05.check_payout(payout([["settles", R[0], "100"], ["settles", R[1], "200", R[2]]]), led).spans
     assert snp05.paid_msat(led, two) == 300
     assert snp05.paid_msat(led, []) == 0
     pot = Ledger({R[0]: snp05.ReceiptRef("of", True)}, {}, pot_owed=5)
-    assert snp05.paid_msat(pot, snp05.check_payout(payout([["settles", R[0], "5"]]), pot)) == 5
+    assert snp05.paid_msat(pot, snp05.check_payout(payout([["settles", R[0], "5"]]), pot).spans) == 5
 
 
 def test_range_all_or_none():
-    """A range one period short of what it names is refused whole (never part-settled)."""
-    with pytest.raises(snp05.SettlesError):
-        snp05.check_payout(payout([["settles", R[0], "200", R[2]]]), ledger_for(3))
-    with pytest.raises(snp05.SettlesError):  # one period of the range already paid: nothing settles
-        snp05.check_payout(payout([["settles", R[0], "300", R[2]]]), ledger_for(3, paid={1}))
+    """A range one period short of what it names is refused whole (never part-settled): the tag settles nothing, its
+    periods stay open (P3F5-4)."""
+    po = snp05.check_payout(payout([["settles", R[0], "200", R[2]]]), ledger_for(3))
+    assert po == snp05.Payout((), (snp05.TagRefusal(0, snp05.TAG_AMOUNT),))
+    # one period of the range already paid: nothing settles
+    po = snp05.check_payout(payout([["settles", R[0], "300", R[2]]]), ledger_for(3, paid={1}))
+    assert po == snp05.Payout((), (snp05.TagRefusal(0, snp05.TAG_PAID),))
 
 
 def test_ln_paid_msat_each_tag_once():
@@ -380,13 +382,14 @@ def test_auth_header_line_break_and_noncanonical_padding():
 
 
 def test_verifier_claims_no_key_for_a_lenient_header():
-    """The NSP's call auth reads the header strictly: a duplicated content key carries no claimed key (bad-sig)."""
+    """The NSP's call auth reads the header strictly: a duplicated content key carries no claimed key (why header,
+    P3F5-8)."""
     v = snp07.Verifier(snp07.AuthCheck(URL, now=lambda: NOW))
     bad = _hdr(_swap(_auth_text("x"), b'"content":"x"', b'"content":"","content":"x"'))
     a = v.call_auth([("authorization", bad)], "/sharenote.snp07.v1.Templates/ChainInfo", b"", pb.ChainInfoRequest())
     assert a.claimed is None
     key, r = a.verify()
-    assert key is None and r.code == "auth-invalid" and r.metadata["why"] == "bad-sig"
+    assert key is None and r.code == "auth-invalid" and r.metadata["why"] == "header"
 
 
 # ------------------------------------------------------------------------------------------------ canonical submission
@@ -496,36 +499,50 @@ def test_grpc_submit_non_canonical_refused_block_malformed(server, sub):  # noqa
 # ------------------------------------------------------------------------------------------------ report claims
 
 
-@pytest.mark.parametrize("claim, state, delivered, counts", [
-    ("withheld", pb.STATE_PENDING, False, True),
-    ("withheld", pb.STATE_PENDING, True, False),     # said delivered: shown, never counted
-    ("withheld", pb.STATE_ACCEPTED, False, False),   # accepted, did not land: a lost race reads the same
-    ("withheld", pb.STATE_ACCEPTED, True, False),
-    ("late", pb.STATE_ACCEPTED, True, True),
-    ("false-refusal", pb.STATE_REJECTED, False, True),
+S = snp07.Standing
+YES, NO, UNKNOWN = snp07.Landed.YES, snp07.Landed.NO, snp07.Landed.UNKNOWN
+
+
+@pytest.mark.parametrize("claim, state, delivered, held, landed, standing", [
+    ("withheld", pb.STATE_PENDING, False, True, NO, S.ACCUSATION),
+    ("withheld", pb.STATE_PENDING, False, True, UNKNOWN, S.UNVERIFIED),
+    ("withheld", pb.STATE_PENDING, False, True, YES, S.LANDED),
+    ("withheld", pb.STATE_PENDING, False, False, NO, S.UNCONFIRMED),     # no later receipt still pending
+    ("withheld", pb.STATE_PENDING, True, True, NO, S.NOT_LANDED),        # said delivered: shown, never counted
+    ("withheld", pb.STATE_ACCEPTED, False, True, NO, S.NOT_LANDED),      # accepted: a lost race reads the same
+    ("late", pb.STATE_ACCEPTED, True, True, NO, S.NOT_LANDED),           # P3F5-2: late is judged like withheld
+    ("late", pb.STATE_PENDING, False, True, NO, S.ACCUSATION),
+    ("late", pb.STATE_PENDING, False, False, UNKNOWN, S.UNCONFIRMED),
+    ("false-refusal", pb.STATE_REJECTED, False, False, YES, S.ACCUSATION),  # its evidence is the re-run
 ])
-def test_claim_counts(claim, state, delivered, counts):
-    assert snp07.ReportClaim("c", bytes(32), claim, state, delivered).counts is counts
+def test_claim_standing(claim, state, delivered, held, landed, standing):
+    """P3F5-2/3, P3F5S7-1: the first standing that applies."""
+    c = snp07.ReportClaim("c", bytes(32), claim, state, delivered, held)
+    assert c.standing(lambda ch, blk: landed) is standing
+    assert c.standing(None) is c.standing(lambda ch, blk: UNKNOWN)  # no view: every block unknown
+    assert c.text(lambda ch, blk: landed)  # one display text per standing
 
 
 def test_verified_claims_carry_the_answer():
     r = snp07.verify_block_report(_report("withheld", delivered=False), KEYS)
-    assert all(c.state == pb.STATE_PENDING and not c.delivered and c.counts for c in r.claims)
+    assert all(c.state == pb.STATE_PENDING and not c.delivered and not c.still_held for c in r.claims)
+    assert all(c.standing(lambda ch, blk: NO) is S.UNCONFIRMED for c in r.claims)  # no later receipt
     r = snp07.verify_block_report(_report("withheld"), KEYS)
     c = snp07.ReportCounter()
-    assert c.add(r) == 0 and c.against(r.announcer) == 0 and c.not_landed(r.announcer) == len(r.claims)
+    assert c.add(r, lambda ch, blk: NO) == 0 and c.against(r.announcer) == 0
+    assert c.count(r.announcer, S.NOT_LANDED) == len(r.claims)
 
 
 def _vr(announcer: bytes, claims) -> snp07.VerifiedReport:
-    return snp07.VerifiedReport(tuple(snp07.ReportClaim(ch, blk, cl, st, dl) for ch, blk, cl, st, dl in claims),
+    return snp07.VerifiedReport(tuple(snp07.ReportClaim(ch, blk, cl, st, dl, True) for ch, blk, cl, st, dl in claims),
                                 bytes(32), announcer, "a" * 64, False)
 
 
 @settings(max_examples=50, deadline=None)
 @given(st.randoms(use_true_random=False))
 def test_counter_order_independent(rnd):
-    """P3F4S7-1: 200 shuffles of the same reports give the same accusations and did-not-land tallies: a counting claim
-    upgrades a block first met as "did not land", whichever came first."""
+    """P3F4S7-1, P3F5S7-1: shuffles of the same reports give the same tallies: each block keeps its strongest
+    standing, whichever report came first."""
     a, b = b"\x0a" * 32, b"\x0b" * 32
     blocks = [bytes([i]) * 32 for i in range(4)]
     reports = [
@@ -537,16 +554,28 @@ def test_counter_order_independent(rnd):
         _vr(b, [("x", blocks[3], "withheld", pb.STATE_ACCEPTED, True)]),
         _vr(b, [("x", blocks[3], "false-refusal", pb.STATE_REJECTED, False)]),
     ]
+    view = lambda ch, blk: NO  # noqa: E731
     want = None
     for _ in range(4):
         rs = reports[:]
         rnd.shuffle(rs)
         c = snp07.ReportCounter()
-        added = sum(c.add(r) for r in rs)
-        got = (added, c.against(a), c.not_landed(a), c.against(b), c.not_landed(b))
+        added = sum(c.add(r, view) for r in rs)
+        got = (added, c.against(a), c.count(a, S.NOT_LANDED), c.against(b), c.count(b, S.NOT_LANDED))
         assert want is None or got == want
         want = got
-    assert want == (3, 2, 2, 1, 0)
+    assert want == (2, 1, 3, 1, 0)
+
+
+def test_counter_rejudges_a_changed_view():
+    """P3F5S7-1/3: a block first met unverified (view unknown) becomes an accusation when the view later says not
+    landed; a block met as an accusation is never weakened by a later landed view (strongest kept)."""
+    a = b"\x0a" * 32
+    r = _vr(a, [("x", b"\x01" * 32, "withheld", pb.STATE_PENDING, False)])
+    c = snp07.ReportCounter()
+    assert c.add(r, None) == 0 and c.count(a, S.UNVERIFIED) == 1
+    assert c.add(r, lambda ch, blk: NO) == 1 and c.against(a) == 1 and c.count(a, S.UNVERIFIED) == 0
+    assert c.add(r, lambda ch, blk: YES) == 0 and c.against(a) == 1 and c.count(a, S.LANDED) == 0
 
 
 def _claim_tags(claims):

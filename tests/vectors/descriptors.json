@@ -1677,6 +1677,13 @@
        "number": 5,
        "oneof": null,
        "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "later_receipt",
+       "number": 6,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.SubmitReceipt"
       }
      ],
      "name": "sharenote.snp07.v1.BlockReport"

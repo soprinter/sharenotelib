@@ -688,36 +688,75 @@ def payout(tags, payee=PAYEE, signer=ISSUER_PK):
     return snp05.ZapRequest(PAYEE, sum(int(t[2]) for t in tags), tags=tuple(map(tuple, ptags + tags)), signer=signer)
 
 
+def _refused(*pairs):
+    return tuple(snp05.TagRefusal(i, r) for i, r in pairs)
+
+
 def test_check_payout():
+    """The two levels (P3F5-4, P3F5O-2): a zap-level fault refuses the whole zap (SettlesError); a tag-level one
+    refuses that tag alone (Payout.refused) and the others settle."""
     owed = [snp05.Due(R[i], i, 100) for i in range(72)]
     z = payout([s.tag() for s in snp05.plan_settles(owed)[0]])
-    spans = snp05.check_payout(z, ledger_for(72))
-    assert spans == [snp05.Span("of", False, 0, 71)]
-    with pytest.raises(snp05.SettlesError):  # any period settled already
-        snp05.check_payout(z, ledger_for(72, paid={30}))
-    with pytest.raises(snp05.SettlesError):  # the range's msat off by one
-        snp05.check_payout(payout([["settles", R[0], "201", R[1]]]), ledger_for(2))
-    with pytest.raises(snp05.SettlesError):  # not a final part
-        snp05.check_payout(payout([["settles", R[0], "100"]]), ledger_for(2, finals={1}))
-    with pytest.raises(snp05.SettlesError):  # a single inside the range counted twice is cut out, so the range owes less
-        snp05.check_payout(payout([["settles", R[0], "300", R[2]], ["settles", R[1], "100"]]), ledger_for(3))
-    assert snp05.check_payout(payout([["settles", R[0], "200", R[2]], ["settles", R[1], "100"]]), ledger_for(3)) == [
-        snp05.Span("of", False, 1, 1), snp05.Span("of", False, 0, 0), snp05.Span("of", False, 2, 2)]
-    with pytest.raises(snp05.SettlesError):  # a backwards range
+    assert snp05.check_payout(z, ledger_for(72)) == snp05.Payout((snp05.Span("of", False, 0, 71),))
+    # any period of the range settled already: the range tag is paid, settles nothing
+    assert snp05.check_payout(z, ledger_for(72, paid={30})) == snp05.Payout((), _refused((0, snp05.TAG_PAID)))
+    # the range's msat off by one: amount
+    assert snp05.check_payout(payout([["settles", R[0], "201", R[1]]]), ledger_for(2)).refused == _refused(
+        (0, snp05.TAG_AMOUNT))
+    # not a final part
+    assert snp05.check_payout(payout([["settles", R[0], "100"]]), ledger_for(2, finals={1})).refused == _refused(
+        (0, snp05.TAG_NOT_FINAL))
+    # a single inside the range is cut out, so the range owes less: the range alone is refused (amount)
+    po = snp05.check_payout(payout([["settles", R[0], "300", R[2]], ["settles", R[1], "100"]]), ledger_for(3))
+    assert po == snp05.Payout((snp05.Span("of", False, 1, 1),), _refused((0, snp05.TAG_AMOUNT)))
+    assert snp05.check_payout(payout([["settles", R[0], "200", R[2]], ["settles", R[1], "100"]]), ledger_for(3)).spans == (
+        snp05.Span("of", False, 1, 1), snp05.Span("of", False, 0, 0), snp05.Span("of", False, 2, 2))
+    with pytest.raises(snp05.SettlesError):  # a backwards range: zap level
         snp05.check_payout(payout([["settles", R[2], "300", R[0]]]), ledger_for(3))
     two = ledger_for(2)
     two.refs[R[1]] = snp05.ReceiptRef("other", False, 1, True)
-    with pytest.raises(snp05.SettlesError):  # receipts of two offers
+    with pytest.raises(snp05.SettlesError):  # receipts of two offers: zap level
         snp05.check_payout(payout([["settles", R[0], "100"], ["settles", R[1], "100"]]), two)
-    with pytest.raises(snp05.SettlesError):  # unknown receipt
-        snp05.check_payout(payout([["settles", R[70], "100"]]), ledger_for(2))
+    # an unknown receipt: that tag alone
+    assert snp05.check_payout(payout([["settles", R[70], "100"]]), ledger_for(2)).refused == _refused(
+        (0, snp05.TAG_UNKNOWN))
     huge = Ledger({R[0]: snp05.ReceiptRef("of", False, 0, True), R[1]: snp05.ReceiptRef("of", False, 2**40, True)},
                   {0: 1, 2**40: 1})
-    assert snp05.check_payout(payout([["settles", R[0], "2", R[1]]]), huge) == [snp05.Span("of", False, 0, 2**40)]  # no walk
-    with pytest.raises(snp05.SettlesError):  # P3F2M-6: a range end owing the payee nothing
-        snp05.check_payout(payout([["settles", R[0], "0", R[1]]]), Ledger(huge.refs, {}))
+    assert snp05.check_payout(payout([["settles", R[0], "2", R[1]]]), huge).spans == (snp05.Span("of", False, 0, 2**40),)  # no walk
+    # P3F2M-6: a range end owing the payee nothing
+    assert snp05.check_payout(payout([["settles", R[0], "0", R[1]]]), Ledger(huge.refs, {})).refused == _refused(
+        (0, snp05.TAG_RANGE_END))
     pot = Ledger({R[0]: snp05.ReceiptRef("of", True)}, {}, pot_owed=5)
-    assert snp05.check_payout(payout([["settles", R[0], "5"]]), pot) == [snp05.Span("of", True, 0, 0)]
+    assert snp05.check_payout(payout([["settles", R[0], "5"]]), pot).spans == (snp05.Span("of", True, 0, 0),)
+
+
+def test_payout_tag_level_attacks():
+    """P3F5-4 attacks (MON-01, COR-02, AUD-02): one good and one short tag — the good one settles, the short one is
+    refused and its period stays open for a later zap; a crash retry naming a settled period says paid (before
+    amount, so a retry with a changed amount still says paid); an unknown receipt beside a good tag blocks nothing;
+    the reasons come in order unknown, not-final, range-end, paid, amount; <paid> sums the good tags only."""
+    led = ledger_for(3)
+    po = snp05.check_payout(payout([["settles", R[0], "100"], ["settles", R[1], "99"]]), led)
+    assert po == snp05.Payout((snp05.Span("of", False, 0, 0),), _refused((1, snp05.TAG_AMOUNT)))
+    assert snp05.paid_msat(led, po.spans) == 100  # the short tag adds nothing
+    led.paid_p = {0}  # the good tag recorded; the short period 1 is still open
+    assert snp05.check_payout(payout([["settles", R[1], "100"]]), led).spans == (snp05.Span("of", False, 1, 1),)
+    # the crash retry: period 0 again (even at another amount) is paid, never amount; period 2 is new and settles
+    retry = snp05.check_payout(payout([["settles", R[0], "150"], ["settles", R[2], "100"]]), led)
+    assert retry == snp05.Payout((snp05.Span("of", False, 2, 2),), _refused((0, snp05.TAG_PAID)))
+    # an unknown receipt beside a good tag
+    po = snp05.check_payout(payout([["settles", "%064x" % 77, "5"], ["settles", R[2], "100"]]), led)
+    assert po == snp05.Payout((snp05.Span("of", False, 2, 2),), _refused((0, snp05.TAG_UNKNOWN)))
+    # order: a non-final part that is also paid and short says not-final
+    nf = ledger_for(2, paid={0}, finals={1})
+    assert snp05.check_payout(payout([["settles", R[0], "1"]]), nf).refused == _refused((0, snp05.TAG_NOT_FINAL))
+    # a range over a not-final period beside a good single: the single still settles
+    led5 = Ledger(ledger_for(5).refs, {i: 100 for i in range(5)}, not_final={2})
+    po = snp05.check_payout(payout([["settles", R[0], "100"], ["settles", R[1], "300", R[4]]]), led5)
+    assert po == snp05.Payout((snp05.Span("of", False, 0, 0),), _refused((1, snp05.TAG_NOT_FINAL)))
+    # zap level still refuses the whole zap: a period named by two singles, a pot named twice
+    with pytest.raises(snp05.SettlesError):
+        snp05.check_payout(payout([["settles", R[1], "100"], ["settles", R[1], "100"]]), ledger_for(3))
 
 
 @settings(max_examples=150, deadline=None)
@@ -740,7 +779,9 @@ def test_property_plan_settles_round_trips(msats, gap):
         assert by_receipt[t.first].msat > 0 and (not t.is_range or by_receipt[t.last].msat > 0)
     assert all(d.msat > 0 for d in rest)
     led = Ledger({R[i]: snp05.ReceiptRef("of", False, p, True) for i, p in enumerate(periods)}, dict(zip(periods, msats)))
-    spans = snp05.check_payout(payout(tags), led)
+    po = snp05.check_payout(payout(tags), led)
+    assert po.refused == ()
+    spans = po.spans
     covered = sorted(p for s in spans for p in periods if s.from_ <= p <= s.to)
     assert len(covered) == len(set(covered))
     owed_some = [d.period for d in owed if d.msat > 0]
@@ -778,7 +819,7 @@ def test_check_payout_payee_tag(ptags):
     z = snp05.ZapRequest(PAYEE, 100, tags=tuple(map(tuple, ptags + tags)), signer=ISSUER_PK)
     with pytest.raises(snp05.PayeeError):
         snp05.check_payout(z, ledger_for(2))
-    assert snp05.check_payout(payout(tags), ledger_for(2)) == [snp05.Span("of", False, 0, 0)]
+    assert snp05.check_payout(payout(tags), ledger_for(2)).spans == (snp05.Span("of", False, 0, 0),)
 
 
 def test_parse_payee():
@@ -794,11 +835,11 @@ def test_check_payout_range_over_a_period_not_final():
     once every part is final."""
     tags = [["settles", R[0], "500", R[4]]]
     for nf in ({1}, {2}, {3}, {1, 3}):
-        with pytest.raises(snp05.SettlesError):
-            snp05.check_payout(payout(tags), Ledger(ledger_for(5).refs, {i: 100 for i in range(5)}, not_final=nf))
+        led = Ledger(ledger_for(5).refs, {i: 100 for i in range(5)}, not_final=nf)
+        assert snp05.check_payout(payout(tags), led) == snp05.Payout((), _refused((0, snp05.TAG_NOT_FINAL)))
     # a period outside the range not final changes nothing
     led = Ledger(ledger_for(6).refs, {i: 100 for i in range(6)}, not_final={5})
-    assert snp05.check_payout(payout(tags), led) == [snp05.Span("of", False, 0, 4)]
+    assert snp05.check_payout(payout(tags), led).spans == (snp05.Span("of", False, 0, 4),)
 
 
 def test_check_payout_receipt_ids_resolve_to_periods():
@@ -808,11 +849,10 @@ def test_check_payout_receipt_ids_resolve_to_periods():
     led = ledger_for(2)
     alias = "%064x" % 999
     led.refs[alias] = snp05.ReceiptRef("of", False, 0, True)  # another id of period 0's final part
-    with pytest.raises(snp05.SettlesError):
+    with pytest.raises(snp05.SettlesError):  # one period named by two singles: zap level
         snp05.check_payout(payout([["settles", R[0], "100"], ["settles", alias, "100"]]), led)
     led.paid_p = {0}
-    with pytest.raises(snp05.SettlesError):
-        snp05.check_payout(payout([["settles", alias, "100"]]), led)
+    assert snp05.check_payout(payout([["settles", alias, "100"]]), led).refused == _refused((0, snp05.TAG_PAID))
 
 
 def test_plan_settles_contiguous_runs():
@@ -840,7 +880,7 @@ def test_plan_settles_contiguous_runs():
     led = Ledger({R[i]: snp05.ReceiptRef("of", False, p, True) for i, p in enumerate(periods)},
                  {p: 100 for p in periods}, not_final=set(range(5, 10)))
     plan, _ = snp05.plan_settles(owed)
-    snp05.check_payout(payout([t.tag() for t in plan]), led)
+    assert snp05.check_payout(payout([t.tag() for t in plan]), led).refused == ()
 
 
 @pytest.mark.parametrize(
@@ -894,9 +934,19 @@ def test_ln_guest_payout():
     assert z.amount_msat == 2000 and ("payee", "ln:alice@ln.example") in z.tags
     z = dataclasses.replace(z, signer=ISSUER_PK)  # as parse_zap_request reads it back from the issuer's signature
     owed = {(OFF, 1731000000): (1731003600, 1200), (OFF, 1731003600): (1731007200, 800)}
-    assert snp05.check_ln_guest_payout(z, "alice@ln.example", LnLedger(owed)) == ps
-    with pytest.raises(snp05.SettlesError):  # a period paid before: a retry after a crash
-        snp05.check_ln_guest_payout(z, "alice@ln.example", LnLedger(owed, paid={(OFF, 1731003600)}))
+    assert snp05.check_ln_guest_payout(z, "alice@ln.example", LnLedger(owed)) == snp05.LnPayout(tuple(ps))
+    # a period paid before (a retry after a crash): that tag is paid, the other period settles (P3F5-4)
+    lp = snp05.check_ln_guest_payout(z, "alice@ln.example", LnLedger(owed, paid={(OFF, 1731003600)}))
+    assert lp == snp05.LnPayout((ps[0],), (snp05.TagRefusal(1, snp05.TAG_PAID),))
+    assert snp05.ln_paid_msat(lp.periods) == 1200
+    # paid before and at another amount: paid, never amount
+    short = dataclasses.replace(ps[1], msat=1)
+    z2 = dataclasses.replace(_ln_zap([short]), signer=ISSUER_PK)
+    assert snp05.check_ln_guest_payout(z2, "alice@ln.example", LnLedger(owed, paid={(OFF, 1731003600)})).refused == (
+        snp05.TagRefusal(0, snp05.TAG_PAID),)
+    # a short period repaid later at its full amount
+    assert snp05.check_ln_guest_payout(z2, "alice@ln.example", LnLedger(owed)).refused == (
+        snp05.TagRefusal(0, snp05.TAG_AMOUNT),)
     with pytest.raises(snp05.PayeeError):  # another guest
         snp05.check_ln_guest_payout(z, "mallory@ln.example", LnLedger(owed))
 
@@ -920,6 +970,7 @@ def test_ln_guest_payout():
         ([["period", OFF, str(i * 10), str(i * 10 + 1), "1"] for i in range(25)], 25),  # 25 periods
         ([["period", OFF, "0", "3600", "100"]], None),
         ([["period", OFF, "0", "3600", "100"]], 100.0),
+        ([["period", OFF, "0", "3600", "100"], ["period", "%064x" % 0x192, "0", "3600", "100"]], 200),  # two offers
     ],
 )
 def test_parse_ln_periods_refusals(tags, amount):

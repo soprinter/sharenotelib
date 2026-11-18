@@ -331,6 +331,17 @@ TARGET = ["target", "%064x" % 7]
         (BASE + [["stratum", "stratum+tcp://pool.example.com:3333", RIG.upper()]], Rule.WELL_FORMED),
         (BASE + [["stratum", "stratum+tcp://pool.example.com:3333", "f" * 64]], Rule.WELL_FORMED),
         (BASE + [["stratum", "stratum+tcp://pool.example.com:3333"]], Rule.WELL_FORMED),
+        # P3F4-11: the host rule — the scheme lowercase, no IPv4 shorthand, no upper-case host, a canonical IPv6, no
+        # leading-zero port, no user info
+        (BASE + [["stratum", "STRATUM+TCP://192.0.2.1:3333", RIG]], Rule.WELL_FORMED),
+        (BASE + [["stratum", "stratum+tcp://127.1:3333", RIG]], Rule.WELL_FORMED),
+        (BASE + [["stratum", "stratum+tcp://0x7f.1:3333", RIG]], Rule.WELL_FORMED),
+        (BASE + [["stratum", "stratum+tcp://Pool.Example.com:3333", RIG]], Rule.WELL_FORMED),
+        (BASE + [["stratum", "stratum+tcp://[2001:DB8::1]:3333", RIG]], Rule.WELL_FORMED),
+        (BASE + [["stratum", "stratum+tcp://[2001:db8:0:0:0:0:0:1]:3333", RIG]], Rule.WELL_FORMED),
+        (BASE + [["stratum", "stratum+tcp://pool.example.com:03333", RIG]], Rule.WELL_FORMED),
+        (BASE + [["stratum", "stratum+tcp://u@pool.example.com:3333", RIG]], Rule.WELL_FORMED),
+        (BASE + [["stratum", "stratum+tcp://pool.example.com.:3333", RIG]], Rule.WELL_FORMED),
         (BASE + [ST] * 9, Rule.MAX_STRATUM),
         # attacks: a second tag of one method is named where it stands, before a later malformed tag
         (BASE + [POT_T, RW, LN, LN, ["via", "x"]], Rule.ONE_PER_METHOD),
@@ -361,7 +372,6 @@ def test_p3_offer_rules(tags, rule):
         (BASE + [ST] * 8, False, False),
         (BASE + [POT_T, RW, LN, ST], True, False),
         (BASE + [["stratum", "stratum+ssl://[2001:db8::1]:443", RIG]], False, False),
-        (BASE + [["stratum", "STRATUM+TCP://192.0.2.1:3333", RIG]], False, False),
     ],
 )
 def test_p3_offer_valid_edges(tags, pays, per_note):

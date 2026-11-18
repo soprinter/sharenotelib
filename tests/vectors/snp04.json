@@ -1057,6 +1057,406 @@
    "kind": "offer"
   },
   {
+   "case": "offer: a stratum at a dotted quad",
+   "event": {
+    "id": "001ac54266d79e6c4c96e9eeecc063f9770b8f3ab34b1f6be2415489f24f0682",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "pricing",
+      "per_note",
+      "1000",
+      "10000",
+      "86400"
+     ],
+     [
+      "method",
+      "lightning"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://192.0.2.1:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "0b7a7af0c3729db977572b5f83b29e2a37d6f7840d78376e394aff1ffe24ba6a48d9a373cadaca38f41807d0d6d1383a8d04621357a8cb4ec43c6281f744ac80"
+   },
+   "expect": {
+    "pays": true,
+    "per_note": true,
+    "rule": null,
+    "valid": true
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: a stratum at a canonical IPv6",
+   "event": {
+    "id": "05c63f7985a87e7869010dc8ea5be883ab3ba784202b5a0a3dc8acab844deb2e",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "pricing",
+      "per_note",
+      "1000",
+      "10000",
+      "86400"
+     ],
+     [
+      "method",
+      "lightning"
+     ],
+     [
+      "stratum",
+      "stratum+ssl://[2001:db8::1]:443",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "696b20d6ea9988c73d21100ad819a29dc38b00e7af5f457d03d3c15a8620cbb5e926706bc36e4fc4677e3a1eac0adc454223b0cab1930cc03698fd1559280ca7"
+   },
+   "expect": {
+    "pays": true,
+    "per_note": true,
+    "rule": null,
+    "valid": true
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: a stratum at an IPv4 shorthand (0x7f.1)",
+   "event": {
+    "id": "2c17c097a1043ccfb2bf8c990e0083dfb413a0bb8a420d82d5317a128acb9692",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://0x7f.1:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "f47f88144d6944eb346c067803ba47179a522ef44b8433d29715feb98ed8014d660e4e6aca7df9f0c51a3c054f68d4fb8f69929a9003a336d42b5268410b3c98"
+   },
+   "expect": {
+    "pays": false,
+    "per_note": false,
+    "rule": "every listed tag well-formed",
+    "valid": false
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: a stratum at 2130706433",
+   "event": {
+    "id": "65e1de7178ffbef3ea10cbaee8a8036b058749a238114fe45976f9dde3dd5ca5",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://2130706433:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "d2925f7e069dfde8d18aeedc012699100fd7504836c508e1d119f285b8c65788c3ec73f8ada619c2836ad5d38f61ed7e6757c5d1b37f0b4d29fd793da6704bf8"
+   },
+   "expect": {
+    "pays": false,
+    "per_note": false,
+    "rule": "every listed tag well-formed",
+    "valid": false
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: a stratum at example.123",
+   "event": {
+    "id": "b2d21bb932cea81af4764462790a521b46a45f22756e4ca6791e46a65ddb45c1",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://example.123:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "73b58dc459ca77bb06f337a73742b3cde9424a679159c163c20294fcb5c075f0b89beff26cd21884bc58882a1df5ad054f45d329518115275b7c5a85c234d398"
+   },
+   "expect": {
+    "pays": false,
+    "per_note": false,
+    "rule": "every listed tag well-formed",
+    "valid": false
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: a stratum host in upper case",
+   "event": {
+    "id": "c64bf2a75bc46d4a4a1d2f52e17b93c424182d92e751586ae768fc63f576885d",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://Pool.example.com:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "2fa41750dd5a4d19acbb1c9afb434d9f79543140e37e6d70112aa1bd9dca511bb190999f3bf1b55a96829c95179bc6a6eb138be8a331e33d0bbe795be413be0f"
+   },
+   "expect": {
+    "pays": false,
+    "per_note": false,
+    "rule": "every listed tag well-formed",
+    "valid": false
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: a stratum at a non-canonical IPv6",
+   "event": {
+    "id": "f9d53e72030a157f0c2bfcba9722d0054e52b25a6bbaa5f388f9d97a84b35a6e",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://[0:0::1]:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "04a0fe155f90e8a909c120c5da57ee658e8ea3c13739f24af71421c334f55ca88c2a80fbb1253d62427bf87481c015074a1cd1200edd3d9661915d52f774715b"
+   },
+   "expect": {
+    "pays": false,
+    "per_note": false,
+    "rule": "every listed tag well-formed",
+    "valid": false
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: a stratum port with a leading zero",
+   "event": {
+    "id": "5dcf2cf21a3cb664f582b9d7a62552755f219ddd8f0b089e3a75a2b7e37bcf70",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://pool.example.com:03333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "13e9ed6dbd463e5b61ad36542c3c810818d3c3d77c67b1f7e3649daff5b01cf4bd0180e6e3708572843f3919dfb5ecb71a2270c690aa81ea30bb0f20d06456fe"
+   },
+   "expect": {
+    "pays": false,
+    "per_note": false,
+    "rule": "every listed tag well-formed",
+    "valid": false
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: a stratum with user info",
+   "event": {
+    "id": "cfad7642c05ac38b12850128754a2ec639ec3eadb0a47e3bc55b28008fc6c587",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://u@pool.example.com:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "69343a33b6e058470e9beeabf219a4531da97c77a11e8f77c288979ab84a16192bcde4c1490d83bddff56a40a9fa62cd7d230dfd78278aa1cd8edf686f3529da"
+   },
+   "expect": {
+    "pays": false,
+    "per_note": false,
+    "rule": "every listed tag well-formed",
+    "valid": false
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: a relay at an IPv4 shorthand",
+   "event": {
+    "id": "afd850911959174b2ef1ea50ee9de009df7525fdb5003f58b8d0285db1831f0a",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "pricing",
+      "pot"
+     ],
+     [
+      "reward",
+      "1000",
+      "sat"
+     ],
+     [
+      "method",
+      "lightning"
+     ],
+     [
+      "relay",
+      "wss://0x7f.1"
+     ]
+    ],
+    "content": "",
+    "sig": "31290282dd36e44889fe4cc3ef69bcc105a14829a8464d87495798c4f004298b0dd4fc09a8b06093400b00e17fd5136972b615d763efa266e5412310b543c924"
+   },
+   "expect": {
+    "pays": false,
+    "per_note": false,
+    "rule": "every listed tag well-formed",
+    "valid": false
+   },
+   "kind": "offer"
+  },
+  {
    "case": "offer: a stratum rig key off the curve",
    "event": {
     "id": "95862eb791d7f5e0e4de1b5a00641bd30b420311a20d82a8e8b32ca4497b8e89",
@@ -2372,6 +2772,45 @@
    "kind": "username"
   },
   {
+   "case": "username: Bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq.rig1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-root",
+    "worker": null
+   },
+   "input": "Bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq.rig1",
+   "kind": "username"
+  },
+  {
+   "case": "username: example.com.",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "example.com.",
+   "kind": "username"
+  },
+  {
+   "case": "username: example.0x",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "example.0x",
+   "kind": "username"
+  },
+  {
    "case": "username: _@example.com/asic1",
    "expect": {
     "error": null,
@@ -2476,6 +2915,19 @@
    "kind": "username"
   },
   {
+   "case": "username: alice@example.0x",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "nip05-domain",
+    "worker": null
+   },
+   "input": "alice@example.0x",
+   "kind": "username"
+  },
+  {
    "case": "username: ln:a@0x7f.0.0.1",
    "expect": {
     "error": "bad-username",
@@ -2512,6 +2964,19 @@
     "worker": null
    },
    "input": "ln:a@example.99",
+   "kind": "username"
+  },
+  {
+   "case": "username: ln:a@example.0x",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "ln-address",
+    "worker": null
+   },
+   "input": "ln:a@example.0x",
    "kind": "username"
   },
   {

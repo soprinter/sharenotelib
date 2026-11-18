@@ -89,8 +89,9 @@ def test_false_refusal_disproved_by_the_bound_bytes():
     ("template aux dropped", dict(tpl_edit=lambda t: t.ClearField("aux"))),
     # A report parent header other than the submission's.
     ("parent header", dict(edit_report=lambda r: setattr(r.parent, "header", bytes(80)))),
-    # A refusal that is not one of the submission (template-unknown is not disprovable).
-    ("not a refusal reason", dict(reason="template-unknown")),
+    # A v1 reason that is not a refusal of the submission (untracked is not disprovable); a refusal code that is no
+    # reason (template-unknown) has no v1 receipt at all (P3F5-9: test_v1_receipt_values).
+    ("not a refusal reason", dict(reason="untracked")),
 ])
 def test_false_refusal_not_backed(label, kw):
     assert _why(_false_refusal(**kw)) in ("report-claim", "report"), label
@@ -187,7 +188,6 @@ def _withheld(edit):
     ("matured", lambda c: setattr(c, "state", pb.STATE_MATURED), "report-claim"),
     ("accepted, untracked", lambda c: (setattr(c, "state", pb.STATE_ACCEPTED), setattr(c, "reason", "untracked")),
      "report-claim"),
-    ("pending with a future reason", lambda c: setattr(c, "reason", "some-future-code"), "report-claim"),
     ("tip at the height", lambda c: setattr(c, "tip_height", c.height), "report-claim"),
     ("tip two behind", lambda c: setattr(c, "tip_height", c.height - 2), "report-claim"),
 ])
@@ -210,7 +210,9 @@ def test_unknown_claims_listed_never_counted():
     assert [(c.chain, c.claim) for c in r.claims] == [(F.PARENT, "withheld")]
     assert [(c.chain, c.claim) for c in r.unknown] == [(F.AUX, "censored")]
     counter = snp07.ReportCounter()
-    assert counter.add(r) == 1 and counter.against(r.announcer) == 1
+    # the withheld claim stays unconfirmed (no later receipt), the unknown one is never judged
+    assert counter.add(r, lambda ch, blk: snp07.Landed.NO) == 0 and counter.against(r.announcer) == 0
+    assert counter.count(r.announcer, snp07.Standing.UNCONFIRMED) == 1
 
 
 @pytest.mark.parametrize("claims, why", [

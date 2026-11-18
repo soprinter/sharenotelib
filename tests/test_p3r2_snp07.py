@@ -17,7 +17,7 @@ from hypothesis import strategies as st
 import snp07fx as F
 from sharenotelib import nostr, snp07
 from sharenotelib.snp07 import pb
-from test_snp07_receipts import CLIENT, KEYS, SD, SUBMITTED, TD, _report, body, signed
+from test_snp07_receipts import CLIENT, KEYS, SD, SUBMITTED, TD, NOT_LANDED, _report, body, later_by, signed
 
 R = dataclasses.replace
 NOW = 1_800_000_000
@@ -298,12 +298,13 @@ def test_report_duplicate_key_and_unknown_tag():
 
 def test_report_counter_by_block_not_receipt():
     """Attack (AUD-03, ATT-06): one block resubmitted earns many receipts; it counts once against the NSP. The receipt
-    answers pending and not delivered, so withheld counts (P3F4-3)."""
-    a = snp07.verify_block_report(_report("withheld", delivered=False), KEYS)
+    and a later one 5 s on answer pending and not delivered, and the view says not landed, so withheld counts
+    (P3F4-3, P3F5-3)."""
+    a = snp07.verify_block_report(_report("withheld", delivered=False, later=later_by()), KEYS)
     c = snp07.ReportCounter()
-    assert c.add(a) == 2
+    assert c.add(a, NOT_LANDED) == 2
     b = dataclasses.replace(a, receipt_digest=b"\x09" * 32)  # another receipt (another digest) for the same blocks
-    assert c.add(b) == 0 and c.against(a.announcer) == 2
+    assert c.add(b, NOT_LANDED) == 0 and c.against(a.announcer) == 2
 
 
 def test_false_refusal_claim_needs_a_refused_chain():

@@ -2461,6 +2461,186 @@
    "kind": "nsp"
   },
   {
+   "case": "hourly paid by a zap to billing@0x7f.1: unusable",
+   "event": {
+    "id": "f6491f76f7e7270f2463d73a166b90cf0cddc704cb98ccc15ec6777bbfeeec51",
+    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
+    "created_at": 1731000000,
+    "kind": 31725,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "c",
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "m",
+      "fee-only"
+     ],
+     [
+      "m",
+      "hourly"
+     ]
+    ],
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@0x7f.1\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "sig": "6012dc03b58f0980a4676b2bac2cbc7a46840d20aa9dbd6c09dc18e95bb0d1bb0fd952f7234f75fb22bb116baba111ffa036a0da104d681e38ef3fa790354d2d"
+   },
+   "expect": {
+    "unknowns": [],
+    "usable": [
+     "other"
+    ],
+    "valid": true
+   },
+   "kind": "nsp"
+  },
+  {
+   "case": "hourly paid by a zap to billing@192.0.2.1: unusable",
+   "event": {
+    "id": "e1b5334a1b87180af33d1fa6993b5eac7cb32faf6ad02dfaed57f43eb779b979",
+    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
+    "created_at": 1731000000,
+    "kind": 31725,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "c",
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "m",
+      "fee-only"
+     ],
+     [
+      "m",
+      "hourly"
+     ]
+    ],
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@192.0.2.1\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "sig": "19776e51150a39bb8c2d8a9ac7a7418bb43a12c2b21338be756d4face07789d20902d21b258d99acd2c1f927246ebb8055c5778e78bb211364ea7471378e26ba"
+   },
+   "expect": {
+    "unknowns": [],
+    "usable": [
+     "other"
+    ],
+    "valid": true
+   },
+   "kind": "nsp"
+  },
+  {
+   "case": "hourly paid by a zap to billing@example.123: unusable",
+   "event": {
+    "id": "986e966235510cc95c18a1056f284a15ccd7ed92cf637f6acc560ccae5c431ca",
+    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
+    "created_at": 1731000000,
+    "kind": 31725,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "c",
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "m",
+      "fee-only"
+     ],
+     [
+      "m",
+      "hourly"
+     ]
+    ],
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@example.123\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "sig": "8d01a8eca57049f7b4e08d3133502ee21a2c220438d89e050100210798d7f78f1d76e295712484c257a489ad79a1d5362751445bcf3e676e00731b9e8ca61d0d"
+   },
+   "expect": {
+    "unknowns": [],
+    "usable": [
+     "other"
+    ],
+    "valid": true
+   },
+   "kind": "nsp"
+  },
+  {
+   "case": "hourly paid by a zap with a relay at wss://0x7f.1: unusable",
+   "event": {
+    "id": "df87132dbc5d1700ae31dde1a2bef53b0ed199bc11bfe399fe280d268445ddb5",
+    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
+    "created_at": 1731000000,
+    "kind": 31725,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "c",
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "m",
+      "fee-only"
+     ],
+     [
+      "m",
+      "hourly"
+     ]
+    ],
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://0x7f.1\"]}}]}",
+    "sig": "35c3db396218d92af9fc63017a215a7d7dcfa2e48ee4fad2257509af9a9d7989b7df16361542910ab5cf3a68a42fa41de7da7f490e87a4ad5a3dc142ba57ad80"
+   },
+   "expect": {
+    "unknowns": [],
+    "usable": [
+     "other"
+    ],
+    "valid": true
+   },
+   "kind": "nsp"
+  },
+  {
    "case": "hourly priced in chain msat (zap pays Lightning msat): unusable",
    "event": {
     "id": "46c5806d60fb3f4f0d666c6f4c099e5f688a58a81fb3ebf0734b1b3329b5e27f",
@@ -12252,6 +12432,879 @@
    "kind": "provider_payment"
   },
   {
+   "case": "provider: a zap to orders@0x7f.1",
+   "event": {
+    "id": "ec1f0870c120a751755b57eb3eb737d51d7ed3ff69bd0ea900f4ed0cbc78e417",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "orders@0x7f.1"
+     ]
+    ],
+    "content": "",
+    "sig": "e63b61394d53e932e9847b6b22416a8a31faeb9eab84b02f4aba4aa5d7dac4efb50b0cf1f6edad4f8cbd38ae18886fb32877502a7fcc0a9b11edc83e6ae0c612"
+   },
+   "expect": {
+    "valid": false,
+    "zap": null
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "provider: a zap to orders@192.0.2.1",
+   "event": {
+    "id": "257bae903ffbe25b1bcfa00b038272efa923c6b5640141f095c777cde5b13c59",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "orders@192.0.2.1"
+     ]
+    ],
+    "content": "",
+    "sig": "cfb76c9bdb732f78edb58760335f1016590877c08d2424ba2837a1766406ec5f36cc9b100890e1241af53f20b209ecfe3363db8114c2261c9989b236e722aa7f"
+   },
+   "expect": {
+    "valid": false,
+    "zap": null
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "provider: a zap to orders@example.123",
+   "event": {
+    "id": "06c325a1a19138b3731535927a2ff2850288fedf3f7e5b253d3c936479a2733b",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "orders@example.123"
+     ]
+    ],
+    "content": "",
+    "sig": "40f4456382e14c9a8f1b86582793d48a563db14a841556cc097bd0cdc3c80b2c9e119f747c890f231c24e17b8c6b931ee867ec24975c3b88d3c9137d90b278a3"
+   },
+   "expect": {
+    "valid": false,
+    "zap": null
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "provider: a zap with a relay at a dotted quad",
+   "event": {
+    "id": "0a17492f003af929e8da38462e47ea960ef9e25895b57a339b1ac78ea613ddcf",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "a@b.example",
+      "wss://192.0.2.1"
+     ]
+    ],
+    "content": "",
+    "sig": "1844a2a7666288fa724c55ced395f33f5e316e5f6850a499e936463186601eb2e3ac521ddccde00937dbb35f86551a896f935cca1f4b099dcbd83050a0837fb4"
+   },
+   "expect": {
+    "valid": true,
+    "zap": "a@b.example"
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "provider: a zap with a relay at a canonical IPv6 and a path",
+   "event": {
+    "id": "f0e69d3d2f95601096cd32cffdf01a3467475608a725ae43c3d3d1abd387757c",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "a@b.example",
+      "wss://[2001:db8::1]:443/nostr"
+     ]
+    ],
+    "content": "",
+    "sig": "9cbaf71e10b6adee93b1490b9c11bcbdb96804a65d1b319b8734e87f383358e38a7d39dd6f5b9bd75d20988579e72dde8cabeae34400c34be6ac74a9cc70bf07"
+   },
+   "expect": {
+    "valid": true,
+    "zap": "a@b.example"
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "provider: a zap with a relay with a trailing slash",
+   "event": {
+    "id": "8e512ea4b0f1a3437a2d09eac188532035a3a4600841e17c5b9a1d86c4939e0e",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "a@b.example",
+      "wss://r.example/"
+     ]
+    ],
+    "content": "",
+    "sig": "979b1c95d9a4a007fa58c09a5b0f02b9e08cf35229f94fde244e973c203c67ede567fa8c366df10d7e4b2370c1b5acbdc2786d8c725fad39aa359157c7dfd386"
+   },
+   "expect": {
+    "valid": true,
+    "zap": "a@b.example"
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "provider: a zap with a relay at an IPv4 shorthand (0x7f.1)",
+   "event": {
+    "id": "a8e605f93b86bcf999c8316003574a4a7c907cdd4003758032c36bbb8a4ea178",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "a@b.example",
+      "wss://0x7f.1"
+     ]
+    ],
+    "content": "",
+    "sig": "d8497b0a6dfac61b281614d6946802caada2231b7f43fbeab286401b85d57801b7b031184ff644891229136128c444648d542192578709e61823941745cc89de"
+   },
+   "expect": {
+    "valid": false,
+    "zap": null
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "provider: a zap with a relay at 2130706433",
+   "event": {
+    "id": "dbdc4f637055d42cbb5752a5b8baca6a221c70a09fb50c8ec11f37371ffbb1f9",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "a@b.example",
+      "wss://2130706433"
+     ]
+    ],
+    "content": "",
+    "sig": "90be82cea956bd93a7f4a2ee8cddd2ae5b9b999783945ec5b95c81e88ea15770c7dc05e672c1db5b0fe869939b747d0571b8c55793ee751ca0162130df737eec"
+   },
+   "expect": {
+    "valid": false,
+    "zap": null
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "provider: a zap with a relay in upper case",
+   "event": {
+    "id": "a2b0e35df7823228bf9c34c9fa1cc4890cb8dee0836bd16728544db60dad0936",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "a@b.example",
+      "wss://R.example"
+     ]
+    ],
+    "content": "",
+    "sig": "1ac80d8e3bf3e6d9ffed0d28aab94c4c3ff117aa5fb769d3874b7c278830224c686e3d68c8ea1f322f8b8a8490981c84605b3ea5842ba46aad2ea7ada0963b28"
+   },
+   "expect": {
+    "valid": false,
+    "zap": null
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "provider: a zap with a relay with user info",
+   "event": {
+    "id": "02eaf2fcb1b02c030f0b095de674474aea2aff9dda61c7b8c53bae5defec26d7",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "a@b.example",
+      "wss://u@r.example"
+     ]
+    ],
+    "content": "",
+    "sig": "2febcf06f4fc9681d7366568b34a756ed5ff8c3e36c43106326cd1af5e39e253e569195174ff769e585f5a61bb8e2ac8f74e1a8d97a6dcb7fca0dbbd730ae9dd"
+   },
+   "expect": {
+    "valid": false,
+    "zap": null
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "provider: a zap with a relay with a query",
+   "event": {
+    "id": "be33ac4500b7552b1c770844b027b19c84e749192dd9cbf28e38b2df944065d7",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "a@b.example",
+      "wss://r.example?x=1"
+     ]
+    ],
+    "content": "",
+    "sig": "683b0ac84f2681620b290b81df92fd8b8a026ae00adc6572a66d947bb680f5ddfcf4fa55d2a15602637615d1936e46f88b87478e7e60006713555f571f84b5c1"
+   },
+   "expect": {
+    "valid": false,
+    "zap": null
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "provider: a zap with a relay at a non-canonical IPv6",
+   "event": {
+    "id": "b4c4e2534f709b42921dd56df5e19fab28840713c3728df1affb6a4de92fe01d",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "payment",
+      "zap",
+      "a@b.example",
+      "wss://[0:0::1]"
+     ]
+    ],
+    "content": "",
+    "sig": "5fe24f409ed8465300f683d36a061e6085cf6cb20b3462239ed99833dfb900a8344fcc9122332afff66bcb78fa2c5bc58a61d4a29f271c2300bbb038611b3c86"
+   },
+   "expect": {
+    "valid": false,
+    "zap": null
+   },
+   "kind": "provider_payment"
+  },
+  {
+   "case": "pay: the lightning destination alice@127.0.0.1: invalid",
+   "event": {
+    "id": "d38423984956b0b1ccb65b7757989d795be9b75d4fdab9ec38482af48d91ca53",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@127.0.0.1"
+     ]
+    ],
+    "content": "",
+    "sig": "97f345cf9f8fae07123f07855b6ad6f525c80c4b5dc55736e2d11f97790e6a6c4c28fc9b1e3f9175ba54f811231282ef7a729412bade333d64534a2108c7791b"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination alice@0x7f.1: invalid",
+   "event": {
+    "id": "a65dae4d128fd1163dbde7dba698c88903a40a09c4abe3a921788107646887ff",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@0x7f.1"
+     ]
+    ],
+    "content": "",
+    "sig": "a5917b790b7540f42b3699f07f67c8b6a611d747c5e63a9acaed64c629ad406ddc9ac093776a36e919486018674f291654f592c8df926c668ca3edfa22271cec"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination alice@1.2.3: invalid",
+   "event": {
+    "id": "a3281297ac465776ab52072e89ae58ab401110e1b867406c06a07d5db645ed58",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@1.2.3"
+     ]
+    ],
+    "content": "",
+    "sig": "7d40538a432477155dc2ed05d715faa286e50fef45bd4aa69b98664e5d3b90a6eda2f7b38333b08d5f0c280c083d52b8fc6cf742745aa0b2b98797e3daf98f94"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination alice@4294967295: invalid",
+   "event": {
+    "id": "19ebc6e3706db3806670afcdb4e2fac7f050bba51e1a3f0fa90a3d4b40b63f20",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@4294967295"
+     ]
+    ],
+    "content": "",
+    "sig": "610b1458577f6763180a96adb077f1bb5b26f2044cbf1813d0dc6d3f5c6eb4da078ef2310bc67c556f7097d309a4a655d04a8c0557b7a707a6d758f4cadd4da6"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination alice@[::1]: invalid",
+   "event": {
+    "id": "7170b75f9107c430ad089b7a560f56cd0e20d48568752a37cc54003c05a57678",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@[::1]"
+     ]
+    ],
+    "content": "",
+    "sig": "a5ef2719e1deaba669a1ddd9c12a067a77aa712534da1ac2d177fbb1fd1c3a4bc8e7997c26c77ad2ac780dab9fa070a847b69bdf03a7c76f5edadca66fea8309"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination alice@localhost: invalid",
+   "event": {
+    "id": "1aaf4e136e1b58ff6c829aeb8a46d808e15d45aefd1561512a9d89659a57e4ba",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@localhost"
+     ]
+    ],
+    "content": "",
+    "sig": "eec030d976cd51179aa715256db23107924b9a82a182ffe283e1c2ba651e535a0f5293e84d83003fa4ae230b665b4c9643ce194174c4bb2f5be7dfdd4f44edda"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination alice@example.123: invalid",
+   "event": {
+    "id": "f691fdda351d1f664a2a0840cc00a5aab78af1b67d68b1646d9aaf4a29e6bba4",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@example.123"
+     ]
+    ],
+    "content": "",
+    "sig": "9fc9c7981847e4eb0422277826cf533b5e37b309f44c4d00b3c2eb01043ac7ac48b1b1bc7ca7b87cf5baf28244afff286c744643e9d33f5406dfafcb59d50467"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination alice@-a.com: invalid",
+   "event": {
+    "id": "6dfcef513b281f64e5a9ff6cc3b0b5bbe921e5d0dd8c7332295eb2f13fe6a77a",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@-a.com"
+     ]
+    ],
+    "content": "",
+    "sig": "cf33a27a6ba58c68e0754d8c005a3cb3c8fd49ede91064306155dda8bc0dfa14cd23841af8006bb74fe34b8ee4fcb1652397c0ea0b45ac379a135fc008d7cfc3"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination @example.com: invalid",
+   "event": {
+    "id": "7c0104a902531e96121c3c54f7a0ea77792bbdc0ce10ecfd10996fe013862dc8",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "@example.com"
+     ]
+    ],
+    "content": "",
+    "sig": "25516c5bf470d702e866690888e8b4c88b343f612675cb42cadd96b8e3ef6033e8b866082b03d8a952fa14c6b79ee059470e754f3285923e851368fac6003ca5"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination a b@example.com: invalid",
+   "event": {
+    "id": "66abc230350dac3b368615f5b7a1b4d332165a760f24ce88632f19ea771868ad",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "a b@example.com"
+     ]
+    ],
+    "content": "",
+    "sig": "dbf6a8c60589322ba61ab027f742ba24551c2a761d9920e0e6dc1d91f14a210866624ebdbd016587d268526d2d4999e67c2611b1f0bc1cc98cfbccf856c992f6"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination a@b@example.com: invalid",
+   "event": {
+    "id": "5f72088ce83e0626cf7403bbd2427be09e7fc60d671adbf93c0e755876689abe",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "a@b@example.com"
+     ]
+    ],
+    "content": "",
+    "sig": "46b45dbf3acb549f3279ced76adab103eb46a4c289f2227ca8cd9845268bd7d2a41f1003ae8d9341b73b0c44ae5507dcf182bf22dab1aa504e1e86346810cca1"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination alice@EXAMPLE.com: invalid",
+   "event": {
+    "id": "41e00390e678079f12b8b22c919cee62b69174f20b67d44b2db30e64ea968233",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@EXAMPLE.com"
+     ]
+    ],
+    "content": "",
+    "sig": "8b8315da2a836e9d703923dd478c8c208eac8d296142e5f8b4623955c013581a470ebaa00ad65400337f64995d00fd923cf1f941c93a50e5b1b035749ca787a4"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination Alice@example.com: invalid",
+   "event": {
+    "id": "5e6e2dfb11a7428c49f6e15f72ef3b53ca0a87ec070c39616c84a456fe3074c3",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "Alice@example.com"
+     ]
+    ],
+    "content": "",
+    "sig": "64590c5ea13a301f17d24fb72d234de894d77806349403580af374e6a10844732674703aa1e09c4fcbec00977d39fb286863e7e86fceaefeef02a40839e3b14e"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination alice@169.254.169.254: invalid",
+   "event": {
+    "id": "6df9935e529f1f351b46918e81d1b6c969ab7fb34747e88a61320ea3d284bafc",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@169.254.169.254"
+     ]
+    ],
+    "content": "",
+    "sig": "7eb31f5f0e2664ba0fbb2af19da0046c17c383212025d51d6793a4a73d373dee43563ed8e4823dbe81006311c2b759b8eedc7d93ef0692ad807585e54825cdde"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination https://ln.example/lnurlp/alice: invalid",
+   "event": {
+    "id": "8fedc01fdca6a46fc16a68f78a02408d29dce7ac7cee316a5e3bfab2da81b262",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "https://ln.example/lnurlp/alice"
+     ]
+    ],
+    "content": "",
+    "sig": "d7ee2cded46dee77a8224536fc0e06ffb76ae0eea8c23af937698d2cecd581aa7a5658f773c1837077cedb7e02c58411b7d0151f2dcc94ca22343576111ac4df"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination lightning:alice@ln.example: invalid",
+   "event": {
+    "id": "0e8703006e7b37e7798cbad8fc7869a58603d3f77db71fcb9adb689330c29438",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "lightning:alice@ln.example"
+     ]
+    ],
+    "content": "",
+    "sig": "d4a79a3a98f10c283dda2b7d2c5890e7e5e84927813c4f4c2f424899e29be55b71181da5252ed29075fe5ba0cb3759542aed2968884fdc6cd17650a4e14e4892"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
    "case": "pay: lightning first",
    "event": {
     "id": "824cafe1b67553ce64311882ed63cb8467f7a95b229330a0d7710e4ec4245e63",
@@ -12497,6 +13550,365 @@
     ],
     "content": "",
     "sig": "3f2ba0de3b6160c12a43c2b19eb9c12a2efe95b2445ebfdca7c637b31d10ce0a2ad4005043802ff44a86ca8b68be6f1cb52495fe9bd926beab92943b09753048"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL (LUD-01's example)",
+   "event": {
+    "id": "cc1e1f897a1227664f1bc0ae15d71851cc9dd069341932d47a248d3ab7a3a464",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7UM9WFMXJCM99E3K7MF0V9CXJ0M385EKVCENXC6R2C35XVUKXEFCV5MKVV34X5EKZD3EV56NYD3HXQURZEPEXEJXXEPNXSCRVWFNV9NXZCN9XQ6XYEFHVGCXXCMYXYMNSERXFQ5FNS"
+     ]
+    ],
+    "content": "",
+    "sig": "b9786e836a2cd4194e3f525faa2b6b7753421b6b5795446fe1f3bd32ef1a29cf62be69f1f51a9febeb4d5ce81690166c1f4d0786fbdd5c0b888dd194586e8e71"
+   },
+   "expect": {
+    "lightning": "LNURL1DP68GURN8GHJ7UM9WFMXJCM99E3K7MF0V9CXJ0M385EKVCENXC6R2C35XVUKXEFCV5MKVV34X5EKZD3EV56NYD3HXQURZEPEXEJXXEPNXSCRVWFNV9NXZCN9XQ6XYEFHVGCXXCMYXYMNSERXFQ5FNS",
+    "valid": true
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL in lower case",
+   "event": {
+    "id": "1e0f7833d9b48fc2cfa6ebbc3023ef930aed725e9ff10f71c44eb0ccbe736ced",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "lnurl1dp68gurn8ghj7um9wfmxjcm99e3k7mf0v9cxj0m385ekvcenxc6r2c35xvukxefcv5mkvv34x5ekzd3ev56nyd3hxqurzepexejxxepnxscrvwfnv9nxzcn9xq6xyefhvgcxxcmyxymnserxfq5fns"
+     ]
+    ],
+    "content": "",
+    "sig": "6da9598a3997c6ce38fe1937892c797df3c2ee51fb19c97a9acc6fede488144c7b4889a33a7cf4feda87b8accd20dc4a1054d5a4b04c8323e92708e00a75e332"
+   },
+   "expect": {
+    "lightning": "lnurl1dp68gurn8ghj7um9wfmxjcm99e3k7mf0v9cxj0m385ekvcenxc6r2c35xvukxefcv5mkvv34x5ekzd3ev56nyd3hxqurzepexejxxepnxscrvwfnv9nxzcn9xq6xyefhvgcxxcmyxymnserxfq5fns",
+    "valid": true
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL to a dotted quad",
+   "event": {
+    "id": "b27d40a0e8faa5263da2b0b3f07895fd4e01cc01972a413d9fe170ce76961073",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7VFEXGHRQT3J9CCJ7MRWW4EXCUP0V9KXJCM925LX9R"
+     ]
+    ],
+    "content": "",
+    "sig": "7f851a1d9fe4c430c653147c8c7cce720e9c7ba844df11a54c5d42a19572f885ab59738e2a796a5328dcf608013aae9fe0c6dab3cb001fcd5c54f0d551367f0b"
+   },
+   "expect": {
+    "lightning": "LNURL1DP68GURN8GHJ7VFEXGHRQT3J9CCJ7MRWW4EXCUP0V9KXJCM925LX9R",
+    "valid": true
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL to 0x7f.1: invalid",
+   "event": {
+    "id": "c20aeeff310ef92a2733f4ad38aca3e34072359744141aec11d05c1e6bc38e99",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7VRCXANZUVF0D3H82UNVWQHKZMRFVDJSRV7NQE"
+     ]
+    ],
+    "content": "",
+    "sig": "10d449b68e06f86e4d09ee83710ef2bdc3af0b918889ad4e9508d266f375c6423a84fe33d0219f0c895867cef4d3cc9c0bdd76fe3a6f7ae3b50aef0c6b8046bc"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL to http: invalid",
+   "event": {
+    "id": "9ba612b70f16003c68ec11cb5005fc5c54a292f83a54f5905a36a54c9731195f",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GUP69UHKCM3WV4UXZMTSD3JJ7MRWW4EXCUP0V9KXJCM9GNT047"
+     ]
+    ],
+    "content": "",
+    "sig": "a4bb6b0ffbdf22f92a45d4e4b58c7e3392c7cf2b03526f6d5029b06b051e9f42e14b0d080e625e1da019b50d834b1af5379889aced201172a9cd99039d38cf25"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL with user info: invalid",
+   "event": {
+    "id": "11a8fac97ed322d2bb1546c599d89ba0ebc78a37302a615c4e46f74c617ab2ff",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7A2QD3HZUETCV9KHQMR99ACQ2XG9S8"
+     ]
+    ],
+    "content": "",
+    "sig": "a8157e9102718b2e2e809e94e13ad2bce78f51aa0aafa6cdd6adacfa258f6ac4935c4103bcea0f3d89547f9c9685a48bcbc1c2eb22b0c30bb8fcddbc558bd33b"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL with a fragment: invalid",
+   "event": {
+    "id": "d24026a3a5e50dcb646888006427922f1247a42e4f09ec94348fff56fa5fe66a",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7MRW9EJHSCTDWPKX2TMSYDUQZYP6AN"
+     ]
+    ],
+    "content": "",
+    "sig": "a39728abc88a913ef56fdb14e3f07ef64ab7d82225274acde96044baaa6d9241fd31b7385706b0bad4bb8f45765aa840b2dc2c9b0f7552e6ffec7ed156bc2e90"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL carrying secret=: invalid",
+   "event": {
+    "id": "0b0a008149620d123e1e6a60454fbec1bbee9c0c491ad865fe958b5f08f56eea",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7MRW9EJHSCTDWPKX2TMS8AEK2CMJV46R6VPS7HGN2S"
+     ]
+    ],
+    "content": "",
+    "sig": "cad566614e1b02d9402e0976df499b1107fc13947f4a99fc8f72dc9b95371f121e9330003d03488a507c4dcfe1bdca189a84177575585e431350cceae9cc22fe"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL in mixed case: invalid",
+   "event": {
+    "id": "74ed3f0350ed9cbbdb9af837f34153b70d3b1ee6d37eb9f4e8916d595dcc01cc",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1dp68gurn8ghj7um9wfmxjcm99e3k7mf0v9cxj0m385ekvcenxc6r2c35xvukxefcv5mkvv34x5ekzd3ev56nyd3hxqurzepexejxxepnxscrvwfnv9nxzcn9xq6xyefhvgcxxcmyxymnserxfq5fns"
+     ]
+    ],
+    "content": "",
+    "sig": "6e9e40c35566bf38faac468f822482f9ae76e2e52ef57b5b5bef70b6c20d288feea5f1a6d8a13690eb4155ee28aac8977f433c3b6088f067e31601331e03a925"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL with a wrong checksum: invalid",
+   "event": {
+    "id": "96a0ae81ca76d31c17a0771d9aff41509c6029c3db32845f07c8da23a61bcc64",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7UM9WFMXJCM99E3K7MF0V9CXJ0M385EKVCENXC6R2C35XVUKXEFCV5MKVV34X5EKZD3EV56NYD3HXQURZEPEXEJXXEPNXSCRVWFNV9NXZCN9XQ6XYEFHVGCXXCMYXYMNSERXFQ5FNT"
+     ]
+    ],
+    "content": "",
+    "sig": "02eed58af9350d66e1cb156fba3cb039aca068abfc1707a018b1702a6ece267579737e2a17aa89aac0dbe2a1a124a6d93473dc3020ca2c446a05a45638e7ffa7"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: a bech32 string of another hrp: invalid",
+   "event": {
+    "id": "8198077634c4ad081bce5300f298ab9f07d45eaa0f2318f7e931e8e96bc6e4d8",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "lnbc1dp68gurn8ghj7mrw9ejhsctdwpkx2tmscsljrw"
+     ]
+    ],
+    "content": "",
+    "sig": "abb74d292431d154ea4ebe45e7231b8dd1b55102c0202083a06f46ca659faa672ddd75e032906ebf88a16d7bae101bb14a60b6c67c2361e2c55352b81b96caee"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: a relay at a dotted quad",
+   "event": {
+    "id": "b6a4d4a1cf3b67485bf5071d723a4d40e4cf543278e3b46c6544e60e164d8621",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "relay",
+      "wss://192.0.2.1"
+     ]
+    ],
+    "content": "",
+    "sig": "44313086a8bffd8090b7a75957bb93bf024c5c8de4db08e39e8658ecfc9fc0e77e6f3abac9dfca50dbaaf5d3a257d54f6ad66cff992ebc528fb1006afa223f6b"
+   },
+   "expect": {
+    "lightning": "alice@ln.example",
+    "valid": true
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: a relay at an IPv4 shorthand: invalid",
+   "event": {
+    "id": "5581275391875ae2770d90d3ae25e018f453fb9e166d9c87cfdbc061692364e4",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "relay",
+      "wss://0x7f.1"
+     ]
+    ],
+    "content": "",
+    "sig": "e69c51d7a418c235c350b59fc5c374512597c3cdd38cf7d0eb1e3796799a0241a8e4352df2a999fa5b655021efca2def0a2507a324f91bdd9d2d63e526a1b245"
    },
    "expect": {
     "lightning": null,

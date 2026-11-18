@@ -31,18 +31,19 @@ def test_stranger_gift_blocks_nothing():
     led = ledger_for(2)
     with pytest.raises(snp05.PayoutSignerError):
         snp05.check_payout(payout([["settles", R[0], "1"]], signer=STRANGER), led)
-    assert snp05.check_payout(payout([["settles", R[0], "100"]]), led) == [snp05.Span("of", False, 0, 0)]
+    assert snp05.check_payout(payout([["settles", R[0], "100"]]), led).spans == (snp05.Span("of", False, 0, 0),)
 
 
 def test_zero_msat_single_and_range_ends_refused():
     led = Ledger(ledger_for(3).refs, {0: 100, 1: 0, 2: 100})
     with pytest.raises(snp05.SettlesError):
         snp05.check_payout(payout([["settles", R[1], "0"]]), led)  # a 0 single names nothing owed
-    with pytest.raises(snp05.SettlesError):
-        snp05.check_payout(payout([["settles", R[1], "100", R[2]]]), led)  # a range starting at a 0 period
-    with pytest.raises(snp05.SettlesError):
-        snp05.check_payout(payout([["settles", R[0], "100", R[1]]]), led)  # ending at one
-    assert snp05.check_payout(payout([["settles", R[0], "200", R[2]]]), led) == [snp05.Span("of", False, 0, 2)]
+    # a range starting or ending at a 0 period: that tag settles nothing (range-end, P3F5-4)
+    assert snp05.check_payout(payout([["settles", R[1], "100", R[2]]]), led) == snp05.Payout(
+        (), (snp05.TagRefusal(0, snp05.TAG_RANGE_END),))
+    assert snp05.check_payout(payout([["settles", R[0], "100", R[1]]]), led).refused == (
+        snp05.TagRefusal(0, snp05.TAG_RANGE_END),)
+    assert snp05.check_payout(payout([["settles", R[0], "200", R[2]]]), led).spans == (snp05.Span("of", False, 0, 2),)
 
 
 def test_range_last_must_be_later():
@@ -80,18 +81,19 @@ def _ln(periods, signer=ISSUER_PK):
 
 
 @pytest.mark.parametrize("p, why", [
-    (snp05.LnPeriod(OFF, 0, 3600, 1199), "short"), (snp05.LnPeriod(OFF, 0, 3600, 1201), "long"),
-    (snp05.LnPeriod(OFF, 0, 3601, 1200), "wrong end"), (snp05.LnPeriod(OFF, 1, 3600, 1200), "not a start"),
-    (snp05.LnPeriod("%064x" % 9, 0, 3600, 1200), "another offer"),
+    (snp05.LnPeriod(OFF, 0, 3600, 1199), snp05.TAG_AMOUNT), (snp05.LnPeriod(OFF, 0, 3600, 1201), snp05.TAG_AMOUNT),
+    (snp05.LnPeriod(OFF, 0, 3601, 1200), snp05.TAG_UNKNOWN), (snp05.LnPeriod(OFF, 1, 3600, 1200), snp05.TAG_UNKNOWN),
+    (snp05.LnPeriod("%064x" % 9, 0, 3600, 1200), snp05.TAG_UNKNOWN),
 ])
 def test_ln_payout_must_name_exactly_what_is_owed(p, why):
-    with pytest.raises(snp05.SettlesError):
-        snp05.check_ln_guest_payout(_ln([p]), "alice@ln.example", LnLedger(OWED))
+    # a tag naming the wrong amount, end, start or offer settles nothing (tag level, P3F5-4)
+    assert snp05.check_ln_guest_payout(_ln([p]), "alice@ln.example", LnLedger(OWED)) == snp05.LnPayout(
+        (), (snp05.TagRefusal(0, why),))
 
 
 def test_ln_payout_signer_and_zero():
     ok = snp05.LnPeriod(OFF, 0, 3600, 1200)
-    assert snp05.check_ln_guest_payout(_ln([ok]), "alice@ln.example", LnLedger(OWED)) == [ok]
+    assert snp05.check_ln_guest_payout(_ln([ok]), "alice@ln.example", LnLedger(OWED)).periods == (ok,)
     with pytest.raises(snp05.PayoutSignerError):
         snp05.check_ln_guest_payout(_ln([ok], STRANGER), "alice@ln.example", LnLedger(OWED))
     with pytest.raises(snp05.SettlesError):
