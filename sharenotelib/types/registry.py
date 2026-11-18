@@ -6,8 +6,8 @@ import re
 from typing import Iterable, Optional
 
 from .. import snp01, snp02
-from .chain import (DECIMALS, AddressFormats, BlockHashFunc, BlockRef, Chain, EraKind, MergeScheme, Network, Role,
-                    SubsidyEra)
+from .chain import (DECIMALS, AddressFormats, BlockHashFunc, BlockRef, Chain, EraKind, HeaderFormat, MergeScheme,
+                    Network, Role, SubsidyEra)
 from .chainid import (BELLSCOIN, BELLSCOIN_REGTEST, DOGECOIN, DOGECOIN_REGTEST, FLOKICOIN, FLOKICOIN_REGTEST,
                       LITECOIN, LITECOIN_REGTEST, PEPECOIN, PEPECOIN_REGTEST, TRUMPOW, TRUMPOW_REGTEST, ZCHAIN,
                       ChainID, valid_chain_id)
@@ -55,7 +55,8 @@ def builtin() -> list[Chain]:
     aux = (Role.AUX,)
     pa = (Role.PARENT, Role.AUX)
     common = dict(algorithm=snp01.SCRYPT.id, has_aux_chain_id=True, auxpow_flag=AUXPOW_FLAG,
-                  merge_scheme=MergeScheme.AUXPOW, decimals=DECIMALS, block_hash_func=BlockHashFunc.SHA256D)
+                  merge_scheme=MergeScheme.AUXPOW, decimals=DECIMALS, block_hash_func=BlockHashFunc.SHA256D,
+                  header_format=HeaderFormat.BITCOIN80)
 
     def merged(id: str, name: str, net: int, genesis: str, roles: tuple, aux_id: int, mask: int,
                addrs: AddressFormats, interval: int, eras: tuple) -> Chain:
@@ -65,8 +66,9 @@ def builtin() -> list[Chain]:
 
     M, R = Network.MAIN, Network.REGTEST
     return [
-        Chain(id=ZCHAIN, name="z-chain", network=Network.UNSPECIFIED, roles=aux, aux_chain_id=snp02.CHAIN_ID,
-              has_aux_chain_id=True, merge_scheme=MergeScheme.AUXPOW, block_hash_func=BlockHashFunc.SHA256D),
+        Chain(id=ZCHAIN, name="z-chain", network=Network.ANY, roles=aux, aux_chain_id=snp02.CHAIN_ID,
+              has_aux_chain_id=True, merge_scheme=MergeScheme.AUXPOW, block_hash_func=BlockHashFunc.SHA256D,
+              header_format=HeaderFormat.BITCOIN80),
         merged(FLOKICOIN, "Flokicoin", M, "c3474fa0b6c00824b01ce630d03f4ba49e11ced6373164b38ed2741dcd90ba84", pa,
                0x21, FLOKI_MASK, AddressFormats(0x23, "fc", (0x05,)), 60,
                (_halving(0, 1000 * COIN, 210_000, 21 * COIN),)),
@@ -99,12 +101,14 @@ def builtin() -> list[Chain]:
               genesis="12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2", algorithm=snp01.SCRYPT.id,
               roles=(Role.PARENT,), parent_gate="mweb-parent", required_capabilities=("mweb",),
               addresses=AddressFormats(48, "ltc", (5, 50)), decimals=DECIMALS, target_interval=150,
-              block_hash_func=BlockHashFunc.SHA256D, subsidy_eras=(_halving(0, 50 * COIN, 840_000, 0),)),
+              block_hash_func=BlockHashFunc.SHA256D, header_format=HeaderFormat.BITCOIN80,
+              subsidy_eras=(_halving(0, 50 * COIN, 840_000, 0),)),
         Chain(id=LITECOIN_REGTEST, name="Litecoin regtest", network=R,
               genesis="530827f38f93b43ed12af0b3ad25a288dc02ed74d6d7857862df51fc56c416f9", algorithm=snp01.SCRYPT.id,
               roles=(Role.PARENT,), parent_gate="mweb-parent", required_capabilities=("mweb",),
               addresses=AddressFormats(0x6F, "rltc", (0xC4, 58)), decimals=DECIMALS, target_interval=150,
-              block_hash_func=BlockHashFunc.SHA256D, subsidy_eras=(_halving(0, 50 * COIN, 150, 0),)),
+              block_hash_func=BlockHashFunc.SHA256D, header_format=HeaderFormat.BITCOIN80,
+              subsidy_eras=(_halving(0, 50 * COIN, 150, 0),)),
     ]
 
 
@@ -122,7 +126,9 @@ def _validate(c: Chain) -> None:
         raise bad("no name")
     if c.block_hash_func != BlockHashFunc.SHA256D:
         raise bad(f"unknown block-hash function {c.block_hash_func}")
-    for name in ("network", "aux_chain_id", "chain_id_mask", "auxpow_flag", "merge_scheme", "decimals",
+    if c.header_format != HeaderFormat.BITCOIN80:
+        raise bad(f"unknown header format {c.header_format}")
+    for name in ("network", "header_format", "aux_chain_id", "chain_id_mask", "auxpow_flag", "merge_scheme", "decimals",
                  "target_interval"):
         v = getattr(c, name)
         if not _is_int(v):
@@ -132,7 +138,7 @@ def _validate(c: Chain) -> None:
         raise bad("aux chain id, mask and flag are 32-bit")
     if c.id == ZCHAIN:
         if (tuple(c.roles) != (Role.AUX,) or not c.has_aux_chain_id or c.aux_chain_id != snp02.CHAIN_ID
-                or c.merge_scheme != MergeScheme.AUXPOW or c.network != Network.UNSPECIFIED or c.genesis != ""):
+                or c.merge_scheme != MergeScheme.AUXPOW or c.network != Network.ANY or c.genesis != ""):
             raise bad("the z-chain is an aux chain of id 0x534E on every network, without genesis")
         return
     if not isinstance(c.genesis, str) or not _HEX64.fullmatch(c.genesis):
@@ -203,8 +209,6 @@ class Registry:
         by_id: dict[str, Chain] = {}
         by_genesis: dict[tuple[str, BlockRef], str] = {}
         by_aux_id: dict[tuple[int, int], str] = {}
-        by_p2pkh: dict[int, str] = {}
-        by_hrp: dict[str, str] = {}
         for c in chains:
             if not isinstance(c, Chain):
                 raise RegistryError(f"types: invalid registry entry: {type(c).__name__}, not a Chain")
@@ -223,16 +227,6 @@ class Registry:
                     raise RegistryError(f"types: invalid registry entry: {by_aux_id[ka]} and {c.id} share aux chain "
                                         f"id 0x{c.aux_chain_id:X}")
                 by_aux_id[ka] = c.id
-            if c.network == Network.MAIN:
-                if c.addresses.p2pkh in by_p2pkh:
-                    raise RegistryError(f"types: invalid registry entry: {by_p2pkh[c.addresses.p2pkh]} and {c.id} "
-                                        f"share P2PKH version 0x{c.addresses.p2pkh:02x}")
-                by_p2pkh[c.addresses.p2pkh] = c.id
-                if c.addresses.segwit:
-                    if c.addresses.segwit_hrp in by_hrp:
-                        raise RegistryError(f"types: invalid registry entry: {by_hrp[c.addresses.segwit_hrp]} and "
-                                            f"{c.id} share segwit prefix {c.addresses.segwit_hrp!r}")
-                    by_hrp[c.addresses.segwit_hrp] = c.id
             by_id[c.id] = c
         self._chains = by_id
         self._order = tuple(by_id)

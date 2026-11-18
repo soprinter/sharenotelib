@@ -14,7 +14,7 @@ import re
 import sys
 from typing import Any, Callable, Mapping, Optional, Union
 
-from . import giftwrap, snp01, snp02, snp03, snp04, snp05, snp06, snp07, snp08, snp09
+from . import _types_vectors, giftwrap, snp01, snp02, snp03, snp04, snp05, snp06, snp07, snp08, snp09
 from .errors import SharenoteError
 from .nostr import Event, EventError
 from .snp01 import ZBit
@@ -828,6 +828,8 @@ FILES: dict[str, Callable[[Mapping[str, Any]], Obj]] = {
     "snp08": snp08_file,
     "snp09": snp09_file,
     "extra": extra_file,
+    "types": _types_vectors.types_file,
+    "descriptors": _types_vectors.descriptors_file,
 }
 
 

@@ -44,7 +44,13 @@ def err_name(f) -> str:
 
 def test_vectors_counts():
     assert {k: len(v) for k, v in VEC.items() if isinstance(v, list)} == {
-        "chain_ids": 21, "addresses": 56, "payout_scripts": 12, "amounts": 19, "amount_ops": 15, "groups": 17}
+        "chain_ids": 21, "addresses": 56, "payout_scripts": 12, "amounts": 19, "amount_ops": 15, "groups": 17,
+        "registry": 13}
+
+
+def test_vector_registry_is_the_builtin_registry():
+    # EXT-05/10/11/14: the built-in registry, record by record in registration order, equals the shared one
+    assert [c.proto() for c in REG.chains()] == VEC["registry"]
 
 
 @pytest.mark.parametrize("c", VEC["chain_ids"], ids=lambda c: repr(c["id"]))
@@ -179,6 +185,11 @@ def _crafted(n: int, id: str, aux_id: int, mask: int, network: int = T.Network.M
     (dict(id="crafted-regtest"), "does not end"),
     (dict(network=T.Network.REGTEST), "ends with"),
     (dict(network=7), "unknown network"),
+    (dict(network=T.Network.UNSPECIFIED), "unknown network"),  # UNSPECIFIED is unknown, never "every network"
+    (dict(network=T.Network.ANY), "unknown network"),  # ANY is the z-chain's only
+    (dict(header_format=T.HeaderFormat.UNSPECIFIED), "header format"),
+    (dict(header_format=2), "header format"),
+    (dict(header_format=True), "integer"),  # bool is not a header format
     (dict(algorithm="scrypt-aux"), "algorithm"),
     (dict(algorithm="nope"), "algorithm"),
     (dict(roles=(T.Role.AUX, T.Role.AUX)), "role"),
@@ -210,12 +221,17 @@ def test_new_registry_cross_entry_refusals():
         T.new_registry(*b, dataclasses.replace(_crafted(1, "x", 0x99, T.DOGE_FAMILY_MASK), genesis=b[1].genesis))
     with pytest.raises(T.RegistryError, match="aux chain id"):  # flokicoin's id on another main-net chain
         T.new_registry(*b, _crafted(3, "wide-floki", 0x21, T.FLOKI_MASK))
-    with pytest.raises(T.RegistryError, match="P2PKH version"):
-        T.new_registry(*b, dataclasses.replace(_crafted(1, "x", 0x99, T.DOGE_FAMILY_MASK),
-                                               addresses=T.AddressFormats(30, "", ())))
-    with pytest.raises(T.RegistryError, match="segwit prefix"):
-        T.new_registry(*b, dataclasses.replace(_crafted(1, "x", 0x99, T.DOGE_FAMILY_MASK),
-                                               addresses=T.AddressFormats(101, "ltc", ())))
+    # EXT-06: chains may share P2PKH versions and segwit prefixes on every network (dingocoin uses dogecoin's
+    # 0x1E): an address is always read for a named chain, never used to find one.
+    ding = dataclasses.replace(_crafted(1, "dingocoin", 0x99, T.DOGE_FAMILY_MASK),
+                               addresses=T.AddressFormats(30, "", ()))
+    hrp = dataclasses.replace(_crafted(2, "ltc-twin", 0x98, T.DOGE_FAMILY_MASK),
+                              addresses=T.AddressFormats(101, "ltc", ()))
+    r = T.new_registry(*b, ding, hrp)
+    addr = base58check_encode(b"\x1e" + HASH)
+    dc, dg = r.lookup("dingocoin"), r.lookup(T.DOGECOIN)
+    assert dc is not None and dg is not None
+    assert dc.parse_address(addr) == dg.parse_address(addr) == T.p2pkh_script(HASH)
     with pytest.raises(T.RegistryError, match="not a Chain"):
         T.new_registry(*b, {"id": "x"})  # type: ignore[arg-type]
     # Regtest chains share P2PKH 0x6f and that is allowed; a test-net reuse of dogecoin's aux id registers.
@@ -255,11 +271,23 @@ def test_version_fields_and_block_hash():
 def test_proto():
     m = chain(T.FLOKICOIN).proto()
     assert m["network"] == "NETWORK_MAIN" and m["roles"] == ["ROLE_PARENT", "ROLE_AUX"]
-    assert m["aux_chain_id"] == 0x21 and m["addresses"] == {"p2pkh_version": 0x23, "segwit_hrp": "fc"}
+    assert m["aux_chain_id"] == 0x21
+    assert m["addresses"] == {"p2pkh_version": 0x23, "segwit_hrp": "fc", "p2sh_versions": [5]}
+    assert m["header_format"] == "HEADER_FORMAT_BITCOIN80"
     assert m["subsidy"] == [{"halving": {"base_sat": str(1000 * T.COIN), "interval": "210000",
                                          "floor_sat": str(21 * T.COIN)}}]
     z = chain(T.ZCHAIN).proto()
-    assert "addresses" not in z and z["aux_chain_id"] == 0x534E and "network" not in z
+    assert "addresses" not in z and z["aux_chain_id"] == 0x534E and z["network"] == "NETWORK_ANY"
+
+
+def test_zchain_network_any_and_unspecified_refused():
+    b = T.builtin()
+    assert b[0].network == T.Network.ANY and all(c.network != T.Network.ANY for c in b[1:])
+    with pytest.raises(T.RegistryError, match="z-chain"):
+        T.new_registry(dataclasses.replace(b[0], network=T.Network.UNSPECIFIED), *b[1:])
+    with pytest.raises(T.RegistryError, match="header format"):
+        T.new_registry(dataclasses.replace(b[0], header_format=0), *b[1:])
+    assert all(c.header_format == T.HeaderFormat.BITCOIN80 for c in b)
 
 
 # ---- attacks (go-sharenote types/attack_test.go) -----------------------------------------------------------------

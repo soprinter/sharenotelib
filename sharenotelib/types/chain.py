@@ -18,6 +18,7 @@ __all__ = [
     "MergeScheme",
     "BlockHashFunc",
     "Network",
+    "HeaderFormat",
     "Role",
     "EraKind",
     "BIP320_VERSION_MASK",
@@ -54,10 +55,19 @@ class BlockHashFunc(IntEnum):
 
 
 class Network(IntEnum):
-    UNSPECIFIED = 0
+    UNSPECIFIED = 0  # unknown: never read as "every network"
     MAIN = 1
     TEST = 2
     REGTEST = 3
+    ANY = 4  # every network: the z-chain only
+
+
+class HeaderFormat(IntEnum):
+    """The layout of a chain's block header; a record with a format the reader does not know is a chain it does not
+    know."""
+
+    UNSPECIFIED = 0
+    BITCOIN80 = 1  # the 80-byte Bitcoin header
 
 
 class Role(IntEnum):
@@ -73,7 +83,7 @@ class EraKind(IntEnum):
 
 
 BIP320_VERSION_MASK = 0x1FFFE000
-HEADER_SIZE = 80
+HEADER_SIZE = 80  # a HeaderFormat.BITCOIN80 header, the only header format of the v1 registry
 DECIMALS = 8
 P2PKH_SCRIPT_SIZE = 25
 P2WPKH_SCRIPT_SIZE = 22
@@ -124,7 +134,7 @@ class Chain:
 
     id: ChainID
     name: str
-    network: int = Network.UNSPECIFIED
+    network: int = Network.UNSPECIFIED  # Network.ANY only for the z-chain
     genesis: str = ""
     fork_block: Optional[BlockRef] = None
     algorithm: str = ""
@@ -140,6 +150,7 @@ class Chain:
     decimals: int = 0
     target_interval: int = 0  # seconds
     block_hash_func: int = BlockHashFunc.UNSPECIFIED
+    header_format: int = HeaderFormat.UNSPECIFIED  # HeaderFormat.BITCOIN80, the only v1 value
     subsidy_eras: tuple[SubsidyEra, ...] = ()
 
     def has_role(self, r: int) -> bool:
@@ -276,7 +287,7 @@ class Chain:
 
     def proto(self) -> dict[str, Any]:
         """The registry record as ``sharenote.types.v1.Chain`` protojson (proto field names, enum value names;
-        defaults omitted). The P2SH versions, known only to name a refusal, are not part of it."""
+        defaults omitted), the P2SH versions (recognised only to be refused) included."""
         m: dict[str, Any] = {"id": self.id, "name": self.name}
         if self.network:
             m["network"] = "NETWORK_" + Network(self.network).name
@@ -306,6 +317,8 @@ class Chain:
                 a["p2pkh_version"] = self.addresses.p2pkh
             if self.addresses.segwit_hrp:
                 a["segwit_hrp"] = self.addresses.segwit_hrp
+            if self.addresses.p2sh_versions:
+                a["p2sh_versions"] = list(self.addresses.p2sh_versions)
             m["addresses"] = a
         if self.decimals:
             m["decimals"] = self.decimals
@@ -313,6 +326,8 @@ class Chain:
             m["target_interval_seconds"] = self.target_interval
         if self.block_hash_func:
             m["block_hash"] = "BLOCK_HASH_" + BlockHashFunc(self.block_hash_func).name
+        if self.header_format:
+            m["header_format"] = "HEADER_FORMAT_" + HeaderFormat(self.header_format).name
         eras = []
         for e in self.subsidy_eras:
             era: dict[str, Any] = {}
