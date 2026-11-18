@@ -619,16 +619,43 @@ def snp03_pay(sk, dests):
 R = ["%064x" % (i + 1) for i in range(80)]
 
 
+class _DueLedger:
+    """The ledger of a plan over ``owed`` alone: each due receipt the final part of its period, of one offer."""
+
+    def __init__(self, owed):
+        self.refs = {d.receipt: snp05.ReceiptRef("of", False, d.period, True) for d in owed}
+
+    def issuer(self):
+        return ISSUER_PK
+
+    def payee(self):
+        return PAYEE
+
+    def receipt(self, rid):
+        return self.refs.get(rid)
+
+    def all_final(self, s):
+        return True
+
+    def owed(self, s):
+        return 0
+
+
+def plan(owed, sent=()):
+    """:func:`snp05.plan_settles` over ``owed`` with the issuer's wallet payments ``sent`` (none by default)."""
+    return snp05.plan_settles(owed, list(sent), _DueLedger(owed))
+
+
 def test_plan_settles_72_hourly():
     # P3F2M-5: the run with the most periods owed folds whole: 72 contiguous periods are one range tag
     owed = [snp05.Due(R[i], i, 100) for i in range(72)]
-    tags, rest = snp05.plan_settles(owed)
+    tags, rest = plan(owed)
     assert tags == [snp05.Settles(R[0], 72 * 100, R[71])] and rest == []
-    assert snp05.plan_settles(owed[:24]) == ([snp05.Settles(R[i], 100) for i in range(24)], [])
+    assert plan(owed[:24]) == ([snp05.Settles(R[i], 100) for i in range(24)], [])
     with pytest.raises(snp05.SettlesError):
-        snp05.plan_settles([])
+        plan([])
     with pytest.raises(snp05.SettlesError):
-        snp05.plan_settles([snp05.Due(R[0], 2, 1), snp05.Due(R[1], 2, 1)])
+        plan([snp05.Due(R[0], 2, 1), snp05.Due(R[1], 2, 1)])
 
 
 @pytest.mark.parametrize(
@@ -701,10 +728,19 @@ def _earlier(led):
     return out
 
 
+def paid_zap(z, rid, at, payment_hash=None, receipt_pubkey=None):
+    """``z`` as one payment a reader holds (P3F7-4, P3F8-2): its zap receipt with id ``rid``, created at ``at``, signed
+    by ``receipt_pubkey`` (by default the zap request's p, the LNURL server's key) and carrying ``payment_hash`` (by
+    default one of its own: two receipts are two payments, one receipt held twice is one payment hash)."""
+    if payment_hash is None:
+        payment_hash = hashlib.sha256(f"{rid}:{at}:{z.id}".encode()).hexdigest()
+    return snp05.PaidZap(z, payment_hash, rid, z.payee if receipt_pubkey is None else receipt_pubkey, at)
+
+
 def paid(z, at=0, rid=None):
     """``z`` as one payment (P3F7-4): its zap receipt created at ``at``, with id ``rid`` (by default the request's id,
     or 64 zeros)."""
-    return snp05.PaidZap(z, rid if rid is not None else (z.id or "0" * 64), at)
+    return paid_zap(z, rid if rid is not None else (z.id or "0" * 64), at)
 
 
 def judged(z, led):
@@ -744,7 +780,7 @@ def test_check_payout():
     """The two levels (P3F5-4, P3F5O-2): a zap-level fault refuses the whole zap (SettlesError); a tag-level one
     refuses that tag alone (Payout.refused) and the others settle."""
     owed = [snp05.Due(R[i], i, 100) for i in range(72)]
-    z = payout([s.tag() for s in snp05.plan_settles(owed)[0]])
+    z = payout([s.tag() for s in plan(owed)[0]])
     assert check_payout(z, ledger_for(72)) == Payout((snp05.Span("of", False, 0, 71),))
     # any period of the range settled already: the range tag is paid, settles nothing
     assert check_payout(z, ledger_for(72, paid={30})) == Payout((), _refused((0, snp05.TAG_ALREADY_PAID)))
@@ -817,13 +853,13 @@ def test_property_plan_settles_round_trips(msats, gap):
     owed = [snp05.Due(R[i], p, m) for i, (p, m) in enumerate(zip(periods, msats))]
     if not any(msats):
         with pytest.raises(snp05.SettlesError):
-            snp05.plan_settles(owed)
+            plan(owed)
         return
-    plan, rest = snp05.plan_settles(owed)
-    tags = [s.tag() for s in plan]
+    plan_, rest = plan(owed)
+    tags = [s.tag() for s in plan_]
     assert len(tags) <= 24 and sum(len(t) == 4 for t in tags) <= 1
     by_receipt = {d.receipt: d for d in owed}
-    for t in plan:
+    for t in plan_:
         assert by_receipt[t.first].msat > 0 and (not t.is_range or by_receipt[t.last].msat > 0)
     assert all(d.msat > 0 for d in rest)
     led = Ledger({R[i]: snp05.ReceiptRef("of", False, p, True) for i, p in enumerate(periods)}, dict(zip(periods, msats)))
@@ -836,7 +872,7 @@ def test_property_plan_settles_round_trips(msats, gap):
     assert sorted(set(covered) & set(owed_some) | {d.period for d in rest}) == owed_some
     assert not set(covered) & {d.period for d in rest}
     # a range never spans a gap: every period between its ends is listed (contiguous)
-    for t in plan:
+    for t in plan_:
         if t.is_range:
             ps = [d.period for d in owed if t.first <= d.receipt <= t.last]
             assert ps == list(range(ps[0], ps[-1] + 1))
@@ -910,25 +946,25 @@ def test_plan_settles_contiguous_runs():
     # 30 periods with a gap after the first 5: the longer run 10..34 folds, the first five follow one each
     periods = list(range(5)) + list(range(10, 35))
     owed = [snp05.Due(R[i], p, 100) for i, p in enumerate(periods)]
-    tags, rest = snp05.plan_settles(owed)
+    tags, rest = plan(owed)
     assert tags[0] == snp05.Settles(R[5], 2500, R[29]) and tags[1:] == [snp05.Settles(R[i], 100) for i in range(5)]
     assert rest == []
     # a tie: the oldest run folds
     tie = [snp05.Due(R[i], p, 100) for i, p in enumerate(list(range(13)) + list(range(20, 33)))]
-    assert snp05.plan_settles(tie)[0][0] == snp05.Settles(R[0], 1300, R[12])
+    assert plan(tie)[0][0] == snp05.Settles(R[0], 1300, R[12])
     # no run of two at the start (0, 2, 4, …): no range at all, the 24 oldest one each
     sparse = [snp05.Due(R[i], 2 * i, 100) for i in range(30)]
-    tags, rest = snp05.plan_settles(sparse)
+    tags, rest = plan(sparse)
     assert all(not t.is_range for t in tags) and len(tags) == 24 and [d.period for d in rest] == [2 * i for i in range(24, 30)]
     # boundary: 24 owed is one tag each, 25 contiguous folds the two oldest
-    assert snp05.plan_settles(owed[5:29]) == ([snp05.Settles(d.receipt, 100) for d in owed[5:29]], [])
-    tags, rest = snp05.plan_settles(owed[5:30])
+    assert plan(owed[5:29]) == ([snp05.Settles(d.receipt, 100) for d in owed[5:29]], [])
+    tags, rest = plan(owed[5:30])
     assert tags == [snp05.Settles(R[5], 2500, R[29])] and rest == []
     # every planned zap passes check_payout against a ledger where only owed periods are final
     led = Ledger({R[i]: snp05.ReceiptRef("of", False, p, True) for i, p in enumerate(periods)},
                  {p: 100 for p in periods}, not_final=set(range(5, 10)))
-    plan, _ = snp05.plan_settles(owed)
-    assert check_payout(payout([t.tag() for t in plan]), led).refused == ()
+    plan_, _ = plan(owed)
+    assert check_payout(payout([t.tag() for t in plan_]), led).refused == ()
 
 
 @pytest.mark.parametrize(

@@ -67,10 +67,10 @@ def test_unusable_codes_are_stable_kebab_with_text():
     codes = [snp03.WHY_ABSENT, snp03.WHY_ID_REPEATED, snp03.WHY_MALFORMED, snp03.WHY_ID, snp03.WHY_CAPABILITY,
              snp03.WHY_MODEL, snp03.WHY_PRICING, snp03.WHY_PARENT, snp03.WHY_ALGORITHM, snp03.WHY_AUX,
              snp03.WHY_FEE_ENTRIES, snp03.WHY_PARENT_FEE, snp03.WHY_PPM, snp03.WHY_FEE_SCRIPT, snp03.WHY_PRICE,
-             snp03.WHY_PAYMENT, snp03.WHY_NO_ENDPOINT, snp03.WHY_GROUP_ID_TAKEN]
+             snp03.WHY_PAYMENT, snp03.WHY_NO_ENDPOINT, snp03.WHY_GROUP_ID_TAKEN, snp03.WHY_RECEIPT_KEY_SHARED]
     assert codes == ["absent", "id-repeated", "malformed", "id", "capability", "model", "pricing", "parent",
                      "algorithm", "aux", "fee-entries", "parent-fee", "ppm", "fee-script", "price", "payment",
-                     "no-endpoint", "group-id-taken"]
+                     "no-endpoint", "group-id-taken", "receipt-key-shared"]
     assert all(snp03.unusable_text(c) for c in codes) and snp03.unusable_text("nope") == ""
 
 

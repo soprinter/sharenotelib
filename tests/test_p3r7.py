@@ -8,8 +8,6 @@ import dataclasses
 import hashlib
 import socket
 import time
-import urllib.error
-import urllib.request
 
 import pytest
 from hypothesis import given, settings
@@ -19,7 +17,7 @@ import snp07fx as F
 from sharenotelib import _hostrule as hr
 from sharenotelib import nostr, secp256k1, snp03, snp05, snp07, snp09
 from sharenotelib.snp07 import pb
-from test_snp05 import ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, payout
+from test_snp05 import ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, paid_zap, payout
 from test_snp07_receipts import (CLIENT, KEYS, NOT_LANDED, RK, SUBMITTED, URL, WS, _report, body, check, later_by,
                                  signed)
 from test_snp07_receipts import NOW as RNOW
@@ -168,9 +166,9 @@ def test_dial_guard_refuses_every_internal_address(monkeypatch, ips):
     with pytest.raises(snp03.NotPublicError):
         snp03._dial_public(("ln.example", 443), 1)
     assert _Sock.made == []
-    with pytest.raises(urllib.error.URLError) as e:
-        snp03.payer_opener(1).open("https://ln.example/.well-known/lnurlp/alice")
-    assert isinstance(e.value.reason, snp03.NotPublicError) and _Sock.made == []
+    with pytest.raises(snp03.PayerDialError) as e:
+        snp03.payer_fetch("https://ln.example/.well-known/lnurlp/alice", 1)
+    assert e.value.reason == "not-public" and isinstance(e.value.__cause__, snp03.NotPublicError) and _Sock.made == []
 
 
 def test_dial_guard_connects_only_to_the_public_address_checked(monkeypatch):
@@ -186,33 +184,27 @@ def test_dial_guard_uses_no_proxy(monkeypatch):
     monkeypatch.setenv("HTTPS_PROXY", "http://93.184.216.34:3128")
     monkeypatch.setenv("https_proxy", "http://93.184.216.34:3128")
     monkeypatch.setattr(socket, "getaddrinfo", _gai("10.0.0.1"))
-    o = snp03.payer_opener(1)
-    assert not any(isinstance(h, urllib.request.ProxyHandler) for h in o.handlers)
-    with pytest.raises(urllib.error.URLError) as e:
-        o.open("https://ln.example/x")
-    assert isinstance(e.value.reason, snp03.NotPublicError) and "10.0.0.1" in str(e.value.reason)
+    with pytest.raises(snp03.PayerDialError) as e:
+        snp03.payer_fetch("https://ln.example/x", 1)
+    assert e.value.reason == "not-public" and "10.0.0.1" in str(e.value)
     with pytest.raises(snp03.NotPublicError):
         snp03._PayerConnection("ln.example").set_tunnel("ln.example", 443)
 
 
 def test_dial_guard_speaks_https_only():
-    for url in ("http://ln.example/x", "ftp://ln.example/x", "file:///etc/passwd"):
-        with pytest.raises(urllib.error.URLError, match="unknown url type"):
-            snp03.payer_opener(1).open(url)
+    for url in ("http://ln.example/x", "ftp://ln.example/x", "file:///etc/passwd", "https://u:p@ln.example/x",
+                "https:///x", "https://ln.example:99999/x"):
+        with pytest.raises(snp03.PayerDialError) as e:
+            snp03.payer_fetch(url, 1)
+        assert e.value.reason == "scheme"
 
 
 def test_redirects_only_to_https_at_most_five():
-    h = snp03._PayerRedirect()
-    req = urllib.request.Request("https://ln.example/a")
+    """P3F8-4: ``followed`` counts the redirects before this one: the 5th is followed, the 6th refused."""
     for bad in ("http://ln.example/b", "ftp://ln.example/b", "file:///etc/passwd", "//", "javascript:x"):
-        with pytest.raises(snp03.PayerRedirectError):
-            h.redirect_request(req, None, 302, "Found", {}, bad)
-    assert h.redirect_request(req, None, 302, "Found", {}, "https://ln.example/b").full_url == "https://ln.example/b"
-    req.redirect_dict = {f"https://ln.example/{i}": 1 for i in range(4)}  # 4 followed: the 5th is allowed
-    assert h.redirect_request(req, None, 302, "Found", {}, "https://ln.example/5") is not None
-    req.redirect_dict = {f"https://ln.example/{i}": 1 for i in range(5)}  # 5 followed: the 6th is refused
-    with pytest.raises(snp03.PayerRedirectError):
-        h.redirect_request(req, None, 302, "Found", {}, "https://ln.example/6")
+        assert not snp03.payer_check_redirect(bad, 0)
+    assert all(snp03.payer_check_redirect("https://ln.example/b", n) for n in range(5))
+    assert not snp03.payer_check_redirect("https://ln.example/b", 5)
     assert snp03.MAX_PAYER_REDIRECTS == 5
 
 
@@ -263,7 +255,7 @@ def test_property_callback_visible_ascii_https_only(s):
 
 def _paid(tags, at, rid, signer=ISSUER_PK, req_at=0, zid=None):
     z = dataclasses.replace(payout(tags, signer=signer), created_at=req_at, id=zid or rid)
-    return snp05.PaidZap(z, rid, at)
+    return paid_zap(z, rid, at)
 
 
 def _all_orders(paid, led):
@@ -298,13 +290,13 @@ def test_never_paid_request_retry_alone():
 def test_one_request_paid_twice_is_two_payments():
     led = ledger_for(2)
     z = payout([["settles", R[0], "100"]])
-    a, b = snp05.PaidZap(z, "%064x" % 7, 5), snp05.PaidZap(z, "%064x" % 3, 5)
+    a, b = paid_zap(z, "%064x" % 7, 5), paid_zap(z, "%064x" % 3, 5)
     v = _all_orders([a, b], led)
     assert [x.paid.receipt_id for x in v] == [b.receipt_id, a.receipt_id]  # one created_at: the lower receipt id
     assert v[0].spans and v[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),)
     # one tag short: refused amount both times, nothing settles, the period stays owed
     short = payout([["settles", R[0], "99"]])
-    v = _all_orders([snp05.PaidZap(short, "%064x" % 7, 5), snp05.PaidZap(short, "%064x" % 3, 5)], led)
+    v = _all_orders([paid_zap(short, "%064x" % 7, 5), paid_zap(short, "%064x" % 3, 5)], led)
     assert [x.refused for x in v] == [(snp05.TagRefusal(0, snp05.TAG_AMOUNT),)] * 2
 
 
@@ -315,7 +307,7 @@ def test_request_order_orders_nothing():
     y = _paid([["settles", R[0], "100"]], 5, "%064x" % 1, req_at=9, zid="%064x" % 9)
     v = _all_orders([x, y], led)
     assert [p.paid for p in v] == [y, x] and v[0].spans and not v[1].spans
-    assert snp05.paid_before(y.__class__(x.zap, "%064x" % 1, 4), x)
+    assert snp05.paid_before(paid_zap(x.zap, "%064x" % 1, 4), x)
 
 
 def test_refused_range_repaid_later():
@@ -369,7 +361,7 @@ def test_ln_payment_order():
 
     def zap(at, rid, req_at):
         tags = (("payee", "ln:alice@ln.example"), tuple(p0.tag()))
-        return snp05.PaidZap(snp05.ZapRequest("ab" * 32, 1200, tags=tags, signer=ISSUER_PK, created_at=req_at, id=rid), rid, at)
+        return paid_zap(snp05.ZapRequest("ab" * 32, 1200, tags=tags, signer=ISSUER_PK, created_at=req_at, id=rid), rid, at)
 
     late, retry = zap(20, "%064x" % 1, 1), zap(10, "%064x" % 2, 2)
     for order in ([late, retry], [retry, late]):
@@ -435,7 +427,7 @@ def test_judging_10k_payments_is_not_quadratic():
     the history does not quadruple the time."""
     def run(n):
         led = _FastLedger(n)
-        paid = [snp05.PaidZap(payout([["settles", R10K[i], "100"]]), "%064x" % i, i) for i in reversed(range(n))]
+        paid = [paid_zap(payout([["settles", R10K[i], "100"]]), "%064x" % i, i) for i in reversed(range(n))]
         t = time.perf_counter()
         v = snp05.judge_payouts(paid, led)
         dt = time.perf_counter() - t

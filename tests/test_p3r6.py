@@ -15,7 +15,7 @@ import snp07fx as F
 from sharenotelib import _hostrule as hr
 from sharenotelib import nostr, secp256k1, snp03, snp05, snp07, snp09
 from sharenotelib.snp07 import pb
-from test_snp05 import ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, payout
+from test_snp05 import ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, paid_zap, payout
 from test_snp07_receipts import NOW as RNOW
 from test_snp07_receipts import (CLIENT, KEYS, NOT_LANDED, RK, URL, WS, _report, body, check, later_by)
 
@@ -156,7 +156,7 @@ def test_lightning_method_closed_to_its_two_forms():
 def _z(tags, at, zid, signer=ISSUER_PK, payee_tag=PAYEE):
     """A payment of a payout zap whose receipt is created at ``at`` with id ``zid`` (P3F7-4: the payment order)."""
     z = payout(tags, payee=payee_tag, signer=signer)
-    return snp05.PaidZap(dataclasses.replace(z, created_at=0, id=zid), zid, at)
+    return paid_zap(dataclasses.replace(z, created_at=0, id=zid), zid, at)
 
 
 def _shape(vs):
@@ -191,10 +191,10 @@ def test_tie_breaks_on_the_receipt_id_then_one_receipt_held_twice():
     for order in ([lo, hi], [hi, lo]):
         v = snp05.judge_payouts(order, led)
         assert [x.paid for x in v] == [lo, hi] and v[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),)
-    # one receipt held twice (equal keys): the second copy adds nothing
+    # one receipt held twice (one payment hash, P3F8-2): the second copy is not judged and adds nothing
     same = snp05.judge_payouts([lo, lo], led)
-    assert same[0].ok and same[0].spans and same[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),)
-    assert sum(v.paid_msat for v in same) == 100
+    assert same[0].ok and same[0].spans and isinstance(same[1].err, snp05.ReceiptError)
+    assert same[1].err.reason == snp05.RECEIPT_DUPLICATE and sum(v.paid_msat for v in same) == 100
 
 
 def test_stranger_zap_blocks_nothing_in_any_order():
@@ -246,7 +246,7 @@ def test_ln_judging_order_free():
 
     def zap(ps, at, zid):
         tags = [["payee", "ln:alice@ln.example"]] + [p.tag() for p in ps]
-        return snp05.PaidZap(snp05.ZapRequest("ab" * 32, sum(p.msat for p in ps), tags=tuple(map(tuple, tags)),
+        return paid_zap(snp05.ZapRequest("ab" * 32, sum(p.msat for p in ps), tags=tuple(map(tuple, tags)),
                                               signer=ISSUER_PK, id=zid), zid, at)
 
     a, b = zap([p0], 1, "a"), zap([p0, p1], 2, "b")

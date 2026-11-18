@@ -3,6 +3,7 @@ provider payment tags — unit, attack (Python-specific included) and property t
 tests/vectors/snp03-nsp.json (test_vectors_p3)."""
 from __future__ import annotations
 
+import base64
 import dataclasses
 import json
 import random
@@ -159,7 +160,9 @@ def test_unknown_payment_case_skipped():
         (lambda g: g["service"]["hourly"].pop("price"), snp03.WHY_PRICE),
         (lambda g: g.update(required_capabilities=["x-new"]), snp03.WHY_CAPABILITY),
         (lambda g: [e.pop("receipt_pubkey") for e in g["endpoints"]], snp03.WHY_NO_ENDPOINT),
-        (lambda g: [e.update(url=e["url"] + "/path") for e in g["endpoints"]], snp03.WHY_NO_ENDPOINT),
+        # each its own key (P3F8-5): the other group's nsp1 keeps KEY1 to itself
+        (lambda g: [e.update(url=e["url"] + "/path", receipt_pubkey=base64.b64encode(bytes([0x50 + i]) * 32).decode())
+                    for i, e in enumerate(g["endpoints"])], snp03.WHY_NO_ENDPOINT),
         (lambda g: [e.update(receipt_pubkey="AQE=") for e in g["endpoints"]], snp03.WHY_NO_ENDPOINT),
         (lambda g: [e.update(required_capabilities=["x"]) for e in g["endpoints"]], snp03.WHY_NO_ENDPOINT),
         (lambda g: g.update(endpoints=5), snp03.WHY_MALFORMED),
@@ -414,7 +417,8 @@ def _with(mut) -> Nsp:
         (lambda d: groups(d)[0]["service"]["hourly"].update(min_hours=25), False, snp03.ASK_HIGHER_PRICE),
         (lambda d: groups(d)[0]["service"].pop("hourly") and groups(d)[0]["service"].update(fee_only={}), False, snp03.ASK_PRICING),
         (lambda d: groups(d)[0]["service"]["fees"][0]["ppm_fee"].update(script="dqkUERERERERERERERERERERERERERGIrA=="), False, snp03.ASK_SCRIPT),
-        (lambda d: groups(d)[0]["endpoints"][0].update(url="https://nsp3.example.com"), False, snp03.ASK_ENDPOINTS),
+        # endpoint 1, whose key no other endpoint lists (P3F8-5)
+        (lambda d: groups(d)[0]["endpoints"][1].update(url="https://nsp3.example.com"), False, snp03.ASK_ENDPOINTS),
         (lambda d: groups(d)[0]["endpoints"][0].update(priority=5), False, snp03.ASK_ENDPOINTS),
         (lambda d: groups(d)[0]["endpoints"][0].update(weight=9, receipt_pubkey="AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="), True, None),
         (lambda d: groups(d)[0]["endpoints"].reverse(), True, None),

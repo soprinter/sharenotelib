@@ -37,7 +37,7 @@ def test_vector(section, case):
 
 def test_vector_sections_complete():
     assert set(SECTIONS) == {k for k, v in VECTORS.items() if isinstance(v, list)}
-    assert sum(len(VECTORS[s]) for s in SECTIONS) == 655
+    assert sum(len(VECTORS[s]) for s in SECTIONS) == 660
 
 
 # ------------------------------------------------------------------------------------------------ helpers

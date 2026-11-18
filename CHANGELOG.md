@@ -11,6 +11,39 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R8 fixes (go-sharenote p3/integration 2c5f3ce, snps b069b70)
+
+- Vectors: `tests/vectors` = snps `vectors/` b069b70 byte for byte (snp03-nsp `nsp` 79 / `nsp_group` 120 /
+  `auto_accept` 34, snp05 `plan_settles` 27 / new `plan_ln_periods` 9 / `judge_payouts` 87 / `judge_ln_payouts` 22,
+  snp07 `checks` 72 / `auth` 36); the snp07 proto copy is snps' (the `later_receipt` comment). The parity CLI is
+  byte-identical to the Go CLI on all 23 files.
+- **Breaking** SNP-05 issuer books (P3F8-1, P3F8P-1…4): `plan_settles(due, sent, ledger)` plans from the issuer's own
+  wallet — `Sent(zap, payment_hash, state, settled_at)` with `SentState.PENDING` / `SETTLED` / `FAILED` — never from
+  zap receipts: settled payments judged in wallet order (`settled_at`, then the payment hash) with the readers' two
+  levels; good spans, spans of tags refused `already-paid` and every span a pending zap names stay out; an order-free
+  refusal (`unknown`, `not-final`, `range-end`, `amount`) or a zap refused whole reopens; a failed payment names
+  nothing. `plan_ln_periods(due, sent, guest, ledger)` for `ln:` guests (the 24 oldest open periods, the rest).
+  `SentError` (a `SettlesError`) refuses books that are not a wallet's. The owed-only planner is private
+  (`_plan_owed`) and the doc's "refused tags' periods owed again" sentence is gone.
+- **Breaking** SNP-05 receipts (P3F8-2, P3F8-3, P3F8P-5…7): `PaidZap(zap, payment_hash, receipt_id, receipt_pubkey,
+  receipt_created_at)`; a receipt counts only with `created_at` ≤ 2^53 − 1 (an int, never a bool or float), a 64-hex
+  payment hash, signed by the zap request's `p`, and first of its hash in (created_at, id) — else the verdict's `err` is
+  a `ReceiptError` (`RECEIPT_CREATED_AT` / `RECEIPT_PAYMENT_HASH` / `RECEIPT_SIGNER` / `RECEIPT_DUPLICATE`), the
+  payment not judged; out-of-range ones listed last by receipt id. A request paid again after its retry is judged
+  afresh (`already-paid`). Verdict `err` is typed `SharenoteError`.
+- **Breaking** SNP-03 payer dial guard (P3F8-4, P3R8-ATT-02, COR-08, PAR-02): `payer_fetch(url, timeout,
+  max_bytes=MAX_PAYER_ANSWER, headers=None) -> PayerAnswer` replaces `payer_opener` (deleted with its urllib redirect
+  handler): `timeout` bounds the whole fetch — redirects and every byte of every body, a slow drip cut at the deadline
+  as Go's `Client.Timeout` — and at most 64 KiB is read; only 301/302/303/307/308 are followed, to https, at most
+  `MAX_PAYER_REDIRECTS` (the 5th followed, the 6th refused, every hop of a loop counted; `payer_check_redirect`).
+  `PayerDialError` (`reason` `scheme` / `not-public` / `redirect` / `too-large` / `timeout`); `PayerRedirectError` is
+  one.
+- SNP-03 (P3F8-5): `WHY_RECEIPT_KEY_SHARED` ("receipt-key-shared"): a version listing one 32-byte `receipt_pubkey` at
+  two endpoint urls (any groups, skipped endpoints included) has no usable group; checked after `no-endpoint`.
+- SNP-07 (P3F8-6, P3R8-UX-L01): client check 1 takes a coinbase lock time below its height (the template's, or the
+  AuxCommit's) and below `MAX_HEIGHT_LOCK` (500 000 000) instead of lock time 0 (BIP54); `AuthCheck.verify` documents
+  its real why order and the always-required payload, hashed once.
+
 ### P3 R7 fixes (go-sharenote p3/integration a848388, snps e426245)
 
 - Vectors: `tests/vectors` = snps `vectors/` e426245 byte for byte (snp03-nsp `pay` 72 + `public_addr` 36, snp05

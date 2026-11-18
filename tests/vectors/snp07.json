@@ -901,7 +901,7 @@
    }
   },
   {
-   "case": "1: lock time not 0: coinbase-shape",
+   "case": "1: lock time the height − 1 with sequence fffffffe (BIP54): every check passes",
    "input": {
     "template": {
      "id": "74706c2d30303031",
@@ -918,7 +918,169 @@
      "clean": true,
      "coinbase_head": "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff3801782c",
      "coinbase_middle": "08",
-     "coinbase_tail": "ffffffff02001edc0c170000001976a914111111111111111111111111111111111111111188ac00ca9a3b000000001976a914333333333333333333333333333333333333333388ac0000007f",
+     "coinbase_tail": "feffffff02001edc0c170000001976a914111111111111111111111111111111111111111188ac00ca9a3b000000001976a914333333333333333333333333333333333333333388ac77000000",
+     "extranonce_size": 8,
+     "coinbase_branch": [
+      "b100000000000000000000000000000000000000000000000000000000000000",
+      "b200000000000000000000000000000000000000000000000000000000000000"
+     ],
+     "tree": {
+      "tree_size": 8,
+      "merkle_nonce": 7,
+      "slot": 3,
+      "aux_branch": [
+       "0000000000000000000000000000000000000000000000000000000000000000",
+       "e2f61c3f71d1defd3fa999dfa36953755c690689799962b48bebd836974e8cf9",
+       "0bdc3325333c83a84bb6e80f7d9e3ec441cad19a0f16eebe2dee2940f037dc4f"
+      ]
+     },
+     "aux": [
+      {
+       "chain": "dogecoin-regtest",
+       "scheme": 1,
+       "slot": 7,
+       "height": 300,
+       "header": "04016200a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc86b49aa3f2ad576134e3463873500bd9522cba54296d8a5cf7c562bf78254c800d2496bffff7f2000000000",
+       "coinbase": "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff03022c01ffffffff0100480f625e0b00001976a914222222222222222222222222222222222222222288ac00000000",
+       "coinbase_branch": [],
+       "handle": "647276323a6831"
+      }
+     ],
+     "omitted": [],
+     "features": []
+    },
+    "terms": {
+     "accepted": {
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "parent": "flokicoin-regtest",
+      "aux": [
+       "dogecoin-regtest"
+      ],
+      "fees": {
+       "dogecoin-regtest": {
+        "ppm": 0,
+        "script": "76a914444444444444444444444444444444444444444488ac"
+       },
+       "flokicoin-regtest": {
+        "ppm": 10000,
+        "script": "76a914333333333333333333333333333333333333333388ac"
+       }
+      }
+     },
+     "auto_accept": [],
+     "payouts": {
+      "dogecoin-regtest": "76a914222222222222222222222222222222222222222288ac",
+      "flokicoin-regtest": "76a914111111111111111111111111111111111111111188ac"
+     },
+     "tips": {}
+    }
+   },
+   "expect": {
+    "check": null,
+    "error": null,
+    "version": "1111111111111111111111111111111111111111111111111111111111111111"
+   }
+  },
+  {
+   "case": "1: lock time the template's height: coinbase-shape",
+   "input": {
+    "template": {
+     "id": "74706c2d30303031",
+     "token": "746f6b656e2d303030312d6d6163",
+     "announcement": "1111111111111111111111111111111111111111111111111111111111111111",
+     "chain": "flokicoin-regtest",
+     "handle": "647276313a6831",
+     "height": 120,
+     "version": 539033856,
+     "prev_block": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+     "time": 1800000000,
+     "bits": 545259519,
+     "version_mask": 57344,
+     "clean": true,
+     "coinbase_head": "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff3801782c",
+     "coinbase_middle": "08",
+     "coinbase_tail": "feffffff02001edc0c170000001976a914111111111111111111111111111111111111111188ac00ca9a3b000000001976a914333333333333333333333333333333333333333388ac78000000",
+     "extranonce_size": 8,
+     "coinbase_branch": [
+      "b100000000000000000000000000000000000000000000000000000000000000",
+      "b200000000000000000000000000000000000000000000000000000000000000"
+     ],
+     "tree": {
+      "tree_size": 8,
+      "merkle_nonce": 7,
+      "slot": 3,
+      "aux_branch": [
+       "0000000000000000000000000000000000000000000000000000000000000000",
+       "e2f61c3f71d1defd3fa999dfa36953755c690689799962b48bebd836974e8cf9",
+       "0bdc3325333c83a84bb6e80f7d9e3ec441cad19a0f16eebe2dee2940f037dc4f"
+      ]
+     },
+     "aux": [
+      {
+       "chain": "dogecoin-regtest",
+       "scheme": 1,
+       "slot": 7,
+       "height": 300,
+       "header": "04016200a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc86b49aa3f2ad576134e3463873500bd9522cba54296d8a5cf7c562bf78254c800d2496bffff7f2000000000",
+       "coinbase": "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff03022c01ffffffff0100480f625e0b00001976a914222222222222222222222222222222222222222288ac00000000",
+       "coinbase_branch": [],
+       "handle": "647276323a6831"
+      }
+     ],
+     "omitted": [],
+     "features": []
+    },
+    "terms": {
+     "accepted": {
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "parent": "flokicoin-regtest",
+      "aux": [
+       "dogecoin-regtest"
+      ],
+      "fees": {
+       "dogecoin-regtest": {
+        "ppm": 0,
+        "script": "76a914444444444444444444444444444444444444444488ac"
+       },
+       "flokicoin-regtest": {
+        "ppm": 10000,
+        "script": "76a914333333333333333333333333333333333333333388ac"
+       }
+      }
+     },
+     "auto_accept": [],
+     "payouts": {
+      "dogecoin-regtest": "76a914222222222222222222222222222222222222222288ac",
+      "flokicoin-regtest": "76a914111111111111111111111111111111111111111188ac"
+     },
+     "tips": {}
+    }
+   },
+   "expect": {
+    "check": 1,
+    "error": "coinbase-shape",
+    "version": null
+   }
+  },
+  {
+   "case": "1: lock time 500000000 (a time lock): coinbase-shape",
+   "input": {
+    "template": {
+     "id": "74706c2d30303031",
+     "token": "746f6b656e2d303030312d6d6163",
+     "announcement": "1111111111111111111111111111111111111111111111111111111111111111",
+     "chain": "flokicoin-regtest",
+     "handle": "647276313a6831",
+     "height": 120,
+     "version": 539033856,
+     "prev_block": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+     "time": 1800000000,
+     "bits": 545259519,
+     "version_mask": 57344,
+     "clean": true,
+     "coinbase_head": "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff3801782c",
+     "coinbase_middle": "08",
+     "coinbase_tail": "feffffff02001edc0c170000001976a914111111111111111111111111111111111111111188ac00ca9a3b000000001976a914333333333333333333333333333333333333333388ac0065cd1d",
      "extranonce_size": 8,
      "coinbase_branch": [
       "b100000000000000000000000000000000000000000000000000000000000000",
@@ -1144,7 +1306,7 @@
    }
   },
   {
-   "case": "1: the aux coinbase's lock time not 0: coinbase-shape",
+   "case": "1: the aux coinbase's lock time its AuxCommit height − 1: every check passes",
    "input": {
     "template": {
      "id": "74706c2d30303031",
@@ -1174,7 +1336,7 @@
       "aux_branch": [
        "0000000000000000000000000000000000000000000000000000000000000000",
        "e2f61c3f71d1defd3fa999dfa36953755c690689799962b48bebd836974e8cf9",
-       "98921199bfb6e1c1f2218863dbfd0fd0f3ca6dc72d00299be4dc4f5f18ad63e3"
+       "56ed28d041a1005eba00ad48956f797fc30c9db42e13a81f3cc0752bd6d911b2"
       ]
      },
      "aux": [
@@ -1183,8 +1345,89 @@
        "scheme": 1,
        "slot": 7,
        "height": 300,
-       "header": "04016200a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf652809faa0eda020ba6c663ef2caf6bb4b453cd9c930cc06ebbf4ac7e578ca0900d2496bffff7f2000000000",
-       "coinbase": "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff03022c01ffffffff0100480f625e0b00001976a914222222222222222222222222222222222222222288ac0000007f",
+       "header": "04016200a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf663ad7995183042abbd083e6879a8e217897b3b0035911810f366561c5b288d000d2496bffff7f2000000000",
+       "coinbase": "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff03022c01ffffffff0100480f625e0b00001976a914222222222222222222222222222222222222222288ac2b010000",
+       "coinbase_branch": [],
+       "handle": "647276323a6831"
+      }
+     ],
+     "omitted": [],
+     "features": []
+    },
+    "terms": {
+     "accepted": {
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "parent": "flokicoin-regtest",
+      "aux": [
+       "dogecoin-regtest"
+      ],
+      "fees": {
+       "dogecoin-regtest": {
+        "ppm": 0,
+        "script": "76a914444444444444444444444444444444444444444488ac"
+       },
+       "flokicoin-regtest": {
+        "ppm": 10000,
+        "script": "76a914333333333333333333333333333333333333333388ac"
+       }
+      }
+     },
+     "auto_accept": [],
+     "payouts": {
+      "dogecoin-regtest": "76a914222222222222222222222222222222222222222288ac",
+      "flokicoin-regtest": "76a914111111111111111111111111111111111111111188ac"
+     },
+     "tips": {}
+    }
+   },
+   "expect": {
+    "check": null,
+    "error": null,
+    "version": "1111111111111111111111111111111111111111111111111111111111111111"
+   }
+  },
+  {
+   "case": "1: the aux coinbase's lock time its AuxCommit height: coinbase-shape",
+   "input": {
+    "template": {
+     "id": "74706c2d30303031",
+     "token": "746f6b656e2d303030312d6d6163",
+     "announcement": "1111111111111111111111111111111111111111111111111111111111111111",
+     "chain": "flokicoin-regtest",
+     "handle": "647276313a6831",
+     "height": 120,
+     "version": 539033856,
+     "prev_block": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+     "time": 1800000000,
+     "bits": 545259519,
+     "version_mask": 57344,
+     "clean": true,
+     "coinbase_head": "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff3801782c",
+     "coinbase_middle": "08",
+     "coinbase_tail": "ffffffff02001edc0c170000001976a914111111111111111111111111111111111111111188ac00ca9a3b000000001976a914333333333333333333333333333333333333333388ac00000000",
+     "extranonce_size": 8,
+     "coinbase_branch": [
+      "b100000000000000000000000000000000000000000000000000000000000000",
+      "b200000000000000000000000000000000000000000000000000000000000000"
+     ],
+     "tree": {
+      "tree_size": 8,
+      "merkle_nonce": 7,
+      "slot": 3,
+      "aux_branch": [
+       "0000000000000000000000000000000000000000000000000000000000000000",
+       "e2f61c3f71d1defd3fa999dfa36953755c690689799962b48bebd836974e8cf9",
+       "ef18411df5c5bdd24c4c6952dfeb3f6eed09ce682fc528948c42ca9d272a2e01"
+      ]
+     },
+     "aux": [
+      {
+       "chain": "dogecoin-regtest",
+       "scheme": 1,
+       "slot": 7,
+       "height": 300,
+       "header": "04016200a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc8f8fd06a5d12bd07749e51d4e3855e472101aef656c5c28e1ef1b86d0d43c4800d2496bffff7f2000000000",
+       "coinbase": "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff03022c01ffffffff0100480f625e0b00001976a914222222222222222222222222222222222222222288ac2c010000",
        "coinbase_branch": [],
        "handle": "647276323a6831"
       }
@@ -12797,6 +13040,80 @@
     "code": "auth-invalid",
     "key": null,
     "payload": "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2",
+    "why": "payload-mismatch"
+   }
+  },
+  {
+   "case": "a 0-byte request message, payload the SHA-256 of the empty string: accepted",
+   "input": {
+    "endpoint": "https://nsp1.example.com",
+    "method": "/sharenote.snp07.v1.Templates/WorkStream",
+    "request": "",
+    "event": {
+     "id": "d26cbf409d61bbb7045ea8a2d4a6e443c9f28de75945e52ae1839682be180bdc",
+     "pubkey": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "created_at": 1800000000,
+     "kind": 27235,
+     "tags": [
+      [
+       "u",
+       "https://nsp1.example.com/sharenote.snp07.v1.Templates/WorkStream"
+      ],
+      [
+       "method",
+       "POST"
+      ],
+      [
+       "payload",
+       "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+     ],
+     "content": "",
+     "sig": "333cb819c73274d2a28c2b8c0e88f631b6aea7ea45f861aa4716235f5730b5b62363cc5ea79d670e311360b940c64d6478cc7ae038d975bde646d68d25c13fc7"
+    },
+    "now": 1800000000,
+    "started": 1799996400,
+    "seen": null
+   },
+   "expect": {
+    "code": null,
+    "key": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+    "payload": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "why": null
+   }
+  },
+  {
+   "case": "a 0-byte request message, no payload tag: payload-mismatch",
+   "input": {
+    "endpoint": "https://nsp1.example.com",
+    "method": "/sharenote.snp07.v1.Templates/WorkStream",
+    "request": "",
+    "event": {
+     "id": "347a4fb112cd6f1e5a03f08a2c026ddf8c888a0284c5ca84cf9125c8a93ed374",
+     "pubkey": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "created_at": 1800000000,
+     "kind": 27235,
+     "tags": [
+      [
+       "u",
+       "https://nsp1.example.com/sharenote.snp07.v1.Templates/WorkStream"
+      ],
+      [
+       "method",
+       "POST"
+      ]
+     ],
+     "content": "",
+     "sig": "bce82f808ceaa91fb745e523d9f6bf5640ce5e04f4cd32e25935b8e75430fbfc36b348ee67c064a4bbac1f574ccb26ff7db1792d991cfe2e2a3dd2430c2118e8"
+    },
+    "now": 1800000000,
+    "started": 1799996400,
+    "seen": null
+   },
+   "expect": {
+    "code": "auth-invalid",
+    "key": null,
+    "payload": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "why": "payload-mismatch"
    }
   },
