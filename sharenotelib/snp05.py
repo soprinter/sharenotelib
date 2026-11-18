@@ -12,19 +12,33 @@
 * Settling: a payout names what it settles (``settles`` tags, one may be a range; :func:`parse_settles`), the issuer
   planning it from its own wallet's payments, never from zap receipts (:class:`Sent`, :func:`plan_settles`,
   :func:`plan_ln_periods`); readers judge the payments in payment order, each by its one counting zap receipt
-  (:class:`PaidZap`, :func:`judge_payouts`, :func:`judge_ln_payouts`). No message carries an invoice.
+  (:func:`read_zap_receipt`, :class:`PaidZap`, :func:`judge_payouts`, :func:`judge_ln_payouts`), signed by the
+  payee's LNURL server key the ledger holds. No message carries an invoice.
 """
 from __future__ import annotations
 
 import bisect
 import hashlib
+import json
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Callable, Iterable, Mapping, Optional, Protocol, Sequence, Union
 
-from . import secp256k1, snp01, snp02, snp03
+from . import _bolt11, secp256k1, snp01, snp02, snp03
 from .errors import SharenoteError
-from .nostr import CREATED_AT_RANGE, MAX_CREATED_AT, Event, created_at_in_range, is_hex64, make_event, sign_event, verify_event
+from .nostr import (
+    CREATED_AT_RANGE,
+    MAX_CREATED_AT,
+    Event,
+    EventError,
+    _shape_ok,
+    created_at_in_range,
+    id_matches,
+    is_hex64,
+    make_event,
+    sign_event,
+    verify_event,
+)
 from .snp01 import Note, NoteKey, Outcome, Recipient, Registry
 from .snp03 import MAX_RELAYS, is_relay_url
 from .snp04 import (
@@ -115,6 +129,9 @@ __all__ = [
     "RECEIPT_PAYMENT_HASH",
     "RECEIPT_SIGNER",
     "RECEIPT_DUPLICATE",
+    "RECEIPT_INVALID",
+    "ZAP_RECEIPT_KIND",
+    "read_zap_receipt",
     "ReceiptError",
     "SentState",
     "Sent",
@@ -796,6 +813,13 @@ class ZapError(SharenoteError):
     INVOICE_HASH = "invoice description hash is not the SHA-256 of the canonical serialization"
     INVOICE_NETWORK = "invoice on another network"
     SERVER_NOSTR = "the LNURL-pay server does not answer allowsNostr with a nostrPubkey"
+    # The zap request's p is not the server's nostrPubkey (P3F9-2): its receipt would be signed by a key p does not
+    # name, so no reader would ever judge the payment.
+    SERVER_KEY = "the zap request's p is not the server's nostrPubkey"
+    # An invoice without a payment hash (64 lowercase hex), or whose payment hash the payer already paid or tried for
+    # any zap request, whatever the outcome (P3F9-2): one hash is one payment, so the payout is held and retried with a
+    # fresh invoice.
+    INVOICE_PAYMENT_HASH = "invoice payment hash missing, or already paid or tried"
     PAYMENT_HASH = "a settled payment without its payment hash"
     RECEIVED = "received amount missing or below the invoice amount"
     CALLBACK = "the LNURL-pay callback is not an https URL"
@@ -962,26 +986,35 @@ def check_callback(callback: object) -> None:
 @dataclass(frozen=True)
 class Invoice:
     """What a payer reads from the invoice the server returned: its amount in msat (None without one), its
-    description hash (32 bytes) and its network (the BOLT11 prefix: lnbc, lntb, lnbcrt, …)."""
+    description hash (32 bytes), its network (the BOLT11 prefix: lnbc, lntb, lnbcrt, …) and its payment hash (64
+    lowercase hex, P3F9-2)."""
 
     amount_msat: Optional[int]
     description_hash: bytes
     network: str
+    payment_hash: str
 
 
 def _exact_int(v: object) -> Optional[int]:
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
-def check_invoice(zr: Event, server: LnurlPay, inv: Invoice, network: str) -> None:
-    """The payer's check before paying the invoice returned for zap request ``zr`` (SNP-05 §Zaps, Paying): the server
-    zappable, the invoice's amount exactly the request's and within minSendable and maxSendable, its description hash
-    the SHA-256 of the request's canonical serialization, and its network the one the payer pays on. Any failure
-    raises :class:`ZapError`: the payer MUST NOT pay. An amount that is not an ``int`` (a float such as ``1e3``, a
-    bool, a string) never matches."""
+def check_invoice(zr: Event, server: LnurlPay, inv: Invoice, network: str,
+                  tried: Optional[Callable[[str], bool]]) -> None:
+    """The payer's check before paying the invoice returned for zap request ``zr`` (SNP-05 §Zaps, Paying; go-sharenote
+    ``snp05.CheckInvoice``): the server zappable, the request's ``p`` the server's nostrPubkey (P3F9-2,
+    :attr:`ZapError.SERVER_KEY`), the invoice's amount exactly the request's and within minSendable and maxSendable,
+    its description hash the SHA-256 of the request's canonical serialization, its network the one the payer pays on,
+    and its payment hash one the payer never paid nor tried (:attr:`ZapError.INVOICE_PAYMENT_HASH`, checked last) —
+    ``tried`` reports whether the payer's books hold a hash, for any zap request and any outcome (None: none; a
+    predicate, so books kept in a database need no copy, P3F9P-7). Any failure raises :class:`ZapError`: the payer
+    MUST NOT pay, and the payout is held. An amount that is not an ``int`` (a float such as ``1e3``, a bool, a string)
+    never matches."""
     z = parse_zap_request(zr)
     if not server.zappable:
         raise ZapError(ZapError.SERVER_NOSTR)
+    if z.payee != server.nostr_pubkey:
+        raise ZapError(ZapError.SERVER_KEY)
     if _exact_int(inv.amount_msat) is None or inv.amount_msat != z.amount_msat:
         raise ZapError(ZapError.INVOICE_AMOUNT)
     lo, hi = _exact_int(server.min_sendable), _exact_int(server.max_sendable)
@@ -995,6 +1028,8 @@ def check_invoice(zr: Event, server: LnurlPay, inv: Invoice, network: str) -> No
         raise ZapError(ZapError.INVOICE_HASH)
     if not inv.network or inv.network != network:
         raise ZapError(ZapError.INVOICE_NETWORK)
+    if not is_hex64(inv.payment_hash) or (tried is not None and tried(inv.payment_hash)):
+        raise ZapError(ZapError.INVOICE_PAYMENT_HASH)
 
 
 @dataclass(frozen=True)
@@ -1120,47 +1155,41 @@ def parse_settles(tags: Iterable[Sequence[str]], amount: Optional[int]) -> list[
 
 @dataclass(frozen=True)
 class Due:
-    """One settlement a payee is owed: a pot receipt, or a period (by its index) whose final part is ``receipt``,
-    with the payee's msat over it."""
+    """One settlement a payee is owed: a pot receipt, or a period (by its index) whose final part is ``receipt``. What
+    it pays is the ledger's (:meth:`Ledger.owed`), never the caller's (P3F9-4): a planned tag always carries what its
+    judges compare it with."""
 
     receipt: str
     period: int
-    msat: int
 
 
-def _plan_owed(owed: Sequence[Due]) -> tuple[list[Settles], list[Due]]:
+def _plan_owed(owed: Sequence[tuple[Due, int]]) -> tuple[list[Settles], list[Due]]:
     """The settles tags of one payout zap over ``owed`` — the payee's periods of one offer the issuer may pay, oldest
-    first, ascending — and the owed periods left for a later zap (SNP-05 §Settling; go-sharenote ``snp05.planOwed``).
-    :func:`plan_settles` gives it the periods its wallet-judged books leave open. A period with nothing owed to the
+    first, ascending, each with the msat the ledger says it owes — and the owed periods left for a later zap (SNP-05
+    §Settling; go-sharenote ``snp05.planOwed``). :func:`plan_settles` gives it the periods its wallet-judged books
+    leave open; nothing owed something plans no tag. A period with nothing owed to the
     payee (msat 0) may be listed to join two runs; it is only ever named inside a range, never by a single tag or as a
     range end (P3F2M-6), and is never left over. With at most 24 periods owed something, one tag each and nothing left.
     Past that, one range folds a contiguous run (periods k, k+1, …: a range never spans a gap): the run with the most
     periods owed something, the oldest on a tie, trimmed to ends owed something (P3F2M-5: one zap carries as much as
     one zap can). The other periods owed something follow one tag each, oldest first, up to 24 tags in all; the rest
-    are left. A run of fewer than two periods owed something is no range: then the 24 oldest get one tag each. Raises
-    :class:`SettlesError` on nothing owed, a negative msat or periods not ascending."""
-    for prev, nxt in zip(owed, owed[1:]):
-        if nxt.period <= prev.period:
-            raise SettlesError("owed periods not in ascending order")
-    for d in owed:
-        if _exact_int(d.msat) is None or d.msat < 0:
-            raise SettlesError(f"period {d.period}: no msat, or below 0")
-    some = [i for i, d in enumerate(owed) if d.msat > 0]
+    are left. A run of fewer than two periods owed something is no range: then the 24 oldest get one tag each."""
+    some = [i for i, (_, m) in enumerate(owed) if m > 0]
     if not some:
-        raise SettlesError("nothing owed")
+        return [], []
     if len(some) <= MAX_SETTLES:
-        return [Settles(owed[i].receipt, owed[i].msat) for i in some], []
+        return [Settles(owed[i][0].receipt, owed[i][1]) for i in some], []
     best_a = best_b = -1
     best_n = 0
     start = 0
     while start < len(owed):
         end = start
-        while end + 1 < len(owed) and owed[end + 1].period == owed[end].period + 1:
+        while end + 1 < len(owed) and owed[end + 1][0].period == owed[end][0].period + 1:
             end += 1
         a = b = -1
         n = 0
         for i in range(start, end + 1):
-            if owed[i].msat > 0:
+            if owed[i][1] > 0:
                 if a < 0:
                     a = i
                 b = i
@@ -1172,16 +1201,16 @@ def _plan_owed(owed: Sequence[Due]) -> tuple[list[Settles], list[Due]]:
     rest: list[Due] = []
     left = MAX_SETTLES
     if best_n > 0:
-        tags.append(Settles(owed[best_a].receipt, sum(d.msat for d in owed[best_a:best_b + 1]), owed[best_b].receipt))
+        tags.append(Settles(owed[best_a][0].receipt, sum(m for _, m in owed[best_a:best_b + 1]), owed[best_b][0].receipt))
         left -= 1
     for i in some:
         if best_n > 0 and best_a <= i <= best_b:
             continue
         if left > 0:
-            tags.append(Settles(owed[i].receipt, owed[i].msat))
+            tags.append(Settles(owed[i][0].receipt, owed[i][1]))
             left -= 1
         else:
-            rest.append(owed[i])
+            rest.append(owed[i][0])
     return tags, rest
 
 
@@ -1213,6 +1242,14 @@ class Ledger(Protocol):
 
     def issuer(self) -> str:
         """The key of the receipts' issuer: only a zap request it signed is a payout (P3F2M-7)."""
+        ...
+
+    def server_key(self, key: str) -> bool:
+        """Whether ``key`` is the nostrPubkey of an LNURL-pay server the payee's payouts are paid at (P3F9-1,
+        P3F9P-1): what the payee's Lightning address answered (LUD-06, the destination of its lightning Pay
+        announcement), never a key taken from a zap or a receipt. A set, not one key: a reader that met the payee's
+        addresses over time holds each one's key, so a payee that moves its Lightning address keeps its old payouts'
+        receipts counting."""
         ...
 
     def payee(self) -> str:
@@ -1283,7 +1320,9 @@ class PaidZap:
     """One payment of a payout zap as a reader holds it (SNP-05 §Settling, P3F7-4, P3F8-2; go-sharenote
     ``snp05.PaidZap``): the zap request, and the zap receipt (``kind:9735``) published for that payment — the receipt
     whose ``description`` tag is the zap request — with the payment hash of its bolt11 (64 lowercase hex), its id, its
-    signer (the LNURL server's nostrPubkey, the zap request's ``p``) and its ``created_at``. The receipt's
+    signer (counting only as a key the ledger's :meth:`Ledger.server_key` names, the zap request's ``p``) and its
+    ``created_at``, read from the receipt event by :func:`read_zap_receipt` (P3F9-1), which checks its signature, its
+    one description and its one bolt11; one built from the event's fields by hand checks none of that. The receipt's
     ``created_at`` and id place the payment in the judging order (:func:`paid_before`). The payee holds the payments
     its wallet received, each with the receipt whose bolt11 carries that payment hash; anyone else the receipts it
     holds, as claims. A payment whose receipt the reader does not hold yet is not judged (P3F7O-2). An issuer judges
@@ -1304,11 +1343,233 @@ def paid_before(a: PaidZap, b: PaidZap) -> bool:
     return (a.receipt_created_at, a.receipt_id) < (b.receipt_created_at, b.receipt_id)
 
 
-# The reasons a zap receipt does not count, checked in this order (SNP-05 §Settling, P3F8-2).
+ZAP_RECEIPT_KIND = 9735
+_MAX_INT64 = 2**63 - 1
+_U64_MAX = 2**64 - 1
+_HEX_ANY = frozenset("0123456789abcdefABCDEF")
+# Go's strings.TrimSpace (unicode.IsSpace), which nmilat's DecodeLNURL runs before decoding.
+_GO_SPACE = "\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+
+
+def _hex64_any(s: object) -> bool:
+    """nmilat ``utils.Validate32Key``: 64 hex digits, either case."""
+    return isinstance(s, str) and len(s) == 64 and all(c in _HEX_ANY for c in s)
+
+
+def _receipt_signed(ev: Event) -> bool:
+    """The receipt event as go-sharenote ``ReadZapReceipt`` checks it before nmilat reads it: a shape a strict text
+    read could give, id and pubkey 64 lowercase hex, ``created_at`` any uint64 (not bounded here: :func:`judge_payouts`
+    places one above 2^53 − 1), and — nmilat ``Event.Verify`` — the id its NIP-01 hash and ``sig`` 128 hex digits of
+    either case, a valid BIP-340 signature of it by ``pubkey``."""
+    try:
+        c = ev.created_at
+        if not isinstance(c, int) or isinstance(c, bool) or not 0 <= c <= _U64_MAX:
+            return False
+        if not _shape_ok(ev) or not is_hex64(ev.id) or not is_hex64(ev.pubkey):
+            return False
+        sig = ev.sig
+        if not isinstance(sig, str) or len(sig) != 128 or not all(ch in _HEX_ANY for ch in sig) or not id_matches(ev):
+            return False
+        return secp256k1.verify(bytes.fromhex(ev.pubkey), bytes.fromhex(ev.id), bytes.fromhex(sig))
+    except (TypeError, ValueError, AttributeError, UnicodeError):
+        return False
+
+
+def _go_valid_escapes(s: str, host: bool = False) -> bool:
+    """Every ``%`` followed by two hex digits (Go ``url.unescape``); in a host only a non-ASCII byte, or ``%25``, may
+    be escaped (RFC 3986, RFC 6874)."""
+    i = 0
+    while i < len(s):
+        if s[i] == "%":
+            if i + 2 >= len(s):
+                return False
+            if s[i + 1] not in _HEX_ANY or s[i + 2] not in _HEX_ANY:
+                return False
+            if host and int(s[i + 1], 16) < 8 and s[i:i + 3] != "%25":
+                return False
+            i += 3
+            continue
+        i += 1
+    return True
+
+
+# Go's url.shouldEscape(c, encodeHost) is false for these ASCII bytes: a host holding any other ASCII byte (but %)
+# does not parse.
+_GO_HOST = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~!$&'()*+,;=:[]<>\"")
+_GO_USERINFO = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._:~!$&'()*+,;=%@")
+
+
+def _go_request_uri(u: str) -> Optional[tuple[str, str]]:
+    """The scheme (lowercase) and host of ``u`` as Go's ``url.ParseRequestURI`` reads it, or None when it does not
+    parse (nmilat's DecodeLNURL refuses those): no control byte; a scheme; an opaque rest, or ``//`` and an authority
+    (user info of its characters, a host of Go's host characters with valid escapes, ``[…]`` with an optional port,
+    a port of digits) and a path whose escapes are valid. Only what decides nmilat's LNURL rule is kept."""
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in u):
+        return None
+    scheme, rest = "", u
+    for i, c in enumerate(u):
+        if "a" <= c.lower() <= "z":
+            continue
+        if c in "0123456789+-." and i > 0:
+            continue
+        if c == ":" and i > 0:
+            scheme, rest = u[:i].lower(), u[i + 1:]
+        elif c == ":":
+            return None
+        break
+    if scheme == "":
+        return None
+    if "?" in rest:
+        rest = rest.split("?", 1)[0]
+    if not rest.startswith("/"):
+        return scheme, ""
+    host = ""
+    if rest.startswith("//"):
+        auth, sep, path = rest[2:].partition("/")
+        rest = sep + path
+        at = auth.rfind("@")
+        if at >= 0:
+            if not set(auth[:at]) <= _GO_USERINFO:
+                return None
+            auth = auth[at + 1:]
+        if auth.startswith("["):
+            k = auth.find("]")
+            if k < 0:
+                return None
+            port = auth[k + 1:]
+            if port and (port[0] != ":" or not set(port[1:]) <= set("0123456789")):
+                return None
+        else:
+            k = auth.rfind(":")
+            if k >= 0 and not set(auth[k + 1:]) <= set("0123456789"):
+                return None
+            if any(ord(c) < 0x80 and c not in _GO_HOST and c != "%" for c in auth):
+                return None
+        if not _go_valid_escapes(auth, host=True):
+            return None
+        host = auth
+    if not _go_valid_escapes(rest):
+        return None
+    return scheme, host
+
+
+def _go_onion_host(host: str) -> bool:
+    """nmilat ``utils.IsOnionHost``: the host (its port cut, as Go's ``net.SplitHostPort``) ending in ``.onion``, any
+    case, a trailing dot dropped."""
+    h = host
+    if h.startswith("["):
+        k = h.find("]")
+        if k >= 0 and h[k + 1:k + 2] == ":" and ":" not in h[k + 2:]:
+            h = h[1:k]
+    elif h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    if h.endswith("."):
+        h = h[:-1]
+    return h.lower().endswith(".onion")
+
+
+def _nip57_lnurl(s: str) -> bool:
+    """nmilat ``utils.DecodeLNURL`` (NIP-57's strict reading of a zap request's ``lnurl`` tag): Go's TrimSpace and
+    ToLower, bech32 with the hrp ``lnurl`` (no length cap), the data a URL ``url.ParseRequestURI`` reads, ``https``, or
+    ``http`` on an ``.onion`` host."""
+    t = s.strip(_GO_SPACE).replace("\u0130", "i").replace("\u212a", "k").lower()
+    got = _bolt11.bech32_words(t)
+    if got is None or got[0] != "lnurl":
+        return False
+    data = _bolt11.convert_bits(got[1], False)
+    if data is None:
+        return False
+    u = _go_request_uri(data.decode("latin-1"))
+    if u is None:
+        return False
+    return u[0] == "https" or (u[0] == "http" and _go_onion_host(u[1]))
+
+
+def _nip57_request_ok(req: Event) -> bool:
+    """nmilat ``nip57.parseZapRequest`` under its strict policy, the rules a Sharenote payee's
+    :func:`parse_zap_request` does not already hold: every ``lnurl`` tag a NIP-57 LNURL (:func:`_nip57_lnurl`), every
+    ``e`` and ``P`` 64 hex digits of either case and at most one of each (tags of fewer than 2 elements skipped), and
+    the amount an int64 (Go's ``Sscanf("%d")``)."""
+    e = pp = 0
+    for t in req.tags:
+        if len(t) < 2:
+            continue
+        if t[0] == "lnurl" and not _nip57_lnurl(t[1]):
+            return False
+        if t[0] in ("e", "P"):
+            if not _hex64_any(t[1]):
+                return False
+            if t[0] == "e":
+                e += 1
+            else:
+                pp += 1
+        if t[0] == "amount" and (not t[1].isdigit() or not t[1].isascii() or int(t[1]) > _MAX_INT64):
+            return False
+    return e <= 1 and pp <= 1
+
+
+def read_zap_receipt(ev: Event) -> PaidZap:
+    """Read a ``kind:9735`` as a reader of payouts does (SNP-05 §Settling, P3F9-1; go-sharenote
+    ``snp05.ReadZapReceipt``, built on nmilat's ``nip57.ValidateZapReceipt``, ``ParseZapReceipt`` and
+    ``nip57/bolt11``): a valid id and signature; exactly one ``p``, one ``bolt11`` and one ``description`` tag; the
+    description a validly signed zap request (NIP-57's strict reading: an ``lnurl`` tag, when present, a bech32 LNURL
+    to https; at most one ``e`` and one ``P``; an amount of at most 2^63 − 1, P3F9P-11) that is also one a Sharenote
+    payee counts (:func:`parse_zap_request`), written in its canonical serialization byte for byte
+    (:func:`canonical_zap_request`, P3F9P-5); the bolt11 a BOLT 11 invoice that reads, its node signature included and
+    any feature bit accepted (P3F9P-4), with exactly one payment hash, its description hash the SHA-256 of the
+    description, its amount the request's amount; the receipt's ``p`` the request's ``p``; and neither the receipt nor
+    the request carrying a ``nonce`` tag (NIP-13 is never taken on either, P3F9P-3). Anything else raises
+    :class:`ReceiptError` (:data:`RECEIPT_INVALID`: one code whatever failed, P3F9P-2). The receipt's ``created_at``
+    is not bounded here: :func:`judge_payouts` refuses one above 2^53 − 1 (:data:`RECEIPT_CREATED_AT`) in its place in
+    the verdicts. Which key may sign it, and whose zap request it carries, is the ledger's to say
+    (:meth:`Ledger.server_key`, :meth:`Ledger.issuer`): an SNP-08 ``<paid>`` counts only receipts read here and signed
+    by a key of the guest's server, learned from its Lightning address. A :class:`PaidZap` comes from here: one built
+    from the event's fields by hand checks none of this."""
+    bad = ReceiptError(RECEIPT_INVALID)
+    if not isinstance(ev, Event) or ev.kind != ZAP_RECEIPT_KIND or not _receipt_signed(ev):
+        raise bad
+    ps, bs, ds = ev.all("p"), ev.all("bolt11"), ev.all("description")
+    if len(ps) != 1 or len(bs) != 1 or len(ds) != 1 or ev.count("nonce") != 0:
+        raise bad
+    if not ps[0] or not ps[0][0] or not bs[0] or not bs[0][0] or not ds[0] or not ds[0][0]:
+        raise bad  # nmilat ParseZapReceipt: a missing p, bolt11 or description
+    desc = ds[0][0]
+    try:
+        d = json.loads(desc)
+        req = Event.from_dict(d)
+    except (ValueError, TypeError, EventError, RecursionError):
+        raise bad from None
+    if req.count("nonce") != 0 or not _nip57_request_ok(req):
+        raise bad
+    try:
+        z = parse_zap_request(req)
+        if canonical_zap_request(req) != desc.encode("utf-8"):
+            raise bad
+    except (ZapError, NoCanonical):
+        raise bad from None
+    if ps[0][0] != z.payee:
+        raise bad
+    inv = _bolt11.decode(bs[0][0])
+    if inv is None or inv.description_hash != hashlib.sha256(desc.encode("utf-8")).hexdigest():
+        raise bad
+    if inv.amount_msat != z.amount_msat:
+        raise bad
+    return PaidZap(z, inv.payment_hash, ev.id, ev.pubkey, ev.created_at)
+
+
+# The reasons a zap receipt does not count, checked in this order (SNP-05 §Settling, P3F8-2, P3F9-1); between
+# RECEIPT_SIGNER and RECEIPT_DUPLICATE, a zap request the issuer did not sign is refused at zap level
+# (PayoutSignerError) and never takes its payment hash's one receipt (P3F9P-6).
 RECEIPT_CREATED_AT = CREATED_AT_RANGE  # its created_at is above 2^53 − 1: no SNP number, no two SDKs order it alike
-RECEIPT_PAYMENT_HASH = "payment-hash"  # its bolt11's payment hash is not 64 lowercase hex
-RECEIPT_SIGNER = "receipt-signer"  # not signed by the LNURL server's nostrPubkey (the zap request's p)
-RECEIPT_DUPLICATE = "receipt-duplicate"  # another counting receipt of the same payment hash comes first
+RECEIPT_PAYMENT_HASH = "payment-hash"  # its bolt11's payment hash is not 64 lowercase hex (a hand-built PaidZap only)
+# Not signed by a key the ledger's server_key names, or the zap request's p is not that key (P3F9-1: the key is the
+# ledger's, never the zap request's p alone, which its signer chooses).
+RECEIPT_SIGNER = "receipt-signer"
+# Another counting receipt of an issuer-signed zap request with the same payment hash comes first in (created_at, id).
+RECEIPT_DUPLICATE = "receipt-duplicate"
+# An event read_zap_receipt does not read as a zap receipt (P3F9-1, P3F9P-2: every read failure is this one code): its
+# payment has no receipt, so it is never judged.
+RECEIPT_INVALID = "receipt-invalid"
 
 
 class ReceiptError(SharenoteError):
@@ -1325,25 +1586,36 @@ def _receipt_in_range(pz: PaidZap) -> bool:
     return isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= MAX_CREATED_AT
 
 
-def _receipt_reason(pz: PaidZap) -> str:
-    """The reason ``pz``'s receipt does not count on its own ("" when it may; :data:`RECEIPT_DUPLICATE` is decided over
-    all of them)."""
+class _Readers(Protocol):
+    """What the receipt rule reads of a ledger: the issuer and the payee's LNURL server keys."""
+
+    def issuer(self) -> str: ...
+
+    def server_key(self, key: str) -> bool: ...
+
+
+def _receipt_reason(pz: PaidZap, ledger: _Readers) -> Optional[SharenoteError]:
+    """Why ``pz`` is not judged on its own (None when it may be; :data:`RECEIPT_DUPLICATE` is decided over the
+    others; go-sharenote ``snp05.receiptErr``): a :class:`ReceiptError`, or a :class:`PayoutSignerError` for a zap
+    request the issuer did not sign (P3F9P-6)."""
     if not _receipt_in_range(pz):
-        return RECEIPT_CREATED_AT
+        return ReceiptError(RECEIPT_CREATED_AT)
     if not is_hex64(pz.payment_hash):
-        return RECEIPT_PAYMENT_HASH
-    if not pz.receipt_pubkey or pz.receipt_pubkey != pz.zap.payee:
-        return RECEIPT_SIGNER
-    return ""
+        return ReceiptError(RECEIPT_PAYMENT_HASH)
+    if not pz.receipt_pubkey or pz.receipt_pubkey != pz.zap.payee or not ledger.server_key(pz.receipt_pubkey):
+        return ReceiptError(RECEIPT_SIGNER)
+    if not pz.zap.signer or pz.zap.signer != ledger.issuer():
+        return PayoutSignerError("a payout zap request is signed by the issuer")
+    return None
 
 
-def _reader_order(paid: Sequence[PaidZap]) -> tuple[list[int], list[str]]:
+def _reader_order(paid: Sequence[PaidZap], ledger: _Readers) -> tuple[list[int], list[Optional[SharenoteError]]]:
     """The indices of ``paid`` in the order a reader's verdicts come back (P3F8-2; go-sharenote ``snp05.readerOrder``):
     every payment whose receipt ``created_at`` is at most 2^53 − 1 in the judging order (:func:`paid_before`; equal
     keys — one receipt held twice — keep their input order), then the others by receipt id; and for each index the
-    reason its receipt does not count ("": it is judged). Of the receipts that count on their own, only the first of
-    each payment hash counts."""
-    reasons = [_receipt_reason(pz) for pz in paid]
+    reason it is not judged (None: it is). Of the issuer-signed payments whose receipts count on their own, only the
+    first of each payment hash counts (P3F9-1: a stranger's zap request never takes a payout's hash)."""
+    reasons = [_receipt_reason(pz, ledger) for pz in paid]
 
     def key(i: int) -> tuple[int, int, str]:
         pz = paid[i]
@@ -1354,10 +1626,10 @@ def _reader_order(paid: Sequence[PaidZap]) -> tuple[list[int], list[str]]:
     idx = sorted(range(len(paid)), key=key)
     seen: set[str] = set()
     for i in idx:
-        if reasons[i]:
+        if reasons[i] is not None:
             continue
         if paid[i].payment_hash in seen:
-            reasons[i] = RECEIPT_DUPLICATE
+            reasons[i] = ReceiptError(RECEIPT_DUPLICATE)
         seen.add(paid[i].payment_hash)
     return idx, reasons
 
@@ -1385,8 +1657,9 @@ class PayoutVerdict:
 @dataclass(frozen=True)
 class _Judged:
     """One zap judged against what the good tags before it settled: the zap-level error, else the spans its good tags
-    settle, the refused tags, and ``gifts`` — the spans its tags refused already-paid name: their msat reached the
-    payee, and the issuer never pays them again (P3F8-1)."""
+    settle, the refused tags, and ``gifts`` — the spans its tags refused already-paid name, each such tag's msat what
+    the payee is owed for them: that msat reached the payee, and the issuer never pays them again (P3F8-1,
+    P3R9-COR-03)."""
 
     err: Optional[SettlesError] = None
     spans: tuple[Span, ...] = ()
@@ -1464,11 +1737,13 @@ def _judge_in_order(zaps: Iterable[ZapRequest], ledger: Ledger, done: _Settled) 
 def judge_payouts(paid: Sequence[PaidZap], ledger: Ledger) -> list[PayoutVerdict]:
     """Judge every payment of a payout zap a reader holds for the ledger's payee, as one pure function of the
     payments and the receipts the ledger holds (SNP-05 §Settling, P3F6-4; go-sharenote ``snp05.JudgePayouts``). A
-    payment counts only through its zap receipt (P3F8-2): ``created_at`` at most 2^53 − 1 (else
-    :data:`RECEIPT_CREATED_AT`, and its verdict comes after the others, by receipt id), a payment hash
-    (:data:`RECEIPT_PAYMENT_HASH`), signed by the zap request's ``p`` (:data:`RECEIPT_SIGNER`), and the first receipt
-    of its payment hash in (created_at, id) (:data:`RECEIPT_DUPLICATE`); a payment whose receipt does not count is not
-    judged (its ``err`` a :class:`ReceiptError`). The others are judged in the payment order (:func:`paid_before`,
+    payment counts only through its zap receipt (P3F8-2, P3F9-1), read by :func:`read_zap_receipt`: ``created_at`` at
+    most 2^53 − 1 (else :data:`RECEIPT_CREATED_AT`, and its verdict comes after the others, by receipt id), a payment
+    hash (:data:`RECEIPT_PAYMENT_HASH`), signed by a key the ledger's :meth:`Ledger.server_key` names that is also the
+    zap request's ``p`` (:data:`RECEIPT_SIGNER`), its zap request signed by the issuer (else
+    :class:`PayoutSignerError`, before any receipt competes for its hash), and the first such receipt of its payment
+    hash in (created_at, id) (:data:`RECEIPT_DUPLICATE`); a payment whose receipt does not count is not judged (its
+    ``err`` a :class:`ReceiptError`). The others are judged in the payment order (:func:`paid_before`,
     P3F7-4), never in the order they arrived, and the verdicts come back in that order; a reader that learns a payment
     or a receipt judges again, so every reader holding the same payments and receipts gives the same verdicts and the
     same ``<paid>``. Give it the payments that count: for the payee, the ones its wallet received, each with the
@@ -1493,11 +1768,12 @@ def judge_payouts(paid: Sequence[PaidZap], ledger: Ledger) -> list[PayoutVerdict
     payee something (P3F2M-6), and the periods it settles — those between its ends that no single tag of the zap names
     — are none settled before and owe the payee exactly its msat. A refused tag settles nothing."""
     done = _Settled()
-    idx, reasons = _reader_order(paid)
+    idx, reasons = _reader_order(paid, ledger)
     out: list[PayoutVerdict] = []
     for i in idx:
-        if reasons[i]:
-            out.append(PayoutVerdict(paid[i], ReceiptError(reasons[i])))
+        err = reasons[i]
+        if err is not None:
+            out.append(PayoutVerdict(paid[i], err))
             continue
         j, msat = _judge_in_order([paid[i].zap], ledger, done)[0]
         out.append(PayoutVerdict(paid[i], j.err, j.spans, j.refused, msat))
@@ -1575,7 +1851,8 @@ def _judge_payout(z: ZapRequest, ledger: Ledger, done: _Settled) -> _Judged:
             reason = TAG_NOT_FINAL
         elif done.has(sp):
             reason = TAG_ALREADY_PAID
-            gifts.append(sp)
+            if ledger.owed(sp) == s.msat:  # a gift only at what it owes (P3R9-COR-03): else its period reopens
+                gifts.append(sp)
         elif ledger.owed(sp) != s.msat:
             reason = TAG_AMOUNT
         if reason:
@@ -1596,8 +1873,8 @@ def _judge_payout(z: ZapRequest, ledger: Ledger, done: _Settled) -> _Judged:
 def _check_range(ledger: Ledger, done: _Settled, offer: str, first: Optional[ReceiptRef], last: Optional[ReceiptRef],
                  singles: set[int], msat: int) -> tuple[list[Span], str]:
     """A range tag's tag-level verdict: the spans it settles, or the reason it settles nothing (with the spans it names
-    when that reason is :data:`TAG_ALREADY_PAID`). The reasons in SNP-05's order: unknown, not-final (an end, then a
-    period inside, P3R6-COR-05), range-end, already-paid, amount."""
+    when that reason is :data:`TAG_ALREADY_PAID` and its msat is what they owe: a gift, P3R9-COR-03). The reasons in
+    SNP-05's order: unknown, not-final (an end, then a period inside, P3R6-COR-05), range-end, already-paid, amount."""
     if first is None or last is None:
         return [], TAG_UNKNOWN
     if not first.final or not last.final or not ledger.all_final(Span(offer, False, first.period, last.period)):
@@ -1614,11 +1891,12 @@ def _check_range(ledger: Ledger, done: _Settled, offer: str, first: Optional[Rec
         frm = p + 1
     if frm <= last.period:
         cut.append(Span(offer, False, frm, last.period))
-    owed = 0
+    owed, paid = 0, False
     for sp in cut:
-        if done.has(sp):
-            return cut, TAG_ALREADY_PAID
+        paid = paid or done.has(sp)
         owed += ledger.owed(sp)
+    if paid:
+        return (cut if owed == msat else []), TAG_ALREADY_PAID
     if owed != msat:
         return [], TAG_AMOUNT
     return cut, ""
@@ -1701,6 +1979,11 @@ class LnLedger(Protocol):
         """The offers' issuer: only a zap request it signed is a payout (P3F2M-7)."""
         ...
 
+    def server_key(self, key: str) -> bool:
+        """Whether ``key`` is the nostrPubkey of the LNURL-pay server the guest's Lightning address answered (P3F9-1),
+        never a key taken from a zap or a receipt."""
+        ...
+
     def owed(self, offer: str, start: int) -> Optional[tuple[int, int]]:
         """For the issuer's ``offer`` and a period starting at ``start``: the period's end (SNP-04 §Per note: the
         offer's period grid) and the guest's pay for it in msat; None when the offer is not the issuer's or ``start``
@@ -1743,7 +2026,8 @@ def _judge_ln_in_order(zaps: Iterable[ZapRequest], guest: str, ledger: LnLedger,
 def judge_ln_payouts(payments: Sequence[PaidZap], guest: str, ledger: LnLedger) -> list[LnPayoutVerdict]:
     """Judge every payment of a payout zap a reader holds for an ln: guest, as one pure function of the payments and
     the ledger (SNP-05 §Settling, P3F6-4; go-sharenote ``snp05.JudgeLnPayouts``): a payment counts only through its zap
-    receipt, as for :func:`judge_payouts` (P3F8-2); the others in the payment order (:func:`paid_before`, P3F7-4), the
+    receipt, as for :func:`judge_payouts` (P3F8-2, P3F9-1: signed by the guest's Lightning-address server key, the
+    ledger's); the others in the payment order (:func:`paid_before`, P3F7-4), the
     verdicts in that order. Zap level — any failure is the verdict's ``err``: its zap request signed by the offers'
     issuer (:class:`PayoutSignerError`); its payee tag ``"ln:<guest>"`` (:class:`PayeeError`); its period tags in form
     for its amount, all of one offer (:func:`parse_ln_periods`, P3F5-5). Tag level, each period tag on its own, the
@@ -1752,11 +2036,12 @@ def judge_ln_payouts(payments: Sequence[PaidZap], guest: str, ledger: LnLedger) 
     :data:`TAG_AMOUNT` when its msat is not the guest's pay for it. The issuer does not judge its own books with it
     (:func:`plan_ln_periods`, P3F8-1)."""
     paid: set[tuple[str, int]] = set()  # (offer, start) settled by a good tag
-    idx, reasons = _reader_order(payments)
+    idx, reasons = _reader_order(payments, ledger)
     out: list[LnPayoutVerdict] = []
     for i in idx:
-        if reasons[i]:
-            out.append(LnPayoutVerdict(payments[i], ReceiptError(reasons[i])))
+        err = reasons[i]
+        if err is not None:
+            out.append(LnPayoutVerdict(payments[i], err))
             continue
         err, good, refused = _judge_ln_in_order([payments[i].zap], guest, ledger, paid)[0]
         out.append(LnPayoutVerdict(payments[i], err, good, refused, sum((p.msat for p in good), 0)))
@@ -1799,12 +2084,16 @@ class SentState(str, Enum):
     ``snp05.SentState``)."""
 
     PENDING = "pending"
-    """Its outcome not seen: in flight, or not yet reconciled with the wallet after a crash. Every period its zap
-    request names is treated as paid until the wallet shows the outcome."""
+    """Its outcome not seen: in flight, or not yet reconciled with the wallet after a crash — and a pay call that
+    returned an error or timed out (P3F9-3): a held HTLC can still settle after the payer gave up on it. Every period
+    its zap request names is treated as paid until the wallet, asked again by payment hash, shows it settled or
+    failed."""
     SETTLED = "settled"
     """The wallet saw it settle: it is judged, in the wallet's settlement order."""
     FAILED = "failed"
-    """The wallet saw it fail: it names nothing paid, whatever zap receipt later names it."""
+    """Final (P3F9-3): the wallet reports that payment hash failed with no part of it in flight. It names nothing
+    paid, whatever zap receipt later names it. A pay error or a timeout is never FAILED: it stays PENDING until the
+    wallet shows the outcome."""
 
 
 @dataclass(frozen=True)
@@ -1812,7 +2101,7 @@ class Sent:
     """One payment of a payout zap that the issuer's own wallet made (SNP-05 §Settling, P3F8-1; go-sharenote
     ``snp05.Sent``): the zap request it paid, the payment hash (64 lowercase hex, one :class:`Sent` per hash), what the
     wallet shows of it, and for a settled one ``settled_at``, which orders the wallet's settlements (its settle time,
-    at most 2^53 − 1; equal times by the lower payment hash). Zap receipts never enter the issuer's books: a receipt is
+    at most 2^53 − 1 — 0 is a time like any other, never "unknown"; equal times by the lower payment hash). Zap receipts never enter the issuer's books: a receipt is
     the payee's server's claim, and that server chooses its ``created_at``."""
 
     zap: ZapRequest
@@ -1821,10 +2110,11 @@ class Sent:
     settled_at: int = 0
 
 
-class SentError(SettlesError):
+class SentError(SharenoteError):
     """A list of the issuer's payments that is not a wallet's (go-sharenote ``snp05.ErrSent``): a payment without a
     zap request, a payment hash that is not 64 lowercase hex or listed twice, an unknown state, or a settle time above
-    2^53 − 1."""
+    2^53 − 1. A sibling of :class:`SettlesError`, never one (P3R9-UX-L03): books that are not a wallet's are not a
+    refused due list."""
 
 
 def _wallet_order(sent: Sequence[Sent]) -> list[int]:
@@ -1894,9 +2184,13 @@ def plan_settles(due: Sequence[Due], sent: Sequence[Sent], ledger: Ledger) -> tu
     A failed payment names nothing, whatever receipt names it later. Then, of the open periods: with at most 24 owed
     something, one tag each; past that one range folds the contiguous run with the most periods owed something, the
     oldest on a tie, trimmed to ends owed something, and the other periods follow one tag each, oldest first, up to 24
-    tags in all, the rest left. A period owing nothing (msat 0) is only ever named inside the range and never left.
-    Raises :class:`SentError` for books that are not a wallet's, and :class:`SettlesError` for a due receipt that is
-    not a held pot receipt or final part of its period, due receipts of two offers, or nothing open owed something."""
+    tags in all, the rest left. A period owing nothing is only ever named inside the range and never left. Each due
+    entry pays what the ledger says the payee is owed for it (:meth:`Ledger.owed`, P3F9-4: the amount the judges
+    compare the tag with). Nothing open owed something is no error (P3F9-5): no tags, nothing left — a paid-up payee.
+    An error is always the caller's input: :class:`SentError` for books that are not a wallet's, and
+    :class:`SettlesError` for a due list that is not the ledger's — a due receipt that is not a held pot receipt or
+    final part of its period, due receipts of two offers, due periods not ascending, a ledger amount that is not a
+    non-negative int, or a pot owing no msat (a pot in a unit not settled by zap, SNP-04; P3F9P-9)."""
     order = _wallet_order(sent)
     done = _Settled()
     blocked: list[Span] = []
@@ -1907,18 +2201,25 @@ def plan_settles(due: Sequence[Due], sent: Sequence[Sent], ledger: Ledger) -> tu
         if s.state is SentState.PENDING:
             blocked.extend(_named(s.zap, ledger))
     paid = _Settled.disjoint(blocked)
-    open_: list[Due] = []
+    open_: list[tuple[Due, int]] = []
     offer = ""
-    for d in due:
+    for i, d in enumerate(due):
         r = ledger.receipt(d.receipt)
         if r is None or (not r.pot and (not r.final or r.period != d.period)):
             raise SettlesError(f"due {d.receipt} is not a held pot receipt or final part of period {d.period}")
         if offer and r.offer != offer:
             raise SettlesError("due receipts of two offers")
+        if i > 0 and d.period <= due[i - 1].period:
+            raise SettlesError("due periods not in ascending order")
         offer = r.offer
         sp = Span(r.offer, True, 0, 0) if r.pot else Span(r.offer, False, d.period, d.period)
+        m = ledger.owed(sp)
+        if _exact_int(m) is None or m < 0:
+            raise SettlesError(f"due {d.receipt}: the ledger owes no msat for it")
+        if r.pot and m == 0:
+            raise SettlesError(f"due pot {d.receipt}: not settled by zap (no msat)")
         if not paid.has(sp):
-            open_.append(d)
+            open_.append((d, m))
     return _plan_owed(open_)
 
 
@@ -1931,8 +2232,9 @@ def plan_ln_periods(due: Sequence[LnPeriod], sent: Sequence[Sent], guest: str,
     settled payments' good tags pay, judged as :func:`judge_ln_payouts` judges them but in the wallet's settlement
     order, and every period a pending payment's zap request names; a period tag refused for its amount or bounds names
     nothing paid and its period is owed again; a failed payment names nothing. Of the open periods, the 24 oldest go in
-    the zap and the rest wait. Raises :class:`SentError` for books that are not a wallet's and :class:`SettlesError`
-    for a due period that is not the ledger's, periods not of one offer ascending, or nothing open."""
+    the zap and the rest wait. Nothing open is no error (P3F9-5): no periods, nothing left. Raises :class:`SentError`
+    for books that are not a wallet's and :class:`SettlesError` for a due period that is not the ledger's or periods
+    not of one offer ascending."""
     order = _wallet_order(sent)
     paid: set[tuple[str, int]] = set()
     _judge_ln_in_order((sent[i].zap for i in order), guest, ledger, paid)
@@ -1956,6 +2258,4 @@ def plan_ln_periods(due: Sequence[LnPeriod], sent: Sequence[Sent], guest: str,
             raise SettlesError("due periods not of one offer, ascending")
         if (d.offer, d.start) not in paid:
             open_.append(d)
-    if not open_:
-        raise SettlesError("nothing owed")
     return open_[:MAX_SETTLES], open_[MAX_SETTLES:]

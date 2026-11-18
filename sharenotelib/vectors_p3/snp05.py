@@ -1,4 +1,4 @@
-"""P3 vector kinds of SNP-05 (see the package docstring): canonical, zap_request, check_invoice, part,
+"""P3 vector kinds of SNP-05 (see the package docstring): canonical, zap_request, check_invoice, zap_receipt, part,
 audit_period, equivocation, plan_settles, plan_ln_periods, judge_payouts, judge_ln_payouts."""
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import re
 from typing import Any, Callable, Mapping, Optional, cast
 
 from .. import snp04, snp05
-from ..nostr import Event, is_hex64
+from ..nostr import Event, EventError, is_hex64
 
 Obj = dict[str, Any]
 
@@ -70,12 +70,26 @@ def _check_invoice(c: Mapping[str, Any]) -> Obj:
     amount = None if i["amount"] is None else _harness_decimal("invoice amount", i["amount"])
     if not is_hex64(i["description_hash"]):
         raise ValueError("description_hash: not 64 lowercase hex")
-    inv = snp05.Invoice(amount, bytes.fromhex(i["description_hash"]), i["network"])
+    inv = snp05.Invoice(amount, bytes.fromhex(i["description_hash"]), i["network"], str(i.get("payment_hash") or ""))
+    tried = set(c.get("tried") or [])  # P3F9-2: the payment hashes the payer already paid or tried
     try:
-        snp05.check_invoice(_ev(c["zap_request"]), srv, inv, c["network"])
+        snp05.check_invoice(_ev(c["zap_request"]), srv, inv, c["network"], lambda h: h in tried)
     except snp05.ZapError as e:
         return {"pay": False, "error": e.reason}
     return {"pay": True, "error": None}
+
+
+def _zap_receipt(c: Mapping[str, Any]) -> Obj:
+    """P3F9-1: a kind:9735 read as a reader of payouts reads it; ``paid`` the payment in the form of a judge_payouts
+    zaps entry."""
+    try:
+        pz = snp05.read_zap_receipt(_ev(c["receipt"]))
+    except (snp05.ReceiptError, EventError):
+        return {"paid": None, "error": snp05.RECEIPT_INVALID}
+    z = pz.zap
+    return {"paid": {"id": z.id, "created_at": z.created_at, "signer": z.signer, "p": z.payee, "amount": str(z.amount_msat),
+                     "tags": [list(t) for t in z.tags], "payment_hash": pz.payment_hash, "receipt_id": pz.receipt_id,
+                     "receipt_pubkey": pz.receipt_pubkey, "receipt_created_at": pz.receipt_created_at}, "error": None}
 
 
 def _part(c: Mapping[str, Any]) -> Obj:
@@ -115,13 +129,20 @@ def _sent(c: Mapping[str, Any]) -> list[snp05.Sent]:
     return out
 
 
+def _plan_error(e: Exception) -> Obj:
+    """A planner's refusal of its input (P3F9-5): ``{"error": "sent"}`` for books that are not a wallet's,
+    ``{"error": "settles"}`` for a due list that is not the ledger's. Nothing owed is no error."""
+    return {"error": "sent" if isinstance(e, snp05.SentError) else "settles"}
+
+
 def _plan_settles(c: Mapping[str, Any]) -> Obj:
-    owed = [snp05.Due(d["receipt"], d["period"], _int(d["msat"])) for d in c["owed"] or []]
+    # P3F9-4: a due period is its receipt and index; what it pays is the ledger's (period_owed, pot_owed).
+    owed = [snp05.Due(d["receipt"], d["period"]) for d in c["owed"] or []]
     sent = _sent(c)
     try:
         ss, rest = snp05.plan_settles(owed, sent, _Ledger(c))
-    except snp05.SettlesError:
-        return {"tags": None, "rest": None}
+    except (snp05.SentError, snp05.SettlesError) as e:
+        return _plan_error(e)
     return {"tags": [s.tag() for s in ss], "rest": [d.period for d in rest]}
 
 
@@ -144,8 +165,8 @@ def _plan_ln_periods(c: Mapping[str, Any]) -> Obj:
     due = [_ln_due(d) for d in c.get("ln_due") or []]
     try:
         ps, rest = snp05.plan_ln_periods(due, sent, c["guest"], _LnLedger(c))
-    except snp05.SettlesError:
-        return {"periods": None, "rest": None}
+    except (snp05.SentError, snp05.SettlesError) as e:
+        return _plan_error(e)
 
     def rows(xs: list[snp05.LnPeriod]) -> list[list[Any]]:
         return [[p.offer, p.start, p.end, str(p.msat)] for p in xs]
@@ -161,6 +182,10 @@ class _Ledger:
 
     def issuer(self) -> str:
         return str(self.c.get("issuer") or "")
+
+    def server_key(self, key: str) -> bool:
+        """P3F9-1: the nostrPubkeys of the LNURL-pay servers the payee's payouts are paid at."""
+        return key in (self.c.get("server_keys") or [])
 
     def payee(self) -> str:
         return str(self.c.get("payee") or "")
@@ -249,6 +274,9 @@ class _LnLedger:
     def issuer(self) -> str:
         return str(self.c.get("issuer") or "")
 
+    def server_key(self, key: str) -> bool:
+        return key in (self.c.get("server_keys") or [])
+
     def owed(self, offer: str, start: int) -> Optional[tuple[int, int]]:
         for o in self.c.get("ln_owed") or []:
             if len(o) == 4 and o[0] == offer and str(o[1]) == str(start):
@@ -276,6 +304,7 @@ KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "zap_request": _zap_request,
     "lnurl_callback": _lnurl_callback,
     "check_invoice": _check_invoice,
+    "zap_receipt": _zap_receipt,
     "part": _part,
     "audit_period": _audit_period,
     "equivocation": _equivocation,

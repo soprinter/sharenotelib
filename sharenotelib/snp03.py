@@ -1088,22 +1088,29 @@ class Nsp:
         return Usable(pg, parent, tuple(aux), endpoints, price)
 
     def _receipt_keys_distinct(self) -> bool:
-        """Whether no ``receipt_pubkey`` of the version is listed at two endpoint urls (SNP-03 §Usable groups, P3F8-5;
-        go-sharenote ``NSP.receiptKeysDistinct``). A "same server" receipt is matched by key alone (SNP-07 §Receipts),
-        so a key two servers share would let one server's late receipt stand as the other's. Only 32-byte keys are
-        compared, at every endpoint of every group (a skipped endpoint included); one url listed with the same key in
-        several groups is one server."""
+        """Whether the version pairs each url with one ``receipt_pubkey``, in both directions (SNP-03 §Usable groups,
+        P3F8-5, P3R9-AUD-04; go-sharenote ``NSP.receiptKeysDistinct``): no 32-byte key at two endpoint urls, no url
+        with two 32-byte keys. A "same server" receipt is matched by key alone (SNP-07 §Receipts), so a key two servers
+        share would let one server's late receipt stand as the other's; and a url names one server, signing with one
+        key. Only 32-byte keys are compared, at every endpoint of every group that decodes (a skipped endpoint
+        included; a malformed group lists no endpoint, P3F9-8); one url listed with the same key in several groups is
+        one server."""
         url_of: dict[bytes, str] = {}
+        key_of: dict[str, bytes] = {}
         for g in self.groups:
             if g.proto is None:
                 continue
             for e in g.proto.endpoints:
-                if len(e.receipt_pubkey) != 32:
+                k = bytes(e.receipt_pubkey)
+                if len(k) != 32:
                     continue
-                had = url_of.get(e.receipt_pubkey)
+                had = url_of.get(k)
                 if had is not None and had != e.url:
                     return False
-                url_of[e.receipt_pubkey] = e.url
+                had_k = key_of.get(e.url)
+                if had_k is not None and had_k != k:
+                    return False
+                url_of[k], key_of[e.url] = e.url, k
         return True
 
     def is_usable(self, id: str, reader: Optional["Reader"] = None) -> bool:
@@ -1235,8 +1242,8 @@ WHY_PRICE = "price"
 WHY_PAYMENT = "payment"
 WHY_NO_ENDPOINT = "no-endpoint"
 WHY_GROUP_ID_TAKEN = "group-id-taken"
-# A version that lists one receipt_pubkey at two endpoint urls (P3F8-5): every group of it is unusable, checked after
-# no-endpoint.
+# A version that lists one receipt_pubkey at two endpoint urls, or two at one url (P3F8-5, P3R9-AUD-04): every group
+# of it is unusable, checked after no-endpoint.
 WHY_RECEIPT_KEY_SHARED = "receipt-key-shared"
 
 _UNUSABLE_TEXT = {
@@ -1258,7 +1265,7 @@ _UNUSABLE_TEXT = {
     WHY_PAYMENT: "hourly without a known payment method that pays the price's unit",
     WHY_NO_ENDPOINT: "no usable endpoint",
     WHY_GROUP_ID_TAKEN: "id taken by another address of the announcer",
-    WHY_RECEIPT_KEY_SHARED: "the version lists one receipt key at two endpoint urls",
+    WHY_RECEIPT_KEY_SHARED: "the version lists one receipt key at two endpoint urls, or two at one url",
 }
 
 
