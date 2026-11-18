@@ -18,6 +18,7 @@ from .errors import (AddressError, AddressTypeError, AmountError, AmountMixedErr
                      GroupDuplicateError, GroupNetworkError, GroupRoleError, HeaderSizeError, MarkerPayloadError,
                      ParentGateError, PayoutScriptError, RegistryError, SlotsCollideError, TypesError,
                      UnknownChainError)
+from .errors import ERROR_CODES, error_code
 from .group import MAX_AUX_HEIGHT, Group, aliases, check_group, height_for
 from .registry import (AUXPOW_FLAG, BELLS_MASK, COIN, DOGE_FAMILY_MASK, FLOKI_MASK, Registry, builtin, default,
                        new_registry)
@@ -35,6 +36,7 @@ __all__ = [
     "MarkerPayloadError", "AmountError", "AmountMixedError", "AmountRangeError", "UnknownChainError",
     "GroupRoleError", "ParentGateError", "GroupDuplicateError", "GroupNetworkError", "GroupAlgorithmError",
     "ChainIDAliasError", "AuxSeparationError", "HeaderSizeError", "BlockHashFuncError", "SlotsCollideError",
+    "ERROR_CODES", "error_code",
     "Group", "check_group", "aliases", "height_for", "MAX_AUX_HEIGHT",
     "Registry", "new_registry", "default", "builtin", "COIN", "DOGE_FAMILY_MASK", "BELLS_MASK", "FLOKI_MASK",
     "AUXPOW_FLAG",
