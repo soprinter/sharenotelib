@@ -293,9 +293,11 @@ class AuthCheck:
         """Check one call's auth event over the exact request bytes received: the client key, or auth-invalid (why:
         header for None — no authorization value, or one :func:`read_auth_header` does not read (P3F5-8, P3F5S7-5) —
         shape for a readable event of another kind, without exactly one u and one method tag, or with more than one
-        payload tag, each of exactly two elements (P3F6-6, P3R7-COR-05), then clock-skew, payload-mismatch (the payload
-        compared byte for byte with the lowercase hex hash, P3R7-ATT-04), bad-sig, url, method) or auth-replayed — each with server_time in
-        unix ms. bad-sig is kept for an id or signature that fails."""
+        payload tag, each of exactly two elements (P3F6-6, P3R7-COR-05), then bad-sig for an id or signature that
+        fails, clock-skew, url and method in their tags' order, and last payload-mismatch — no payload tag, or one not
+        byte for byte the lowercase hex SHA-256 of the received bytes, a 0-byte request message included (P3R7-ATT-04,
+        P3R8-COR-06, P3R8-UX-L01): the body is hashed once, here alone) or auth-replayed — each with server_time in
+        unix ms."""
         now = self.now()
         if ev is None:  # no authorization value, or one read_auth_header does not read
             return None, self._refusal(CODES.AUTH_INVALID, WHY_HEADER, now)

@@ -127,7 +127,7 @@ ScriptSigError = _e("ScriptSigError", "script-sig",
                     "commitment and the extra-nonce")
 CoinbaseShapeError = _e("CoinbaseShapeError", "coinbase-shape",
                         "a coinbase has not exactly one input with a null prevout (32 zero bytes, index ffffffff) and "
-                        "lock time 0")
+                        "a lock time below its height")
 HeightPushError = _e("HeightPushError", "height-push",
                      "a coinbase's first input script does not start with its template height as a minimal BIP34 push")
 

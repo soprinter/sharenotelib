@@ -13,11 +13,13 @@ import ipaddress
 import json
 import re
 import socket
-import urllib.request
+import ssl
+import threading
+import time
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Collection, Iterable, Optional, Sequence, TypeVar, Union
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from . import _hostrule, secp256k1, snp02, types
 from . import snp03_terms as nt
@@ -80,9 +82,13 @@ __all__ = [
     "MAX_PAY_DESTINATION",
     "public_addr",
     "NotPublicError",
+    "PayerDialError",
     "PayerRedirectError",
+    "PayerAnswer",
     "MAX_PAYER_REDIRECTS",
-    "payer_opener",
+    "MAX_PAYER_ANSWER",
+    "payer_check_redirect",
+    "payer_fetch",
     "is_lightning_destination",
     "decode_lnurl",
     "MAX_LNURL",
@@ -247,7 +253,7 @@ def public_addr(ip: Union[str, ipaddress.IPv4Address, ipaddress.IPv6Address]) ->
     The check belongs on the address a name resolved to, at the time of dialling (after DNS resolution), so a public
     name resolving to an internal address — at once or after the grammar was checked — is never reached: a payer's
     LNURL and Lightning-address lookups, the LNURL-pay ``callback`` and every redirect MUST dial only addresses this
-    allows (:func:`payer_opener` dials through it). Text that is not an IP address is refused, never raised on
+    allows (:func:`payer_fetch` dials through it). Text that is not an IP address is refused, never raised on
     (P3R7-PAR-04)."""
     try:
         a = ipaddress.ip_address(ip.split("%", 1)[0] if isinstance(ip, str) else ip)
@@ -270,13 +276,34 @@ class NotPublicError(OSError):
     :func:`public_addr` allows, or the connection would go through a proxy."""
 
 
-class PayerRedirectError(SharenoteError):
+class PayerDialError(SharenoteError):
+    """A connection of a payout the dial guard refused (:func:`payer_fetch`; go-sharenote ``snp03.PayerClient``'s
+    errors, sharenotejs ``PayerDialError``): the payout is then held. ``reason`` is one of ``"scheme"`` (not https, or
+    user info), ``"not-public"`` (:class:`NotPublicError`), ``"redirect"`` (:class:`PayerRedirectError`),
+    ``"too-large"`` (an answer past ``max_bytes``) and ``"timeout"`` (the whole fetch past its deadline)."""
+
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(f"snp03: {message}")
+        self.reason = reason
+
+
+class PayerRedirectError(PayerDialError):
     """A redirect a payer does not follow (go-sharenote ``snp03.ErrPayerRedirect``): to another scheme than https, or
     past :data:`MAX_PAYER_REDIRECTS`."""
 
+    def __init__(self, message: str = "a payer follows a redirect only to https, at most 5 times") -> None:
+        super().__init__("redirect", message)
 
-#: The most redirects a payer follows on one connection of a payout.
+
+#: The most redirects a payer follows on one connection of a payout (SNP-03 §Pay, P3F8-4): the 5th is followed, the
+#: 6th refused; in a loop every hop counts.
 MAX_PAYER_REDIRECTS = 5
+
+#: The most bytes :func:`payer_fetch` reads of an answer by default: an LNURL-pay answer or an invoice is small.
+MAX_PAYER_ANSWER = 64 << 10
+
+# The 3xx a payer follows (P3R8-COR-08): any other 3xx is an answer, never a redirect.
+_PAYER_REDIRECT_CODES = frozenset((301, 302, 303, 307, 308))
 
 
 def _dial_public(address: tuple[str, int], timeout: object = socket._GLOBAL_DEFAULT_TIMEOUT,  # type: ignore[attr-defined]
@@ -317,47 +344,123 @@ class _PayerConnection(http.client.HTTPSConnection):
         raise NotPublicError("a payer never dials through a proxy")
 
 
-class _PayerHTTPS(urllib.request.HTTPSHandler):
-    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
-        return self.do_open(_PayerConnection, req, context=self._context)  # type: ignore[attr-defined,arg-type]
+@dataclass(frozen=True)
+class PayerAnswer:
+    """An answer :func:`payer_fetch` read: the status, the headers (names lower-cased, a repeated header joined with
+    ``", "``), the body (at most ``max_bytes``) and the URL that answered, after the redirects followed."""
+
+    status: int
+    headers: dict[str, str]
+    body: bytes
+    url: str
 
 
-class _PayerRedirect(urllib.request.HTTPRedirectHandler):
-    """go-sharenote ``snp03.CheckPayerRedirect``: a redirect is followed only to an https URL, at most
-    :data:`MAX_PAYER_REDIRECTS` times; the address it leads to is checked at dialling like every other."""
-
-    max_redirections = MAX_PAYER_REDIRECTS
-    max_repeats = MAX_PAYER_REDIRECTS
-
-    def redirect_request(self, req: urllib.request.Request, fp: object, code: int, msg: str, headers: object,
-                         newurl: str) -> Optional[urllib.request.Request]:
-        if urlsplit(newurl).scheme.lower() != "https" or len(getattr(req, "redirect_dict", {})) >= MAX_PAYER_REDIRECTS:
-            raise PayerRedirectError("a payer follows a redirect only to https, at most 5 times")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)  # type: ignore[arg-type]
+def payer_check_redirect(location: str, followed: int) -> bool:
+    """Whether a payer follows a redirect to ``location`` (SNP-03 §Pay, P3F7-2, P3F8-4; go-sharenote
+    ``snp03.CheckPayerRedirect``, sharenotejs ``checkPayerRedirect``): only to an https URL, and only while fewer than
+    :data:`MAX_PAYER_REDIRECTS` were followed (``followed`` counts every redirect before this one, repeats in a loop
+    included). The address it leads to is checked when dialling, like every other."""
+    return urlsplit(location).scheme.lower() == "https" and followed < MAX_PAYER_REDIRECTS
 
 
-class _PayerOpener(urllib.request.OpenerDirector):
-    def __init__(self, timeout: float) -> None:
-        super().__init__()
-        self.timeout = timeout
-        for h in (urllib.request.UnknownHandler(), urllib.request.HTTPDefaultErrorHandler(), _PayerRedirect(),
-                  urllib.request.HTTPErrorProcessor(), _PayerHTTPS()):
-            self.add_handler(h)
+def _payer_get(url: str, deadline: float, max_bytes: int,
+               headers: Optional[dict[str, str]]) -> PayerAnswer:
+    """One GET of a payout, bounded by ``deadline`` (``time.monotonic``) as a whole — the connection, the request, the
+    headers and every byte of the body — and by ``max_bytes`` of body."""
+    u = urlsplit(url)
+    if u.scheme.lower() != "https":
+        raise PayerDialError("scheme", f"a payer calls only https URLs: {u.scheme or url!r}")
+    if u.username is not None or u.password is not None:
+        raise PayerDialError("scheme", "a payer never sends user info")
+    try:
+        host, port = u.hostname or "", u.port or 443
+    except ValueError:
+        raise PayerDialError("scheme", f"not a URL a payer calls: {url!r}") from None
+    if not host:
+        raise PayerDialError("scheme", f"not a URL a payer calls: {url!r}")
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise PayerDialError("timeout", "payout connection timed out")
+    conn = _PayerConnection(host, port, timeout=left, context=ssl.create_default_context())
+    fired = threading.Event()
+    held: list[socket.socket] = []  # the connected socket: http.client drops conn.sock once an answer will close
 
-    def open(self, fullurl: "str | urllib.request.Request", data: Any = None, timeout: Optional[float] = None) -> Any:
-        return super().open(fullurl, data, self.timeout if timeout is None else timeout)
+    def stop() -> None:  # the deadline: a socket waiting on a slow peer is shut, whatever its idle timeout
+        fired.set()
+        for sock in held:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    timer = threading.Timer(left, stop)
+    timer.daemon = True
+    timer.start()
+    try:
+        conn.connect()
+        if conn.sock is not None:
+            held.append(conn.sock)
+        if fired.is_set():
+            raise PayerDialError("timeout", "payout connection timed out")
+        conn.request("GET", (u.path or "/") + (f"?{u.query}" if u.query else ""), headers=dict(headers or {}))
+        resp = conn.getresponse()
+        body = bytearray()
+        while True:
+            chunk = resp.read(min(1 << 14, max_bytes + 1 - len(body)))
+            if not chunk:
+                break
+            body += chunk
+            if len(body) > max_bytes:
+                raise PayerDialError("too-large", f"an answer past {max_bytes} bytes")
+        hdrs: dict[str, str] = {}
+        for k, v in resp.getheaders():
+            k = k.lower()
+            hdrs[k] = f"{hdrs[k]}, {v}" if k in hdrs else v
+        status = resp.status
+    except PayerDialError:
+        raise
+    except NotPublicError as e:
+        raise PayerDialError("not-public", str(e)) from e
+    except (OSError, http.client.HTTPException) as e:
+        if fired.is_set() or time.monotonic() >= deadline:
+            raise PayerDialError("timeout", "payout connection timed out") from e
+        raise
+    finally:
+        timer.cancel()
+        conn.close()
+    if fired.is_set():  # a shut socket reads as the end: the body may be cut short
+        raise PayerDialError("timeout", "payout connection timed out")
+    return PayerAnswer(status, hdrs, bytes(body), url)
 
 
-def payer_opener(timeout: float) -> urllib.request.OpenerDirector:
-    """The dial guard a payer makes every connection of a payout with (SNP-03 §Pay, SNP-05 §Zaps, P3F7-2;
-    go-sharenote ``snp03.PayerClient``): the destination's lookup (the LNURL or Lightning-address URL), the LNURL-pay
-    callback and every redirect. It speaks https only, dials only public addresses, checked on the address actually
-    connected to after resolution (:func:`public_addr`), never through a proxy (no proxy handler: ``HTTPS_PROXY`` and
-    the like are ignored, a proxy would dial for it), and follows a redirect only to https, at most
-    :data:`MAX_PAYER_REDIRECTS` times. A connection it refuses fails (``urllib.error.URLError`` with a
-    :class:`NotPublicError` reason, or :class:`PayerRedirectError`), and the payout is held. ``timeout`` (seconds)
-    bounds each connection."""
-    return _PayerOpener(timeout)
+def payer_fetch(url: str, timeout: float, max_bytes: int = MAX_PAYER_ANSWER,
+                headers: Optional[dict[str, str]] = None) -> PayerAnswer:
+    """GET ``url`` through the payer's dial guard (SNP-03 §Pay, SNP-05 §Zaps, P3F7-2, P3F8-4; go-sharenote
+    ``snp03.PayerClient``, sharenotejs ``payerFetch``): the payer's one way to make every connection of a payout — the
+    destination's lookup (the LNURL or Lightning-address URL), the LNURL-pay callback (after
+    :func:`sharenotelib.snp05.check_callback`) and every redirect. It speaks https only, never sends user info, dials
+    only public addresses, checked on the address actually connected to after resolution (:func:`public_addr`), never
+    through a proxy (``HTTPS_PROXY`` and the like are ignored: a proxy would dial for it), and follows only a 301, 302,
+    303, 307 or 308 with a ``Location``, only to https, at most :data:`MAX_PAYER_REDIRECTS` times — every hop counts, a
+    loop's repeats included (:func:`payer_check_redirect`).
+
+    ``timeout`` (seconds) bounds the whole fetch, redirects and every byte of every body included, as Go's
+    ``http.Client.Timeout`` does: a peer that drips one byte per idle period is cut at the deadline (only the system
+    resolver's own lookup runs on its own clock). At most ``max_bytes`` of an answer are read. A connection it refuses
+    raises :class:`PayerDialError` (``reason`` ``scheme``, ``not-public``, ``redirect``, ``too-large`` or ``timeout``)
+    and the payout is held; one that fails raises the transport's error."""
+    deadline = time.monotonic() + timeout
+    followed = 0
+    while True:
+        answer = _payer_get(url, deadline, max_bytes, headers)
+        loc = answer.headers.get("location")
+        if answer.status not in _PAYER_REDIRECT_CODES or loc is None:
+            return answer
+        nxt = urljoin(url, loc)
+        if not payer_check_redirect(nxt, followed):
+            raise PayerRedirectError()
+        followed += 1
+        url = nxt
 
 
 def _is_algorithm_id(s: object) -> bool:
@@ -980,7 +1083,28 @@ class Nsp:
         endpoints = tuple(e for e in pg.endpoints if endpoint_usable(e, r))
         if not endpoints:
             raise bad(WHY_NO_ENDPOINT)
+        if not self._receipt_keys_distinct():
+            raise bad(WHY_RECEIPT_KEY_SHARED)
         return Usable(pg, parent, tuple(aux), endpoints, price)
+
+    def _receipt_keys_distinct(self) -> bool:
+        """Whether no ``receipt_pubkey`` of the version is listed at two endpoint urls (SNP-03 §Usable groups, P3F8-5;
+        go-sharenote ``NSP.receiptKeysDistinct``). A "same server" receipt is matched by key alone (SNP-07 §Receipts),
+        so a key two servers share would let one server's late receipt stand as the other's. Only 32-byte keys are
+        compared, at every endpoint of every group (a skipped endpoint included); one url listed with the same key in
+        several groups is one server."""
+        url_of: dict[bytes, str] = {}
+        for g in self.groups:
+            if g.proto is None:
+                continue
+            for e in g.proto.endpoints:
+                if len(e.receipt_pubkey) != 32:
+                    continue
+                had = url_of.get(e.receipt_pubkey)
+                if had is not None and had != e.url:
+                    return False
+                url_of[e.receipt_pubkey] = e.url
+        return True
 
     def is_usable(self, id: str, reader: Optional["Reader"] = None) -> bool:
         try:
@@ -1111,6 +1235,9 @@ WHY_PRICE = "price"
 WHY_PAYMENT = "payment"
 WHY_NO_ENDPOINT = "no-endpoint"
 WHY_GROUP_ID_TAKEN = "group-id-taken"
+# A version that lists one receipt_pubkey at two endpoint urls (P3F8-5): every group of it is unusable, checked after
+# no-endpoint.
+WHY_RECEIPT_KEY_SHARED = "receipt-key-shared"
 
 _UNUSABLE_TEXT = {
     WHY_ABSENT: "no such group",
@@ -1131,6 +1258,7 @@ _UNUSABLE_TEXT = {
     WHY_PAYMENT: "hourly without a known payment method that pays the price's unit",
     WHY_NO_ENDPOINT: "no usable endpoint",
     WHY_GROUP_ID_TAKEN: "id taken by another address of the announcer",
+    WHY_RECEIPT_KEY_SHARED: "the version lists one receipt key at two endpoint urls",
 }
 
 

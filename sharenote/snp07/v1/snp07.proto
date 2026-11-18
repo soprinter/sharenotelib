@@ -232,7 +232,7 @@ message BlockReport {
   repeated ChainHeader aux = 3;       // each aux chain of the receipt: its header
   CheckedTemplate template = 4;       // a false-refusal claim: the template the submission was checked against
   bytes submission = 5;               // a false-refusal claim: the BlockSubmission bytes as sent, at most 64 KiB
-  SubmitReceipt later_receipt = 6;    // a withheld or late claim: the same server's receipt (instance_id, receipt_pubkey) for the same submission, received >= 5 s later
+  SubmitReceipt later_receipt = 6;    // a withheld or late claim: the same server's receipt (its receipt_pubkey; instance_id never matched) for the same submission, received >= 5 s later
 }
 
 // The parts of a template the NSP's block check reads (§Blocks steps 3-4); its digest is signed in receipts.

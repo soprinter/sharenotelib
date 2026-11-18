@@ -1,8 +1,9 @@
 """P3 vector kinds of SNP-05 (see the package docstring): canonical, zap_request, check_invoice, part,
-audit_period, equivocation, plan_settles, judge_payouts, judge_ln_payouts."""
+audit_period, equivocation, plan_settles, plan_ln_periods, judge_payouts, judge_ln_payouts."""
 from __future__ import annotations
 
-from typing import Any, Callable, Mapping, Optional
+import re
+from typing import Any, Callable, Mapping, Optional, cast
 
 from .. import snp04, snp05
 from ..nostr import Event, is_hex64
@@ -99,13 +100,57 @@ def _equivocation(c: Mapping[str, Any]) -> Obj:
     return {"equivocates": snp05.equivocates(o, a, b)}
 
 
+_STATES = {s.value: s for s in snp05.SentState}
+
+
+def _sent(c: Mapping[str, Any]) -> list[snp05.Sent]:
+    """A plan case's sent payments (P3F8-1): the issuer's own wallet's, each its zap request, payment hash, state
+    ("settled", "pending", "failed"; any other text an unknown state, which the planner refuses) and settle time."""
+    out = []
+    for s in c.get("sent") or []:
+        z = snp05.ZapRequest(str(s.get("p") or ""), _int(s["amount"]), tags=tuple(tuple(t) for t in s["tags"] or []),
+                             created_at=s["created_at"], signer=str(s.get("signer") or ""), id=str(s.get("id") or ""))
+        st = _STATES.get(s["state"], s["state"])  # an unknown state is passed as it is: the planner refuses it
+        out.append(snp05.Sent(z, str(s.get("payment_hash") or ""), cast(snp05.SentState, st), int(s.get("settled_at") or 0)))
+    return out
+
+
 def _plan_settles(c: Mapping[str, Any]) -> Obj:
     owed = [snp05.Due(d["receipt"], d["period"], _int(d["msat"])) for d in c["owed"] or []]
+    sent = _sent(c)
     try:
-        ss, rest = snp05.plan_settles(owed)
+        ss, rest = snp05.plan_settles(owed, sent, _Ledger(c))
     except snp05.SettlesError:
         return {"tags": None, "rest": None}
     return {"tags": [s.tag() for s in ss], "rest": [d.period for d in rest]}
+
+
+_UINT = re.compile(r"[0-9]+")
+_BIG = re.compile(r"[+-]?[0-9]+")
+
+
+def _ln_due(d: Any) -> snp05.LnPeriod:
+    """An ln_due entry ``[offer, start, end, msat]`` (a harness input: else the file fails, as in Go's CLI)."""
+    if not isinstance(d, list) or len(d) != 4:
+        raise ValueError(f"ln_due entry {d!r}")
+    start, end, msat = (str(x) for x in d[1:])
+    if not (_UINT.fullmatch(start) and _UINT.fullmatch(end) and _BIG.fullmatch(msat)) or max(int(start), int(end)) >= 1 << 64:
+        raise ValueError(f"ln_due entry {d!r}")
+    return snp05.LnPeriod(str(d[0]), int(start), int(end), int(msat))
+
+
+def _plan_ln_periods(c: Mapping[str, Any]) -> Obj:
+    sent = _sent(c)
+    due = [_ln_due(d) for d in c.get("ln_due") or []]
+    try:
+        ps, rest = snp05.plan_ln_periods(due, sent, c["guest"], _LnLedger(c))
+    except snp05.SettlesError:
+        return {"periods": None, "rest": None}
+
+    def rows(xs: list[snp05.LnPeriod]) -> list[list[Any]]:
+        return [[p.offer, p.start, p.end, str(p.msat)] for p in xs]
+
+    return {"periods": rows(ps), "rest": rows(rest)}
 
 
 class _Ledger:
@@ -137,20 +182,27 @@ class _Ledger:
 
 
 def _zaps(c: Mapping[str, Any]) -> list[snp05.PaidZap]:
-    """A judge_payouts / judge_ln_payouts case's payments (P3F6-4, P3F7-4), in the order the file lists them (the
-    order a reader met them, which the judgement ignores): each zap request with its zap receipt's id and created_at."""
-    return [snp05.PaidZap(snp05.ZapRequest("", _int(z["amount"]), tags=tuple(tuple(t) for t in z["tags"] or []),
-                                           created_at=z["created_at"], signer=str(z.get("signer") or ""),
-                                           id=str(z.get("id") or "")),
-                          str(z.get("receipt_id") or ""), int(z.get("receipt_created_at") or 0))
+    """A judge_payouts / judge_ln_payouts case's payments (P3F6-4, P3F7-4, P3F8-2), in the order the file lists them
+    (the order a reader met them, which the judgement ignores): each zap request (its ``p`` among them) with its zap
+    receipt's payment hash, id, signer and created_at."""
+    return [snp05.PaidZap(snp05.ZapRequest(str(z.get("p") or ""), _int(z["amount"]),
+                                           tags=tuple(tuple(t) for t in z["tags"] or []), created_at=z["created_at"],
+                                           signer=str(z.get("signer") or ""), id=str(z.get("id") or "")),
+                          str(z.get("payment_hash") or ""), str(z.get("receipt_id") or ""),
+                          str(z.get("receipt_pubkey") or ""), int(z.get("receipt_created_at") or 0))
             for z in c["zaps"] or []]
+
+
+def _receipt(v: Any) -> Optional[str]:
+    """A verdict's "receipt" outcome (P3F8-2): null when the payment's zap receipt counts, else why it does not."""
+    return v.err.reason if isinstance(v.err, snp05.ReceiptError) else None
 
 
 def _judge_payouts(c: Mapping[str, Any]) -> Obj:
     out = []
     total = 0
     for v in snp05.judge_payouts(_zaps(c), _Ledger(c)):
-        e: dict[str, Any] = {"id": v.paid.zap.id, "receipt_id": v.paid.receipt_id, "ok": v.ok, "spans": None, "refused": None, "paid_msat": str(v.paid_msat)}
+        e: dict[str, Any] = {"id": v.paid.zap.id, "receipt_id": v.paid.receipt_id, "receipt": _receipt(v), "ok": v.ok, "spans": None, "refused": None, "paid_msat": str(v.paid_msat)}
         if v.ok:
             e["spans"] = [[s.pot, s.from_, s.to] for s in v.spans]
             e["refused"] = _refused(v.refused)
@@ -210,7 +262,7 @@ def _judge_ln_payouts(c: Mapping[str, Any]) -> Obj:
     out = []
     total = 0
     for v in snp05.judge_ln_payouts(_zaps(c), c["guest"], _LnLedger(c)):
-        e: dict[str, Any] = {"id": v.paid.zap.id, "receipt_id": v.paid.receipt_id, "ok": v.ok, "periods": None, "refused": None, "paid_msat": str(v.paid_msat)}
+        e: dict[str, Any] = {"id": v.paid.zap.id, "receipt_id": v.paid.receipt_id, "receipt": _receipt(v), "ok": v.ok, "periods": None, "refused": None, "paid_msat": str(v.paid_msat)}
         if v.ok:
             e["periods"] = [[p.offer, p.start, p.end, str(p.msat)] for p in v.periods]
             e["refused"] = _refused(v.refused)
@@ -228,6 +280,7 @@ KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "audit_period": _audit_period,
     "equivocation": _equivocation,
     "plan_settles": _plan_settles,
+    "plan_ln_periods": _plan_ln_periods,
     "judge_payouts": _judge_payouts,
     "judge_ln_payouts": _judge_ln_payouts,
     "receipt": _part,

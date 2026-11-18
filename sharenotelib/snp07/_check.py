@@ -53,6 +53,7 @@ __all__ = [
     "TipHeights",
     "OutputRule",
     "MAX_COINBASE_FREE",
+    "MAX_HEIGHT_LOCK",
     "height_push",
     "WITNESS_COMMITMENT_PREFIX",
     "is_witness_commitment",
@@ -128,10 +129,17 @@ def height_push(height: int) -> Optional[bytes]:
     return bytes([len(num)]) + bytes(num)
 
 
-def _check_coinbase_shape(cb: bytes, p: Coinbase) -> bool:
-    """Client check 1's fixed coinbase structure (P3F2-2): exactly one input, its previous output null (32 zero
-    bytes, index ffffffff) and lock time 0."""
-    if len(p.inputs) != 1 or p.lock_time != 0:
+MAX_HEIGHT_LOCK = 500_000_000
+"""The first lock time a node reads as a time, not a height (Bitcoin's LOCKTIME_THRESHOLD; go-sharenote
+``snp07.MaxHeightLock``)."""
+
+
+def _check_coinbase_shape(cb: bytes, p: Coinbase, height: int) -> bool:
+    """Client check 1's fixed coinbase structure (P3F2-2, P3F8-6): exactly one input, its previous output null (32
+    zero bytes, index ffffffff) and a lock time below ``height`` (the template's, or the AuxCommit's for an aux
+    coinbase) and below :data:`MAX_HEIGHT_LOCK` — final in the block at that height whatever its sequence (BIP54's
+    height − 1 and the usual 0 both)."""
+    if len(p.inputs) != 1 or p.lock_time >= MAX_HEIGHT_LOCK or p.lock_time >= height:
         return False
     prev = p.inputs[0].prevout
     return prev[:32] == bytes(32) and prev[32:36] == b"\xff\xff\xff\xff"
@@ -300,9 +308,9 @@ def check(t: Template, terms: Terms) -> VersionTerms:
         parsed = parse_coinbase(cb)
     except CoinbaseError as e:
         raise _fail(1, CoinbaseParseError(f"the assembled coinbase does not parse: {e}")) from None
-    if not _check_coinbase_shape(cb, parsed):
-        raise _fail(1, CoinbaseShapeError("the parent coinbase has not exactly one input with a null prevout and lock "
-                                          "time 0"))
+    if not _check_coinbase_shape(cb, parsed, t.height):
+        raise _fail(1, CoinbaseShapeError("the parent coinbase has not exactly one input with a null prevout and a "
+                                          "lock time below its height"))
     start = parsed.inputs[0].script_offset
     end = start + len(parsed.first_script)
     commit_at, extra_at = t.commit_at, t.extra_at
@@ -330,9 +338,9 @@ def check(t: Template, terms: Terms) -> VersionTerms:
             ap = parse_coinbase(a.coinbase)
         except CoinbaseError as e:
             raise _fail(1, CoinbaseParseError(f"the aux coinbase of {a.chain} does not parse: {e}")) from None
-        if not _check_coinbase_shape(a.coinbase, ap):
+        if not _check_coinbase_shape(a.coinbase, ap, a.height):
             raise _fail(1, CoinbaseShapeError(f"the aux coinbase of {a.chain} has not exactly one input with a null "
-                                              "prevout and lock time 0"))
+                                              "prevout and a lock time below its height"))
         if _check_height_push(ap.first_script, a.height) is None:
             raise _fail(1, HeightPushError(f"the aux coinbase of {a.chain} does not start with its height as a minimal "
                                            "BIP34 push"))
