@@ -1,5 +1,3 @@
-// A copy of go-sharenote's types/proto/sharenote/types/v1/types.proto, field for field. Regenerate with
-// `python scripts/gen_protos.py`.
 // Sharenote shared types — the chain registry record and chain-tagged amounts, shared by every Sharenote proto
 // (SNP-03, SNP-07, the nspd driver and admin APIs) so their versions do not couple.
 //
@@ -15,6 +13,8 @@
 syntax = "proto3";
 
 package sharenote.types.v1;
+
+option go_package = "github.com/soprinter/go-sharenote/v3/types/typesv1";
 
 // A chain is named everywhere by its ChainId: a registry-assigned stable string such as "flokicoin" or
 // "dogecoin", with a network suffix for test networks ("dogecoin-regtest"). Grammar: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$,

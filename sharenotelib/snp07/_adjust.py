@@ -10,7 +10,7 @@ from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.message import DecodeError, Message
 
 from ..nostr import HTTP_AUTH_KIND, Event, make_event, verify_event
-from . import snp07_pb2 as pb
+from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._access import ADJUSTMENT_HEADROOM, CLOCK_MARGIN
 from ._errors import AdjustBodyError, AdjustDeltaError, AdjustEventError, AdjustSignerError
 

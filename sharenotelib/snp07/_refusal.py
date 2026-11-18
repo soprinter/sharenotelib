@@ -9,7 +9,7 @@ from typing import Any, Mapping, Optional, Sequence
 from google.protobuf import any_pb2
 from google.rpc import error_details_pb2, status_pb2
 
-from . import snp07_pb2 as pb
+from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._errors import NotRefusalError
 
 __all__ = [

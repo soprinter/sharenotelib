@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Mapping, Optional, Sequence
 
 from ..nostr import HTTP_AUTH_KIND, Event, HttpAuthError, authorization_header, decode_auth_event, sign_event, verify_event
-from . import snp07_pb2 as pb
+from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._refusal import CODES, Refusal, parse_features
 from ._template import MAX_TEMPLATE_MESSAGE
 

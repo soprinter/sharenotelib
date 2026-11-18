@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from sharenotelib.snp07 import snp07_pb2 as sharenotelib_dot_snp07_dot_snp07__pb2
+from sharenote.snp07.v1 import snp07_pb2 as sharenote_dot_snp07_dot_v1_dot_snp07__pb2
 
 GRPC_GENERATED_VERSION = '1.85.1'
 GRPC_VERSION = grpc.__version__
@@ -18,7 +18,7 @@ except ImportError:
 if _version_not_supported:
     raise RuntimeError(
         f'The grpc package installed is at version {GRPC_VERSION},'
-        + ' but the generated code in sharenotelib/snp07/snp07_pb2_grpc.py depends on'
+        + ' but the generated code in sharenote/snp07/v1/snp07_pb2_grpc.py depends on'
         + f' grpcio>={GRPC_GENERATED_VERSION}.'
         + f' Please upgrade your grpc module to grpcio>={GRPC_GENERATED_VERSION}'
         + f' or downgrade your generated code using grpcio-tools<={GRPC_VERSION}.'
@@ -36,33 +36,33 @@ class TemplatesStub:
         """
         self.WorkStream = channel.unary_stream(
                 '/sharenote.snp07.v1.Templates/WorkStream',
-                request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.WorkRequest.SerializeToString,
-                response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.Template.FromString,
+                request_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.WorkRequest.SerializeToString,
+                response_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.Template.FromString,
                 _registered_method=True)
         self.SubmitBlock = channel.unary_unary(
                 '/sharenote.snp07.v1.Templates/SubmitBlock',
-                request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockSubmission.SerializeToString,
-                response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockResult.FromString,
+                request_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockSubmission.SerializeToString,
+                response_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockResult.FromString,
                 _registered_method=True)
         self.BlockStatus = channel.unary_stream(
                 '/sharenote.snp07.v1.Templates/BlockStatus',
-                request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockStatusRequest.SerializeToString,
-                response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockState.FromString,
+                request_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockStatusRequest.SerializeToString,
+                response_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockState.FromString,
                 _registered_method=True)
         self.ChainEvents = channel.unary_stream(
                 '/sharenote.snp07.v1.Templates/ChainEvents',
-                request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainEventsRequest.SerializeToString,
-                response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainEvent.FromString,
+                request_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainEventsRequest.SerializeToString,
+                response_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainEvent.FromString,
                 _registered_method=True)
         self.ChainInfo = channel.unary_unary(
                 '/sharenote.snp07.v1.Templates/ChainInfo',
-                request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoRequest.SerializeToString,
-                response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoResponse.FromString,
+                request_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainInfoRequest.SerializeToString,
+                response_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainInfoResponse.FromString,
                 _registered_method=True)
         self.Account = channel.unary_stream(
                 '/sharenote.snp07.v1.Templates/Account',
-                request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.AccountRequest.SerializeToString,
-                response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.AccountInfo.FromString,
+                request_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.AccountRequest.SerializeToString,
+                response_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.AccountInfo.FromString,
                 _registered_method=True)
 
 
@@ -110,33 +110,33 @@ def add_TemplatesServicer_to_server(servicer, server):
     rpc_method_handlers = {
             'WorkStream': grpc.unary_stream_rpc_method_handler(
                     servicer.WorkStream,
-                    request_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.WorkRequest.FromString,
-                    response_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.Template.SerializeToString,
+                    request_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.WorkRequest.FromString,
+                    response_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.Template.SerializeToString,
             ),
             'SubmitBlock': grpc.unary_unary_rpc_method_handler(
                     servicer.SubmitBlock,
-                    request_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockSubmission.FromString,
-                    response_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockResult.SerializeToString,
+                    request_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockSubmission.FromString,
+                    response_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockResult.SerializeToString,
             ),
             'BlockStatus': grpc.unary_stream_rpc_method_handler(
                     servicer.BlockStatus,
-                    request_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockStatusRequest.FromString,
-                    response_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockState.SerializeToString,
+                    request_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockStatusRequest.FromString,
+                    response_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockState.SerializeToString,
             ),
             'ChainEvents': grpc.unary_stream_rpc_method_handler(
                     servicer.ChainEvents,
-                    request_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainEventsRequest.FromString,
-                    response_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainEvent.SerializeToString,
+                    request_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainEventsRequest.FromString,
+                    response_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainEvent.SerializeToString,
             ),
             'ChainInfo': grpc.unary_unary_rpc_method_handler(
                     servicer.ChainInfo,
-                    request_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoRequest.FromString,
-                    response_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoResponse.SerializeToString,
+                    request_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainInfoRequest.FromString,
+                    response_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainInfoResponse.SerializeToString,
             ),
             'Account': grpc.unary_stream_rpc_method_handler(
                     servicer.Account,
-                    request_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.AccountRequest.FromString,
-                    response_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.AccountInfo.SerializeToString,
+                    request_deserializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.AccountRequest.FromString,
+                    response_serializer=sharenote_dot_snp07_dot_v1_dot_snp07__pb2.AccountInfo.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -164,8 +164,8 @@ class Templates:
             request,
             target,
             '/sharenote.snp07.v1.Templates/WorkStream',
-            sharenotelib_dot_snp07_dot_snp07__pb2.WorkRequest.SerializeToString,
-            sharenotelib_dot_snp07_dot_snp07__pb2.Template.FromString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.WorkRequest.SerializeToString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.Template.FromString,
             options,
             channel_credentials,
             insecure,
@@ -191,8 +191,8 @@ class Templates:
             request,
             target,
             '/sharenote.snp07.v1.Templates/SubmitBlock',
-            sharenotelib_dot_snp07_dot_snp07__pb2.BlockSubmission.SerializeToString,
-            sharenotelib_dot_snp07_dot_snp07__pb2.BlockResult.FromString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockSubmission.SerializeToString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockResult.FromString,
             options,
             channel_credentials,
             insecure,
@@ -218,8 +218,8 @@ class Templates:
             request,
             target,
             '/sharenote.snp07.v1.Templates/BlockStatus',
-            sharenotelib_dot_snp07_dot_snp07__pb2.BlockStatusRequest.SerializeToString,
-            sharenotelib_dot_snp07_dot_snp07__pb2.BlockState.FromString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockStatusRequest.SerializeToString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.BlockState.FromString,
             options,
             channel_credentials,
             insecure,
@@ -245,8 +245,8 @@ class Templates:
             request,
             target,
             '/sharenote.snp07.v1.Templates/ChainEvents',
-            sharenotelib_dot_snp07_dot_snp07__pb2.ChainEventsRequest.SerializeToString,
-            sharenotelib_dot_snp07_dot_snp07__pb2.ChainEvent.FromString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainEventsRequest.SerializeToString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainEvent.FromString,
             options,
             channel_credentials,
             insecure,
@@ -272,8 +272,8 @@ class Templates:
             request,
             target,
             '/sharenote.snp07.v1.Templates/ChainInfo',
-            sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoRequest.SerializeToString,
-            sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoResponse.FromString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainInfoRequest.SerializeToString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.ChainInfoResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -299,8 +299,8 @@ class Templates:
             request,
             target,
             '/sharenote.snp07.v1.Templates/Account',
-            sharenotelib_dot_snp07_dot_snp07__pb2.AccountRequest.SerializeToString,
-            sharenotelib_dot_snp07_dot_snp07__pb2.AccountInfo.FromString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.AccountRequest.SerializeToString,
+            sharenote_dot_snp07_dot_v1_dot_snp07__pb2.AccountInfo.FromString,
             options,
             channel_credentials,
             insecure,

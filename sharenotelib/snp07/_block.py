@@ -9,7 +9,7 @@ from typing import Optional
 from .. import types
 from ..snp01 import sha256d
 from ..snp02 import Commitment, bits_to_target, branch_root, parent_hash
-from . import snp07_pb2 as pb
+from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._check import aux_root
 from ._errors import AuxChainError, BranchHashError, BranchLengthError, ParentChainError, Snp07Error
 from ._job import Job

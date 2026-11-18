@@ -34,10 +34,11 @@ Homepage = "https://github.com/soprinter/sharenotelib"
 Repository = "https://github.com/soprinter/sharenotelib"
 
 [tool.hatch.build.targets.sdist]
-include = ["sharenotelib"]
+include = ["sharenotelib", "sharenote"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["sharenotelib"]
+# sharenote: the shared protos generated under their canonical names (a namespace package, no __init__.py).
+packages = ["sharenotelib", "sharenote"]
 
 [tool.hatch.envs.default]
 dependencies = [
@@ -55,7 +56,7 @@ dependencies = [
 [tool.hatch.envs.default.scripts]
 test = "pytest"
 typecheck = "mypy sharenotelib"
-# Regenerate sharenotelib/typesv1 and sharenotelib/snp07 from their .proto copies (go-sharenote's).
+# Regenerate sharenote/types/v1 and sharenote/snp07/v1 from their .proto copies (snps').
 protos = "python scripts/gen_protos.py"
 
 [tool.hatch.version]

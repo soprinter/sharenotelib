@@ -11,7 +11,7 @@ from google.protobuf.message import DecodeError
 from . import snp01, snp02, snp07
 from .nostr import Event, EventError
 from .snp07 import pb
-from .typesv1 import types_pb2
+from sharenote.types.v1 import types_pb2
 
 __all__ = ["SECTIONS", "run", "evaluate", "template_from_json", "template_to_json", "terms_from_json"]
 

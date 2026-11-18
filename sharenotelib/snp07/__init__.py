@@ -21,12 +21,13 @@ Every input from a peer is bounded before it is decoded or hashed: templates (MA
 CHANNEL_OPTIONS, MAX_AUX_ENTRIES, MAX_OMITTED, MAX_FEATURES, 255 chains per stream), the tip memory (KNOWN_BLOCKS),
 submissions (MAX_SUBMISSION, SERVER_OPTIONS), the replay memory per key and block reports (MAX_REPORT_CONTENT).
 
-The messages are ``sharenotelib.snp07.snp07_pb2`` (generated from ``snp07.proto``, a copy of go-sharenote's);
-the gRPC stubs ``snp07_pb2_grpc`` need the ``grpc`` extra. Regenerate with ``python scripts/gen_protos.py``.
+The messages are ``sharenote.snp07.v1.snp07_pb2`` (also ``snp07.pb``), generated under the canonical proto name
+``sharenote/snp07/v1/snp07.proto`` (a byte-identical copy of snps'); the gRPC stubs
+``sharenote.snp07.v1.snp07_pb2_grpc`` need the ``grpc`` extra. Regenerate with ``python scripts/gen_protos.py``.
 """
 from __future__ import annotations
 
-from . import snp07_pb2 as pb
+from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._access import *  # noqa: F401,F403
 from ._access import __all__ as _a_access
 from ._adjust import *  # noqa: F401,F403

@@ -7,7 +7,7 @@ import copy
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
 
-from . import snp07_pb2 as pb
+from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._errors import AccessZapError, CreditOverflowError, Snp07Error, UnmappableError
 
 __all__ = [

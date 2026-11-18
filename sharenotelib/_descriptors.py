@@ -20,12 +20,6 @@ __all__ = ["files"]
 
 Obj = dict[str, Any]
 
-# The paths of this package's proto copies (compiled under sharenotelib/…) in the shared layout every SDK names.
-_PATHS = {
-    "sharenotelib/typesv1/types.proto": "sharenote/types/v1/types.proto",
-    "sharenotelib/snp07/snp07.proto": "sharenote/snp07/v1/snp07.proto",
-}
-
 _SCALARS = {getattr(descriptor_pb2.FieldDescriptorProto, n): n[len("TYPE_"):].lower()
             for n in descriptor_pb2.FieldDescriptorProto.Type.keys()}
 
@@ -68,7 +62,7 @@ def _compiled(fd: Any) -> Obj:
              "methods": [{"name": m.name, "input": m.input_type.lstrip("."), "output": m.output_type.lstrip("."),
                           "client_streaming": m.client_streaming, "server_streaming": m.server_streaming}
                          for m in s.method]} for s in p.service]
-    return {"path": _PATHS.get(p.name, p.name), "package": p.package, "messages": msgs, "enums": enums,
+    return {"path": p.name, "package": p.package, "messages": msgs, "enums": enums,
             "services": svcs}
 
 
@@ -116,7 +110,7 @@ def _snp03() -> Obj:
 
 def files() -> list[Obj]:
     """The descriptors of sharenote.types.v1, sharenote.snp03.v1 and sharenote.snp07.v1, in that order."""
-    from .snp07 import snp07_pb2
-    from .typesv1 import types_pb2
+    from sharenote.snp07.v1 import snp07_pb2
+    from sharenote.types.v1 import types_pb2
 
     return [_compiled(types_pb2.DESCRIPTOR), _snp03(), _compiled(snp07_pb2.DESCRIPTOR)]

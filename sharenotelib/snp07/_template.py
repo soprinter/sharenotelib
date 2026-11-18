@@ -8,7 +8,7 @@ from typing import Iterable, Optional, Sequence
 
 from .. import types
 from ..snp02 import MAX_BRANCH
-from . import snp07_pb2 as pb
+from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._errors import (
     AuxDuplicateError,
     AuxHeaderError,

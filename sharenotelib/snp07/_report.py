@@ -11,7 +11,7 @@ from google.protobuf import json_format
 from .. import types
 from ..nostr import Event, make_event, verify_event
 from ..snp02 import bits_to_target, parent_hash
-from . import snp07_pb2 as pb
+from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._errors import ReportClaimError, ReportError, Snp07Error
 from ._receipt import AnnouncedVersion, receipt_digest, verify_receipt
 from ._template import HEADER_SIZE, display_hex, header_bits

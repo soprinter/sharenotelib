@@ -2,8 +2,12 @@
 
     python scripts/gen_protos.py
 
-- sharenotelib/typesv1/types.proto  -> sharenotelib/typesv1/types_pb2.py      (sharenote.types.v1)
-- sharenotelib/snp07/snp07.proto    -> sharenotelib/snp07/snp07_pb2.py, snp07_pb2_grpc.py (sharenote.snp07.v1)
+- sharenote/types/v1/types.proto  -> sharenote/types/v1/types_pb2.py                       (sharenote.types.v1)
+- sharenote/snp07/v1/snp07.proto  -> sharenote/snp07/v1/snp07_pb2.py, snp07_pb2_grpc.py   (sharenote.snp07.v1)
+
+The .proto files are byte-identical copies of the snps repository's proto/ (tests/test_protos.py), compiled under
+their canonical names into the ``sharenote`` namespace package (P3 R2 EXT-03): a module another package generates
+from the same files registers the same descriptors, never a clashing duplicate.
 
 Imports resolve against the repository root (sharenotelib/...), grpc_tools' bundled well-known types and
 googleapis-common-protos (google/rpc/error_details.proto). Needs grpcio-tools and googleapis-common-protos.
@@ -22,8 +26,8 @@ GOOGLEAPIS = pathlib.Path(list(google.rpc.__path__)[0]).parent.parent
 WELL_KNOWN = pathlib.Path(protoc.__file__).parent / "_proto"
 
 JOBS = [
-    (["sharenotelib/typesv1/types.proto"], False),
-    (["sharenotelib/snp07/snp07.proto"], True),
+    (["sharenote/types/v1/types.proto"], False),
+    (["sharenote/snp07/v1/snp07.proto"], True),
 ]
 
 

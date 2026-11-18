@@ -394,7 +394,7 @@ def test_canonical_refuses_unknown_fields_in_repeated_and_deep_messages():
     with pytest.raises(snp07.AdjustBodyError):
         snp07.canonical(p)
     q = prepaid()
-    from sharenotelib.typesv1 import types_pb2
+    from sharenote.types.v1 import types_pb2
 
     q.held.add(payment_hash=b"\x01" * 32).amount.MergeFrom(types_pb2.Amount.FromString(b"\xa0\x06\x01"))
     with pytest.raises(snp07.AdjustBodyError):

@@ -1,5 +1,5 @@
 from google.rpc import error_details_pb2 as _error_details_pb2
-from sharenotelib.typesv1 import types_pb2 as _types_pb2
+from sharenote.types.v1 import types_pb2 as _types_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
@@ -26,6 +26,7 @@ class HeldReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     HELD_REASON_OVER_CAP: _ClassVar[HeldReason]
     HELD_REASON_NEXT_PENDING: _ClassVar[HeldReason]
     HELD_REASON_UNMAPPABLE: _ClassVar[HeldReason]
+    HELD_REASON_OVERPAID: _ClassVar[HeldReason]
 STATE_UNSPECIFIED: State
 STATE_PENDING: State
 STATE_ACCEPTED: State
@@ -38,6 +39,7 @@ HELD_REASON_VERSION_SUPERSEDED: HeldReason
 HELD_REASON_OVER_CAP: HeldReason
 HELD_REASON_NEXT_PENDING: HeldReason
 HELD_REASON_UNMAPPABLE: HeldReason
+HELD_REASON_OVERPAID: HeldReason
 
 class WorkRequest(_message.Message):
     __slots__ = ("group", "announcement", "payouts", "features")
@@ -308,15 +310,17 @@ class BlockState(_message.Message):
     def __init__(self, chain: _Optional[str] = ..., block: _Optional[bytes] = ..., height: _Optional[int] = ..., state: _Optional[_Union[State, str]] = ..., confirmations: _Optional[int] = ..., maturity: _Optional[int] = ..., reason: _Optional[str] = ..., node_text: _Optional[str] = ..., updated_at: _Optional[int] = ...) -> None: ...
 
 class SubmitReceipt(_message.Message):
-    __slots__ = ("body", "sig")
+    __slots__ = ("body", "sig", "tag")
     BODY_FIELD_NUMBER: _ClassVar[int]
     SIG_FIELD_NUMBER: _ClassVar[int]
+    TAG_FIELD_NUMBER: _ClassVar[int]
     body: ReceiptBody
     sig: bytes
-    def __init__(self, body: _Optional[_Union[ReceiptBody, _Mapping]] = ..., sig: _Optional[bytes] = ...) -> None: ...
+    tag: str
+    def __init__(self, body: _Optional[_Union[ReceiptBody, _Mapping]] = ..., sig: _Optional[bytes] = ..., tag: _Optional[str] = ...) -> None: ...
 
 class ReceiptBody(_message.Message):
-    __slots__ = ("instance_id", "receipt_pubkey", "announcer", "group", "submitter", "template_id", "token_digest", "received_at", "chains", "journal_seq")
+    __slots__ = ("instance_id", "receipt_pubkey", "announcer", "group", "submitter", "template_id", "token_digest", "received_at", "chains", "journal_seq", "template_digest")
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
     RECEIPT_PUBKEY_FIELD_NUMBER: _ClassVar[int]
     ANNOUNCER_FIELD_NUMBER: _ClassVar[int]
@@ -327,6 +331,7 @@ class ReceiptBody(_message.Message):
     RECEIVED_AT_FIELD_NUMBER: _ClassVar[int]
     CHAINS_FIELD_NUMBER: _ClassVar[int]
     JOURNAL_SEQ_FIELD_NUMBER: _ClassVar[int]
+    TEMPLATE_DIGEST_FIELD_NUMBER: _ClassVar[int]
     instance_id: str
     receipt_pubkey: bytes
     announcer: bytes
@@ -337,17 +342,54 @@ class ReceiptBody(_message.Message):
     received_at: int
     chains: _containers.RepeatedCompositeFieldContainer[ChainResult]
     journal_seq: int
-    def __init__(self, instance_id: _Optional[str] = ..., receipt_pubkey: _Optional[bytes] = ..., announcer: _Optional[bytes] = ..., group: _Optional[str] = ..., submitter: _Optional[bytes] = ..., template_id: _Optional[bytes] = ..., token_digest: _Optional[bytes] = ..., received_at: _Optional[int] = ..., chains: _Optional[_Iterable[_Union[ChainResult, _Mapping]]] = ..., journal_seq: _Optional[int] = ...) -> None: ...
+    template_digest: bytes
+    def __init__(self, instance_id: _Optional[str] = ..., receipt_pubkey: _Optional[bytes] = ..., announcer: _Optional[bytes] = ..., group: _Optional[str] = ..., submitter: _Optional[bytes] = ..., template_id: _Optional[bytes] = ..., token_digest: _Optional[bytes] = ..., received_at: _Optional[int] = ..., chains: _Optional[_Iterable[_Union[ChainResult, _Mapping]]] = ..., journal_seq: _Optional[int] = ..., template_digest: _Optional[bytes] = ...) -> None: ...
 
 class BlockReport(_message.Message):
-    __slots__ = ("receipt", "parent", "aux")
+    __slots__ = ("receipt", "parent", "aux", "template", "coinbase")
     RECEIPT_FIELD_NUMBER: _ClassVar[int]
     PARENT_FIELD_NUMBER: _ClassVar[int]
     AUX_FIELD_NUMBER: _ClassVar[int]
+    TEMPLATE_FIELD_NUMBER: _ClassVar[int]
+    COINBASE_FIELD_NUMBER: _ClassVar[int]
     receipt: SubmitReceipt
     parent: ChainHeader
     aux: _containers.RepeatedCompositeFieldContainer[ChainHeader]
-    def __init__(self, receipt: _Optional[_Union[SubmitReceipt, _Mapping]] = ..., parent: _Optional[_Union[ChainHeader, _Mapping]] = ..., aux: _Optional[_Iterable[_Union[ChainHeader, _Mapping]]] = ...) -> None: ...
+    template: TemplateParent
+    coinbase: bytes
+    def __init__(self, receipt: _Optional[_Union[SubmitReceipt, _Mapping]] = ..., parent: _Optional[_Union[ChainHeader, _Mapping]] = ..., aux: _Optional[_Iterable[_Union[ChainHeader, _Mapping]]] = ..., template: _Optional[_Union[TemplateParent, _Mapping]] = ..., coinbase: _Optional[bytes] = ...) -> None: ...
+
+class TemplateParent(_message.Message):
+    __slots__ = ("chain", "height", "version", "prev_block", "time", "bits", "version_mask", "coinbase_head", "coinbase_middle", "coinbase_tail", "extranonce_size", "coinbase_branch", "tree_size", "merkle_nonce")
+    CHAIN_FIELD_NUMBER: _ClassVar[int]
+    HEIGHT_FIELD_NUMBER: _ClassVar[int]
+    VERSION_FIELD_NUMBER: _ClassVar[int]
+    PREV_BLOCK_FIELD_NUMBER: _ClassVar[int]
+    TIME_FIELD_NUMBER: _ClassVar[int]
+    BITS_FIELD_NUMBER: _ClassVar[int]
+    VERSION_MASK_FIELD_NUMBER: _ClassVar[int]
+    COINBASE_HEAD_FIELD_NUMBER: _ClassVar[int]
+    COINBASE_MIDDLE_FIELD_NUMBER: _ClassVar[int]
+    COINBASE_TAIL_FIELD_NUMBER: _ClassVar[int]
+    EXTRANONCE_SIZE_FIELD_NUMBER: _ClassVar[int]
+    COINBASE_BRANCH_FIELD_NUMBER: _ClassVar[int]
+    TREE_SIZE_FIELD_NUMBER: _ClassVar[int]
+    MERKLE_NONCE_FIELD_NUMBER: _ClassVar[int]
+    chain: str
+    height: int
+    version: int
+    prev_block: bytes
+    time: int
+    bits: int
+    version_mask: int
+    coinbase_head: bytes
+    coinbase_middle: bytes
+    coinbase_tail: bytes
+    extranonce_size: int
+    coinbase_branch: _containers.RepeatedScalarFieldContainer[bytes]
+    tree_size: int
+    merkle_nonce: int
+    def __init__(self, chain: _Optional[str] = ..., height: _Optional[int] = ..., version: _Optional[int] = ..., prev_block: _Optional[bytes] = ..., time: _Optional[int] = ..., bits: _Optional[int] = ..., version_mask: _Optional[int] = ..., coinbase_head: _Optional[bytes] = ..., coinbase_middle: _Optional[bytes] = ..., coinbase_tail: _Optional[bytes] = ..., extranonce_size: _Optional[int] = ..., coinbase_branch: _Optional[_Iterable[bytes]] = ..., tree_size: _Optional[int] = ..., merkle_nonce: _Optional[int] = ...) -> None: ...
 
 class ChainHeader(_message.Message):
     __slots__ = ("chain", "header", "auxpow")

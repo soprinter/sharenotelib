@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from . import snp07_pb2 as pb
+from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._block import reason_known
 from ._refusal import is_v1_code
 from ._template import OMITTED_CODES, OMITTED_REASONS, Omitted

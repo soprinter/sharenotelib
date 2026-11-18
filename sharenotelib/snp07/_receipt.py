@@ -10,7 +10,7 @@ from google.protobuf.message import Message
 from google.protobuf.unknown_fields import UnknownFieldSet
 
 from .. import secp256k1
-from . import snp07_pb2 as pb
+from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._errors import ReceiptKeyError, ReceiptOtherError, ReceiptShapeError, ReceiptSigError, ReceiptTimeError
 
 __all__ = [

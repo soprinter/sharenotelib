@@ -7,7 +7,7 @@ from typing import Optional
 
 from .. import types
 from ..snp02 import bits_to_target, parent_hash
-from . import snp07_pb2 as pb
+from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._errors import EventShapeError
 from ._template import HEADER_SIZE, header_bits, header_prev_block
 
