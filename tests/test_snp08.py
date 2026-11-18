@@ -4,7 +4,7 @@ import pytest
 from sharenotelib import giftwrap, snp01, snp08
 from sharenotelib.nostr import Event
 from sharenotelib.snp01 import Record, ZBit
-from sharenotelib.snp08 import Ask, InvalidAsk, Mining, Reason, Report, ReportRequest, Rig, State, Status, Worker
+from sharenotelib.snp08 import Ask, InvalidAsk, Reason, Report, ReportRequest, Rig, Scope, State, Status, Work, Worker
 
 from conftest import ALICE, BOB, MALLORY, NOW, pk, vector
 
@@ -61,17 +61,42 @@ def test_ask_edges(c):
 @pytest.mark.parametrize("c", V["report_requests"], ids=lambda c: c["case"])
 def test_report_request_vectors(c):
     try:
-        q = ReportRequest.from_rumor(_rumor(c["rumor"]))
-        got = "expired" if q.expiration <= c["now"] else "valid"
+        ReportRequest.from_rumor(_rumor(c["rumor"]), c["now"])
+        got = "valid"
+    except snp08.RequestExpired:
+        got = "expired"
     except snp08.SharenoteError:
         got = "invalid"
     assert got == c["expect"], c["case"]
 
 
+def _migrate(d):
+    """A report of the snps file, written before state and work replaced the mining tag (R-0): mining ask or usual
+    becomes state mining and that work, standby state standby and work usual; None for another mining value
+    (tests/vectors-p3/snp08-reports.json covers it)."""
+    tags = []
+    for t in d["tags"]:
+        if len(t) < 2 or t[0] != "mining":
+            tags.append(t)
+        elif t[1] in ("ask", "usual"):
+            tags += [["state", "mining", "1730999000"], ["work", t[1]]]
+        elif t[1] == "standby":
+            tags += [["state", "standby", "1730999000"], ["work", "usual"]]
+        else:
+            return None
+    return {**d, "tags": tags}
+
+
 @pytest.mark.parametrize("c", V["reports"], ids=lambda c: c["case"])
 def test_report_vectors(c):
+    """The snps reports, migrated to state/work, read by an owner; unmigrated (a mining tag) they are not valid."""
+    with pytest.raises(snp08.InvalidReport):
+        Report.from_rumor(_rumor(c["rumor"]), Scope.OWNER)
+    m = _migrate(c["rumor"])
+    if m is None:
+        pytest.skip("a mining value no state and work express")
     try:
-        Report.from_rumor(_rumor(c["rumor"]))
+        Report.from_rumor(_rumor(m), Scope.OWNER)
         got = True
     except snp08.SharenoteError:
         got = False
@@ -243,7 +268,8 @@ def test_status_tags_repeated():
 
 def test_report_request_rules():
     rr = ReportRequest(NOW + 600, 60)
-    assert ReportRequest.from_rumor(rr.rumor(A, NOW)) == rr
+    r = rr.rumor(A, NOW)
+    assert ReportRequest.from_rumor(r) == ReportRequest(NOW + 600, 60, A, r.id, NOW)
     with pytest.raises(snp08.SharenoteError):
         ReportRequest(NOW, 59)
     assert ReportRequest.from_rumor(giftwrap.rumor(A, 1730, [["expiration", str(2**53 - 1)]], "", NOW)).expiration == 2**53 - 1
@@ -252,25 +278,6 @@ def test_report_request_rules():
     for tags in ([], [["expiration", "x"]], [["expiration", str(2**53)]], [["expiration", "1"], ["every", "x"]], [["expiration", "1"], ["expiration", "2"]]):
         with pytest.raises(snp08.SharenoteError):
             ReportRequest.from_rumor(giftwrap.rumor(A, 1730, tags, "", NOW))
-
-
-def test_report_tags_and_split():
-    workers = tuple(Worker(f"w{i:03d}", "scrypt-aux", 1000 + i, NOW) for i in range(40))
-    rep = Report("e" * 64, (("scrypt-aux", 40000),), workers, Mining.ASK, 2, "a" * 64)
-    assert Report.from_rumor(rep.rumor(B, NOW)) == rep
-    tags = rep.tags()
-    assert tags[:5] == [["e", "e" * 64], ["rate", "scrypt-aux", "40000"], ["workers", "40"], ["mining", "ask"], ["d", "a" * 64]]
-    assert rep.split(10**6) == [rep]
-    parts = rep.split(800)
-    assert len(parts) > 1 and all(p.part == (i + 1, len(parts)) for i, p in enumerate(parts))
-    assert sum(len(p.workers) for p in parts) == 40 and all(p.worker_count == 40 and p.e == rep.e for p in parts)
-    import json
-
-    assert all(len(json.dumps(p.tags(), separators=(",", ":"))) <= 800 for p in parts)
-    with pytest.raises(snp08.SharenoteError):
-        rep.split(50)
-    with pytest.raises(snp08.SharenoteError):
-        Report.from_rumor(giftwrap.rumor(B, 1730, [["e", "x"], ["mining", "nope"]], "", NOW))
 
 
 # ------------------------------------------------------------------------------------------------ rig units
@@ -394,7 +401,7 @@ def test_never_starts_expired_and_expiry_states():
     r.receive(ask_rumor(A, d="1" * 64, expiration=str(NOW + 10), want="20z00"), NOW)
     r.receive(ask_rumor(B, d="2" * 64, expiration=str(NOW + 5)), NOW)
     out = r.tick(NOW + 10)  # both reached: Bob's (queued, no want) done, Alice's (want unmet) expired; none started
-    assert states(out) == [("1", "expired", None), ("2", "done", None)] and r.head is None and r.mining is Mining.USUAL
+    assert states(out) == [("1", "expired", None), ("2", "done", None)] and r.head is None and r.work is Work.USUAL
 
 
 def test_progress_and_want():
@@ -498,30 +505,6 @@ def test_prune():
     assert r.state(A, "a" * 64) is None  # forgotten once it has come
 
 
-def test_reports():
-    r = rig(usual=Mining.STANDBY)
-    workers = [Worker("cpu", "scrypt-aux", 100, NOW)]
-    assert not r.report_request(ReportRequest(NOW + 600).rumor(pk(MALLORY).hex(), NOW), NOW)
-    assert not r.report_request(ReportRequest(NOW).rumor(A, NOW), NOW)  # received expired
-    assert not r.report_request(giftwrap.rumor(A, 1730, [], "", NOW), NOW)
-    once = ReportRequest(NOW + 600).rumor(B, NOW)
-    assert r.report_request(once, NOW)
-    every = ReportRequest(NOW + 600, 60).rumor(A, NOW)
-    assert r.report_request(every, NOW)
-    r.receive(ask_rumor(), NOW)
-    due = dict(r.reports_due(NOW, [("scrypt-aux", 100)], workers))
-    assert due[B].mining is Mining.ASK and due[B].d is None and due[B].e == once.id  # not Bob's ask: no d
-    assert due[A].d == "a" * 64 and due[A].queue == 0
-    assert dict(r.reports_due(NOW + 30, [], workers)) == {}  # Bob answered once; Alice not yet due
-    assert list(dict(r.reports_due(NOW + 60, [], workers))) == [A]
-    older = ReportRequest(NOW + 900).rumor(A, NOW - 10)
-    assert not r.report_request(older, NOW + 61)
-    assert dict(r.reports_due(NOW + 600, [], workers)) == {}
-    r2 = rig(usual=Mining.STANDBY)
-    r2.report_request(ReportRequest(NOW + 600).rumor(A, NOW), NOW)
-    assert r2.reports_due(NOW, [], [])[0][1].mining is Mining.STANDBY
-
-
 def test_rig_needs_algorithm():
     with pytest.raises(ValueError):
         Rig({A: 1}, [], ZBit(12))
@@ -615,11 +598,10 @@ def test_progress_status():
 
 
 def test_report_part_is_one_based():
-    rep = Report("e" * 64, (("scrypt-aux", 1),), (), Mining.ASK, 0)
+    rep = Report(Scope.OWNER, "e" * 64, snp08.RigState.MINING, NOW, Work.ASK, rates=(("scrypt-aux", 1),))
+    base = [list(t) for t in rep.rumors(B, NOW)[0].tags]
     for part in (["0", "2"], ["3", "2"], ["x", "2"], ["1"]):
-        tags = [list(t) for t in rep.tags()] + [["part", *part]]
         with pytest.raises(snp08.SharenoteError):
-            Report.from_rumor(giftwrap.rumor(B, 1730, tags, "", NOW))
-    ok = [list(t) for t in rep.tags()] + [["part", "2", "2"]]
-    assert Report.from_rumor(giftwrap.rumor(B, 1730, ok, "", NOW)).part == (2, 2)
+            Report.from_rumor(giftwrap.rumor(B, 1730, base + [["part", *part]], "", NOW), Scope.OWNER)
+    assert Report.from_rumor(giftwrap.rumor(B, 1730, base + [["part", "2", "2"]], "", NOW), Scope.OWNER).part == (2, 2)
 

@@ -6,6 +6,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### SNP-08 guest reports and found events (plan-nspd P3.7 part C; go-sharenote p3/snp08 16b828b)
+
+**Breaking** (R-0: the v0 forms are replaced, not kept): the report's `mining` tag is gone — `state` (mining or
+standby, with since) and `work` (ask or usual, owners only) replace it; `Report.from_rumor(r, scope)` takes the
+reader's `Scope`; `Mining`, `Report.split`, `Rig(usual=…)`, `Rig.mining`, `Rig.report_request` and
+`Rig.reports_due` are removed (`Rig.work`, `Subscriptions` and `RigView` replace them).
+
+- Reports read in a scope (owner or guest): per-worker `since`, `shares`, `reject`, `diff`; guests' `balance` in
+  sharenote.types.v1 units (`lightning-msat`, `chain-sat`, `chain-msat`) with `held` / `cap-reached`; `found` by
+  ChainId; the extension rule (unknown tags and values skipped, kept in `Report.skipped`); at most 256 workers for a
+  guest. `Report.rumors` writes and splits them (`rumor_size` measures as Go does); `Report.check`.
+- Rig side: `authorize` (guests request, never ask), `interval` (a guest's at most 300 s, never shorter than asked),
+  `Subscriptions` (replacement, replay ignored, a guest's ends 10 minutes after its last connection), `RigView.report`.
+- `ReportRequest.from_rumor(r, now)` raises `RequestExpired`; `ReportRequest` carries `pubkey`, `id`, `created_at`
+  and `replaces`.
+- The `kind:1732` found event: `Found`, `verify_found` (signature, header → block, PoW vs bits, AuxPoW linking:
+  `AuxPoW.parse` / `encode` / `link`, at most 65 535 bytes — `auxpow-size`), `found_filter`; `snp02.split_coinbase`.
+- Every SNP-08 rumor with `created_at` above 2^53 − 1 is refused (JS-1).
+- `vectors_cli` reads `snp08-reports.json` (any file in the P3 layout) — byte-identical to go-sharenote.
+
 ## [6.6.0] - 2026-11-16
 
 Follows snps R5, the spec track (`r5-spec`: SNP-07 client check 3 bounds the outputs' sum to 64 bits and the

@@ -622,19 +622,18 @@ def _ask_valid(r: Mapping[str, Any]) -> bool:
 
 
 def _report_valid(r: Mapping[str, Any]) -> bool:
+    """The report read by an owner (the snps file and extra.json predate guest reports)."""
     try:
-        snp08.Report.from_rumor(_rumor(r))
+        snp08.Report.from_rumor(_rumor(r), snp08.Scope.OWNER)
         return True
     except SharenoteError:
         return False
 
 
 def _request_answer(r: Mapping[str, Any], now: int) -> str:
-    try:
-        q = snp08.ReportRequest.from_rumor(_rumor(r))
-    except SharenoteError:
-        return "invalid"
-    return "expired" if q.expiration <= now else "valid"
+    from .vectors_p3.snp08 import request_answer
+
+    return request_answer(r, now)
 
 
 def snp08_file(v: Mapping[str, Any]) -> Obj:
@@ -924,13 +923,31 @@ FILES: dict[str, Callable[[Mapping[str, Any]], Obj]] = {
 }
 
 
+def _p3_file(v: Mapping[str, Any]) -> Obj:
+    from .vectors_p3 import p3_file
+
+    return p3_file(v)
+
+
+
 def run(path: Union[str, pathlib.Path]) -> Obj:
     """The outcomes for one file, dispatched on its base name."""
     p = pathlib.Path(path)
+    v = json.loads(p.read_text(encoding="utf-8"))
+    if _is_p3(v):
+        # A file of cases with expectations (the P3 layout), whatever its name: snps may ship it as snpNN.json.
+        return _p3_file(v)
     f = FILES.get(p.stem)
     if f is None:
         raise SharenoteError(f"no outcomes defined for {p.name}")
-    return f(json.loads(p.read_text(encoding="utf-8")))
+    return f(v)
+
+
+def _is_p3(v: Any) -> bool:
+    """A vector file in the P3 layout: ``{"cases": [{"case", "kind", …, "expect"}]}`` with a kind on its first case."""
+    cases = v.get("cases") if isinstance(v, dict) else None
+    return (isinstance(cases, list) and len(cases) > 0 and isinstance(cases[0], dict) and bool(cases[0].get("kind"))
+            and "expect" in cases[0])
 
 
 def main(argv: Optional[list[str]] = None) -> int:

@@ -48,6 +48,7 @@ __all__ = [
     "Coinbase",
     "CoinbaseError",
     "parse_coinbase",
+    "split_coinbase",
     "Proof",
     "ProofError",
     "check_merged",
@@ -313,10 +314,8 @@ class Coinbase:
         return sum(o.value for o in self.outputs)
 
 
-def parse_coinbase(raw: bytes) -> Coinbase:
-    """Parse a coinbase as in SNP-02 §Commitment: at least one input, minimal compact sizes, nothing left over."""
-    raw = bytes(raw)
-
+def _walk_coinbase(raw: bytes) -> tuple[Coinbase, int]:
+    """A coinbase read from the start of ``raw`` (more data may follow it), and its length."""
     def take(i: int, n: int) -> bytes:
         if i + n > len(raw):
             raise CoinbaseError("truncated")
@@ -342,9 +341,24 @@ def parse_coinbase(raw: bytes) -> Coinbase:
         outs.append(TxOut(value, take(i, n)))
         i += n
     lock = int.from_bytes(take(i, 4), "little")
-    if i + 4 != len(raw):
+    return Coinbase(raw[: i + 4], version, tuple(ins), tuple(outs), lock), i + 4
+
+
+def parse_coinbase(raw: bytes) -> Coinbase:
+    """Parse a coinbase as in SNP-02 §Commitment: at least one input, minimal compact sizes, nothing left over."""
+    raw = bytes(raw)
+    cb, n = _walk_coinbase(raw)
+    if n != len(raw):
         raise CoinbaseError("bytes left over")
-    return Coinbase(raw, version, tuple(ins), tuple(outs), lock)
+    return cb
+
+
+def split_coinbase(b: bytes) -> tuple[bytes, bytes]:
+    """A coinbase (as :func:`parse_coinbase`, without witness data) read from the start of ``b``, where more data may
+    follow it — as in an AuxPoW proof: the coinbase's bytes and the bytes after it. Raises :class:`CoinbaseError`."""
+    b = bytes(b)
+    _, n = _walk_coinbase(b)
+    return b[:n], b[n:]
 
 
 # ------------------------------------------------------------------------------------------------ proof
