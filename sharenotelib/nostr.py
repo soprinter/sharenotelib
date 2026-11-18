@@ -16,12 +16,18 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional, Sequence, Tuple
 
-from . import _json, secp256k1
+from . import _json, _strictjson, secp256k1
 from .errors import SharenoteError
 
 __all__ = [
     "Event",
     "EventError",
+    "MalformedEventError",
+    "CreatedAtRangeError",
+    "MALFORMED",
+    "MAX_KIND",
+    "read_event",
+    "read_code",
     "Tags",
     "serialize_for_id",
     "event_id",
@@ -222,6 +228,106 @@ def created_at_in_range(ev: Event) -> bool:
     """Whether ``ev.created_at`` is an int (not a bool) from 0 to :data:`MAX_CREATED_AT`."""
     c = ev.created_at
     return isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= MAX_CREATED_AT
+
+
+#: The stable name of an event text :func:`read_event` refuses for any reason but the created_at bound.
+MALFORMED = "malformed"
+#: The largest event kind: NIP-01 kinds are 0…65535.
+MAX_KIND = 65535
+_U64_MAX = 2**64 - 1
+
+
+class MalformedEventError(EventError):
+    """An event text :func:`read_event` refuses for any reason but the created_at bound (``malformed``)."""
+
+
+class CreatedAtRangeError(EventError):
+    """A well-formed event text whose created_at is above 2^53 − 1 (``created-at-range``). ``event`` is the event
+    read, without an id (none is computed over such a created_at) and with ``created_at`` saturated at 2^64 − 1."""
+
+    def __init__(self, event: "Event") -> None:
+        super().__init__(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
+        self.event = event
+
+
+_REQUIRED = ("pubkey", "created_at", "kind", "tags", "content")
+_KEYS = frozenset(_REQUIRED + ("id", "sig"))
+
+
+def read_event(text: "str | bytes") -> Event:
+    """Read one event (or rumor) from JSON text the way every SNP reader does (SNP-01 §Reading an event; go-sharenote
+    ``snp01.ReadEvent``):
+
+    - exactly one JSON object (strict JSON: one value, each key once, compared exactly, nesting ≤ 64);
+    - its keys only pubkey, created_at, kind, tags, content (each required) and id, sig (optional; ``""`` is read as
+      absent);
+    - created_at and kind integer literals (no sign, fraction, exponent or leading zero), kind at most 65535;
+    - tags an array of arrays of strings (an empty tag ``[]`` included), content a string;
+    - pubkey 64 lowercase hex, id 64 and sig 128 lowercase hex when present.
+
+    Anything else raises :class:`MalformedEventError`. A text that passes every rule but has created_at above 2^53 − 1
+    raises :class:`CreatedAtRangeError` carrying the event (no id, created_at saturated at 2^64 − 1). The event
+    returned has ``id`` ``""`` and ``sig`` None when absent; its id is never computed here."""
+    def bad(why: str) -> MalformedEventError:
+        return MalformedEventError(f"{MALFORMED}: {why}")
+
+    try:
+        o = _strictjson.parse(text)
+    except _strictjson.StrictJSONError as e:
+        raise bad(str(e)) from None
+    if not isinstance(o, _strictjson.Obj):
+        raise bad("not an object")
+    for k in o.keys:
+        if k not in _KEYS:
+            raise bad(f"key {k!r}")
+    for k in _REQUIRED:
+        if k not in o:
+            raise bad(f"no {k!r}")
+    pubkey = o.vals["pubkey"]
+    if not is_hex64(pubkey):
+        raise bad("pubkey")
+    eid = o.vals.get("id", "")
+    if not isinstance(eid, str) or eid != "" and not is_hex64(eid):
+        raise bad("id")
+    sig = o.vals.get("sig", "")
+    if not isinstance(sig, str) or sig != "" and (len(sig) != 128 or not is_lower_hex(sig)):
+        raise bad("sig")
+    content = o.vals["content"]
+    if not isinstance(content, str):
+        raise bad("content")
+    kind = o.vals["kind"]
+    if not isinstance(kind, _strictjson.Num) or not _strictjson.is_uint(kind.raw) or len(kind.raw) > 5:
+        raise bad("kind")
+    if int(kind.raw) > MAX_KIND:
+        raise bad(f"kind above {MAX_KIND}")
+    tags = o.vals["tags"]
+    if not isinstance(tags, list):
+        raise bad("tags")
+    for i, t in enumerate(tags):
+        if not isinstance(t, list):
+            raise bad(f"tag {i}")
+        for j, elem in enumerate(t):
+            if not isinstance(elem, str):
+                raise bad(f"tag {i} element {j}")
+    at = o.vals["created_at"]
+    if not isinstance(at, _strictjson.Num) or not _strictjson.is_uint(at.raw):
+        raise bad("created_at")
+    n = int(at.raw) if len(at.raw) <= 20 else _U64_MAX + 1
+    n = min(n, _U64_MAX)
+    ev = Event(pubkey, n, int(kind.raw), _freeze_tags(tags), content, eid, sig or None)
+    if n > MAX_CREATED_AT:
+        raise CreatedAtRangeError(ev)
+    return ev
+
+
+def read_code(err: Optional[BaseException]) -> str:
+    """:func:`read_event`'s outcome as the vectors name it: ``""`` when the text is an event, ``created-at-range`` or
+    ``malformed``."""
+    if err is None:
+        return ""
+    if isinstance(err, CreatedAtRangeError):
+        return CREATED_AT_RANGE
+    return MALFORMED
 
 
 def verify_event(ev: Event) -> bool:

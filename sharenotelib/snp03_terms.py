@@ -3,10 +3,12 @@ reading as SNP-03 §Encoding prescribes, without a protobuf runtime.
 
 The messages are frozen dataclasses with the proto field names. :func:`strict_decode` reads one JSON value as a
 message: it walks every key, enum name and oneof case against the message's fields, collects what the reader lacks
-as :class:`Unknown` (path relative to the scope, value as canonical JSON), drops them, and decodes the rest the way
-Go's protojson does (numbers given as JSON numbers or strings, ``1.0`` and ``1e2`` read as integers, bytes in standard
-or URL-safe base64 with or without padding, two cases of one oneof refused). Only proto field names are known keys —
-a lowerCamel JSON name is an unknown. Duplicate keys, a value of the wrong JSON type, and JSON that is not JSON raise
+as :class:`Unknown` (path relative to the scope, value as canonical JSON), drops them, and decodes the rest. Values
+have one form each (SNP-03 §Encoding, P3F2E-3): every number anywhere an integer literal (``5000.0``, ``5e3`` refuse
+the content); a 32-bit field a number or a string holding exactly that literal (``"+5000"``, ``"05000"``, ``"-0"``,
+``"0x1388"`` refuse); an enum its value name only (a number refuses, an unknown name is an unknown); bytes canonical
+padded standard base64; two cases of one oneof refused. Only proto field names are known keys — a lowerCamel JSON
+name is an unknown. Duplicate keys, a value of the wrong JSON type, and JSON that is not strict JSON raise
 :class:`TermsError`. Every decision matches go-sharenote's ``snp03/walk.go`` (the parity vectors check it).
 """
 from __future__ import annotations
@@ -16,6 +18,8 @@ import json
 import re
 from dataclasses import dataclass, fields
 from typing import Any, Optional, Union
+
+from . import _strictjson as _sj
 
 __all__ = [
     "TermsError",
@@ -51,111 +55,28 @@ class TermsError(ValueError):
 # ------------------------------------------------------------------------------------------------ JSON as read
 
 
-class Num:
-    """A JSON number kept as the token it was written as (Go's ``json.Number``)."""
-
-    __slots__ = ("raw",)
-
-    def __init__(self, raw: str) -> None:
-        self.raw = raw
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, Num) and other.raw == self.raw
-
-    def __hash__(self) -> int:
-        return hash(("Num", self.raw))
-
-    def __repr__(self) -> str:
-        return f"Num({self.raw})"
-
-
-class Obj:
-    """A JSON object as read: its keys in order, each once."""
-
-    __slots__ = ("keys", "vals")
-
-    def __init__(self, pairs: list[tuple[str, Any]]) -> None:
-        self.keys: list[str] = []
-        self.vals: dict[str, Any] = {}
-        for k, v in pairs:
-            if k in self.vals:
-                raise TermsError(f"duplicate key {k!r}")
-            self.keys.append(k)
-            self.vals[k] = v
-
-    def get(self, k: str) -> Any:
-        return self.vals.get(k)
-
-
-_SURROGATE = re.compile("[\ud800-\udfff]")
-
-
-def _clean(s: str) -> str:
-    # Go's JSON decoder reads an escaped lone surrogate as U+FFFD; Python keeps it. Read it as Go does.
-    return _SURROGATE.sub("�", s)
-
-
-def _reject_constant(name: str) -> Any:
-    raise TermsError(f"{name} is not JSON")
-
-
-def _fix_strings(v: Any) -> Any:
-    if isinstance(v, str):
-        return _clean(v)
-    if isinstance(v, list):
-        return [_fix_strings(x) for x in v]
-    if isinstance(v, Obj):
-        out = Obj([])
-        for k in v.keys:
-            ck = _clean(k)
-            if ck in out.vals:
-                raise TermsError(f"duplicate key {ck!r}")
-            out.keys.append(ck)
-            out.vals[ck] = _fix_strings(v.vals[k])
-        return out
-    return v
+Num = _sj.Num
+Obj = _sj.Obj
 
 
 def parse_json(text: Union[str, bytes]) -> Any:
-    """Exactly one JSON value: objects as :class:`Obj` (a duplicate key refused), numbers as :class:`Num`, strings
-    with lone surrogates read as U+FFFD. Raises :class:`TermsError`."""
-    if isinstance(text, (bytes, bytearray)):
-        try:
-            text = bytes(text).decode("utf-8")
-        except UnicodeDecodeError:
-            raise TermsError("not UTF-8") from None
-    if not isinstance(text, str):
+    """Exactly one JSON value under SNP-01 §Reading JSON (go-sharenote ``pjson.Parse``): strict JSON (each key once,
+    nesting at most :data:`MAX_DEPTH`, lone surrogates and invalid UTF-8 read as U+FFFD) whose every number is an
+    integer literal. Objects are :class:`Obj`, numbers :class:`Num`. Raises :class:`TermsError`."""
+    if not isinstance(text, (str, bytes, bytearray)):
         raise TermsError("content is not text")
     try:
-        v = json.loads(text, object_pairs_hook=Obj, parse_int=Num, parse_float=Num, parse_constant=_reject_constant)
-    except RecursionError:
-        raise TermsError("JSON nested too deeply") from None
-    except TermsError:
-        raise
-    except ValueError as e:
+        v = _sj.parse(text)
+    except _sj.StrictJSONError as e:
         raise TermsError(str(e)) from None
-    if _depth(v) > MAX_DEPTH:
-        raise TermsError(f"nested deeper than {MAX_DEPTH}")
-    return _fix_strings(v)
+    if not _sj.all_integers(v):
+        raise TermsError("a number that is not an integer literal")
+    return v
 
 
 #: The deepest nesting of objects and arrays NspTerms content may have, the outermost value at depth 1 (PY-2): deeper
 #: content is not protojson this reader takes — every SDK refuses it at the same depth.
-MAX_DEPTH = 64
-
-
-def _depth(v: Any) -> int:
-    """The nesting depth of objects and arrays in ``v`` (a scalar is 0), without recursion."""
-    deepest, stack = 0, [(v, 1)]
-    while stack:
-        x, d = stack.pop()
-        if isinstance(x, Obj):
-            deepest = max(deepest, d)
-            stack.extend((y, d + 1) for y in x.vals.values())
-        elif isinstance(x, list):
-            deepest = max(deepest, d)
-            stack.extend((y, d + 1) for y in x)
-    return deepest
+MAX_DEPTH = _sj.MAX_DEPTH
 
 
 _GO_ESCAPES = {"<": "\\u003c", ">": "\\u003e", "&": "\\u0026", " ": "\\u2028", " ": "\\u2029"}
@@ -391,13 +312,8 @@ def _join(path: str, k: str) -> str:
 def _enum_known(v: Any, names: dict[int, str]) -> bool:
     if isinstance(v, str):
         return v in names.values()
-    if isinstance(v, Num):
-        r = v.raw
-        if re.fullmatch(r"-?[0-9]+", r) is None:
-            return False
-        n = int(r)
-        return -(2**31) <= n < 2**31 and n in names
-    raise TermsError("not an enum value")
+    # SNP-03 §Encoding: an enum value by name only; a number is the wrong JSON type (P3F2E-3)
+    raise TermsError("not an enum value name")
 
 
 def _prune(v: Any, cls: type, path: str, unk: list[Unknown]) -> Any:
@@ -443,13 +359,30 @@ def _prune_one(v: Any, f: _F, path: str, unk: list[Unknown]) -> tuple[bool, Any]
     if kind == "message":
         return True, _prune(v, sub, path, unk)
     if kind == "enum":
-        if v is not None and _enum_known(v, sub):
+        if _enum_known(v, sub):
             return True, v
-        if v is None:
-            raise TermsError(f"{path} is not an enum value")
         unk.append(Unknown(path, canonical_json(v)))
         return False, None
+    _check_scalar(v, kind, path)
     return True, v
+
+
+def _check_scalar(v: Any, kind: str, path: str) -> None:
+    """go-sharenote ``pjson.CheckScalar``: a 32-bit unsigned field a canonical unsigned literal, as a number or as a
+    string holding exactly it; a bytes field canonical standard base64 with padding. Strings are left to decoding."""
+    if kind == "uint32":
+        lit = v.raw if isinstance(v, Num) else v if isinstance(v, str) else None
+        if lit is None or not _sj.is_uint(lit):
+            raise TermsError(f"{path} is not an unsigned integer literal")
+    elif kind == "bytes":
+        if not isinstance(v, str):
+            raise TermsError(f"{path} is not standard base64")
+        try:
+            b = base64.b64decode(v, validate=True)
+        except ValueError:
+            raise TermsError(f"{path} is not standard base64") from None
+        if base64.b64encode(b).decode("ascii") != v:
+            raise TermsError(f"{path} is not standard base64")
 
 
 def _element_key(e: Any, f: _F, i: int) -> str:
@@ -463,149 +396,28 @@ def _element_key(e: Any, f: _F, i: int) -> str:
 
 # ------------------------------------------------------------------------------------------------ protojson decode
 
-_DELIM_NOT = set("-+._abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
-
-
-def _go_number_prefix(s: str) -> Optional[str]:
-    """Go protobuf's parseNumber: the JSON number at the start of ``s``, which must end at a delimiter."""
-    m = re.match(r"-?(?:0|[1-9][0-9]*)", s)
-    if m is None:
-        return None
-    n = m.end()
-    fm = re.match(r"\.[0-9]+", s[n:])
-    if fm:
-        n += fm.end()
-    if len(s) - n >= 2 and s[n] in "eE":
-        em = re.match(r"[eE]([+-]?)([0-9]*)", s[n:])
-        assert em is not None
-        if em.group(1) and not em.group(2) and n + em.end() == len(s):
-            return None  # a sign with nothing after it
-        n += em.end()
-    if n < len(s) and s[n] in _DELIM_NOT:
-        return None
-    return s[:n]
-
-
-def _int_string(raw: str) -> Optional[str]:
-    """Go protobuf's parseNumberParts + normalizeToIntString over a number token: the integer it denotes as decimal
-    digits (``-`` first when negative), or None when it is not an integer or its exponent is out of range."""
-    s = raw
-    neg = s.startswith("-")
-    if neg:
-        s = s[1:]
-    if not s:
-        return None
-    m = re.match(r"0|[1-9][0-9]*", s)
-    if m is None:
-        return None
-    intp = "" if m.group(0) == "0" else m.group(0)
-    s = s[m.end():]
-    frac = ""
-    fm = re.match(r"\.([0-9]+)", s)
-    if fm:
-        frac = fm.group(1)
-        s = s[fm.end():]
-    exp_s = ""
-    if len(s) >= 2 and s[0] in "eE":
-        s = s[1:]
-        em = re.match(r"([+-]?)([0-9]*)", s)
-        assert em is not None
-        if em.group(1) and len(s) == 1:
-            return None
-        exp_s = em.group(1) + em.group(2)
-    frac = frac.rstrip("0")
-    if intp == "" and frac == "":
-        return "0"
-    exp = 0
-    if exp_s:
-        if re.fullmatch(r"[+-]?[0-9]+", exp_s) is None:
-            return None
-        e = int(exp_s)
-        if not -(2**31) <= e < 2**31:
-            return None
-        exp = e
-    if exp >= 0:
-        if len(frac) > exp:
-            return None
-        if len(intp) + exp > 20:
-            return None
-        num = intp + frac + "0" * (exp - len(frac))
-    else:
-        if frac:
-            return None
-        index = len(intp) + exp
-        if index < 0:
-            return None
-        if any(c != "0" for c in intp[index:]):
-            return None
-        num = intp[:index]
-    return ("-" if neg else "") + num
-
-
-#: Go's unicode.IsSpace.
-_GO_SPACE = set("\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000")
-
-
 def _uint(v: Any, bits: int) -> int:
-    if isinstance(v, Num):
-        raw: Optional[str] = v.raw
-    elif isinstance(v, str):
-        s = v.strip()
-        # Go trims Unicode white space; any change refuses the value.
-        if s != v or len(v.strip(" \t\n\r\v\f\u0085                 　")) != len(v):
-            raise TermsError("number string with surrounding space")
-        # Go protobuf reads the string with a JSON decoder and requires the number to be its only token: junk after
-        # it ("5000,x", "12 34", "5000]", "5000\x00") refuses the value (P3 R1 ATT-01).
-        raw = _go_number_prefix(s)
-        if raw is not None and raw != s:
-            raise TermsError("number string with content after the number")
-    else:
-        raise TermsError("not a number")
-    if raw is None:
-        raise TermsError("not a number")
-    s2 = _int_string(raw)
-    if s2 is None or s2 == "" or s2.startswith("-") or not s2.isdigit():
-        raise TermsError("not an unsigned integer")
-    n = int(s2)
+    """A uint field's value in its one form (checked by :func:`_check_scalar`): the literal, below 2^bits."""
+    lit = v.raw if isinstance(v, Num) else v
+    if not isinstance(lit, str) or not _sj.is_uint(lit):
+        raise TermsError("not an unsigned integer literal")
+    n = int(lit)
     if n >= 2**bits:
         raise TermsError("out of range")
     return n
 
 
-_STD = re.compile(r"[A-Za-z0-9+/]*")
-_URL = re.compile(r"[A-Za-z0-9\-_]*")
-
-
 def _bytes(v: Any) -> bytes:
-    """protojson bytes: standard base64, or URL-safe when the text has ``-`` or ``_``; padded when its length is a
-    multiple of 4, else unpadded. Line breaks are skipped (Go's decoder skips ``\\r`` and ``\\n``)."""
+    """Canonical standard base64 with padding (checked by :func:`_check_scalar`)."""
     if not isinstance(v, str):
         raise TermsError("bytes is not a string")
-    url = "-" in v or "_" in v
-    padded = len(v) % 4 == 0
-    s = v.replace("\r", "").replace("\n", "")
-    body = s
-    if padded:
-        if len(s) % 4 != 0:
-            raise TermsError("base64 length")
-        if s.endswith("=="):
-            body = s[:-2]
-            if len(body) % 4 != 2:
-                raise TermsError("base64 padding")
-        elif s.endswith("="):
-            body = s[:-1]
-            if len(body) % 4 != 3:
-                raise TermsError("base64 padding")
-    elif len(s) % 4 == 1:
-        raise TermsError("base64 length")
-    if (_URL if url else _STD).fullmatch(body) is None:
-        raise TermsError("not base64")
-    if url:
-        body = body.replace("-", "+").replace("_", "/")
     try:
-        return base64.b64decode(body + "=" * (-len(body) % 4), validate=True)
+        b = base64.b64decode(v, validate=True)
     except ValueError:
         raise TermsError("not base64") from None
+    if base64.b64encode(b).decode("ascii") != v:
+        raise TermsError("not canonical base64")
+    return b
 
 
 def _scalar(v: Any, kind: str, sub: Any) -> Any:
@@ -623,15 +435,7 @@ def _scalar(v: Any, kind: str, sub: Any) -> Any:
                 if name == v:
                     return n
             raise TermsError("unknown enum name")
-        if isinstance(v, Num):
-            s = _int_string(v.raw)
-            if s is None:
-                raise TermsError("enum number")
-            n = int(s)
-            if not -(2**31) <= n < 2**31:
-                raise TermsError("enum number")
-            return n
-        raise TermsError("not an enum value")
+        raise TermsError("not an enum value name")
     raise AssertionError(kind)
 
 

@@ -8,6 +8,7 @@ tells whether a client still lists one against the deletions it holds.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 from dataclasses import dataclass, field
@@ -454,15 +455,66 @@ def is_group_id(s: object) -> bool:
 
 
 def is_endpoint_url(s: object) -> bool:
-    """An endpoint url: https, a host, no user info, path, query or fragment."""
-    if not is_https_url(s):
+    """An endpoint url (SNP-03 §NSP, P3R2-ATT-08; go-sharenote ``snp03.IsEndpointURL``): exactly ``https://`` ‖ host ‖
+    an optional ``:`` port. The host is a lowercase LDH DNS name — labels of 1 to 63 of ``a-z 0-9 -``, not starting
+    or ending with ``-``, joined by single dots, at most 253 in all (A-labels only, no trailing dot) — or a bracketed
+    IPv6 address in its RFC 5952 canonical text (lowercase hex, the longest zero run compressed, no zone, no embedded
+    IPv4). The port is 1 to 65535 in decimal without sign or leading zero. Nothing else: this grammar is checked
+    byte for byte, never by a general URL parser."""
+    if not isinstance(s, str) or not s.startswith("https://"):
         return False
-    assert isinstance(s, str)
+    rest = s[len("https://"):]
+    port: Optional[str] = None
+    if rest.startswith("["):
+        i = rest.find("]")
+        if i < 0:
+            return False
+        host, rest = rest[1:i], rest[i + 1:]
+        if rest:
+            if rest[0] != ":":
+                return False
+            port = rest[1:]
+        if not _is_canonical_ipv6(host):
+            return False
+    else:
+        host = rest
+        i = rest.find(":")
+        if i >= 0:
+            host, port = rest[:i], rest[i + 1:]
+        if not _is_ldh_name(host):
+            return False
+    return port is None or _is_port(port)
+
+
+_LDH = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
+
+
+def _is_ldh_name(h: str) -> bool:
+    if h == "" or len(h) > 253:
+        return False
+    for label in h.split("."):
+        if label == "" or len(label) > 63 or label[0] == "-" or label[-1] == "-":
+            return False
+        if any(c not in _LDH for c in label):
+            return False
+    return True
+
+
+def _is_canonical_ipv6(h: str) -> bool:
+    if any(c not in "0123456789abcdef:" for c in h):
+        return False
     try:
-        u = urlsplit(s)
+        a = ipaddress.IPv6Address(h)
     except ValueError:
         return False
-    return u.scheme == "https" and bool(u.netloc) and u.username is None and u.path == "" and "?" not in s and u.fragment == ""
+    # Python writes RFC 5952 text (lowercase, the first longest run of two or more zero groups compressed).
+    return a.ipv4_mapped is None and str(a) == h
+
+
+def _is_port(p: str) -> bool:
+    if p == "" or len(p) > 5 or p[0] == "0" or any(c not in "0123456789" for c in p):
+        return False
+    return int(p) <= 65535
 
 
 @dataclass(frozen=True)

@@ -164,7 +164,13 @@ def test_unknown_payment_case_skipped():
         (lambda g: [e.update(required_capabilities=["x"]) for e in g["endpoints"]], snp03.WHY_NO_ENDPOINT),
         (lambda g: g.update(endpoints=5), snp03.WHY_MALFORMED),
         (lambda g: g["service"].update(fee_only={}), snp03.WHY_MALFORMED),  # two cases of one oneof
-        (lambda g: g["service"]["fees"][0]["ppm_fee"].update(ppm=1.5), snp03.WHY_MALFORMED),
+        (lambda g: g["service"]["fees"][0]["ppm_fee"].update(ppm="1.5"), snp03.WHY_MALFORMED),
+        (lambda g: g["service"]["fees"][0]["ppm_fee"].update(ppm="+5000"), snp03.WHY_MALFORMED),
+        (lambda g: g["service"]["fees"][0]["ppm_fee"].update(ppm="05000"), snp03.WHY_MALFORMED),
+        (lambda g: g["service"]["fees"][0]["ppm_fee"].update(ppm="-0"), snp03.WHY_MALFORMED),
+        (lambda g: g["service"]["fees"][0]["ppm_fee"].update(ppm="0x1388"), snp03.WHY_MALFORMED),
+        (lambda g: g["service"]["fees"][0]["ppm_fee"].update(script="dqkUERERERERERERERERERERERERERGIrA"), snp03.WHY_MALFORMED),
+        (lambda g: g["service"]["hourly"]["price"].update(unit=2), snp03.WHY_MALFORMED),
         (lambda g: g["service"]["fees"][0]["ppm_fee"].update(ppm=-1), snp03.WHY_MALFORMED),
         (lambda g: g["service"]["fees"][0]["ppm_fee"].update(ppm=True), snp03.WHY_MALFORMED),
         (lambda g: g["service"]["fees"][0]["ppm_fee"].update(ppm=2**32), snp03.WHY_MALFORMED),
@@ -227,17 +233,22 @@ def test_endpoint_url_rules():
 @pytest.mark.parametrize(
     "value, want",
     [
-        (1, 1), ("1", 1), (1.0, 1), ("1e2", 100), (100e-2, 1), ("1.50e1", 15), ("-0", 0), (4294967295, 4294967295),
-        (" 1", None), ("1 ", None), ("0x10", None), ("1.5", None), (-1, None), (4294967296, None),
-        (True, None), (None, "absent"), ([1], None), ({}, None), ("", None), ("+1", None), ("01", None), ("1e", None),
-        ("١", None),  # an Arabic-Indic digit: str.isdigit, not a JSON number
+        ("1", 1), ('"1"', 1), ("4294967295", 4294967295), ('"4294967295"', 4294967295), ("0", 0), ('"0"', 0),
+        ("null", "absent"),
+        # SNP-03 §Encoding (P3F2E-3): one form — an integer literal as a number or as a string holding exactly it
+        ('"1e2"', None), ('"1.50e1"', None), ('"-0"', None), ("-0", "content"), ('" 1"', None), ('"1 "', None),
+        ('"0x10"', None), ('"1.5"', None), ("-1", None), ("4294967296", None), ('"4294967296"', None), ("true", None),
+        ("[1]", None), ("{}", None), ('""', None), ('"+1"', None), ('"01"', None), ('"1e"', None), ('"\\u0661"', None),
+        # a number that is not an integer literal refuses the whole content, wherever it is
+        ("1.0", "content"), ("100e-2", "content"), ("1e2", "content"), ("1.5", "content"),
     ],
 )
-def test_uint32_like_protojson(value, want):
-    raw_value = json.dumps(value)
-    if isinstance(value, float):
-        raw_value = {1.0: "1.0", 100e-2: "100e-2"}.get(value, raw_value)
-    text = '{"ppm":' + raw_value + "}"
+def test_uint32_one_form(value, want):
+    text = '{"ppm":' + value + "}"
+    if want == "content":
+        with pytest.raises(T.TermsError, match="integer literal"):
+            T.parse_json(text)
+        return
     v = T.parse_json(text)
     if want is None:
         with pytest.raises(T.TermsError):
@@ -258,11 +269,15 @@ def test_number_string_with_junk_is_malformed(s):
         T.strict_decode(T.parse_json('{"ppm":"' + s + '"}'), T.PpmFee)
 
 
-@pytest.mark.parametrize("s, want", [("5000", 5000), ("1e3", 1000), ("1.5e1", 15), ("-0", 0), ("4294967295", 2**32 - 1),
-                                     ("0", 0), ("100e-2", 1), ("1E2", 100)])
-def test_number_string_one_token_read(s, want):
-    m, _ = T.strict_decode(T.parse_json('{"ppm":"' + s + '"}'), T.PpmFee)
-    assert m.ppm == want
+@pytest.mark.parametrize("s, want", [("5000", 5000), ("4294967295", 2**32 - 1), ("0", 0), ("1e3", None),
+                                     ("1.5e1", None), ("-0", None), ("100e-2", None), ("1E2", None)])
+def test_number_string_exact_literal_only(s, want):
+    v = T.parse_json('{"ppm":"' + s + '"}')
+    if want is None:
+        with pytest.raises(T.TermsError):
+            T.strict_decode(v, T.PpmFee)
+    else:
+        assert T.strict_decode(v, T.PpmFee)[0].ppm == want
 
 
 def test_number_string_with_junk_makes_only_that_group_malformed():
@@ -276,8 +291,9 @@ def test_number_string_with_junk_makes_only_that_group_malformed():
 @pytest.mark.parametrize(
     "b64, want",
     [
-        ("AQID", b"\x01\x02\x03"), ("AQI=", b"\x01\x02"), ("AQ==", b"\x01"), ("AQI", b"\x01\x02"), ("AQ", b"\x01"),
-        ("-_8=", b"\xfb\xff"), ("-_8", b"\xfb\xff"), ("+/8=", b"\xfb\xff"), ("AQID\n", b"\x01\x02\x03"),
+        ("AQID", b"\x01\x02\x03"), ("AQI=", b"\x01\x02"), ("AQ==", b"\x01"), ("+/8=", b"\xfb\xff"), ("", b""),
+        # canonical padded standard base64 only (P3F2E-3): unpadded, URL-safe, line breaks and non-zero spare bits refuse
+        ("AQI", None), ("AQ", None), ("-_8=", None), ("-_8", None), ("AQID\n", None), ("AR==", None), ("AQJ=", None),
         ("AQ=", None), ("A", None), ("AQ===", None), ("A===", None), ("AQ==AQ==", None), ("-/8=", None), ("A Q==", None),
         ("AQI=\n", None), ("АQI=", None), (5, None),
     ],
@@ -291,12 +307,14 @@ def test_bytes_like_protojson(b64, want):
         assert T.strict_decode(v, T.PpmFee)[0].script == want
 
 
-def test_enum_names_numbers_and_unknowns():
-    for v, unit, unknown in (('"UNIT_LIGHTNING_MSAT"', 3, False), ("3", 3, False), ('"UNIT_FUTURE"', 0, True), ("9", 0, True),
-                             ("3.0", 0, True), ('"unit_lightning_msat"', 0, True), ('"3"', 0, True), ("-0", 0, False)):
+def test_enum_names_only():
+    # SNP-03 §Encoding (P3F2E-3): an enum by its value name; a number is the wrong JSON type, a string that names no
+    # value (the string "3" included) is an unknown value.
+    for v, unit, unknown in (('"UNIT_LIGHTNING_MSAT"', 3, False), ('"UNIT_FUTURE"', 0, True),
+                             ('"unit_lightning_msat"', 0, True), ('"3"', 0, True)):
         m, unk = T.strict_decode(T.parse_json('{"unit":' + v + "}"), T.Amount)
         assert m.unit == unit and bool(unk) is unknown, v
-    for v in ("true", "[]", "{}", "[3]"):
+    for v in ("3", "9", "0", "true", "[]", "{}", "[3]"):
         with pytest.raises(T.TermsError):
             T.strict_decode(T.parse_json('{"unit":' + v + "}"), T.Amount)
 
@@ -313,14 +331,16 @@ def test_json_attacks():
         with pytest.raises(T.TermsError):
             T.parse_json(bad)
     assert T.parse_json(b'{"a":1}').vals["a"] == T.Num("1")
-    with pytest.raises(T.TermsError):
-        T.parse_json(b'{"a":"\xff"}')
+    # Invalid UTF-8 is read as Go reads it: one U+FFFD per byte.
+    assert T.parse_json(b'{"a":"\xff"}').vals["a"] == "\ufffd"
     # A lone surrogate is read as U+FFFD, as Go reads it: two different ones compare equal.
     assert T.parse_json('"\\ud800"') == T.parse_json('"\\udbff"') == "�"
-    # Numbers are kept as written: 1 and 1.0 are different unknown values.
+    # Numbers are kept as written; an unknown key holding a non-integer number refuses the whole content (ATT-05).
     a = T.strict_decode(T.parse_json('{"x":1}'), T.Info)[1]
-    b = T.strict_decode(T.parse_json('{"x":1.0}'), T.Info)[1]
-    assert a != b and a[0].value == "1" and b[0].value == "1.0"
+    assert a[0].value == "1"
+    for bad in ('{"x":1.0}', '{"x":1.5}', '{"x":[5e3]}', '{"x":{"y":-0.0}}'):
+        with pytest.raises(T.TermsError, match="integer literal"):
+            T.parse_json(bad)
 
 
 def test_unicode_keys_and_ids_not_normalized():
@@ -348,7 +368,7 @@ def test_nesting_depth_64():
 
 
 def test_canonical_json_is_gos():
-    assert T.canonical_json(T.parse_json('{"b":"<&>","a":[1.0," "]}')) == '{"a":[1.0,"\\u2028"],"b":"\\u003c\\u0026\\u003e"}'
+    assert T.canonical_json(T.parse_json('{"b":"<&>","a":[10," "]}')) == '{"a":[10,"\\u2028"],"b":"\\u003c\\u0026\\u003e"}'
     assert T.canonical_json({"é": 1, "z": 2}) == '{"z":2,"é":1}'
 
 
@@ -424,7 +444,8 @@ def test_auto_accept_unknown_in_old_identically():
     old = _with(lambda d: groups(d)[0].update(newfield={"a": 1}))
     assert snp03.auto_acceptable(old, _with(lambda d: groups(d)[0].update(newfield={"a": 1})), "scrypt-main")
     assert not snp03.auto_acceptable(old, _with(lambda d: groups(d)[0].update(newfield={"a": 2})), "scrypt-main")
-    assert not snp03.auto_acceptable(old, _with(lambda d: groups(d)[0].update(newfield={"a": 1.0})), "scrypt-main")
+    with pytest.raises(AnnouncementError, match="integer literal"):
+        _with(lambda d: groups(d)[0].update(newfield={"a": 1.0}))
 
 
 def test_auto_accept_identity():

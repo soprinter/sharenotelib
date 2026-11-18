@@ -175,7 +175,7 @@ class InvalidAsk(SharenoteError):
 
 class AskCreatedAtRange(InvalidAsk):
     """An ask rumor whose ``created_at`` is above 2^53 − 1, refused before any tag is read (``created-at-range``,
-    naming its rumor)."""
+    naming no rumor: no id is computed over such a created_at)."""
 
 
 # ------------------------------------------------------------------------------------------------ rumors
@@ -291,7 +291,10 @@ class Status:
     reason: Optional[Reason] = None
 
     def tags(self) -> list[list[str]]:
-        t = [["d", self.d], ["e", self.e], ["state", self.state.value]]
+        t = [["d", self.d]]
+        if self.e:  # no e exactly on a created-at-range refusal, which names no rumor
+            t.append(["e", self.e])
+        t.append(["state", self.state.value])
         if self.g is not None:
             t.append(["g", self.g])
         if self.z is not None:
@@ -311,7 +314,8 @@ class Status:
 
     @classmethod
     def from_rumor(cls, r: Event) -> "Status":
-        """Parse a status rumor, enforcing its shape (SNP-08 §Status): ``d``, ``e`` (64 hex) and ``state`` required;
+        """Parse a status rumor, enforcing its shape (SNP-08 §Status): ``d`` and ``state`` required, exactly one ``e``
+        (64 hex) on every status but a ``created-at-range`` refusal, which has none (it names no rumor);
         ``g`` and ``z`` present exactly while queued or running; ``queue`` (≥ 1) exactly while queued; ``progress``
         in any state, with at least one note and a Z-bit; ``rate`` only while running; ``reason`` exactly for
         refused and failed, a code of that state. Raises :class:`SharenoteError`."""
@@ -332,7 +336,7 @@ class Status:
         d, e, st = one("d"), one("e"), one("state")
         if d is None:
             raise bad("d")
-        if e is None or not is_hex64(e):
+        if r.count("e") > 1 or e is not None and not is_hex64(e):
             raise bad("e")
         try:
             state = State(st)
@@ -383,11 +387,18 @@ class Status:
                 raise bad("reason") from None
             if not reason.valid_for(state):
                 raise bad(f"reason {rs} is not a code of {state.value}")
+        # SNP-08 §The status: e names the version applied, except for a created-at-range refusal, which names none.
+        if (e is not None) == (reason is Reason.CREATED_AT_RANGE):
+            raise bad("e")
+        if e is None:
+            e = ""
         return cls(d, e, state, g, z, int(q) if q is not None else None, progress, int(rate) if rate is not None else None, reason)
 
     def to_dict(self) -> dict:
         """A plain dict of the fields that are set (``z`` and ``progress`` as text)."""
-        out: dict = {"d": self.d, "e": self.e, "state": self.state.value}
+        out: dict = {"d": self.d, "state": self.state.value}
+        if self.e:
+            out["e"] = self.e
         for k in ("g", "z", "queue", "rate"):
             v = getattr(self, k)
             if v is not None:
@@ -1339,7 +1350,7 @@ class Rig:
         live = state in (State.QUEUED, State.RUNNING)
         return Status(
             a.d,
-            version_id or a.version[1],
+            a.version[1] if version_id is None else version_id,
             state,
             a.g if live else None,
             a.z if live else None,
@@ -1403,7 +1414,8 @@ class Rig:
         if reason is not Reason.QUEUE_FULL:
             self._asks[(owner, d)] = a  # final until its expiration, except queue-full (the owner may retry)
             self._touch(a)
-        return [Status(d, vid, State.REFUSED, reason=reason)]  # names the refused rumor in e
+        # names the refused rumor in e; a created-at-range refusal names none (vid "": no id over such a created_at)
+        return [Status(d, vid, State.REFUSED, reason=reason)]
 
     # -- inputs
     def receive(self, r: Event, now: int) -> list[Status]:
@@ -1426,7 +1438,11 @@ class Rig:
         if exp is None:
             return []  # no valid expiration: nothing would bound keeping it, dropped without answer
         held = self._asks.get((r.pubkey, d))
-        version = (r.created_at, r.id)
+        # SNP-01 §Reading an event: no id is computed over a created_at past 2^53 - 1, so such a version names no rumor;
+        # its created_at orders as the largest int64 (go-sharenote ParseAsk), whatever larger value it carries.
+        in_range = created_at_in_range(r)
+        vid = r.id if in_range else ""
+        version = (min(r.created_at, 2**63 - 1), vid)
         if held is None and exp <= now:
             return []  # received expired: dropped (a replayed wrap does nothing)
         if held is not None and (held.state in FINAL or held.state is State.REFUSED):
@@ -1438,7 +1454,7 @@ class Rig:
         try:
             ask = Ask.from_rumor(r)
         except AskCreatedAtRange:
-            return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.CREATED_AT_RANGE)
+            return self._refuse(r.pubkey, d, "", version[0], exp, held, Reason.CREATED_AT_RANGE)
         except InvalidAsk:
             return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.INVALID_TAG)
         g = ask.g

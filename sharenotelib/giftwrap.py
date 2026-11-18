@@ -16,7 +16,7 @@ from typing import Iterable, Optional, Protocol, Sequence
 
 from . import secp256k1
 from .errors import SharenoteError
-from .nostr import Event, EventError, is_hex64, make_event, sign_event, verify_event
+from .nostr import CreatedAtRangeError, Event, EventError, is_hex64, make_event, read_event, sign_event, verify_event
 
 __all__ = [
     "Nip44Error",
@@ -296,7 +296,11 @@ class Unwrapped:
 
 def unwrap_with(recipient: Sealer, w: Event) -> Unwrapped:
     """Open a gift wrap: it must be signed and name ``recipient`` in a ``p`` tag, the seal signed, and it is dropped
-    when the seal's ``pubkey`` differs from the rumor's.
+    when the seal's ``pubkey`` differs from the rumor's. The seal's and the rumor's JSON are read under SNP-01
+    §Reading an event (:func:`~sharenotelib.nostr.read_event`), so a text another SDK reads differently — keys in
+    another case or twice, a non-integer number, upper-case hex — is never a rumor here. The rumor comes back with its
+    id computed (an id it carries must be that hash); a rumor whose created_at is past 2^53 − 1 comes back without an
+    id and with created_at saturated at 2^64 − 1, for a rig to refuse ``created-at-range`` naming no rumor.
 
     Raises :class:`GiftWrapError`; an error of ``recipient`` other than :class:`Nip44Error` (such as a locked key)
     propagates.
@@ -306,17 +310,31 @@ def unwrap_with(recipient: Sealer, w: Event) -> Unwrapped:
             raise GiftWrapError("not a valid kind:1059 gift wrap")
         if not any(t and t[0] == recipient.public_key for t in w.all("p")):
             raise GiftWrapError("the gift wrap is not addressed to this key")
-        s = Event.from_json(recipient.decrypt(w.pubkey, w.content))
-        if s.kind != SEAL_KIND or not verify_event(s):
+        try:
+            s = read_event(recipient.decrypt(w.pubkey, w.content))
+        except EventError as e:  # created-at-range included: a seal past 2^53 - 1 is not one
+            raise GiftWrapError(f"seal: {e}") from None
+        if s.kind != SEAL_KIND or not s.id or not verify_event(s):
             raise GiftWrapError("not a valid kind:13 seal")
-        r = Event.from_json(recipient.decrypt(s.pubkey, s.content))
+        plain = recipient.decrypt(s.pubkey, s.content)
     except (Nip44Error, EventError, ValueError) as e:
         raise GiftWrapError(str(e)) from None
+    try:
+        r = read_event(plain)
+    except CreatedAtRangeError as e:
+        # SNP-01 §Reading an event: no id is computed over such a created_at; the rumor is returned without one so a
+        # rig can refuse it created-at-range naming no rumor, and every other reader drops it.
+        if e.event.pubkey != s.pubkey:
+            raise GiftWrapError("the seal's pubkey differs from the rumor's") from None
+        return Unwrapped(e.event, s, w)
+    except EventError as e:
+        raise GiftWrapError(f"rumor: {e}") from None
     if r.pubkey != s.pubkey:
         raise GiftWrapError("the seal's pubkey differs from the rumor's")
-    if r.id != make_event(r.pubkey, r.kind, r.tags, r.content, r.created_at).id:
+    rid = make_event(r.pubkey, r.kind, r.tags, r.content, r.created_at).id
+    if r.id and r.id != rid:
         raise GiftWrapError("the rumor's id is not its NIP-01 id")
-    return Unwrapped(r, s, w)
+    return Unwrapped(Event(r.pubkey, r.created_at, r.kind, r.tags, r.content, rid, r.sig), s, w)
 
 
 def unwrap(recipient_sk: "int | bytes", w: Event) -> Unwrapped:

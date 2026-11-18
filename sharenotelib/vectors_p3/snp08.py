@@ -3,12 +3,13 @@ and ``snp08-asks.json``): report, report_request, ask, rig, authorize, interval,
 report_split, found."""
 from __future__ import annotations
 
+import json
 from typing import Any, Callable, Mapping, Optional
 
 from .. import snp08
 from ..errors import SharenoteError
 from ..giftwrap import rumor
-from ..nostr import Event
+from ..nostr import CreatedAtRangeError, Event, read_event
 from ..snp01 import ZBit
 
 Obj = dict[str, Any]
@@ -16,6 +17,16 @@ Obj = dict[str, Any]
 
 def _rumor(d: Mapping[str, Any]) -> Event:
     return rumor(d["pubkey"], d["kind"], d["tags"], d["content"], d["created_at"])
+
+
+def _read_rumor(d: Mapping[str, Any]) -> Event:
+    """A rumor as a rig reads it after unwrapping (SNP-01 §Reading an event): its id computed, or none when its
+    created_at is past 2^53 - 1 (kept, saturated past 2^64 - 1, for the rig to refuse)."""
+    try:
+        ev = read_event(json.dumps(d))
+    except CreatedAtRangeError as e:
+        return e.event
+    return rumor(ev.pubkey, ev.kind, ev.tags, ev.content, ev.created_at)
 
 
 def _scope(s: str) -> snp08.Scope:
@@ -37,7 +48,9 @@ def request_answer(r: Mapping[str, Any], now: int) -> str:
 
 
 def _status_out(s: snp08.Status) -> Obj:
-    m: Obj = {"d": s.d, "e": s.e, "state": s.state.value}
+    m: Obj = {"d": s.d, "state": s.state.value}
+    if s.e:  # a created-at-range refusal names no rumor
+        m["e"] = s.e
     if s.g is not None:
         m["g"] = s.g
     if s.z is not None:
@@ -63,7 +76,7 @@ def run_rig(rig_cfg: Mapping[str, Any], steps: list) -> list:
         i = s["input"]
         kind = i["kind"]
         if kind == "ask":
-            got = rig.receive(_rumor(i["rumor"]), i["now"])
+            got = rig.receive(_read_rumor(i["rumor"]), i["now"])
         elif kind == "tick":
             got = rig.tick(i["now"])
         elif kind == "mined":
