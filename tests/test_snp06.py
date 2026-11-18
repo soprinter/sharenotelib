@@ -392,7 +392,7 @@ def test_provider_keeps_taken_orders_until_ended():
 def test_quote_round_trip_and_cap_units():
     q = Quote(P, NOW, ORDER.id, 1000, NOW + 600)
     assert Quote.from_rumor(q.rumor()) == q and ["amount", "1000"] in [list(t) for t in q.rumor().tags]
-    assert Quote.from_rumor(Quote(P, NOW, ORDER.id, 10**40, NOW + 600).rumor()).amount_msat == 10**40  # unbounded
+    assert Quote.from_rumor(Quote(P, NOW, ORDER.id, 10**20 - 1, NOW + 600).rumor()).amount_msat == 10**20 - 1  # 20 digits
     for tags in ([["e", ORDER.id], ["amount", "0"], ["expiration", "1"]], [["e", ORDER.id], ["amount", "01"], ["expiration", "1"]],
                  [["e", ORDER.id], ["amount", "-1"], ["expiration", "1"]], [["e", ORDER.id], ["amount", "1.0"], ["expiration", "1"]],
                  [["e", ORDER.id], ["amount", "1e3"], ["expiration", "1"]], [["e", ORDER.id], ["amount", "\u0661"], ["expiration", "1"]],

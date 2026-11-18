@@ -511,7 +511,9 @@ def test_parse_zap_request_ok_and_forged():
     ev = zap(tags=(("settles", "ab" * 32, "21000"),))
     z = snp05.parse_zap_request(ev)
     assert (z.payee, z.amount_msat, z.relays, z.tags) == (PAYEE, 21000, ("wss://r.example",), (("settles", "ab" * 32, "21000"),))
-    assert snp05.parse_zap_request(zap(amount=10**40)).amount_msat == 10**40  # unbounded
+    assert snp05.parse_zap_request(zap(amount=10**20 - 1)).amount_msat == 10**20 - 1  # 20 digits, the most
+    with pytest.raises(snp05.ZapError):
+        snp05.parse_zap_request(zap(amount=10**20))  # 21 digits (SNP-01 §Decimals, P3F11-1)
     forged = Event(ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content, ev.id, "00" * 64)
     with pytest.raises(snp05.ZapError) as e:
         snp05.parse_zap_request(forged)
@@ -602,12 +604,12 @@ def test_received_needs_a_payment_hash(ph):
 
 
 def test_payout_destination():
+    """P3F11-5: the first lightning destination only — never a later one (a reader learns one server key per
+    announcement version); a payee without one is held."""
     pay = snp03_pay(CAROL, [("lightning", "carol@ln.example"), ("lightning", "carol2@ln.example")])
-    assert snp05.payout_destination(PAYEE, pay, lambda d: True) == "carol@ln.example"
-    assert snp05.payout_destination(PAYEE, pay, lambda d: d.startswith("carol2")) == "carol2@ln.example"
-    assert snp05.payout_destination(PAYEE, pay, lambda d: False) is None  # held, still owed
-    assert snp05.payout_destination(pk(BOB).hex(), pay, lambda d: True) is None  # another key's announcement
-    assert snp05.payout_destination(PAYEE, None, lambda d: True) is None
+    assert snp05.payout_destination(PAYEE, pay) == "carol@ln.example"
+    assert snp05.payout_destination(pk(BOB).hex(), pay) is None  # another key's announcement
+    assert snp05.payout_destination(PAYEE, None) is None
 
 
 def snp03_pay(sk, dests):

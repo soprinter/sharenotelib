@@ -27,9 +27,9 @@ def _rumor(d):
 
 def test_vector_file_size():
     kinds = [c["kind"] for c in P3]
-    assert len(P3) == 94
+    assert len(P3) == 97
     assert (kinds.count("rig"), kinds.count("ask"), kinds.count("report_request"), kinds.count("ask_status")) == (
-        7, 17, 16, 54)
+        7, 17, 16, 57)
 
 
 @pytest.mark.parametrize("case", P3, ids=lambda c: f"{c['kind']}: {c['case']}")

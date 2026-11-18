@@ -367,7 +367,7 @@ def test_p3_offer_rules(tags, rule):
         (BASE + [["pricing", "auction", "x"], LN], False, False),  # unknown case: valid, pays nothing
         (BASE + [["pricing", "auction"], RW, LN], False, False),  # its reward unchecked
         (BASE + [PN, LN, ST], True, True),
-        (BASE + [["pricing", "per_note", "1", "9" * 60, str(2**53 - 1)], LN, ST], True, True),
+        (BASE + [["pricing", "per_note", "1", "9" * 20, str(2**53 - 1)], LN, ST], True, True),
         (BASE + [PN, ["method", "bolt12"], ST], False, False),  # per_note in a method this reader does not know
         (BASE + [ST] * 8, False, False),
         (BASE + [POT_T, RW, LN, ST], True, False),
@@ -448,11 +448,15 @@ def test_attack_int_float_bool_confusion(bad):
 
 
 def test_attack_huge_ints_exact():
-    """A 60-digit rate and cap: exact big integers, no float drift."""
-    o = Offer.from_event(offer_ev(BASE + [["pricing", "per_note", "9" * 60, "9" * 61, "3600"], LN, ST]))
-    assert o.pricing.rate == int("9" * 60)
+    """A 20-digit rate and cap, the most (SNP-01 §Decimals): exact big integers, no float drift; 21 digits and 4400
+    digits are refused by their length, never converted (P3F11-1)."""
+    o = Offer.from_event(offer_ev(BASE + [["pricing", "per_note", "9" * 20, "9" * 20, "3600"], LN, ST]))
+    assert o.pricing.rate == int("9" * 20)
     paid, spent = snp04.spend_cap(o.pricing.rate, o.pricing.cap, o.w, 0, [snp04.Due(ident(1), ZBit(255, 99).weight)])
-    assert paid[0] == min(ZBit(255, 99).weight * int("9" * 60), int("9" * 61) * o.w) and spent == paid[0]
+    assert paid[0] == min(ZBit(255, 99).weight * int("9" * 20), int("9" * 20) * o.w) and spent == paid[0]
+    for rate, cap in (("1" + "0" * 20, "1"), ("1", "1" + "0" * 20), ("1" + "0" * 4399, "1"), ("1", "9" * 4400)):
+        with pytest.raises(InvalidOffer):
+            Offer.from_event(offer_ev(BASE + [["pricing", "per_note", rate, cap, "3600"], LN, ST]))
 
 
 # ------------------------------------------------------------------------------------------------ P3: guests

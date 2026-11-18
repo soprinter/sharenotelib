@@ -38174,6 +38174,43 @@
    }
   },
   {
+   "case": "the operator's adjustment with its sig in upper case",
+   "input": {
+    "event": {
+     "id": "595fc253870250cb3ad919e4eca5ab677d829fb4568171f0e277a8a1187bbdc2",
+     "pubkey": "ab7a95b4a8f83c84b53c52f16bc4cf130b28918c8f34d9221b0c19c968c40d59",
+     "created_at": 1800000000,
+     "kind": 27235,
+     "tags": [
+      [
+       "u",
+       "snp07-adjust:50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d"
+      ],
+      [
+       "method",
+       "POST"
+      ],
+      [
+       "payload",
+       "5f26c43561f1cb28fa0a9ecb5c16ab86f11f72f8277eba122799140657ba2a4f"
+      ]
+     ],
+     "content": "",
+     "sig": "D08A7F01994676C6D8D98CEE31F59155CB571125669F461F4FA2ECAF71D93DF0EE16BFDB07F1816F149FD80D00ECE3EA67C9C507DDE80BF994CD6EF97A63A6F5"
+    },
+    "body": "0a0561646a2d31122091094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b91271a0e7363727970742d7265677465737422480a403131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313110e8aba7da0628858004320864656372656173653880a4a7da0640f8c7a7da06489f38",
+    "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+    "operators": [
+     "ab7a95b4a8f83c84b53c52f16bc4cf130b28918c8f34d9221b0c19c968c40d59"
+    ]
+   },
+   "expect": {
+    "adjust_id": null,
+    "credit_seq": null,
+    "error": "adjust-event"
+   }
+  },
+  {
    "case": "seconds one off paid_until − previous_paid_until",
    "input": {
     "event": {

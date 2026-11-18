@@ -40,7 +40,7 @@ REG = registry()
 
 
 def test_vector_file_size():
-    assert len(P3) == 185
+    assert len(P3) == 191
 
 
 @pytest.mark.parametrize("case", P3, ids=lambda c: f"{c['kind']}: {c['case']}")
@@ -497,7 +497,7 @@ def test_split_coinbase():
 # ------------------------------------------------------------------------------------------------ properties
 
 _name = st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789/-._", min_size=1, max_size=12)
-_worker = st.builds(Worker, _name, st.sampled_from(["scrypt-aux", "sha256d-aux"]), st.integers(0, 10**30),
+_worker = st.builds(Worker, _name, st.sampled_from(["scrypt-aux", "sha256d-aux"]), st.integers(0, 10**18),  # 40 rates sum to under 20 digits
                     st.integers(0, 2**53 - 1), st.integers(0, 2**53 - 1),
                     st.none() | st.builds(Shares, st.integers(0, 2**53 - 1), st.integers(0, 99), st.integers(0, 99)),
                     st.lists(st.builds(Reject, st.sampled_from(["low-diff", "stale", "dup"]), st.integers(0, 9)), max_size=3,

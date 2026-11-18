@@ -11,6 +11,44 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R11 fixes (go-sharenote p3/integration b980652, snps 60c4bb2)
+
+- Vectors: `tests/vectors` = snps `vectors/` 60c4bb2 byte for byte (all zap receipts re-signed with the request's `e`;
+  snp05: new kind `payout_destination` 5, `check_invoice` 27 with `"payout": true`, `zap_receipt` 73, `bolt11` 42,
+  `part` 16, `receipt` 40, `judge_payouts` 109, `judge_ln_payouts` 29; 21/40/41/161/4400-digit cases in every kind
+  the bound touches); `tests/legacy/snp04.json` = go-sharenote `internal/vectors/legacy` (its 30-digit reward is now
+  20). The parity CLI is byte-identical to the Go CLI on all 23 files and `extra.json`; `fuzz-receipts.sh` go = js = py.
+- **New** `sharenotelib._dec` (P3F11-1, SNP-01 §Decimals): `is_dec` / `dec` / `pos` / `number` / `u64` /
+  `json_int`, `MAX_DIGITS` 20, `MAX_AMOUNT_DIGITS` 40, `MAX_WEIGHT_DIGITS` 160 — the one bounded-decimal reader; every
+  `int()` on untrusted text is routed through it (offer `per_note` rate/cap/period, `reward`, `closes`, `via`; zap
+  request `amount`; `settles` and `period` msat and start; receipt reward, pay amount and weight, `cap_applied`, `closed`;
+  quote amount; report and status rates, `progress`, `queue`, `priority`, balance amounts; SNP-03 `max`, `horizon`,
+  `price`, `min`, `expiration`; SNP-09 terms and port; SNP-07 `retry_after`; `types.parse_amount`; protojson integer
+  literals; the strict event reader's `created_at` (more than 16 digits: `created-at-range` by length, saturating to
+  2^64 − 1) and `kind`). `_json.loads` reads integers with `json_int`. Python-specific: a 4400-digit value no longer
+  raises `ValueError` out of any reader (P3R11-ATT-01, PAR-01, LAT-01).
+- **Breaking** bounds: `snp03.is_decimal` and every SNP decimal at most 20 digits (amounts were unbounded); an SNP-08
+  `balance` amount past 40 digits makes the report invalid; a bolt11 amount is 1–19 digits without leading zeros
+  (**`001n` and `01n` no longer read**, reversing P3F10R-2(c)): `snp05.MAX_BOLT11_DIGITS` = 19. `retry_after` with a
+  leading zero is unreadable (the default).
+- **Breaking** `read_zap_receipt` (P3F11-3): the request has exactly one `e` of 2 or more elements and the receipt's
+  `e` tags of 2 or more elements are exactly one, byte-equal to it (a relay hint allowed, a 1-element `e` skipped);
+  else `receipt-invalid`.
+- **New** `check_payout_request(zr)`, `check_payout_invoice(zr, server, inv, network, tried)`,
+  `ZapError.PAYOUT_UNREADABLE` = `payout-unreadable` (P3F11-4): `parse_zap_request`'s reason, then held for an `lnurl`
+  or `nonce` tag, no / two / upper-case / 1-element `e`, two `P` or a `P` not 64 hex, then every `check_invoice`
+  check. `parse_zap_request` and `check_invoice` are unchanged (order and access payments).
+- **Breaking** `payout_destination(payee, pay)` (P3F11-5, deletion): the `zappable` parameter is removed; the first
+  `lightning` destination only, else None (held).
+- `payout_zap` raises `PayeeError` for a payee that is not 64 lowercase hex (UX-L01), `PayoutOfferError` for the offer.
+- `snp07.AuthCheck.verify` checks a struct event's id, pubkey and sig as lowercase hex (`bad-sig`) before the replay
+  check (P3F11-2, go-sharenote order). Every other signature entry point already used `verify_event` (lowercase).
+- P3F11-6: no reader depends on a bolt11 decoder — sharenotelib has none (a test asserts no module imports one); the
+  receipt's signature check has no `created_at` bound and `judge_payouts` places it `created-at-range`.
+- Tests: `tests/test_p3r11.py` (attack tests for each rule, Python-specific ones marked: every vector file under a
+  640-digit `int()` limit, the `int(` AST guard, 4400 digits to every reader, the `e` copy, `payout-unreadable` and its
+  order, the first destination only, struct forms before replay, a re-cased found `sig`).
+
 ### P3 R10 fixes (go-sharenote p3/integration 04c2cb3, snps 2d2d7f9)
 
 - Vectors: `tests/vectors` = snps `vectors/` 2d2d7f9 byte for byte (snp05: new kind `bolt11` 38, `zap_receipt` 62,

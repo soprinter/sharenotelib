@@ -19,7 +19,7 @@ def test_snps_checkout_present():
 NAMES = ["descriptors.json", "snp01-events.json", "snp01.json", "snp02-merged.json", "snp03-nsp.json", "snp03.json", "snp04.json", "snp05.json", "snp06.json",
          "snp07.json", "snp08-asks.json", "snp08.json", "snp09.json", "types.json"]
 LEGACY = {
-    "snp04.json": "f5c04db7045bfbcf72c7bd13c0f50c4b0520d1b57e0ebc8ea85d656d98522563",
+    "snp04.json": "f563301fa798ddc64cfc4c33b1cf03af3ce4e7f6601abaa8a63123e964dd6810",
     "snp05.json": "99700c4f1aebd6df3b28be1ad029f350dcbf4dbacafc23d5eb387977e7c5c2d8",
     "snp06.json": "7e63dc4581435230964954e8f00bb1c9a7de3283fb76f1a9768695af2e48ade6",
 }

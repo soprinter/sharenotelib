@@ -45,14 +45,16 @@ def desc_of(req: Event) -> str:
 
 
 def receipt(req=None, desc=None, inv=None, sk=SERVER_SK, tags=None, at=NOW + 5, amount=100_000, extra=()):
-    """The server's kind:9735 for ``req``: p, bolt11 (an invoice for ``amount`` whose h is the description's hash),
-    description (the canonical request)."""
+    """The server's kind:9735 for ``req``: p, the request's e copied (NIP-57 Appendix E; P3F11-3: a reader checks the
+    copy), bolt11 (an invoice for ``amount`` whose h is the description's hash), description (the canonical
+    request)."""
     req = request() if req is None else req
     desc = desc_of(req) if desc is None else desc
     if inv is None:
         inv = B.invoice(B.amount_hrp(amount), description_hash=hashlib.sha256(desc.encode()).digest())
     if tags is None:
-        tags = [["p", req.first("p") or ""], ["bolt11", inv], ["description", desc], *extra]
+        es = [["e", t[1]] for t in req.tags if len(t) > 1 and t[0] == "e"]
+        tags = [["p", req.first("p") or ""], *es, ["bolt11", inv], ["description", desc], *extra]
     return sign_event(sk, 9735, tags, "", at)
 
 
@@ -115,8 +117,9 @@ def test_receipt_tags(mut):
 
 
 def test_receipt_tags_beside_the_three_are_read():
-    ev = receipt(extra=[["preimage", "00" * 32], ["e", "ab" * 32]])
+    ev = receipt(extra=[["preimage", "00" * 32], ["e"]])  # a 1-element e is skipped (P3F11-3)
     assert reads(ev)
+    assert not reads(receipt(extra=[["e", "ab" * 32]]))  # a second e of a value: not the request's one copy
 
 
 def test_signature_and_id():
@@ -185,14 +188,16 @@ def test_description_request_rules():
     assert not reads(receipt(forged, json.dumps(forged.to_dict(), separators=(",", ":"))))
     assert not reads(receipt(request(amount=0, tags=(("payee", PAYEE),)), amount=1000))
     assert not reads(receipt(request(extra=(("nonce", "1", "0"),))))  # P3F9P-3 on the request
-    # NIP-57's strict reading: at most one e and one P, each 64 hex (either case); a request without the payout's e
+    # NIP-57's strict reading: at most one P, and exactly one e (P3F11-3), each 64 hex (either case) and copied by the
+    # receipt byte for byte
     NO_E = (("payee", PAYEE), ("settles", R[0], "100000"))
     assert reads(receipt(request(tags=NO_E, extra=(("e", "AB" * 32),))))
-    assert reads(receipt(request(tags=NO_E, extra=(("P", "ab" * 32),))))
+    assert reads(receipt(request(extra=(("P", "ab" * 32),))))
+    assert not reads(receipt(request(tags=NO_E)))  # P3F11-3: a request without e, its receipt without e
     for extra in ((("e", "ab" * 32), ("e", "cd" * 32)), (("P", "ab" * 32), ("P", "ab" * 32)), (("e", "ab" * 31),),
                   (("P", "zz" * 32),)):
         assert not reads(receipt(request(tags=NO_E, extra=extra))), extra
-    assert reads(receipt(request(tags=NO_E, extra=(("e",),))))  # a tag of one element is skipped, as nmilat skips it
+    assert reads(receipt(request(extra=(("e",),))))  # a tag of one element is skipped, as nmilat skips it
 
 
 def test_request_amount_past_the_bolt11_cap_python_specific():

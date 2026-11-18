@@ -159,7 +159,8 @@ def test_created_at_range_saturates_and_names_no_id(at):
     t = text(created_at=at, id="ab" * 32)
     with pytest.raises(CreatedAtRangeError) as e:
         read_event(t)
-    assert e.value.event.created_at == min(at, 2**64 - 1)
+    # P3F11-1: a literal longer than 2^53 − 1's 16 digits is past the bound by its length alone, never converted
+    assert e.value.event.created_at == (at if len(str(at)) <= 16 else 2**64 - 1)
     assert code(t) == "created-at-range"
 
 

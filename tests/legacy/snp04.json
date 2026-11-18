@@ -831,7 +831,7 @@
    "valid": true
   },
   {
-   "case": "reward of 30 digits (amounts are unbounded)",
+   "case": "reward of 20 digits, the most (SNP-01 §Decimals)",
    "offer": {
     "kind": 1726,
     "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
@@ -847,7 +847,7 @@
      ],
      [
       "reward",
-      "999999999999999999999999999999",
+      "99999999999999999999",
       "sat"
      ],
      [
@@ -856,8 +856,8 @@
      ]
     ],
     "content": "count words in a text",
-    "id": "7219909368bdf0828e58b33295490852ae296f3734990fa14e0fc9f071988180",
-    "sig": "c11d12c8dfe77b5b6b48b40c2d5df754adf6e0f2d293ae6f0130cdb426b0d773b6a8995b9d40502576075b3c0224d608c42e63cbc31db5f3026bbcdf03d16366"
+    "id": "7c92d113b3b389ec81b19360d724ee49edda81660af1d17f0f71eaeab13dd859",
+    "sig": "d01e299471a6fad6f5d5406b43d429cc05630a8af4fd4bef9a6f907eef10e749c46d162b1b746a5b2d3f09bc8f5450d30ec465f57d3420a2d564fa1daabf01a1"
    },
    "valid": true
   },
@@ -1017,7 +1017,7 @@
    "valid": false
   }
  ],
- "offer_edges_note": "offers whose closes (Unix seconds: a decimal without leading zeros, at most 2^53 - 1), reward (a positive decimal without leading zeros, unbounded) or relay count (1 to 8) sits at an edge of its rule, each valid or not",
+ "offer_edges_note": "offers whose closes (Unix seconds: a decimal without leading zeros, at most 2^53 - 1), reward (a positive decimal without leading zeros, at most 20 digits) or relay count (1 to 8) sits at an edge of its rule, each valid or not",
  "notes": [
   {
    "worker": "alice",

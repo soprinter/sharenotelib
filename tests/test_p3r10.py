@@ -46,7 +46,6 @@ def test_reads_the_amount_and_the_one_payment_hash():
 
 @pytest.mark.parametrize("hrp, msat", [
     ("lnbc1", 10**11), ("lnbc2m", 2 * 10**8), ("lnbc3u", 300_000), ("lnbc4n", 400), ("lnbc50p", 5),
-    ("lnbc0001u", 100_000),  # leading zeros allowed (P3F10R-2 c)
     ("lnbc0u", 0),
     ("lntb1u", 100_000), ("lnbcrt1u", 100_000), ("lnzzzzzzzz1u", 100_000),  # any currency of a–z
     ("lnbcm", None),  # currency "bcm", no amount: a multiplier needs digits
@@ -69,6 +68,7 @@ def test_amounts(hrp, msat):
     "lnbc9223372036854775811m",
     "xnbc1u", "lbc1u", "l", "ln",
     "lnbc-1u", "lnbc+1u", "lnbc1.0u", "lnbc 1u",
+    "lnbc0001u", "lnbc01n",  # leading zeros no longer read (P3F11-1 reverses P3F10R-2 c)
 ])
 def test_hrp_refusals(hrp):
     assert rb(B.invoice(hrp)) is None
@@ -312,9 +312,12 @@ def test_payout_zap_builder():
     led = Ledger({R[i]: snp05.ReceiptRef(OF, False, i, True) for i in range(3)}, {0: 100, 1: 100, 2: 100})
     [v] = snp05.judge_payouts([paid_zap(zz, "%064x" % 1, 1, receipt_pubkey=PAYEE)], led)
     assert v.ok and v.paid_msat == 300
-    for payee, offer in ((PAYEE.upper(), OF), (PAYEE, OF.upper()), ("ln:alice@ln.example", OF), (PAYEE, "")):
+    for payee in (PAYEE.upper(), "ln:alice@ln.example", ""):  # P3F11P-7 (UX-L01): a bad payee is PayeeError
+        with pytest.raises(snp05.PayeeError):
+            snp05.payout_zap(payee, OF, st_, RELAYS, NOW)
+    for offer in (OF.upper(), ""):
         with pytest.raises(snp05.PayoutOfferError):
-            snp05.payout_zap(payee, offer, st_, RELAYS, NOW)
+            snp05.payout_zap(PAYEE, offer, st_, RELAYS, NOW)
     with pytest.raises(snp05.SettlesError):
         snp05.payout_zap(PAYEE, OF, [], RELAYS, NOW)
     with pytest.raises(snp05.SettlesError):
