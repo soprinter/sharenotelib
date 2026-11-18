@@ -14,14 +14,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import ipaddress
 import re
 import unicodedata
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Iterable, Mapping, Optional, Sequence, Union
 
-from . import secp256k1, snp01, snp02, snp03
+from . import _hostrule, secp256k1, snp01, snp02, snp03
 from .errors import SharenoteError
 from .nostr import Event, created_at_in_range, is_hex64, scalar_text, sign_event, verify_event
 from .snp01 import Note, Outcome, Recipient, Registry, Tally, ZBit
@@ -68,6 +67,8 @@ __all__ = [
     "WHY_NIP05_ROOT",
     "WHY_POOL_USERNAME",
     "WHY_RIG_NAME",
+    "HELP_POOL_USERNAME",
+    "HELP_NIP05_ROOT",
     "OPTION_RIG",
     "STRATUM_UNAUTHORIZED",
     "MAX_RIG_NAME",
@@ -248,55 +249,17 @@ class Pricing:
         return cls(t[1], rest=tuple(t[2:]))
 
 
-def _is_hostname(h: str) -> bool:
-    if len(h) > 253:
-        return False
-    for label in h.split("."):
-        if not label or len(label) > 63 or label[0] == "-" or label[-1] == "-":
-            return False
-        if not all("a" <= c <= "z" or "A" <= c <= "Z" or "0" <= c <= "9" or c == "-" for c in label):
-            return False
-    return True
-
-
-def _is_ip(h: str) -> bool:
-    if "%" in h or not h.isascii():  # a zone is not an address; ipaddress takes "fe80::1%eth0"
-        return False
-    try:
-        ipaddress.ip_address(h)
-    except ValueError:
-        return False
-    return True
-
-
 def is_stratum_url(s: object) -> bool:
-    """``stratum+tcp://<host>:<port>`` or ``stratum+ssl://<host>:<port>`` (the scheme in any case): a host (a DNS name
-    or an IP address, IPv6 in brackets) and a port from 1 to 65535 without leading zeros, nothing else — no user, path,
-    query (not even an empty ``?``) or fragment (an empty ``#`` is none)."""
-    if not isinstance(s, str) or not s.isascii() or any(ord(c) < 0x20 or ord(c) == 0x7F for c in s):
+    """``stratum+tcp://<host>:<port>`` or ``stratum+ssl://<host>:<port>`` (SNP-04 §Mining on a stratum, P3F4-11;
+    go-sharenote ``snp04.IsStratumURL``): the host under SNP-03 §NSP's host rule — a lowercase LDH DNS name, a dotted
+    quad (no IPv4 shorthand) or a canonical bracketed IPv6 — and a port from 1 to 65535 without leading zero, nothing
+    else (no user info, path, query or fragment; the scheme lowercase)."""
+    if not isinstance(s, str):
         return False
-    s, _, frag = s.partition("#")
-    if frag or "?" in s:
-        return False
-    scheme, sep, rest = s.partition("://")
-    if not sep or scheme.lower() not in ("stratum+tcp", "stratum+ssl"):
-        return False
-    if "/" in rest or "@" in rest or "%" in rest:
-        return False
-    if rest.startswith("["):
-        close = rest.find("]")
-        if close < 0 or rest[close + 1 : close + 2] != ":":
-            return False
-        host, port = rest[1:close], rest[close + 2 :]
-        if not _is_ip(host) or ":" not in host:
-            return False
-    else:
-        host, sep, port = rest.rpartition(":")
-        if not sep or not host or ":" in host:
-            return False
-    if not port or not port.isdigit() or str(int(port)) != port or not 1 <= int(port) <= 65535:
-        return False
-    return _is_ip(host) or _is_hostname(host)
+    for scheme in ("stratum+tcp://", "stratum+ssl://"):
+        if s.startswith(scheme):
+            return _hostrule.authority(s[len(scheme):], True)
+    return False
 
 
 @dataclass(frozen=True)
@@ -730,6 +693,13 @@ WHY_POOL_USERNAME = "pool-username"
 # ``user.worker`` is a DNS name too; checked before pool-username, except for a ``<user>`` that is a coin address.
 WHY_NIP05_ROOT = "nip05-root"
 WHY_RIG_NAME = "rig-name"  # row 4 not 1 to 64 of A-Z a-z 0-9 _ -
+
+# The texts a UI SHOULD show for two whys (SNP-04 §Username), word for word, so every UI says the same (P3R5-UX-L02;
+# go-sharenote HelpPoolUsername, HelpNIP05Root).
+HELP_POOL_USERNAME = ("this is a pool username — use your npub, NIP-05 name or `ln:` Lightning address; the payout "
+                      "goes to that identity")
+HELP_NIP05_ROOT = ("a NIP-05 name shown as `example.com` is written `_@example.com`; if this is a pool username, use "
+                   "your npub, NIP-05 name or `ln:` Lightning address")
 
 #: The option key carrying the server's rig secret, written critical (``!rig=<secret>``).
 OPTION_RIG = "rig"

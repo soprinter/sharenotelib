@@ -332,7 +332,6 @@ def _prune(v: Any, cls: type, path: str, unk: list[Unknown]) -> Any:
             continue
         keep, kept = _prune_field(val, f, p, unk)
         if keep:
-            out.keys.append(k)
             out.vals[k] = kept
     return out
 

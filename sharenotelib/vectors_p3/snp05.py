@@ -137,10 +137,17 @@ def _check_payout(c: Mapping[str, Any]) -> Obj:
                          signer=str(c.get("signer") or ""))
     try:
         led = _Ledger(c)
-        spans = snp05.check_payout(z, led)
+        po = snp05.check_payout(z, led)
     except snp05.SettlesError:
-        return {"ok": False, "spans": None, "paid_msat": "0"}
-    return {"ok": True, "spans": [[s.pot, s.from_, s.to] for s in spans], "paid_msat": str(snp05.paid_msat(led, spans))}
+        return {"ok": False, "spans": None, "refused": None, "paid_msat": "0"}
+    return {"ok": True, "spans": [[s.pot, s.from_, s.to] for s in po.spans], "refused": _refused(po.refused),
+            "paid_msat": str(snp05.paid_msat(led, po.spans))}
+
+
+def _refused(rs: Any) -> list[list[Any]]:
+    """A payout's refused tags as ``[[index, reason], …]`` (P3F5-4): the index counts the zap's settles (or period)
+    tags from 0."""
+    return [[r.index, r.reason] for r in rs]
 
 
 def _pot_found(c: Mapping[str, Any]) -> list[snp05.Found]:
@@ -191,11 +198,11 @@ def _ln_payout(c: Mapping[str, Any]) -> Obj:
     z = snp05.ZapRequest("", _int(c["amount"]), tags=tuple(tuple(t) for t in c["tags"] or []),
                          signer=str(c.get("signer") or ""))
     try:
-        ps = snp05.check_ln_guest_payout(z, c["guest"], _LnLedger(c))
+        lp = snp05.check_ln_guest_payout(z, c["guest"], _LnLedger(c))
     except snp05.SettlesError:
-        return {"ok": False, "periods": None, "paid_msat": "0"}
-    return {"ok": True, "periods": [[p.offer, p.start, p.end, str(p.msat)] for p in ps],
-            "paid_msat": str(snp05.ln_paid_msat(ps))}
+        return {"ok": False, "periods": None, "refused": None, "paid_msat": "0"}
+    return {"ok": True, "periods": [[p.offer, p.start, p.end, str(p.msat)] for p in lp.periods],
+            "refused": _refused(lp.refused), "paid_msat": str(snp05.ln_paid_msat(lp.periods))}
 
 
 KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {

@@ -30,6 +30,8 @@ __all__ = [
     "WRAP_KIND",
     "DM_KIND",
     "GiftWrapError",
+    "RumorTextError",
+    "check_rumor_text",
     "Sealer",
     "SecretKey",
     "rumor",
@@ -187,6 +189,29 @@ class GiftWrapError(SharenoteError):
     pass
 
 
+class RumorTextError(GiftWrapError):
+    """A rumor :func:`seal_with` / :func:`wrap_with` refuses to send (go-sharenote ``snp08.ErrRumorText``): a string of
+    it (content or a tag element) holds U+FFFD or a lone surrogate (which JSON writes as an escape every reader reads as
+    U+FFFD). Every reader drops such a seal or rumor (SNP-01 §Reading JSON, P3F4-10), so the sender is told now instead
+    of the message vanishing (P3R5-PAR-02)."""
+
+
+def _sendable_text(s: str) -> bool:
+    if "\ufffd" in s:
+        return False
+    try:
+        s.encode("utf-8")
+    except UnicodeEncodeError:  # a lone surrogate: no UTF-8 at all
+        return False
+    return True
+
+
+def check_rumor_text(r: Event) -> None:
+    """Raise :class:`RumorTextError` when a string of rumor ``r`` holds U+FFFD or a lone surrogate."""
+    if not _sendable_text(r.content) or not all(_sendable_text(v) for t in r.tags for v in t):
+        raise RumorTextError("a rumor string holds U+FFFD or a lone surrogate: every reader would drop it")
+
+
 def rumor(pubkey: str, kind: int, tags: Iterable[Sequence[str]], content: str, created_at: int) -> Event:
     """An unsigned event with its id: what a gift wrap carries."""
     return make_event(pubkey, kind, tags, content, created_at)
@@ -248,7 +273,9 @@ class SecretKey:
 
 def seal_with(sender: Sealer, r: Event, recipient: str, now: int, randomize: bool = True) -> Event:
     """``kind:13``: the rumor encrypted to ``recipient`` and signed by ``sender``; ``created_at`` is tweaked into
-    the past (NIP-59) unless ``randomize`` is False."""
+    the past (NIP-59) unless ``randomize`` is False. A rumor holding U+FFFD or a lone surrogate in any string raises
+    :class:`RumorTextError`: every reader would drop it (SNP-01 §Reading JSON)."""
+    check_rumor_text(r)
     return sender.sign(SEAL_KIND, [], sender.encrypt(recipient, _rumor_json(r)), _jitter(now) if randomize else now)
 
 
@@ -266,7 +293,8 @@ def wrap_with(
     randomize: bool = True,
 ) -> Event:
     """``kind:1059``: the seal by ``sender`` encrypted to ``recipient`` by a fresh key, tagged ``p`` (plus
-    ``extra_tags``, e.g. an ``expiration``). Raises :class:`GiftWrapError` when ``recipient`` is not an x-only key."""
+    ``extra_tags``, e.g. an ``expiration``). Raises :class:`GiftWrapError` when ``recipient`` is not an x-only key, and
+    :class:`RumorTextError` for a rumor holding U+FFFD or a lone surrogate (P3R5-PAR-02)."""
     if not (is_hex64(recipient) and secp256k1.is_valid_xonly(bytes.fromhex(recipient))):
         raise GiftWrapError("the recipient is not an x-only key")
     s = seal_with(sender, r, recipient, now, randomize)

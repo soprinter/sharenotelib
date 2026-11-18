@@ -8,7 +8,6 @@ rule (:func:`is_uint`, :func:`is_int`).
 """
 from __future__ import annotations
 
-import gc
 import json
 import re
 from itertools import accumulate, repeat
@@ -55,27 +54,29 @@ def _clean(s: str) -> str:
 
 
 class Obj:
-    """A JSON object as read: its keys in the order written, each once, and their values."""
+    """A JSON object as read: its keys in the order written, each once (:attr:`keys`, the order of :attr:`vals`), and
+    their values. One dict per object, no second list: a large text builds a third fewer objects (P3R5-LAT-01)."""
 
-    __slots__ = ("keys", "vals")
+    __slots__ = ("vals",)
 
     def __init__(self, pairs: list[tuple[str, Any]]) -> None:
         vals: dict[str, Any] = dict(pairs)
         if len(vals) == len(pairs) and all(map(str.isascii, vals)):  # the common case, at C speed
-            self.keys: list[str] = list(vals)
             self.vals: dict[str, Any] = vals
             return
         vals = {}
-        keys: list[str] = []
         for k, v in pairs:
             if not k.isascii():
                 k = _clean(k)  # two lone surrogates are one U+FFFD each: the same key, as Go reads them
             if k in vals:
                 raise StrictJSONError(f"duplicate key {k!r}")
-            keys.append(k)
             vals[k] = v
-        self.keys = keys
         self.vals = vals
+
+    @property
+    def keys(self) -> list[str]:
+        """The keys in the order written (a dict keeps its insertion order)."""
+        return list(self.vals)
 
     def get(self, k: str) -> Any:
         return self.vals.get(k)
@@ -95,7 +96,6 @@ def _obj(pairs: list[tuple[str, Any]]) -> Obj:
         dup = next(k for k, _ in pairs if k in seen or seen.add(k))  # type: ignore[func-returns-value]
         raise StrictJSONError(f"duplicate key {dup!r}")
     o: Obj = _new(Obj)
-    o.keys = list(vals)
     o.vals = vals
     return o
 
@@ -146,7 +146,10 @@ def _fix(v: Any, clean: bool) -> Any:
     return root[0]
 
 
-_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"', re.DOTALL)
+# Every opening quote matches, so re.sub never restarts inside a string and the scan stays linear (P3R5-LAT-01): an
+# unterminated string, or one ending in a lone backslash, runs to the end of the text. Its result only feeds a count
+# or a depth over a text the parse refuses anyway when invalid.
+_STRING = re.compile(r'"[^"\\]*(?:\\[\s\S][^"\\]*)*(?:"|\\?\Z)')
 _WS = str.maketrans("", "", " \t\n\r")
 
 
@@ -184,9 +187,9 @@ def parse(text: Union[str, bytes, bytearray]) -> Any:
     if len(s) > MAX_VALUES and _too_many_values(s):  # every value is at least one character
         raise StrictJSONError(f"more than {MAX_VALUES} values")
     escapes = "\\u" in s  # only an escape can put a lone surrogate in a key or string
-    # The tree holds no cycle: the collector is paused while it is built, which is most of a large text's cost.
-    collecting = gc.isenabled()
-    gc.disable()
+    # The collector is left alone (P3R5-LAT-01): gc.disable() is process-wide, so pausing it here would stop every
+    # other thread's collection and, raced by two parses or by an application that disables it itself, could leave it
+    # in the wrong state. The value budget bounds what a parse builds.
     try:
         v = json.loads(s, object_pairs_hook=Obj if escapes else _obj, parse_int=Num, parse_float=Num,
                        parse_constant=_reject_constant)
@@ -196,9 +199,6 @@ def parse(text: Union[str, bytes, bytearray]) -> Any:
         raise
     except ValueError as e:
         raise StrictJSONError(str(e)) from None
-    finally:
-        if collecting:
-            gc.enable()
     if escapes:  # every string is visited
         return _fix(v, True)
     if s.count("[") + s.count("{") > MAX_DEPTH and not _depth_ok(s):

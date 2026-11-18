@@ -89,6 +89,14 @@ __all__ = [
     "Span",
     "Ledger",
     "check_payout",
+    "Payout",
+    "LnPayout",
+    "TagRefusal",
+    "TAG_UNKNOWN",
+    "TAG_NOT_FINAL",
+    "TAG_RANGE_END",
+    "TAG_PAID",
+    "TAG_AMOUNT",
     "paid_msat",
     "PayeeError",
     "PayoutSignerError",
@@ -1160,8 +1168,10 @@ class Ledger(Protocol):
         ...
 
     def paid(self, span: Span) -> bool:
-        """Whether a received zap signed by the issuer already named any settlement of the span for this payee. A zap
-        signed by any other key is a gift: it settles nothing and blocks nothing, so it is never counted here."""
+        """Whether a good tag of a received zap signed by the issuer (one :func:`check_payout` settled) already settled
+        any period of the span, or the pot, for this payee (P3F5-4). A tag :func:`check_payout` refused, or a zap
+        refused whole, settled nothing and blocks nothing; a zap signed by any other key is a gift and is never counted
+        here."""
         ...
 
 
@@ -1188,100 +1198,160 @@ def parse_payee(tags: Iterable[Sequence[str]]) -> str:
     return out[0]
 
 
-def check_payout(z: ZapRequest, ledger: Ledger) -> list[Span]:
-    """Check a payout zap's settles against what the payee is owed (SNP-05 §Settling): its zap request signed by the
-    receipts' issuer (``z.signer``, :class:`PayoutSignerError`, P3F2M-7); exactly one payee tag, the ledger's payee
-    (:class:`PayeeError`, P3R1-AUD-07); :func:`parse_settles` for the zap's amount; every receipt of one offer; a pot
-    receipt named only alone, a period only by its final part; a range from an earlier final part to a strictly later
-    one, settling every period between its ends that no other tag of the zap names, both ends periods owed something
-    (P3F2M-6); each single tag a positive msat; each tag's msat the payee's amount over what it settles; and nothing
-    settled twice — by two tags, or by a zap already received; a range only over periods whose final parts are all
-    published (P3R1-COR-03). Returns the spans the zap pays, the single tags first. Raises :class:`SettlesError`."""
+# Reasons a payout tag settles nothing while the other tags of its zap are judged on their own (SNP-05 §Settling,
+# P3F5-4, P3F5O-2). They are checked in this order; the first that applies is the tag's reason.
+TAG_UNKNOWN = "unknown"  # names no receipt the reader holds; for an ln: guest, no period of the offer by its bounds
+TAG_NOT_FINAL = "not-final"  # names a period by a part that is not its final part, or a range spans such a period
+TAG_RANGE_END = "range-end"  # a range end is a period owing the payee nothing
+TAG_PAID = "paid"  # settles a period (or pot) a good tag of an earlier received issuer zap settled
+TAG_AMOUNT = "amount"  # its msat is not what the payee is owed for what it names
+
+
+@dataclass(frozen=True)
+class TagRefusal:
+    """One payout tag that settles nothing: ``index`` counts the zap's settles tags (for an ln: guest, its period
+    tags) from 0 in the order they are written, ``reason`` one of the ``TAG_*`` reasons."""
+
+    index: int
+    reason: str
+
+
+@dataclass(frozen=True)
+class Payout:
+    """A payout zap judged tag by tag (P3F5-4; go-sharenote ``snp05.Payout``): the spans its good tags settle —
+    single tags first, in tag order, then the range's spans — and the tags that settle nothing."""
+
+    spans: tuple[Span, ...] = ()
+    refused: tuple[TagRefusal, ...] = ()
+
+
+def check_payout(z: ZapRequest, ledger: Ledger) -> Payout:
+    """Judge a payout zap in two levels (SNP-05 §Settling, P3F5-4, P3F5O-2; go-sharenote ``snp05.CheckPayout``).
+
+    Zap level — any failure raises and the whole zap settles nothing: its zap request signed by the receipts' issuer
+    (``z.signer``, :class:`PayoutSignerError`, P3F2M-7); exactly one payee tag, the ledger's payee
+    (:class:`PayeeError`, P3R1-AUD-07); the settles tags in form for the zap's amount (:func:`parse_settles`: 1 to 24,
+    at most one range, no receipt id twice, the msat adding up to the amount); every single tag a positive msat; the
+    receipts the ledger holds all of one offer; no pot or period named by two single tags (two ids of one re-signed
+    final part are one period, P3R1-AUD-08); a range whose ends the ledger holds from an earlier period to a strictly
+    later one, neither a pot (P3R2-COR-06). Raises :class:`SettlesError`.
+
+    Tag level — each tag on its own, the first reason that applies (:data:`TAG_UNKNOWN`, :data:`TAG_NOT_FINAL`,
+    :data:`TAG_RANGE_END`, :data:`TAG_PAID`, :data:`TAG_AMOUNT`): a single tag names a receipt the ledger holds, a pot
+    or a period's final part, not settled before, for exactly the payee's amount; a range's ends are held final parts
+    of periods owing the payee something (P3F2M-6), every period between them has its final part (P3R1-COR-03), and
+    the periods it settles — those between its ends that no single tag of the zap names — are none settled before and
+    owe the payee exactly its msat. A refused tag settles nothing and blocks nothing: its periods stay open for a later
+    zap ("no two good tags settle one period")."""
     if not z.signer or z.signer != ledger.issuer():
         raise PayoutSignerError("a payout zap request is signed by the issuer")
     if parse_payee(z.tags) != ledger.payee():
         raise PayeeError("the payee tag names another payee")
     ss = parse_settles(z.tags, z.amount_msat)
+    refs: dict[str, Optional[ReceiptRef]] = {}
     offer = ""
-
-    def resolve(rid: str) -> ReceiptRef:
-        nonlocal offer
-        r = ledger.receipt(rid)
-        if r is None:
-            raise SettlesError(f"unknown receipt {rid}")
-        if offer and r.offer != offer:
-            raise SettlesError("receipts of two offers")
-        if not r.pot and not r.final:
-            raise SettlesError(f"receipt {rid} is not a period's final part")
-        offer = r.offer
-        return r
-
-    spans: list[Span] = []
-    singles: set[int] = set()
+    for s in ss:
+        for rid in (s.first, s.last):
+            if not rid:
+                continue
+            r = ledger.receipt(rid)
+            refs[rid] = r
+            if r is None:
+                continue
+            if offer and r.offer != offer:
+                raise SettlesError("receipts of two offers")
+            offer = r.offer
+    singles: set[int] = set()  # periods named by a single tag through a held final part: cut out of the range
     pot = False
-    rng: Optional[Settles] = None
     for s in ss:
         if s.is_range:
-            rng = s
+            f, la = refs.get(s.first), refs.get(s.last)
+            if f is not None and la is not None and (f.pot or la.pot or la.period <= f.period):
+                raise SettlesError(f"range {s.first}..{s.last} is not from an earlier period to a later one")
             continue
         if s.msat == 0:
             raise SettlesError("a single tag of 0 msat names nothing owed to the payee")
-        r = resolve(s.first)
-        if r.pot:
-            sp = Span(r.offer, True, 0, 0)
+        h = refs.get(s.first)
+        if h is None:
+            continue
+        if h.pot:
             if pot:
-                raise SettlesError("the pot settled twice")
+                raise SettlesError("the pot named twice")
             pot = True
+        elif h.final:
+            if h.period in singles:
+                raise SettlesError(f"period {h.period} named twice")
+            singles.add(h.period)
+    spans: list[Span] = []
+    refused: list[TagRefusal] = []
+    rng: Optional[Settles] = None
+    range_at = 0
+    for i, s in enumerate(ss):
+        if s.is_range:
+            rng, range_at = s, i
+            continue
+        h = refs.get(s.first)
+        if h is None:
+            refused.append(TagRefusal(i, TAG_UNKNOWN))
+            continue
+        sp = Span(offer, True, 0, 0) if h.pot else Span(offer, False, h.period, h.period)
+        reason = ""
+        if not h.pot and not h.final:
+            reason = TAG_NOT_FINAL
+        elif ledger.paid(sp):
+            reason = TAG_PAID
+        elif ledger.owed(sp) != s.msat:
+            reason = TAG_AMOUNT
+        if reason:
+            refused.append(TagRefusal(i, reason))
         else:
-            sp = Span(r.offer, False, r.period, r.period)
-            if r.period in singles:
-                raise SettlesError(f"period {r.period} settled twice")
-            singles.add(r.period)
-        _check_span(ledger, sp, s.msat)
-        spans.append(sp)
-    if rng is not None:
-        first, last = resolve(rng.first), resolve(rng.last)
-        if first.pot or last.pot or last.period <= first.period:
-            raise SettlesError(f"range {rng.first}..{rng.last} is not from an earlier final part to a later one")
-        for p_end in (first.period, last.period):
-            if ledger.owed(Span(offer, False, p_end, p_end)) == 0:
-                raise SettlesError(f"range end period {p_end} owes the payee nothing")
-        inside = sorted(p for p in singles if first.period <= p <= last.period)
-        cut: list[Span] = []
-        frm = first.period
-        for p in inside:
-            if p > frm:
-                cut.append(Span(offer, False, frm, p - 1))
-            frm = p + 1
-        if frm <= last.period:
-            cut.append(Span(offer, False, frm, last.period))
-        if not ledger.all_final(Span(offer, False, first.period, last.period)):
-            raise SettlesError(f"range {rng.first}..{rng.last} spans a period without its final part")
-        owed = 0
-        for sp in cut:
-            if ledger.paid(sp):
-                raise SettlesError(f"periods {sp.from_} to {sp.to} already paid")
-            owed += ledger.owed(sp)
             spans.append(sp)
-        if owed != rng.msat:
-            raise SettlesError(f"range settles {rng.msat} msat, the payee is owed {owed}")
-    return spans
+    if rng is not None:
+        cut, reason = _check_range(ledger, offer, refs.get(rng.first), refs.get(rng.last), singles, rng.msat)
+        if reason:
+            refused.append(TagRefusal(range_at, reason))
+        else:
+            spans.extend(cut)
+    return Payout(tuple(spans), tuple(refused))
+
+
+def _check_range(ledger: Ledger, offer: str, first: Optional[ReceiptRef], last: Optional[ReceiptRef],
+                 singles: set[int], msat: int) -> tuple[list[Span], str]:
+    """A range tag's tag-level verdict: the spans it settles, or the reason it settles nothing."""
+    if first is None or last is None:
+        return [], TAG_UNKNOWN
+    if not first.final or not last.final:
+        return [], TAG_NOT_FINAL
+    for p_end in (first.period, last.period):
+        if ledger.owed(Span(offer, False, p_end, p_end)) == 0:
+            return [], TAG_RANGE_END
+    if not ledger.all_final(Span(offer, False, first.period, last.period)):
+        return [], TAG_NOT_FINAL
+    inside = sorted(p for p in singles if first.period <= p <= last.period)
+    cut: list[Span] = []
+    frm = first.period
+    for p in inside:
+        if p > frm:
+            cut.append(Span(offer, False, frm, p - 1))
+        frm = p + 1
+    if frm <= last.period:
+        cut.append(Span(offer, False, frm, last.period))
+    owed = 0
+    for sp in cut:
+        if ledger.paid(sp):
+            return [], TAG_PAID
+        owed += ledger.owed(sp)
+    if owed != msat:
+        return [], TAG_AMOUNT
+    return cut, ""
 
 
 def paid_msat(ledger: Ledger, spans: Sequence[Span]) -> int:
-    """What a payout zap :func:`check_payout` accepted adds to the guest's SNP-08 ``<paid>`` (P3F4-7; go-sharenote
-    ``snp05.PaidMsat``): the payee's amounts over the spans it settles, each period and pot once — a range tag's msat
-    once, never once per period it covers. It equals the zap's amount; a zap :func:`check_payout` refuses adds
-    nothing (0)."""
+    """What a payout zap adds to the guest's SNP-08 ``<paid>`` (P3F4-7, P3F5-4; go-sharenote ``snp05.PaidMsat``): the
+    payee's amounts over the spans its good tags settle (:attr:`Payout.spans`), each period and pot once — a range
+    tag's msat once, never once per period it covers. It is the sum of the good tags' msat; a refused tag, or a zap
+    refused whole, adds nothing."""
     return sum((ledger.owed(sp) for sp in spans), 0)
-
-
-def _check_span(ledger: Ledger, sp: Span, msat: int) -> None:
-    if ledger.paid(sp):
-        raise SettlesError(f"{sp} already paid")
-    owed = ledger.owed(sp)
-    if owed != msat:
-        raise SettlesError(f"settles {msat} msat, the payee is owed {owed}")
 
 
 @dataclass(frozen=True)
@@ -1319,7 +1389,8 @@ def ln_guest_zap(guest: str, server_key: str, periods: Sequence[LnPeriod], relay
 
 def parse_ln_periods(tags: Iterable[Sequence[str]], amount: Optional[int]) -> list[LnPeriod]:
     """An ln: guest payout's period tags: each ``["period", <offer id>, <start>, <end>, <msat>]``, 64-hex offer,
-    ``start`` < ``end`` decimals of at most 2^53 − 1, msat a positive decimal (P3F2M-6); 1 to 24 of them, no (offer, start) twice, adding
+    ``start`` < ``end`` decimals of at most 2^53 − 1, msat a positive decimal (P3F2M-6); 1 to 24 of them, all of one
+    offer (P3F5-5, as settles tags name receipts of one offer), no (offer, start) twice, adding
     up to ``amount`` (a positive zap amount), and no settles tag beside them. Raises :class:`SettlesError`."""
     out: list[LnPeriod] = []
     total = 0
@@ -1336,6 +1407,8 @@ def parse_ln_periods(tags: Iterable[Sequence[str]], amount: Optional[int]) -> li
         start, end = _number(t[2]), _number(t[3])
         if start is None or end is None or start >= end:
             raise SettlesError(f"{list(t)!r} not in form")
+        if out and t[1] != out[0].offer:
+            raise SettlesError("period tags of two offers (an ln: payout names one offer, P3F5-5)")
         k = (t[1], t[2])
         if k in seen:
             raise SettlesError(f"period {t[1]}:{t[2]} named twice")
@@ -1364,35 +1437,56 @@ class LnLedger(Protocol):
         ...
 
     def paid(self, offer: str, start: int) -> bool:
-        """Whether a received zap signed by the issuer already paid the guest this (offer, start). A zap any other
-        key signed is never counted."""
+        """Whether a good period tag of a received zap signed by the issuer (one :func:`check_ln_guest_payout`
+        settled) already paid the guest this (offer, start) (P3F5-4). A refused tag, a zap refused whole, or a zap any
+        other key signed is never counted."""
         ...
 
 
-def check_ln_guest_payout(z: ZapRequest, guest: str, ledger: LnLedger) -> list[LnPeriod]:
-    """Check an ln: guest's payout zap (P3R1-MON-04, P3F2M-8, P3F2M-7): its zap request signed by the offers' issuer
-    (``z.signer``, :class:`PayoutSignerError`), its payee tag ``"ln:<guest>"`` (:class:`PayeeError`), its period
-    tags (:func:`parse_ln_periods`), each naming one of the issuer's periods by its exact bounds with exactly the
-    guest's pay for it — a short or long msat, or a wrong end, settles nothing —, and no period paid before, so an
-    issuer that crashed between paying and recording, or retries a timed-out payment, never pays a period twice.
-    Returns the periods the zap pays. Raises :class:`SettlesError`."""
+@dataclass(frozen=True)
+class LnPayout:
+    """An ln: guest's payout zap judged tag by tag (P3F5-4; go-sharenote ``snp05.LnPayout``): the periods its good
+    tags settle, in tag order, and the period tags that settle nothing."""
+
+    periods: tuple[LnPeriod, ...] = ()
+    refused: tuple[TagRefusal, ...] = ()
+
+
+def check_ln_guest_payout(z: ZapRequest, guest: str, ledger: LnLedger) -> LnPayout:
+    """Judge an ln: guest's payout zap in two levels (SNP-05 §Settling, P3F5-4, P3F5-5; go-sharenote
+    ``snp05.CheckLnGuestPayout``). Zap level — any failure raises :class:`SettlesError` and the zap settles nothing:
+    its zap request signed by the offers' issuer (``z.signer``, :class:`PayoutSignerError`); its payee tag
+    ``"ln:<guest>"`` (:class:`PayeeError`); its period tags in form for its amount, all of one offer
+    (:func:`parse_ln_periods`). Tag level, each period tag on its own, the first reason that applies:
+    :data:`TAG_UNKNOWN` when it is not one of the issuer's periods by its exact bounds (a wrong end included),
+    :data:`TAG_PAID` when a good tag of an earlier received issuer zap paid it, :data:`TAG_AMOUNT` when its msat is not
+    the guest's pay for it. So an issuer that crashed between paying and recording and retries pays the new periods of
+    the retry and never a period twice."""
     if not z.signer or z.signer != ledger.issuer():
         raise PayoutSignerError("a payout zap request is signed by the issuer")
     if parse_payee(z.tags) != "ln:" + guest:
         raise PayeeError("the payee tag names another guest")
     ps = parse_ln_periods(z.tags, z.amount_msat)
-    for p in ps:
+    good: list[LnPeriod] = []
+    refused: list[TagRefusal] = []
+    for i, p in enumerate(ps):
         owed = ledger.owed(p.offer, p.start)
+        reason = ""
         if owed is None or owed[0] != p.end:
-            raise SettlesError(f"period {p.offer}:{p.start}-{p.end} is not one of the issuer's periods")
-        if owed[1] != p.msat:
-            raise SettlesError(f"period {p.offer}:{p.start} pays {p.msat} msat, the guest is owed {owed[1]}")
-        if ledger.paid(p.offer, p.start):
-            raise SettlesError(f"period {p.offer}:{p.start} already paid to {guest}")
-    return ps
+            reason = TAG_UNKNOWN
+        elif ledger.paid(p.offer, p.start):
+            reason = TAG_PAID
+        elif owed[1] != p.msat:
+            reason = TAG_AMOUNT
+        if reason:
+            refused.append(TagRefusal(i, reason))
+        else:
+            good.append(p)
+    return LnPayout(tuple(good), tuple(refused))
 
 
 def ln_paid_msat(periods: Sequence[LnPeriod]) -> int:
-    """What an ln: guest's payout zap that :func:`check_ln_guest_payout` accepted adds to its SNP-08 ``<paid>``: the
-    sum of its period tags' msat, each tag once (P3F4-7; go-sharenote ``snp05.LnPaidMsat``)."""
+    """What an ln: guest's payout zap adds to its SNP-08 ``<paid>``: the sum of the msat of the period tags
+    :func:`check_ln_guest_payout` settled (:attr:`LnPayout.periods`), each tag once (P3F4-7, P3F5-4; go-sharenote
+    ``snp05.LnPaidMsat``)."""
     return sum((p.msat for p in periods), 0)

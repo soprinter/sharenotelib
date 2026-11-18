@@ -21,7 +21,8 @@ from typing import Any, Iterable, Mapping, Optional, Protocol, Sequence, Union
 from . import _json, _uts46, snp01, snp02
 from ._json import JsonNumber
 from .errors import SharenoteError
-from .nostr import HttpAuthError, check_http_auth, decode_auth_event, http_auth_event, authorization_header
+from .nostr import (Event, EventError, HttpAuthError, authorization_header, check_http_auth, http_auth_event,
+                    read_base64_event)
 from .snp01 import Registry, ZBit
 
 __all__ = [
@@ -29,6 +30,9 @@ __all__ = [
     "PAYMENT_HEADER",
     "ERROR_HEADER",
     "AUTH_HEADER",
+    "MAX_AUTH",
+    "AuthReadError",
+    "read_auth",
     "SESSION_HEADER",
     "DEFAULT_SIZE",
     "MIN_MAX",
@@ -371,12 +375,35 @@ class Call:
     body: Optional[bytes] = None
 
 
+#: The longest ``Sharenote-Auth`` value a service reads (SNP-09 §Caller proof, P3F5O-6): 16 KiB, as SNP-07's
+#: authorization header (the value, no scheme).
+MAX_AUTH = 16 << 10
+
+
+class AuthReadError(HttpAuthError):
+    """A ``Sharenote-Auth`` value no SNP reader takes (go-sharenote ``snp09.ErrAuthRead``): not the canonical padded
+    standard base64 (RFC 4648 §4: no line break, no other alphabet, zero pad bits) of at most :data:`MAX_AUTH`
+    characters, or whose bytes are not an event text SNP-01 §Reading an event reads. The call fails check 9
+    (caller)."""
+
+
+def read_auth(value: str) -> Event:
+    """Read a ``Sharenote-Auth`` value the one way every SDK reads it (SNP-01 §Reading JSON, its third bytes path;
+    P3F5-1; go-sharenote ``snp09.ReadAuth``): :func:`~sharenotelib.nostr.read_base64_event` with :data:`MAX_AUTH` —
+    never a lenient decoder that skips line breaks, folds key case, keeps the last of two keys or reads an invalid byte
+    as U+FFFD. Raises :class:`AuthReadError`."""
+    try:
+        return read_base64_event(value, MAX_AUTH)
+    except EventError as e:
+        raise AuthReadError(f"Sharenote-Auth not read: {e}") from None
+
+
 def check_caller(call: Call, origin: str, identity: str, records: Sequence[bytes], window: int = 60) -> bool:
     """True when ``call.auth`` is a valid caller proof by ``identity`` for this call and these notes."""
     if call.auth is None:
         return False
     try:
-        ev = decode_auth_event(call.auth, scheme=False)
+        ev = read_auth(call.auth)
         check_http_auth(ev, origin + call.target, call.method, call.now, payload=call.body, window=window, pubkey=identity)
     except HttpAuthError:
         return False

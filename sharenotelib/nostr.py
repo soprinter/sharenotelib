@@ -48,6 +48,8 @@ __all__ = [
     "http_auth_event",
     "authorization_header",
     "decode_auth_event",
+    "read_base64_event",
+    "Base64EventError",
     "check_http_auth",
 ]
 
@@ -436,8 +438,34 @@ def authorization_header(ev: Event, scheme: bool = True) -> str:
     return f"Nostr {b64}" if scheme else b64
 
 
+class Base64EventError(EventError):
+    """A value that is not the canonical padded standard base64 (RFC 4648 §4) of an event text of at most the allowed
+    length (go-sharenote ``evt.ErrBase64``): a line break, another alphabet, missing padding, non-zero pad bits or an
+    empty value."""
+
+
+def read_base64_event(enc: str, max_len: int) -> Event:
+    """Read an event carried as base64 on a bytes path (SNP-01 §Reading JSON: the SNP-07 authorization header after
+    its scheme, the SNP-09 ``Sharenote-Auth`` value; P3F5-1; go-sharenote ``evt.ReadBase64``): ``enc``, at most
+    ``max_len`` characters, must be the canonical padded standard base64 of its bytes (it decodes and re-encodes to
+    itself), and those bytes are read by :func:`read_event` — never a lenient decoder that skips line breaks, folds
+    key case, keeps the last of two keys or reads an invalid byte as U+FFFD. Raises :class:`Base64EventError`, or
+    :func:`read_event`'s :class:`EventError` for bytes that are not an event text."""
+    if not isinstance(enc, str) or enc == "" or len(enc) > max_len or not enc.isascii():
+        raise Base64EventError("not canonical padded base64")
+    try:
+        raw = base64.b64decode(enc.encode("ascii"), validate=True)
+    except ValueError:
+        raise Base64EventError("not canonical padded base64") from None
+    if base64.b64encode(raw).decode("ascii") != enc:
+        raise Base64EventError("not canonical padded base64")
+    return read_event(raw)
+
+
 def decode_auth_event(value: str, scheme: bool = True) -> Event:
-    """Decode an authorization value back to its event. Raises :class:`HttpAuthError`."""
+    """Decode an authorization value back to its event — leniently (any validating base64, a plain JSON read). A
+    reader of a call uses the strict paths instead: :func:`read_base64_event` (SNP-09 ``Sharenote-Auth``) or
+    ``snp07.read_auth_header``. Raises :class:`HttpAuthError`."""
     if scheme:
         if not value.startswith("Nostr "):
             raise HttpAuthError("scheme is not Nostr")

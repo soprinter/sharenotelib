@@ -8,7 +8,6 @@ tells whether a client still lists one against the deletions it holds.
 """
 from __future__ import annotations
 
-import ipaddress
 import json
 import re
 from dataclasses import dataclass, field
@@ -16,7 +15,7 @@ from enum import Enum
 from typing import Collection, Iterable, Optional, Sequence, TypeVar, Union
 from urllib.parse import urlsplit
 
-from . import secp256k1, snp02, types
+from . import _hostrule, secp256k1, snp02, types
 from . import snp03_terms as nt
 from .errors import SharenoteError
 from .nostr import CREATED_AT_RANGE, Event, created_at_in_range, is_hex64, sign_event, verify_event
@@ -74,6 +73,9 @@ __all__ = [
     "auto_acceptable",
     "is_decimal",
     "is_secret_destination",
+    "is_lightning_destination",
+    "decode_lnurl",
+    "MAX_LNURL",
     "Price",
     "Provider",
     "Nsp",
@@ -141,8 +143,11 @@ def is_https_url(s: object) -> bool:
 
 
 def is_relay_url(s: object) -> bool:
-    """A ``wss://`` URL with a host (``WSS://`` is not one)."""
-    return _is_url(s, "wss")
+    """A relay URL (SNP-03 §Common rules, P3F4-11, P3F5O-5; go-sharenote ``evt.IsWSS``): ``wss://``, a host[:port]
+    under SNP-03 §NSP's host rule (no IPv4 shorthand, a canonical bracketed IPv6), then nothing or a path (a trailing
+    slash allowed) — no user info, query, fragment, whitespace or non-ASCII character. Checked byte for byte, never
+    by a general URL parser."""
+    return isinstance(s, str) and _hostrule.url(s, "wss", False, False)
 
 
 #: The most ``relay`` tags a pay announcement may carry; an SNP-04 offer and an SNP-06 order are bounded the same.
@@ -426,7 +431,7 @@ def is_domain(s: object) -> bool:
     §Username, P3F4-6): a NIP-05 or Lightning-address domain is a name, never an IP address — not a dotted quad, and
     not one of the shorthand forms a WHATWG URL parser or ``inet_aton`` reads as one (``0x7f.1``, ``example.123``).
     Internationalized names are given in their A-label form. go-sharenote ``snp03.IsDomain``."""
-    if not isinstance(s, str) or not 0 < len(s.encode("utf-8", "surrogatepass")) <= 253 or _ends_in_number(s):
+    if not isinstance(s, str) or not 0 < len(s.encode("utf-8", "surrogatepass")) <= 253 or _hostrule.ends_in_number(s):
         return False
     labels = s.split(".")
     if len(labels) < 2:
@@ -452,6 +457,35 @@ def is_lightning_address(s: object) -> bool:
     return is_domain(domain)
 
 
+#: The longest LNURL a Pay announcement's lightning destination may be, in characters.
+MAX_LNURL = 2048
+
+
+def decode_lnurl(s: object) -> Optional[str]:
+    """A LUD-01 LNURL read (go-sharenote ``snp03.DecodeLNURL``): bech32 (not mixed case, a valid BIP-173 checksum, no
+    90-character cap, at most :data:`MAX_LNURL` characters) with the human-readable part ``lnurl``, whose data is the
+    URL's bytes. None for anything else."""
+    if not isinstance(s, str):
+        return None
+    got = _hostrule.bech32_decode(s, MAX_LNURL)
+    if got is None or got[0] != "lnurl":
+        return None
+    return got[1].decode("latin-1")  # a non-ASCII byte stays non-ASCII, which the URL grammar refuses
+
+
+def is_lightning_destination(s: object) -> bool:
+    """A Pay announcement's lightning destination (SNP-03 §Pay, P3F5-10, P3F5O-4; go-sharenote
+    ``snp03.IsLightningDestination``): a Lightning address (:func:`is_lightning_address`: its domain a DNS name, never
+    an IP address), or an LNURL (:func:`decode_lnurl`) whose URL is ``https://``, a host[:port] under §NSP's host
+    rule (no IPv4 shorthand; a dotted quad allowed), then nothing, a path, or a path and a query — no user info,
+    fragment, whitespace, non-ASCII character or ``secret=``. A payer SHOULD still refuse a loopback, link-local or
+    private address (network policy, not grammar)."""
+    if is_lightning_address(s):
+        return True
+    u = decode_lnurl(s)
+    return u is not None and _hostrule.url(u, "https", False, True) and not is_secret_destination(u)
+
+
 def is_group_id(s: object) -> bool:
     """A group id: 1 to 64 bytes of ``[a-z0-9._-]``."""
     return isinstance(s, str) and 0 < len(s) <= MAX_GROUP_ID and all("a" <= c <= "z" or "0" <= c <= "9" or c in "._-" for c in s)
@@ -466,82 +500,7 @@ def is_endpoint_url(s: object) -> bool:
     bracketed IPv6 address in its RFC 5952 canonical text (lowercase hex, the longest zero run compressed, no zone, no embedded
     IPv4). The port is 1 to 65535 in decimal without sign or leading zero. Nothing else: this grammar is checked
     byte for byte, never by a general URL parser."""
-    if not isinstance(s, str) or not s.startswith("https://"):
-        return False
-    rest = s[len("https://"):]
-    port: Optional[str] = None
-    if rest.startswith("["):
-        i = rest.find("]")
-        if i < 0:
-            return False
-        host, rest = rest[1:i], rest[i + 1:]
-        if rest:
-            if rest[0] != ":":
-                return False
-            port = rest[1:]
-        if not _is_canonical_ipv6(host):
-            return False
-    else:
-        host = rest
-        i = rest.find(":")
-        if i >= 0:
-            host, port = rest[:i], rest[i + 1:]
-        if not _is_ldh_name(host) or _ends_in_number(host) and not _is_dotted_quad(host):
-            return False
-    return port is None or _is_port(port)
-
-
-_DIGITS = frozenset("0123456789")
-_HEX = frozenset("0123456789abcdef")
-
-
-def _ends_in_number(h: str) -> bool:
-    """The host's last label is all digits, or ``0x`` and hex digits — a host a WHATWG URL parser (browsers, Node) and
-    ``inet_aton`` read as an IPv4 address in one of its shorthand forms (P3R3-PAR-03)."""
-    last = h[h.rfind(".") + 1:]
-    if last.startswith("0x"):
-        return all(c in _HEX for c in last[2:])
-    return all(c in _DIGITS for c in last)
-
-
-def _is_dotted_quad(h: str) -> bool:
-    """Four decimal octets 0–255 joined by dots, none with a leading zero: the one IPv4 spelling every stack reads as
-    the same address."""
-    parts = h.split(".")
-    return len(parts) == 4 and all(
-        p != "" and all(c in _DIGITS for c in p) and (p == "0" or p[0] != "0") and len(p) <= 3 and int(p) <= 255
-        for p in parts)
-
-
-_LDH = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
-
-
-def _is_ldh_name(h: str) -> bool:
-    if h == "" or len(h) > 253:
-        return False
-    for label in h.split("."):
-        if label == "" or len(label) > 63 or label[0] == "-" or label[-1] == "-":
-            return False
-        if any(c not in _LDH for c in label):
-            return False
-    return True
-
-
-def _is_canonical_ipv6(h: str) -> bool:
-    if any(c not in "0123456789abcdef:" for c in h):
-        return False
-    try:
-        a = ipaddress.IPv6Address(h)
-    except ValueError:
-        return False
-    # Python writes RFC 5952 text (lowercase, the first longest run of two or more zero groups compressed).
-    return a.ipv4_mapped is None and str(a) == h
-
-
-def _is_port(p: str) -> bool:
-    if p == "" or len(p) > 5 or p[0] == "0" or any(c not in "0123456789" for c in p):
-        return False
-    return int(p) <= 65535
+    return isinstance(s, str) and s.startswith("https://") and _hostrule.authority(s[len("https://"):], False)
 
 
 @dataclass(frozen=True)
@@ -1209,8 +1168,9 @@ def auto_acceptable(old: Nsp, new: Nsp, group: str, reader: Optional[Reader] = N
 
 @dataclass(frozen=True)
 class Destination:
-    """``["pay", method, destination]``. v1 has the ``lightning`` method (a Lightning address or LNURL, never a
-    destination carrying a secret such as a wallet connection); a tag of another method is kept and skipped by
+    """``["pay", method, destination]``. v1 has the ``lightning`` method (a Lightning address or an LNURL under
+    :func:`is_lightning_destination`, P3F5-10 — anything else makes the whole announcement not valid, P3F5O-1 — never
+    a destination carrying a secret such as a wallet connection); a tag of another method is kept and skipped by
     payers."""
 
     method: str
@@ -1221,6 +1181,8 @@ class Destination:
         _check(isinstance(self.destination, str) and self.destination != "", "pay destination is not empty")
         # whatever the method: an announcement is public
         _check(not is_secret_destination(self.destination), "a destination carrying a secret must not be announced")
+        _check(self.method != LIGHTNING or is_lightning_destination(self.destination),
+               "a lightning destination is a Lightning address or an https LNURL under the host rule")
 
 
 class Due(str, Enum):
