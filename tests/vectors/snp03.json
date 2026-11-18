@@ -42,24 +42,28 @@
    ],
    [
     "c",
-    "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+    "dogecoin"
+   ],
+   [
+    "c",
+    "flokicoin"
    ],
    [
     "g",
     "scrypt-aux"
    ],
    [
-    "url",
-    "https://nsp.example"
+    "m",
+    "fee-only"
    ],
    [
-    "fee",
-    "10000"
+    "m",
+    "hourly"
    ]
   ],
-  "content": "",
-  "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
-  "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+  "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+  "id": "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8",
+  "sig": "39e9361a8c9c8303a5a7dda9036f17569f7a1e4a9c853b6b05116d56812de863c7c9915009db3ecf798b8a53d36d3dcd84e41b7acba07e8ebca7998b07743238"
  },
  "pay": {
   "kind": 31726,
@@ -132,24 +136,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "",
-    "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
-    "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8",
+    "sig": "39e9361a8c9c8303a5a7dda9036f17569f7a1e4a9c853b6b05116d56812de863c7c9915009db3ecf798b8a53d36d3dcd84e41b7acba07e8ebca7998b07743238"
    },
    "deletions": [],
    "now": 1731000500,
@@ -169,24 +177,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "",
-    "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
-    "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8",
+    "sig": "39e9361a8c9c8303a5a7dda9036f17569f7a1e4a9c853b6b05116d56812de863c7c9915009db3ecf798b8a53d36d3dcd84e41b7acba07e8ebca7998b07743238"
    },
    "deletions": [
     {
@@ -225,24 +237,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "",
-    "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
-    "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8",
+    "sig": "39e9361a8c9c8303a5a7dda9036f17569f7a1e4a9c853b6b05116d56812de863c7c9915009db3ecf798b8a53d36d3dcd84e41b7acba07e8ebca7998b07743238"
    },
    "deletions": [
     {
@@ -277,24 +293,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "",
-    "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
-    "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8",
+    "sig": "39e9361a8c9c8303a5a7dda9036f17569f7a1e4a9c853b6b05116d56812de863c7c9915009db3ecf798b8a53d36d3dcd84e41b7acba07e8ebca7998b07743238"
    },
    "deletions": [
     {
@@ -333,24 +353,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "",
-    "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
-    "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8",
+    "sig": "39e9361a8c9c8303a5a7dda9036f17569f7a1e4a9c853b6b05116d56812de863c7c9915009db3ecf798b8a53d36d3dcd84e41b7acba07e8ebca7998b07743238"
    },
    "deletions": [
     {
@@ -389,24 +413,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "",
-    "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
-    "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8",
+    "sig": "39e9361a8c9c8303a5a7dda9036f17569f7a1e4a9c853b6b05116d56812de863c7c9915009db3ecf798b8a53d36d3dcd84e41b7acba07e8ebca7998b07743238"
    },
    "deletions": [
     {
@@ -416,7 +444,7 @@
      "tags": [
       [
        "e",
-       "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8"
+       "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8"
       ],
       [
        "k",
@@ -424,8 +452,8 @@
       ]
      ],
      "content": "",
-     "id": "802123d8c810afccbe017b04d539f5df22f8e3b2f2b41768c95e6539dc962345",
-     "sig": "8cedb82c8ab039f87e8b4ce5333d92a0696a9973828f82a990304c9b3b9d965adf9438ad265b02462df67df567e8fca64c3df63bbd3544bcd0da25a9509d66a2"
+     "id": "4bcadadc3c905594785d69807c57b440239099c9896d24a0768c33b7cabc94c1",
+     "sig": "9d0e19ea1082199b9bb042879ba6b8e52b8e22043a9252e13431e58ad52b347a29549cf2924d35dab33ba27fcb78e7dd185b0c711ab4da1a627c4398f9860fbb"
     }
    ],
    "now": 1731000500,
@@ -445,24 +473,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "",
-    "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
-    "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8",
+    "sig": "39e9361a8c9c8303a5a7dda9036f17569f7a1e4a9c853b6b05116d56812de863c7c9915009db3ecf798b8a53d36d3dcd84e41b7acba07e8ebca7998b07743238"
    },
    "deletions": [
     {
@@ -501,24 +533,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "",
-    "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
-    "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8",
+    "sig": "39e9361a8c9c8303a5a7dda9036f17569f7a1e4a9c853b6b05116d56812de863c7c9915009db3ecf798b8a53d36d3dcd84e41b7acba07e8ebca7998b07743238"
    },
    "deletions": [
     {
@@ -553,24 +589,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "",
-    "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
-    "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8",
+    "sig": "39e9361a8c9c8303a5a7dda9036f17569f7a1e4a9c853b6b05116d56812de863c7c9915009db3ecf798b8a53d36d3dcd84e41b7acba07e8ebca7998b07743238"
    },
    "deletions": [
     {
@@ -613,24 +653,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "back again",
-    "id": "41978679a5dd9abc830a89a42f2da0264e5f7043b17f934cc776ef42b1f1349c",
-    "sig": "d84d4ab2903fd697efa25d2ab544da09af04c17781900cbcc4060c947ca71b60c49e45779193d3f5d5f72647de35be16657a088687474015e56d566b490d70c5"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "859dac2252818a52fb861b254648dd84c44c656b2a58773a2cdd9af1a70cdef1",
+    "sig": "2dcfe6ff21514e654aaee3d2917cf913cf27b4746dc79301de0fd7ed179e8119edbfb4bb7c605654b9b484e0231d338fc3c0ffaebcbebef3d87718b860002444"
    },
    "deletions": [
     {
@@ -669,24 +713,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "back again",
-    "id": "41978679a5dd9abc830a89a42f2da0264e5f7043b17f934cc776ef42b1f1349c",
-    "sig": "d84d4ab2903fd697efa25d2ab544da09af04c17781900cbcc4060c947ca71b60c49e45779193d3f5d5f72647de35be16657a088687474015e56d566b490d70c5"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "859dac2252818a52fb861b254648dd84c44c656b2a58773a2cdd9af1a70cdef1",
+    "sig": "2dcfe6ff21514e654aaee3d2917cf913cf27b4746dc79301de0fd7ed179e8119edbfb4bb7c605654b9b484e0231d338fc3c0ffaebcbebef3d87718b860002444"
    },
    "deletions": [
     {
@@ -894,28 +942,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       "1731001000"
      ]
     ],
-    "content": "",
-    "id": "ffdafde7eaa690e898b7f8e5478ddcc5d190a899fca190160988a5a66a973146",
-    "sig": "9b9dfa7f982298ec6226f381facadfd485fa3e0e3a727a7c09d7b45b228bc851fa2dee16e8bdeb6e89e70a27c5f4bd79f6b96414e476a35e499615a5b12141d8"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "8f8e1a0c5746d531266273a49714f40b06835bf057764cffe08bb43e8cb2317e",
+    "sig": "0f9ab113af0717d3d85945cf73e5c216f67dee5be7c1e3acc90175904768213e16c98a116f5ceac4a71f822e6c9ee623dea7591e5ee16c3e48ea18924f55a764"
    },
    "deletions": [],
    "now": 1731000999,
@@ -935,28 +987,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       "1731001000"
      ]
     ],
-    "content": "",
-    "id": "ffdafde7eaa690e898b7f8e5478ddcc5d190a899fca190160988a5a66a973146",
-    "sig": "9b9dfa7f982298ec6226f381facadfd485fa3e0e3a727a7c09d7b45b228bc851fa2dee16e8bdeb6e89e70a27c5f4bd79f6b96414e476a35e499615a5b12141d8"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "8f8e1a0c5746d531266273a49714f40b06835bf057764cffe08bb43e8cb2317e",
+    "sig": "0f9ab113af0717d3d85945cf73e5c216f67dee5be7c1e3acc90175904768213e16c98a116f5ceac4a71f822e6c9ee623dea7591e5ee16c3e48ea18924f55a764"
    },
    "deletions": [],
    "now": 1731001000,
@@ -976,28 +1032,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       "1731001000"
      ]
     ],
-    "content": "",
-    "id": "ffdafde7eaa690e898b7f8e5478ddcc5d190a899fca190160988a5a66a973146",
-    "sig": "9b9dfa7f982298ec6226f381facadfd485fa3e0e3a727a7c09d7b45b228bc851fa2dee16e8bdeb6e89e70a27c5f4bd79f6b96414e476a35e499615a5b12141d8"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "8f8e1a0c5746d531266273a49714f40b06835bf057764cffe08bb43e8cb2317e",
+    "sig": "0f9ab113af0717d3d85945cf73e5c216f67dee5be7c1e3acc90175904768213e16c98a116f5ceac4a71f822e6c9ee623dea7591e5ee16c3e48ea18924f55a764"
    },
    "deletions": [],
    "now": 1731005000,
@@ -1017,28 +1077,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       "1731001000"
      ]
     ],
-    "content": "",
-    "id": "ffdafde7eaa690e898b7f8e5478ddcc5d190a899fca190160988a5a66a973146",
-    "sig": "9b9dfa7f982298ec6226f381facadfd485fa3e0e3a727a7c09d7b45b228bc851fa2dee16e8bdeb6e89e70a27c5f4bd79f6b96414e476a35e499615a5b12141d8"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "8f8e1a0c5746d531266273a49714f40b06835bf057764cffe08bb43e8cb2317e",
+    "sig": "0f9ab113af0717d3d85945cf73e5c216f67dee5be7c1e3acc90175904768213e16c98a116f5ceac4a71f822e6c9ee623dea7591e5ee16c3e48ea18924f55a764"
    },
    "deletions": [
     {
@@ -1076,28 +1140,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       "0"
      ]
     ],
-    "content": "",
-    "id": "4731db0b9776b200998287f90c9f1bcd757ee926d5449df067757e61710f3339",
-    "sig": "ef412cb9aaab3dd82c7c94d0f415913eb76650bd85fee358e2702e40ba7c1e6d009ad53743c1209cfa78ca4fd799b48cc558fa158b2a30f70faac11509519582"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "1303430230b501664209f4edb18596d2cd4a1c34d0848e8c74377a71074da97e",
+    "sig": "b80009276240a079f49f8ee78db2f016ce41439973c895bd3acf43db45ed2af3ca4538768d4bc7f0ed56374a25484674cac8d07f7b5932d9e9022f035c141fe3"
    },
    "valid": true
   },
@@ -1114,28 +1182,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       "9007199254740991"
      ]
     ],
-    "content": "",
-    "id": "a9907c8e8e25ff94e4fb7c394159f39ea483e3d44fe74c404dd1348e5f36ec2d",
-    "sig": "e12a4b3e7e287cfbf539f804e4c0b30233f469f96a5decc42be1f6a7f4dd744056a1b2a278424b3ca89336bc5e0e7bd41fb74682dfcacc5cdc6ea10f9572dd6c"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "a2f44bd2d95b99bdfac11892e759c22249c1d6ec9ee09de28bce350bfd415bb7",
+    "sig": "4a8fcd09e942f9e0faac185d4fa8eda3cc237ebe9a9bce33132aeb8dc3156c029d0b2af116f40c1e759237f3e1a4c4fa218f92c136722af1ecbcef1a3b81d97a"
    },
    "valid": true
   },
@@ -1152,28 +1224,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       "9007199254740992"
      ]
     ],
-    "content": "",
-    "id": "fa07db5105fb9eef1cca892c3a4b32ac946a6dee7061dd63202ed010d16da542",
-    "sig": "2b15ab1bd026b2a3140335ff41f56d3f1e7e87ab2035ae372339584df5c4f4b36e25a0fb7825ab5b1f67456f23d2cfcb03f714dcfb07ead605052387e0339f59"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "40c90f06682987403f26d8ea38093d2a6833117067eff50306fcaaa0d9a42aa8",
+    "sig": "cce74bef64763f0328b16f9e42f24d99d03b1da36eed934314897aba8cf80c2b1b5b2ac1b2ae9b28da6999d65a5cf3b3f6a030b1635f5df7cd93bb10ebd3b3be"
    },
    "valid": false
   },
@@ -1190,28 +1266,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       "01731001000"
      ]
     ],
-    "content": "",
-    "id": "57e4c7f289128dc9ed378241e1f64179f8fe5f901344494c3c32c64379853580",
-    "sig": "8151834c69a25d3eb97a568efa43ffc456214263cc3b9b20761e4252e86e36ac415b4bec4bf66b38321e4474b6b3b5b9ef937495034a6856f3993aca48f4bf2e"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "0cd2bcb3e10e007d7d9f460eceba485100cf758e42c7c998170a2cb90cc65c0a",
+    "sig": "603a0abf873224443f03cc7f262157909940ae6450d418b0645c1a5df2bbcc7aea5ffa3fda2aba47e6f0b434947fc7fb2b8098729087295303b4c845ddb606f6"
    },
    "valid": false
   },
@@ -1228,28 +1308,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       "-1"
      ]
     ],
-    "content": "",
-    "id": "6979ce2bd72764277ea93c58ea7edcd4b8205a2e297937c975b33cc420f5bbb4",
-    "sig": "27dd59396fcb01adf240d2dcdbaacdab9eea6c721718b796fd4b9e97f169773ea36f7a1a49df545be980e1daeba7309a9a55e90c248319366a1212fbaee92176"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "7c67cb84a3f4e5e390fbfee875f29eb85c2cd6cc615d2e4d829b8bcbfc9b203a",
+    "sig": "bd0f05f9c4035294de44360bb39040a9b2f6e62a6e69b572e9c19dc4fa1f1312c196c1f82e70b26f909981f310a8e21c01bc955c240015d790237b9e18727e8c"
    },
    "valid": false
   },
@@ -1266,28 +1350,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       "1.7e9"
      ]
     ],
-    "content": "",
-    "id": "8f8f8acf43f427cb0bc09613b1a2a7b4a3fbb711f43748f60850c9aa8889243e",
-    "sig": "e77e71545dd82f7012ee5cc37e40daac1b7ab9a30e5b6e35d1e50aaf30d6244700c9bfca886aa1c3373b8d0497195abe78f1f9e9dcdd936ef8ce5a4bd9f4d8f8"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "3e9b6863de393024e8c1265fe9312d2887b2c7522686dfb0d851ab4faa59bbf9",
+    "sig": "6c27c6f9a34b462dfce2acc692a3a2d5a8b70a9833c1b077065b1a40ca0c30b21faa073eb388cd4767dfc19e6b6ce62dc79143da5322edf599a8d4e47a681708"
    },
    "valid": false
   },
@@ -1304,28 +1392,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       ""
      ]
     ],
-    "content": "",
-    "id": "9358832cc01b1e52b8cf6e8f0a116cc4a767a9341e74deed34f568bb965b3506",
-    "sig": "25a832fa93c84c308110b1900e138a885390c72ec92df75c13553fa6b8907e21f644d49921e3eed3b13f283d06b7ffe84097f1a7a75c09c3c3d2f99e879d0609"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "424fd93413b981fb994f7ebddd8b8f17ad7795ddaa66b9f6533fd316e236e0e1",
+    "sig": "a9012626dd18fdc88f4a045ac6151302fe5ba827ec25882089d6c04d30e05edea29c270821f056b66210941c46ba08c84af5ceea771931e3acf426710bee947e"
    },
    "valid": false
   },
@@ -1342,28 +1434,32 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
       " 1731001000 "
      ]
     ],
-    "content": "",
-    "id": "704e2cd45d0c70d005a7f2dea0929dfec80e505a6022ab1500c15c58e7bdfc41",
-    "sig": "a5111c8a709802b67fff86d8587e18728e71a45e8b29c8afd8028a146661630d0b07c510756034753862250da426c088ab9f2ddb544be7591f1944bf6f941926"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "1aa3f8a831ae6051d0e9e037395ff7e854254790bd48b3f04b94b3ef7a9f6baa",
+    "sig": "1ee89e44f5b078f7231936b30e16451a7140098c7cc268fe7233ce8e652e2e79cfe92ea05ebb57f2f0841e64b984cca3d8c74f125a8f0aa445cb6c8af9accb11"
    },
    "valid": false
   },
@@ -1380,27 +1476,31 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration"
      ]
     ],
-    "content": "",
-    "id": "46c36d7a0600c26d539cd35b2eb178e4297f20226c9b69d93b8cc69c2ee0e919",
-    "sig": "093bd191ea3aa008011f7eb3e3d553edfabe5a5a26c2ad0894177db1b37dfba8efe4074ecc5a652dcba9d9758c9ac57afcdfed9d1aca0074a1c6f495dc59758c"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "f3900064902283cf4813e97fec4aa431cec6bade2f495ba451fd10fb09695fd2",
+    "sig": "04be2e0563d4c7aedecb16eebf74e5ad96677d411f07d990c174cceefd74585f63408450c61f504f2ce23d2db55fa30ca42083add2cf9e3adc409a8581163f20"
    },
    "valid": false
   },
@@ -1417,19 +1517,23 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ],
      [
       "expiration",
@@ -1440,9 +1544,9 @@
       "1731002000"
      ]
     ],
-    "content": "",
-    "id": "fe8043380678d0d2af8f5e2499323457e7df32db1e18f2050a79b244bef17f9f",
-    "sig": "b9e45e0c7b0d2b10c02e07142abd035d0cf9e91b7a8b7981ef78cdc5f090581eb1dbe15afe74178a72ffb9da08f4f8b75130c4d17087dd6c24c94c6398cc73da"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "7ccb484a64bba8a9d62fca774ad1596a6d90059d9f6e4a553ee308b9f418776b",
+    "sig": "650f1d8d2d0c162c0a71c44a4d3e2d46160d90e3350351d95cbe61d2ef1c29edc40689f3af58d3e04b1868bd601b7c6792fc9bee42864951e25c8dcfc2719c1f"
    },
    "valid": false
   },
@@ -1749,7 +1853,7 @@
    "valid": false
   },
   {
-   "case": "NSP with its url (SNP-07): valid",
+   "case": "NSP: its endpoints' urls are in its content, no url tag: valid",
    "announcement": {
     "kind": 31725,
     "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
@@ -1761,24 +1865,28 @@
      ],
      [
       "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+      "dogecoin"
+     ],
+     [
+      "c",
+      "flokicoin"
      ],
      [
       "g",
       "scrypt-aux"
      ],
      [
-      "url",
-      "https://nsp.example"
+      "m",
+      "fee-only"
      ],
      [
-      "fee",
-      "10000"
+      "m",
+      "hourly"
      ]
     ],
-    "content": "",
-    "id": "557dec0b075787659c5e28b374b1ffdb2743b531451d9c8b1e079435bc717de8",
-    "sig": "7a4a7f5d0bd3a502472148818d890c1d4fb62d60a85cf3e03415a11578723566c7abda633f01a4c7eadbb38573d8ea6345b902050a5440eaa5afb41a1494c774"
+    "content": "{\"groups\":[{\"algorithm\":\"scrypt-aux\",\"aux\":[\"dogecoin\"],\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\",\"weight\":1},{\"priority\":1,\"receipt_pubkey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"url\":\"https://nsp2.example.com\",\"weight\":1}],\"id\":\"scrypt-main\",\"label\":\"Flokicoin + Dogecoin\",\"parent\":\"flokicoin\",\"service\":{\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":10000,\"script\":\"ABTb29vb29vb29vb29vb29vb29vb2w==\"}},{\"chain\":\"dogecoin\",\"no_fee\":{}}],\"hourly\":{\"min_hours\":24,\"price\":{\"unit\":\"UNIT_LIGHTNING_MSAT\",\"value\":\"50000\"}}}},{\"algorithm\":\"scrypt-aux\",\"endpoints\":[{\"receipt_pubkey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\",\"url\":\"https://nsp1.example.com\"}],\"id\":\"other\",\"parent\":\"flokicoin\",\"service\":{\"fee_only\":{},\"fees\":[{\"chain\":\"flokicoin\",\"ppm_fee\":{\"ppm\":5000,\"script\":\"dqkUERERERERERERERERERERERERERGIrA==\"}}]}}],\"info\":{\"contact\":\"ops@nsp.example.com\",\"label\":\"Example NSP\"},\"payment\":[{\"zap\":{\"lightning_address\":\"billing@nsp.example.com\",\"relays\":[\"wss://relay.example.com\"]}}]}",
+    "id": "61665b870aa82a5add249eb4dd0a80d5a67009443b330ba77b861690641db3b8",
+    "sig": "39e9361a8c9c8303a5a7dda9036f17569f7a1e4a9c853b6b05116d56812de863c7c9915009db3ecf798b8a53d36d3dcd84e41b7acba07e8ebca7998b07743238"
    },
    "valid": true
   }
@@ -3002,282 +3110,6 @@
     "content": "",
     "id": "9881e2634c8d60e8c788f2716a64fc2e30adccbfef81bb14e8b5771a6a9e2940",
     "sig": "1d5c41dc8d650f0d31042f423e064ff7a9b85e1cd6dc23646c1a5ee870628a84bea61e06ff13ee847c0948bac8f1fae2c0568f4b177a1bb36b55945ff6bc5fa4"
-   },
-   "valid": false
-  },
-  {
-   "case": "nsp: fee 0",
-   "announcement": {
-    "kind": 31725,
-    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "main"
-     ],
-     [
-      "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
-     ],
-     [
-      "g",
-      "scrypt-aux"
-     ],
-     [
-      "url",
-      "https://nsp.example"
-     ],
-     [
-      "fee",
-      "0"
-     ]
-    ],
-    "content": "",
-    "id": "f63340dc7534001cecec7b5efe6c73362118567926ba21b17415dda9047095f6",
-    "sig": "93aba2d6a43cbeb1c66ebb83046ca428ad213c2c204f2b47be1a91eca040abdf61a5fd5290b818d2ddd3078c036840bf6ef07a7941bf4ee7a75c394da0c516d0"
-   },
-   "valid": true
-  },
-  {
-   "case": "nsp: fee 1000000, the largest",
-   "announcement": {
-    "kind": 31725,
-    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "main"
-     ],
-     [
-      "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
-     ],
-     [
-      "g",
-      "scrypt-aux"
-     ],
-     [
-      "url",
-      "https://nsp.example"
-     ],
-     [
-      "fee",
-      "1000000"
-     ]
-    ],
-    "content": "",
-    "id": "50626cd5c21f127e2fbd70d199a66a4308eb4de23e8cfcb3e72f4599bc2b202e",
-    "sig": "bef14bb700c460ce4b890707c9a5c9d1a437161e2c764839e26eb0c868fe09dd888518c0cafce5efb4b43238af856120b1dd2325538d690085d08a772ebf9b4c"
-   },
-   "valid": true
-  },
-  {
-   "case": "nsp: fee 1000001",
-   "announcement": {
-    "kind": 31725,
-    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "main"
-     ],
-     [
-      "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
-     ],
-     [
-      "g",
-      "scrypt-aux"
-     ],
-     [
-      "url",
-      "https://nsp.example"
-     ],
-     [
-      "fee",
-      "1000001"
-     ]
-    ],
-    "content": "",
-    "id": "d1019d38ee3303313f6174bfea3b349ac2d46be9afdf166fbed9ef9683839299",
-    "sig": "1c714b17690b750021fe9446f25139b8ae92e9cb58ce5bb3091208fc92789a7e50cc9b162aa3367f50c96231fb5b9be3bd59e0ce8f8dc851ddeaff8420c77129"
-   },
-   "valid": false
-  },
-  {
-   "case": "nsp: fee a leading zero",
-   "announcement": {
-    "kind": 31725,
-    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "main"
-     ],
-     [
-      "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
-     ],
-     [
-      "g",
-      "scrypt-aux"
-     ],
-     [
-      "url",
-      "https://nsp.example"
-     ],
-     [
-      "fee",
-      "010000"
-     ]
-    ],
-    "content": "",
-    "id": "2d7517840c2ccc7cb366c0b231592d61a75f902b62deda8e030070406e5bbdab",
-    "sig": "b5af909a78717474d1075ec4301acb1683e8f45bbc008d6b89731206d091c9dec57175997524eb9d5c674203cb946f7cbb52c7a82f629cc759e23e9ff7fb650f"
-   },
-   "valid": false
-  },
-  {
-   "case": "nsp: fee -0",
-   "announcement": {
-    "kind": 31725,
-    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "main"
-     ],
-     [
-      "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
-     ],
-     [
-      "g",
-      "scrypt-aux"
-     ],
-     [
-      "url",
-      "https://nsp.example"
-     ],
-     [
-      "fee",
-      "-0"
-     ]
-    ],
-    "content": "",
-    "id": "d2bc228dd9530671fd91d20c2dc8307c97ef260790514b8dc22047fc89107421",
-    "sig": "97e07659db5939e781cc45ab703445f1962c3428975bc0d4ff1b5330532e4ca699295ffbcc6af7e87d3ac3933ecd3b35534e67653b47780578b5077b0fb92fcc"
-   },
-   "valid": false
-  },
-  {
-   "case": "nsp: fee an exponent",
-   "announcement": {
-    "kind": 31725,
-    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "main"
-     ],
-     [
-      "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
-     ],
-     [
-      "g",
-      "scrypt-aux"
-     ],
-     [
-      "url",
-      "https://nsp.example"
-     ],
-     [
-      "fee",
-      "1e4"
-     ]
-    ],
-    "content": "",
-    "id": "e9477de57b441573a3b24de26271f4ead1f4393c8b9f2d77c3d0b3aef3aa5c7e",
-    "sig": "9eca26ce2a3a3b42db488b125493ead8f4833d1a19a83e04a6a109b2ed331d9b2771c01e1482afa2cec23e3bcb4eeb5f0d710c3e2cac8ad23680babe3b1f8ada"
-   },
-   "valid": false
-  },
-  {
-   "case": "nsp: fee empty",
-   "announcement": {
-    "kind": 31725,
-    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "main"
-     ],
-     [
-      "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
-     ],
-     [
-      "g",
-      "scrypt-aux"
-     ],
-     [
-      "url",
-      "https://nsp.example"
-     ],
-     [
-      "fee",
-      ""
-     ]
-    ],
-    "content": "",
-    "id": "290a278bfac78f8fbcc4edae1fd523b66ca9005484fbdd1905a2c5dc3c277006",
-    "sig": "67e42c5a6cf97ecc010e4f356d94e03de41ba5645a879a70f65355776776d1bb505ab038194d49ee6e85ec814f8911e65365b8b356566d1add0dc7aefb4794d8"
-   },
-   "valid": false
-  },
-  {
-   "case": "nsp: two fee tags",
-   "announcement": {
-    "kind": 31725,
-    "pubkey": "9115966d60c763ad5f770efc931943bf702aa982f8e0e2fefb0bf96a2f6381ee",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "main"
-     ],
-     [
-      "c",
-      "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
-     ],
-     [
-      "g",
-      "scrypt-aux"
-     ],
-     [
-      "url",
-      "https://nsp.example"
-     ],
-     [
-      "fee",
-      "1"
-     ],
-     [
-      "fee",
-      "2"
-     ]
-    ],
-    "content": "",
-    "id": "80fc97312de9836426acc12a43cd1e2249436c969d793fbc5003d10eb8b4fdec",
-    "sig": "610cc4cca84f9fe1849162a25dad5a8b40a5dd5831910eb6290d43b2f9b5d605642425d75b35cc61d30ae6c8d01ac7613fd26a742ef00fbdc774d909653eb9cf"
    },
    "valid": false
   },
@@ -4953,5 +4785,5 @@
   }
  ],
  "min_payments_note": "a Pay announcement and a payment (amount, unit): pay when the payment reaches min (or there is none), carry when it is below; min is compared only in the same unit, or between sat and msat (1 sat = 1000 msat), and otherwise the payer does not pay by the announcement (none)",
- "tag_edges_note": "announcements with one tag at the edge of its rule (a number counting seconds or items: a decimal without sign or leading zeros, at most 2^53 - 1; an amount: the same without an upper bound; max and horizon at least 1, fee at most 1000000; g and price at most one per algorithm, price only for an algorithm in g; max, horizon, fee and min at most once; a Pay announcement's relay at most 8 times), each valid or not"
+ "tag_edges_note": "announcements with one tag at the edge of its rule (a number counting seconds or items: a decimal without sign or leading zeros, at most 2^53 - 1; an amount: the same without an upper bound; max and horizon at least 1; g and price at most one per algorithm, price only for an algorithm in g; max, horizon and min at most once; the NSP's rules are in snp03-nsp.json; a Pay announcement's relay at most 8 times), each valid or not"
 }

@@ -1,4 +1,4 @@
-"""The snps vector files snp04.json and snp05.json predate the ``pricing`` tag (SNP-04 §Test vectors): under the
+"""The frozen pre-P3 snps files tests/legacy/snp04.json and snp05.json predate the ``pricing`` tag (SNP-04 §Test vectors): under the
 current rules a reward needs ``["pricing", "pot"]``. The tests read them migrated, as go-sharenote's
 ``snp04/migrate_test.go`` and ``snp05/migrate_test.go`` do: each offer with a reward gains the pricing tag (and a
 lightning method when it has none) and is re-signed by the issuer; each note bound to the old offer id is re-mined to
@@ -13,7 +13,7 @@ from functools import lru_cache
 from sharenotelib import snp01
 from sharenotelib.nostr import Event, sign_event, verify_event
 
-from conftest import ISSUER, MALLORY, pk, vector
+from conftest import ISSUER, MALLORY, legacy, pk
 
 LEGACY_RULES = {
     "method not lightning or onchain": "",  # any method name is now valid (it pays a reader that knows it)
@@ -94,7 +94,7 @@ class _Migration:
 
 @lru_cache(maxsize=None)
 def snp04_migrated() -> dict:
-    v = copy.deepcopy(vector("snp04.json"))
+    v = copy.deepcopy(legacy("snp04.json"))
     m = _Migration()
     v["offer"] = m.offer(v["offer"])
     for c in v["invalid_offers"]:
@@ -120,7 +120,7 @@ def snp04_migrated() -> dict:
 
 @lru_cache(maxsize=None)
 def snp05_migrated() -> dict:
-    v = copy.deepcopy(vector("snp05.json"))
+    v = copy.deepcopy(legacy("snp05.json"))
     m = _Migration()
     v["offer"] = m.offer(v["offer"])
     for c in v["malformed"]:

@@ -28,12 +28,12 @@ from sharenotelib.snp06 import (
     Terms,
 )
 
-from conftest import ALICE, BOB, MALLORY, NOW, PROVIDER, pk, vector
+from conftest import ALICE, BOB, MALLORY, NOW, PROVIDER, legacy, pk, vector
 
-V = vector("snp06.json")
-# The snps file's quotes, provider and customer scripts predate SNP-06's zap payment (they carry invoices): their
-# ported cases, with amounts, are in go-sharenote's vectors-p3/snp06-zap.json.
-P3 = [c for c in __import__("json").loads(open("tests/vectors-p3/snp06-zap.json").read())["cases"]]
+V = legacy("snp06.json")
+# The frozen pre-P3 file's quotes, provider and customer scripts predate SNP-06's zap payment (they carry invoices):
+# their ported cases, with amounts, are in snps' P3 snp06.json.
+P3 = vector("snp06.json")["cases"]
 P = V["provider"]
 A = pk(ALICE).hex()
 
@@ -94,7 +94,7 @@ def _p3(kind):
 
 @pytest.mark.parametrize("restart", [False, True], ids=["one", "restarted"])
 def test_vector_provider_script(restart):
-    """The scripted providers (vectors-p3); restarted: a new provider over the same store before every step answers
+    """The scripted providers (snp06.json); restarted: a new provider over the same store before every step answers
     the same."""
     for c in _p3("provider_script"):
         anns = [Announcement.from_event(Event.from_dict(a)) for a in c["announcements"]]
@@ -161,7 +161,7 @@ def test_vector_statuses():
 
 @pytest.mark.parametrize("restart", [False, True], ids=["one", "restarted"])
 def test_vector_customer_script(restart):
-    """The scripted customers (vectors-p3); restarted: new customers over the same stores before every step answer
+    """The scripted customers (snp06.json); restarted: new customers over the same stores before every step answer
     the same."""
     for s in _p3("customer_script"):
         main = terms(s["announcement"])

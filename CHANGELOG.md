@@ -28,7 +28,7 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
   `plan_settles`, `check_payout`.
 - `snp06`: quotes in msat (`Quote.amount_msat`), `where_to_pay`, `order_zap`, `Provider.payment` (taken, or held for
   refund: `Entry.held`, `HeldPayment`, `refunded`), `PriceError`, `AskRefused`.
-- `vectors_p3` and the CLI read go-sharenote's `vectors-p3` files (any file in that layout, by content).
+- `vectors_p3` and the CLI read the P3-layout vector files (any file in that layout, by content).
 - PY-1/2/3b (go-sharenote 715dee5): usernames lower A–Z only (a non-ASCII NIP-05 local part or domain is
   `bad-username`); NspTerms content nested deeper than 64 is refused (`snp03_terms.MAX_DEPTH`); no per_note period
   starts or ends past 2^53 − 1, nor exists for an offer created after it.
@@ -80,6 +80,14 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 
 ### Changed / removed
 
+- Vector fixtures (INT-2): `tests/vectors` is exactly snps' 12-file `vectors/` set — `snp04`–`snp06` and `snp08` are
+  the P3 files (were `tests/vectors-p3/snp04-pricing`, `snp05-zaps`, `snp06-zap`, `snp08-reports`), plus `snp03-nsp`,
+  `snp08-asks`, `types` and snps' P3 `snp03`; `tests/vectors-p3` is gone. The sync test checks the 12 names. The
+  bound and rumor-id tests replay `snp08-asks.json`'s rig scripts; the pre-P3 rig, ask-edge, report-request and
+  report replays and the CLI's legacy-layout tests of snp04/05/06/08 are retired (their cases are the P3 files',
+  which the CLI tests now check case by case); the NSP announcement of `snp03.json` is valid. snps' pre-P3
+  SNP-04/05/06 files stay frozen in `tests/legacy` (as go-sharenote's `internal/vectors/legacy`): `migrate_legacy.py`
+  and `test_snp06.py` read them.
 - `snp03.Nsp` is the NspTerms version (the tag form with `url`/`fee` is gone); `is_chain_id` is `is_genesis_id`;
   pay destinations of any method are kept (payers skip what they do not know), a secret is refused under any method;
   `PAY_METHODS` and `is_lightning_destination` removed.

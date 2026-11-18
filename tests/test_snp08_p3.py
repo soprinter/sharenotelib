@@ -1,8 +1,8 @@
 """SNP-08 (plan-nspd P3.6 part C, ported from go-sharenote p3/snp08): guest reports, the new report tags, the rig's
 side (authorize, interval, subscriptions, RigView.report) and the kind:1732 found event with its AuxPoW.
 
-Every case of tests/vectors-p3/snp08-reports.json (a copy of go-sharenote testdata/vectors-p3) gives exactly its
-expect; then units, attacks (malicious rig, guest, stranger, relay, forger) and property tests."""
+Every case of tests/vectors/snp08.json (snps vectors/, go-sharenote testdata/vectors-p3/snp08-reports.json) gives
+exactly its expect; then units, attacks (malicious rig, guest, stranger, relay, forger) and property tests."""
 from __future__ import annotations
 
 import json
@@ -27,8 +27,8 @@ from sharenotelib.vectors_p3 import run_case
 import foundfx as fx
 from conftest import ALICE, BOB, CAROL, MALLORY, NOW, pk
 
-HERE = pathlib.Path(__file__).parent / "vectors-p3"
-P3 = json.loads((HERE / "snp08-reports.json").read_text())["cases"]
+HERE = pathlib.Path(__file__).parent / "vectors"
+P3 = json.loads((HERE / "snp08.json").read_text())["cases"]
 RIG, OWNER, OWNER2 = 0x816, ALICE, BOB
 R, A, B, C, M = pk(RIG).hex(), pk(ALICE).hex(), pk(BOB).hex(), pk(CAROL).hex(), pk(MALLORY).hex()
 E, D = "e" * 64, "d" * 64

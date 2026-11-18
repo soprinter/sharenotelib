@@ -1,6 +1,6 @@
 """SNP-03 NSP terms (NspTerms protojson): strict parse by scope, usable groups, versions, group ids, auto-accept,
 provider payment tags — unit, attack (Python-specific included) and property tests. The cross-SDK cases are in
-tests/vectors-p3/snp03-nsp.json (test_vectors_p3)."""
+tests/vectors/snp03-nsp.json (test_vectors_p3)."""
 from __future__ import annotations
 
 import dataclasses
@@ -75,7 +75,7 @@ def test_build_round_trip_and_tags():
 
 def test_marshal_matches_go_form():
     # go-sharenote writes the base terms of snp03-nsp.json byte for byte the same way.
-    vec = json.loads(open("tests/vectors-p3/snp03-nsp.json").read())["cases"][0]["event"]
+    vec = json.loads(open("tests/vectors/snp03-nsp.json").read())["cases"][0]["event"]
     assert T.marshal(Nsp.from_event(Event.from_dict(vec)).terms()) == vec["content"]
 
 

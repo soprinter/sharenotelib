@@ -10,7 +10,11 @@ import pytest
 from sharenotelib import secp256k1
 
 HERE = pathlib.Path(__file__).parent
-VECTORS = HERE / "vectors"
+VECTORS = HERE / "vectors"  # exactly the snps vectors/ set, byte for byte (test_vectors_sync)
+# snps' SNP-04, SNP-05 and SNP-06 files as they stood before the P3 specs (offers without the pricing tag, quotes with
+# an invoice), frozen: byte for byte go-sharenote internal/vectors/legacy, never synced. The package tests read
+# snp04/snp05 migrated (migrate_legacy.py) and take snp06's announcement, order and notes as inputs.
+LEGACY = HERE / "legacy"
 EXTERNAL = HERE / "external"
 
 # The secret keys the snps vector builder uses (snps/vectors/build.py).
@@ -31,6 +35,17 @@ def _load(name: str):
 def vector(name: str):
     """A parsed SNP vector file, e.g. ``vector("snp01.json")``."""
     return _load(name)
+
+
+@lru_cache(maxsize=None)
+def legacy(name: str):
+    """A parsed frozen pre-P3 file of tests/legacy, e.g. ``legacy("snp06.json")``."""
+    return json.loads((LEGACY / name).read_text())
+
+
+def case(file: str, name: str):
+    """The case named ``name`` of a P3-layout vector file."""
+    return next(c for c in vector(file)["cases"] if c["case"] == name)
 
 
 @pytest.fixture

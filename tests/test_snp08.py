@@ -8,99 +8,17 @@ from sharenotelib.snp08 import Ask, InvalidAsk, Reason, Report, ReportRequest, R
 
 from conftest import ALICE, BOB, MALLORY, NOW, pk, vector
 
-V = vector("snp08.json")
+# The rig scripts, ask edges and report requests of snps' SNP-08 vectors are snp08-asks.json (test_snp08_asks), its
+# reports snp08.json (test_snp08_p3); the bound tests below replay snp08-asks.json's rig scripts.
+RIGS = [c for c in vector("snp08-asks.json")["cases"] if c["kind"] == "rig"]
 A, B = pk(ALICE).hex(), pk(BOB).hex()
 
 
 # ------------------------------------------------------------------------------------------------ vector replay
 
 
-@pytest.mark.parametrize("restart", [False, True], ids=["one", "restarted"])
-def test_vector_replay(restart):
-    """The scripted rig; restarted: a new rig over the same store before every step answers the same (R1-A-12)."""
-    cfg = V["rig"]
-    store = snp08.MemoryRigStore()
-    mk = lambda: Rig(cfg["owners"], cfg["algorithms"], ZBit.parse(cfg["default_z"]), max_queue=cfg["max_queue"], store=store)
-    rig = mk()
-    for step in V["steps"]:
-        if restart:
-            rig = mk()
-        i = step["input"]
-        if i["kind"] == "ask":
-            got = rig.receive(Event.from_dict({**i["rumor"], "id": giftwrap.rumor(**i["rumor"]).id}), i["now"])
-        elif i["kind"] == "tick":
-            got = rig.tick(i["now"])
-        elif i["kind"] == "mined":
-            got = rig.mined(int(i["weight"]), i["now"])  # one note
-        elif i["kind"] == "forget":
-            rig.prune(i["now"])
-            got = []
-        else:
-            got = rig.stop(i["owner"], i["d"], i["now"])
-        assert len(got) == len(step["expect"]), step["case"]
-        for g, want in zip(got, step["expect"]):
-            assert g.to_dict() == want, step["case"]  # exactly the tags of the state, no more
-            assert Status.from_rumor(g.rumor(B, NOW)) == g, step["case"]
-
-
 def _rumor(d):
     return Event.from_dict({**d, "id": giftwrap.rumor(d["pubkey"], d["kind"], d["tags"], d["content"], d["created_at"]).id})
-
-
-@pytest.mark.parametrize("c", V["ask_edges"], ids=lambda c: c["case"])
-def test_ask_edges(c):
-    """SNP-08: priority a number (0 to 2^53 - 1), b at most 65535 bytes, empty allowed (R1-A-04, R1-A-21)."""
-    try:
-        Ask.from_rumor(_rumor(c["rumor"]))
-        got = True
-    except InvalidAsk:
-        got = False
-    assert got is c["valid"], c["case"]
-
-
-@pytest.mark.parametrize("c", V["report_requests"], ids=lambda c: c["case"])
-def test_report_request_vectors(c):
-    try:
-        ReportRequest.from_rumor(_rumor(c["rumor"]), c["now"])
-        got = "valid"
-    except snp08.RequestExpired:
-        got = "expired"
-    except snp08.SharenoteError:
-        got = "invalid"
-    assert got == c["expect"], c["case"]
-
-
-def _migrate(d):
-    """A report of the snps file, written before state and work replaced the mining tag (R-0): mining ask or usual
-    becomes state mining and that work, standby state standby and work usual; None for another mining value
-    (tests/vectors-p3/snp08-reports.json covers it)."""
-    tags = []
-    for t in d["tags"]:
-        if len(t) < 2 or t[0] != "mining":
-            tags.append(t)
-        elif t[1] in ("ask", "usual"):
-            tags += [["state", "mining", "1730999000"], ["work", t[1]]]
-        elif t[1] == "standby":
-            tags += [["state", "standby", "1730999000"], ["work", "usual"]]
-        else:
-            return None
-    return {**d, "tags": tags}
-
-
-@pytest.mark.parametrize("c", V["reports"], ids=lambda c: c["case"])
-def test_report_vectors(c):
-    """The snps reports, migrated to state/work, read by an owner; unmigrated (a mining tag) they are not valid."""
-    with pytest.raises(snp08.InvalidReport):
-        Report.from_rumor(_rumor(c["rumor"]), Scope.OWNER)
-    m = _migrate(c["rumor"])
-    if m is None:
-        pytest.skip("a mining value no state and work express")
-    try:
-        Report.from_rumor(_rumor(m), Scope.OWNER)
-        got = True
-    except snp08.SharenoteError:
-        got = False
-    assert got is c["valid"], c["case"]
 
 
 def test_rig_restores_head_and_arrivals():
@@ -121,8 +39,10 @@ def test_rig_restores_head_and_arrivals():
 
 def test_vector_rumor_ids():
     # the statuses' e is the NIP-01 id of the rumor version applied
-    first = V["steps"][0]
-    assert giftwrap.rumor(**first["input"]["rumor"]).id == first["expect"][0]["e"]
+    script = RIGS[0]
+    first = script["steps"][0]
+    assert first["input"]["kind"] == "ask"
+    assert giftwrap.rumor(**first["input"]["rumor"]).id == script["expect"]["steps"][0]["statuses"][0]["e"]
 
 
 # ------------------------------------------------------------------------------------------------ rumors
@@ -329,28 +249,28 @@ def test_queue_full_is_not_kept():
     assert states(r.receive(ask_rumor(at=NOW + 1), NOW + 1))[-1] == ("a", "queued", None)
 
 
-@pytest.mark.parametrize("c", V["queue_bounds"], ids=lambda c: c["case"])
+@pytest.mark.parametrize("c", [c for c in RIGS if c["case"].startswith("queue bound: ")], ids=lambda c: c["case"])
 def test_r3_a_15_queue_bounds(c):
     """R3-A-15: a rig with no queue bound set (None, or 0) takes every ask; one with a bound refuses past it with
     queue-full (SNP-08 §Queue), as go and js."""
     cfg = c["rig"]
-    for mq in ([cfg["max_queue"]] if cfg["max_queue"] is not None else [None, 0, -1]):
+    for mq in ([cfg["max_queue"]] if cfg.get("max_queue") is not None else [None, 0, -1]):
         r = Rig(cfg["owners"], cfg["algorithms"], ZBit.parse(cfg["default_z"]), max_queue=mq)
-        for step in c["steps"]:
+        for step, want in zip(c["steps"], c["expect"]["steps"], strict=True):
             got = r.receive(_rumor(step["input"]["rumor"]), step["input"]["now"])
-            assert [g.to_dict() for g in got] == step["expect"], (mq, step["case"])
+            assert [g.to_dict() for g in got] == want["statuses"], (mq, step["case"])
 
 
-@pytest.mark.parametrize("c", V["ahead_bounds"], ids=lambda c: c["case"])
+@pytest.mark.parametrize("c", [c for c in RIGS if c["case"].startswith("expiration bound: ")], ids=lambda c: c["case"])
 def test_r4_a_07_ahead_bounds(c):
     """R4-A-07: a rig with no expiration bound set (None, 0 or less) accepts any expiration; one with a bound refuses
     an expiration past it with over-limit (SNP-08 §Expiration), as go and js."""
     cfg = c["rig"]
-    for ma in ([cfg["max_ahead"]] if cfg["max_ahead"] else [None, 0, -1]):
+    for ma in ([cfg["max_ahead"]] if cfg.get("max_ahead") else [None, 0, -1]):
         r = Rig(cfg["owners"], cfg["algorithms"], ZBit.parse(cfg["default_z"]), max_ahead=ma)
-        for step in c["steps"]:
+        for step, want in zip(c["steps"], c["expect"]["steps"], strict=True):
             got = r.receive(_rumor(step["input"]["rumor"]), step["input"]["now"])
-            assert [g.to_dict() for g in got] == step["expect"], (ma, step["case"])
+            assert [g.to_dict() for g in got] == want["statuses"], (ma, step["case"])
 
 
 def test_expired_asks_end_before_a_message():
