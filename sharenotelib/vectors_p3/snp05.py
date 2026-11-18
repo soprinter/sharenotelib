@@ -1,11 +1,11 @@
 """P3 vector kinds of SNP-05 (see the package docstring): canonical, zap_request, check_invoice, part,
-audit_period, equivocation, plan_settles, check_payout."""
+audit_period, equivocation, plan_settles, check_payout, ln_payout."""
 from __future__ import annotations
 
 from typing import Any, Callable, Mapping, Optional
 
 from .. import snp04, snp05
-from ..nostr import Event
+from ..nostr import Event, is_hex64
 
 Obj = dict[str, Any]
 
@@ -15,6 +15,15 @@ def _int(s: str) -> int:
         return 0
     if not snp04._is_decimal(s):
         raise ValueError(f"not a decimal: {s!r}")
+    return int(s)
+
+
+def _harness_decimal(name: str, s: object) -> int:
+    """A harness input number (not an SDK input): a canonical decimal — digits, no sign, no leading zero — else the
+    file fails, as in every SDK's CLI (P3 R1 PAR-06)."""
+    if not snp04._is_decimal(s):
+        raise ValueError(f"{name}: not a canonical decimal: {s!r}")
+    assert isinstance(s, str)
     return int(s)
 
 
@@ -45,11 +54,14 @@ def _zap_request(c: Mapping[str, Any]) -> Obj:
 
 def _check_invoice(c: Mapping[str, Any]) -> Obj:
     s, i = c["server"], c["invoice"]
-    srv = snp05.LnurlPay(_int(s["min_sendable"]), _int(s["max_sendable"]), s["allows_nostr"], s["nostr_pubkey"])
-    h = bytes.fromhex(i["description_hash"])
-    if len(h) != 32:
-        raise ValueError("description hash")
-    inv = snp05.Invoice(None if i["amount"] is None else _int(i["amount"]), h, i["network"])
+    # The LNURL-pay server and the invoice are harness inputs, not SDK inputs: their numbers must be canonical decimals
+    # and the description hash 64 lowercase hex, else the harness fails (as in every SDK's CLI).
+    srv = snp05.LnurlPay(_harness_decimal("min_sendable", s["min_sendable"]),
+                         _harness_decimal("max_sendable", s["max_sendable"]), s["allows_nostr"], s["nostr_pubkey"])
+    amount = None if i["amount"] is None else _harness_decimal("invoice amount", i["amount"])
+    if not is_hex64(i["description_hash"]):
+        raise ValueError("description_hash: not 64 lowercase hex")
+    inv = snp05.Invoice(amount, bytes.fromhex(i["description_hash"]), i["network"])
     try:
         snp05.check_invoice(_ev(c["zap_request"]), srv, inv, c["network"])
     except snp05.ZapError as e:
@@ -82,10 +94,10 @@ def _equivocation(c: Mapping[str, Any]) -> Obj:
 def _plan_settles(c: Mapping[str, Any]) -> Obj:
     owed = [snp05.Due(d["receipt"], d["period"], _int(d["msat"])) for d in c["owed"] or []]
     try:
-        ss = snp05.plan_settles(owed)
+        ss, rest = snp05.plan_settles(owed)
     except snp05.SettlesError:
-        return {"tags": None}
-    return {"tags": [s.tag() for s in ss]}
+        return {"tags": None, "rest": None}
+    return {"tags": [s.tag() for s in ss], "rest": [d.period for d in rest]}
 
 
 class _Ledger:
@@ -94,6 +106,13 @@ class _Ledger:
 
     def __init__(self, c: Mapping[str, Any]):
         self.c = c
+
+    def payee(self) -> str:
+        return str(self.c.get("payee") or "")
+
+    def all_final(self, s: snp05.Span) -> bool:
+        """Every period of the span has its final part, but those not_final lists."""
+        return not any(s.from_ <= p <= s.to for p in self.c.get("not_final") or [])
 
     def receipt(self, rid: str) -> Optional[snp05.ReceiptRef]:
         r = (self.c["receipts"] or {}).get(rid)
@@ -141,6 +160,16 @@ def _pot_pair(c: Mapping[str, Any]) -> Obj:
     return {"equivocates": eq, "cutoff": cut, "findings": [snp05.audit(o, r, found, cutoff_at=cut).labels() for r in rs]}
 
 
+def _ln_payout(c: Mapping[str, Any]) -> Obj:
+    paid = {(p[0], str(p[1])) for p in c.get("ln_paid") or [] if len(p) == 2}
+    z = snp05.ZapRequest("", _int(c["amount"]), tags=tuple(tuple(t) for t in c["tags"] or []))
+    try:
+        ps = snp05.check_ln_guest_payout(z, c["guest"], lambda offer, start: (offer, str(start)) in paid)
+    except snp05.SettlesError:
+        return {"ok": False, "periods": None}
+    return {"ok": True, "periods": [[p.offer, p.start, p.end, str(p.msat)] for p in ps]}
+
+
 KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "canonical": _canonical,
     "zap_request": _zap_request,
@@ -150,6 +179,7 @@ KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "equivocation": _equivocation,
     "plan_settles": _plan_settles,
     "check_payout": _check_payout,
+    "ln_payout": _ln_payout,
     "receipt": _part,
     "pot_audit": _pot_audit,
     "pot_pair": _pot_pair,

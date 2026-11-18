@@ -136,7 +136,8 @@ def test_vector_quotes():
     for c in _p3("quote"):
         order = Order.from_rumor(rumor(c["order"]))
         try:
-            q = snp06.check_quote(rumor(c["quote"]), order, terms(c["announcement"]), c["now"], c["margin"], c["paid_before"])
+            q = snp06.check_quote(rumor(c["quote"]), order, terms(c["announcement"]), c["now"], c["margin"], c["paid_before"],
+                                  int(c["max_msat"]) if c.get("max_msat") else None)
             got = {"pay": True, "reason": None}
             assert q.order == order.id and q.amount_msat > 0
         except QuoteRejected as e:
@@ -425,6 +426,60 @@ def test_check_quote_order():
     assert e.value.reason is QuoteReason.NOT_FOR_ORDER
 
 
+UNPRICED = dataclasses.replace(MAIN, prices={})  # the version the order names, pricing nothing
+
+
+@pytest.mark.parametrize(
+    "terms_, amount, limit, reason",
+    [
+        (UNPRICED, 1000, None, QuoteReason.UNPRICED),  # unpriced, no limit: never auto-paid, whatever the amount
+        (UNPRICED, 1, None, QuoteReason.UNPRICED),
+        (UNPRICED, 1000, 0, QuoteReason.UNPRICED),  # a limit of 0 is none
+        (UNPRICED, 1000, -5, QuoteReason.UNPRICED),
+        (UNPRICED, 1001, 1000, QuoteReason.OVER_LIMIT),  # 1 msat over the limit
+        (UNPRICED, 1000, 1000, None),  # at the limit
+        (UNPRICED, 999, 1000, None),
+        (MAIN, 1000, None, None),  # priced: the cap is the limit
+        (MAIN, 1000, 999, QuoteReason.OVER_LIMIT),  # priced, over the customer's own lower limit
+        (MAIN, 1000, 10**9, None),
+        (MAIN, 1001, 10**9, QuoteReason.OVER_CAP),  # a limit above the cap never lifts the cap
+    ],
+)
+def test_check_quote_max_msat(terms_, amount, limit, reason):
+    """Attack (P3R1-ATT-03): an unpriced provider's quote amount is the provider's word alone — it is never paid
+    without the customer's own limit, and never above it; a priced one is never above the cap nor the limit."""
+    q = Quote(P, NOW, ORDER.id, amount, NOW + 600).rumor()
+    if reason is None:
+        assert snp06.check_quote(q, ORDER, terms_, NOW, 60, False, limit).amount_msat == amount
+        return
+    with pytest.raises(QuoteRejected) as e:
+        snp06.check_quote(q, ORDER, terms_, NOW, 60, False, limit)
+    assert e.value.reason is reason
+
+
+def test_check_quote_max_msat_type():
+    q = Quote(P, NOW, ORDER.id, 1000, NOW + 600).rumor()
+    for bad in (1000.0, "1000", True):
+        with pytest.raises(TypeError):
+            snp06.check_quote(q, ORDER, UNPRICED, NOW, 60, False, bad)  # type: ignore[arg-type]
+
+
+def test_customer_set_limit():
+    q = Quote(P, NOW, ORDER.id, 5000, NOW + 600).rumor()
+    c = Customer(ORDER, UNPRICED)
+    with pytest.raises(QuoteRejected) as e:
+        c.quote(q, NOW)
+    assert e.value.reason is QuoteReason.UNPRICED and c.phase is snp06.Phase.PLACED
+    c.set_limit(4999)
+    with pytest.raises(QuoteRejected) as e:
+        c.quote(q, NOW)
+    assert e.value.reason is QuoteReason.OVER_LIMIT
+    c.set_limit(0)
+    assert c.limit is None
+    c.set_limit(5000)
+    assert c.quote(q, NOW).amount_msat == 5000
+
+
 def test_status_split_into_parts():
     notes = tuple(bytes([i]).hex() * 100 for i in range(10))
     s = Status(P, NOW, ORDER.id, State.MINING, notes=notes)
@@ -679,7 +734,7 @@ def test_order_zap():
     z = snp06.order_zap(q, to, ["wss://mine.example", "wss://r.example"], NOW)
     assert (z.payee, z.amount_msat, z.relays, z.tags) == (P, 1000, ("wss://r.example", "wss://mine.example"), (("e", ORDER.id),))
     ev = z.sign(BOB)  # any key may sign it
-    assert snp05.received(ev, snp05.Settled(1000, NOW, snp05.description_hash(ev))).amount_msat == 1000
+    assert snp05.received(ev, snp05.Settled(1000, NOW, snp05.description_hash(ev), b"\x01" * 32)).amount_msat == 1000
     with pytest.raises(snp05.ZapRelaysError):
         snp06.order_zap(q, dataclasses.replace(to, relays=()), [], NOW)
     with pytest.raises(snp05.ZapRelaysError):
@@ -699,8 +754,14 @@ def _zap(o, amount=1000, sk=BOB, extra=(), e=True):
     return snp05.ZapRequest(P, amount, ("wss://r.example",), tags + tuple(extra), NOW).sign(sk)
 
 
-def _settled(zr, amount=None, at=NOW + 1):
-    return snp05.Settled(amount, at, snp05.description_hash(zr))
+_HASHES = iter(range(1, 1 << 60))
+
+
+def _settled(zr, amount=None, at=NOW + 1, ph=None):
+    """A settled payment; each call is another payment (a new payment hash) unless ``ph`` names one."""
+    if ph is None:
+        ph = next(_HASHES).to_bytes(32, "big")
+    return snp05.Settled(amount, at, snp05.description_hash(zr), ph)
 
 
 def test_payment_taken_then_second_held():
@@ -710,7 +771,9 @@ def test_payment_taken_then_second_held():
     assert out is snp06.PaymentOutcome.TAKEN and [m.state for m in msgs] == [State.QUEUED] and p.get(o.id).paid
     msgs, out = p.payment(zr, _settled(zr, 1000), NOW + 2)  # replayed: held, never credited twice
     assert out is snp06.PaymentOutcome.SECOND and msgs == [] and len(p.get(o.id).held) == 1
-    assert p.get(o.id).held[0] == snp06.HeldPayment(snp06.PaymentOutcome.SECOND, 1000, NOW + 1, zr.id)
+    h = p.get(o.id).held[0]
+    assert (h.outcome, h.amount_msat, h.settled_at, h.zap_request) == (snp06.PaymentOutcome.SECOND, 1000, NOW + 1, zr.id)
+    assert len(h.payment_hash) == 32
     # restart over the store: the held payment is still there
     assert len(Provider(P, SERVICES, store=store).get(o.id).held) == 1
 
@@ -733,7 +796,9 @@ def test_payment_not_counted():
     bad_sig = Event(zr.pubkey, zr.created_at, zr.kind, zr.tags, zr.content, zr.id, ("1" if zr.sig[0] == "0" else "0") + zr.sig[1:])
     cases = [
         (bad_sig, _settled(zr, 1000)),  # forged
-        (zr, snp05.Settled(1000, NOW + 1, b"\0" * 32)),  # another description hash
+        (zr, snp05.Settled(1000, NOW + 1, b"\0" * 32, b"\7" * 32)),  # another description hash
+        (zr, snp05.Settled(1000, NOW + 1, snp05.description_hash(zr))),  # no payment hash (P3F-4)
+        (zr, snp05.Settled(1000, NOW + 1, snp05.description_hash(zr), bytes(32))),  # an all-zero payment hash
         (zr, _settled(zr, 999)),  # the wallet settled another amount than the request's
         (zr, _settled(zr, None)),  # an invoice without an amount
         (_zap(o, e=False), _settled(_zap(o, e=False), 1000)),  # no e
@@ -746,6 +811,40 @@ def test_payment_not_counted():
     other = Order(**{**dataclasses.asdict(order()), "count": 2})
     zu = _zap(other)
     assert p.payment(zu, _settled(zu, 1000), NOW + 2) == ([], snp06.PaymentOutcome.UNKNOWN)
+
+
+def test_payment_replay_is_idempotent():
+    """Attack (P3F-4, P3R1-MON-01): a payment is its payment hash. The same payment re-delivered — by the wallet, a
+    lookup after a restart, a malicious relay of notifications — returns the outcome it got the first time and changes
+    nothing: no second status, no second held entry, never a second credit; another hash is another payment."""
+    p, o, q, store = _quoted()
+    zr = _zap(o)
+    ph = b"\x42" * 32
+    msgs, out = p.payment(zr, _settled(zr, 1000, ph=ph), NOW + 2)
+    assert out is snp06.PaymentOutcome.TAKEN and len(msgs) == 1
+    for _ in range(3):
+        assert p.payment(zr, _settled(zr, 1000, ph=ph), NOW + 3) == ([], snp06.PaymentOutcome.TAKEN)
+    assert p.get(o.id).held == []
+    # across a restart over the store: still the same payment
+    p2 = Provider(P, SERVICES, store=store)
+    assert p2.payment(zr, _settled(zr, 1000, ph=ph), NOW + 4) == ([], snp06.PaymentOutcome.TAKEN)
+    assert p2.get(o.id).held == []
+    # another hash for the same zap request: a second payment, held once, and its replay changes nothing
+    ph2 = b"\x43" * 32
+    assert p2.payment(zr, _settled(zr, 1000, ph=ph2), NOW + 5) == ([], snp06.PaymentOutcome.SECOND)
+    assert p2.payment(zr, _settled(zr, 1000, ph=ph2), NOW + 6) == ([], snp06.PaymentOutcome.SECOND)
+    assert [h.payment_hash for h in p2.get(o.id).held] == [ph2]
+
+
+def test_held_payment_replay_keeps_its_outcome():
+    """A late payment replayed is still late (its first outcome), held once — even if a replay arrives settled
+    "earlier" by a lying notification: the hash, not the claimed time, decides."""
+    p, o, q, _ = _quoted(ttl=10)
+    zr = _zap(o)
+    ph = b"\x51" * 32
+    assert p.payment(zr, _settled(zr, 1000, NOW + 11, ph=ph), NOW + 12)[1] is snp06.PaymentOutcome.LATE
+    assert p.payment(zr, _settled(zr, 1000, NOW + 1, ph=ph), NOW + 13) == ([], snp06.PaymentOutcome.LATE)
+    assert len(p.get(o.id).held) == 1 and not p.get(o.id).paid
 
 
 def test_held_payment_blocks_forget_until_refunded():

@@ -89,6 +89,12 @@ __all__ = [
     "Span",
     "Ledger",
     "check_payout",
+    "PayeeError",
+    "parse_payee",
+    "LnPeriod",
+    "ln_guest_zap",
+    "parse_ln_periods",
+    "check_ln_guest_payout",
 ]
 
 RECEIPT_KIND = 1727
@@ -765,6 +771,7 @@ class ZapError(SharenoteError):
     INVOICE_HASH = "invoice description hash is not the SHA-256 of the canonical serialization"
     INVOICE_NETWORK = "invoice on another network"
     SERVER_NOSTR = "the LNURL-pay server does not answer allowsNostr with a nostrPubkey"
+    PAYMENT_HASH = "a settled payment without its payment hash"
 
     def __init__(self, reason: str):
         super().__init__(reason)
@@ -908,19 +915,32 @@ def check_invoice(zr: Event, server: LnurlPay, inv: Invoice, network: str) -> No
 
 @dataclass(frozen=True)
 class Settled:
-    """What the payee's own wallet confirms of an incoming payment: settled, for an invoice of ``amount_msat`` with
-    ``description_hash`` (32 bytes), at ``settled_at`` (Unix seconds)."""
+    """What the payee's own wallet confirms of an incoming payment: ``payment_hash`` (32 bytes) settled, for an
+    invoice of ``amount_msat`` with ``description_hash`` (32 bytes), at ``settled_at`` (Unix seconds). The payment
+    hash is the payment's identity everywhere (P3F-4): the same hash seen again — a re-delivered notification, a
+    lookup after a restart — is the same payment and changes nothing; a second payment is one with another hash, even
+    for the same zap request. A payment without one (empty or all zero) never counts."""
 
     amount_msat: Optional[int]
     settled_at: int
     description_hash: bytes
+    payment_hash: bytes = b""
+
+    @property
+    def has_payment_hash(self) -> bool:
+        h = self.payment_hash
+        return isinstance(h, (bytes, bytearray)) and len(h) == 32 and any(h)
 
 
 def received(zr: Event, s: Settled) -> ZapRequest:
     """A settled payment counts as received for zap request ``zr`` (SNP-05 §Zaps, Received): the request validly
     signed with exactly one amount equal to the invoice's, and the invoice's description hash the SHA-256 of the
-    request's canonical serialization. A zap receipt (kind:9735) is never proof; only the payee's wallet confirms a
-    payment. Returns the parsed request; raises :class:`ZapError`."""
+    request's canonical serialization, and a payment hash (:attr:`Settled.has_payment_hash`, else
+    :attr:`ZapError.PAYMENT_HASH`: a payment that cannot be told apart from another never counts). A zap receipt
+    (kind:9735) is never proof; only the payee's wallet confirms a payment. Returns the parsed request; raises
+    :class:`ZapError`."""
+    if not s.has_payment_hash:
+        raise ZapError(ZapError.PAYMENT_HASH)
     z = parse_zap_request(zr)
     if _exact_int(s.amount_msat) is None or s.amount_msat != z.amount_msat:
         raise ZapError(ZapError.INVOICE_AMOUNT)
@@ -977,7 +997,8 @@ class Settles:
 
 def parse_settles(tags: Iterable[Sequence[str]], amount: Optional[int]) -> list[Settles]:
     """The settles tags of a zap request's tags: each ``["settles", <receipt id>, <msat>]`` or ``["settles", <first
-    receipt id>, <msat>, <last receipt id>]`` with 64-hex ids and a decimal msat; 1 to 24 of them, at most one a
+    receipt id>, <msat>, <last receipt id>]`` with 64-hex ids and a decimal msat (a 4th element always makes a range,
+    so one that is not an id is not in form; elements after it are ignored, SNP-05 §Settling); 1 to 24 of them, at most one a
     range, no receipt named twice, their msat adding up to ``amount``. Raises :class:`SettlesError`."""
     out: list[Settles] = []
     total, ranges = 0, 0
@@ -1017,24 +1038,30 @@ class Due:
     msat: int
 
 
-def plan_settles(owed: Sequence[Due]) -> list[Settles]:
-    """The settles tags of one payout zap over ``owed`` (oldest first, one per period, all of one offer, every unpaid
-    period of the payee in that order): one tag per period while they number at most 24; past that the 23 newest one
-    each and the oldest folded into one range tag from the first to the last of them, its msat their sum. Raises
-    :class:`SettlesError` on nothing owed or periods not ascending."""
+def plan_settles(owed: Sequence[Due]) -> tuple[list[Settles], list[Due]]:
+    """The settles tags of one payout zap over ``owed`` — the payee's unpaid periods of one offer whose final part is
+    published, oldest first, ascending — and the owed periods left for a later zap. While they number at most 24, one
+    tag per period and nothing left. Past that, a range folds the oldest **contiguous** run (periods k, k+1, …: a
+    range settles every period between its ends, so it never spans a gap — a period paid already, or one whose final
+    part is not published, P3R1-COR-03), keeping 23 tags for the periods after it, one each; a run of one is no range,
+    so then the 24 oldest get one tag each. A period between others with nothing owed to the payee is listed with
+    0 msat to keep a run contiguous. Raises :class:`SettlesError` on nothing owed or periods not ascending."""
     if not owed:
         raise SettlesError("nothing owed")
     for a, b in zip(owed, owed[1:]):
         if b.period <= a.period:
             raise SettlesError("owed periods not in ascending order")
-    out: list[Settles] = []
-    singles = list(owed)
-    if len(owed) > MAX_SETTLES:
-        fold = owed[: len(owed) - (MAX_SETTLES - 1)]
-        singles = list(owed[len(fold):])
-        out.append(Settles(fold[0].receipt, sum(d.msat for d in fold), fold[-1].receipt))
-    out += [Settles(d.receipt, d.msat) for d in singles]
-    return out
+    if len(owed) <= MAX_SETTLES:
+        return [Settles(d.receipt, d.msat) for d in owed], []
+    run = 1
+    while run < len(owed) - (MAX_SETTLES - 1) and owed[run].period == owed[run - 1].period + 1:
+        run += 1
+    if run < 2:
+        return [Settles(d.receipt, d.msat) for d in owed[:MAX_SETTLES]], list(owed[MAX_SETTLES:])
+    tags = [Settles(owed[0].receipt, sum(d.msat for d in owed[:run]), owed[run - 1].receipt)]
+    end = min(len(owed), run + MAX_SETTLES - 1)
+    tags += [Settles(d.receipt, d.msat) for d in owed[run:end]]
+    return tags, list(owed[end:])
 
 
 @dataclass(frozen=True)
@@ -1063,12 +1090,25 @@ class Ledger(Protocol):
     """What a payout check reads about one payee's receipts and payments; spans let a range be checked without
     walking its periods one by one."""
 
+    def payee(self) -> str:
+        """The identity the ledger is kept for: the one a payout's payee tag must name."""
+        ...
+
     def receipt(self, rid: str) -> Optional[ReceiptRef]:
-        """Resolve a receipt id the zap names (None when unknown)."""
+        """Resolve a receipt id the zap names (None when unknown) to what it is — the offer, its pot or the period,
+        and whether it is the period's final part. Ids of receipts with the same tags resolve to the same thing (a
+        part re-signed unchanged is the same part, P3R1-AUD-08): paid-ness is per (offer, period, payee), never per
+        id."""
+        ...
+
+    def all_final(self, span: Span) -> bool:
+        """Whether every period of a span of periods has its final part published."""
         ...
 
     def owed(self, span: Span) -> int:
-        """The payee's msat over a span: the pot receipt's amount, or the sum over the parts of its periods."""
+        """The payee's msat over a span: the pot receipt's amount converted with :func:`snp04.pot_msat` (sat ×1000,
+        msat ×1; another unit is never settled by zap), or the sum over the parts of its periods (0 for a period
+        without any)."""
         ...
 
     def paid(self, span: Span) -> bool:
@@ -1076,12 +1116,33 @@ class Ledger(Protocol):
         ...
 
 
+class PayeeError(SettlesError):
+    """A payout zap without exactly one payee tag naming the ledger's payee (P3R1-AUD-07)."""
+
+
+def parse_payee(tags: Iterable[Sequence[str]]) -> str:
+    """A payout zap's one ``["payee", <identity>]`` tag: a 64-hex key, or for an ln: guest ``"ln:<address>"``.
+    Raises :class:`PayeeError`."""
+    out: list[str] = []
+    for t in tags:
+        if t and t[0] == "payee":
+            if len(t) < 2 or not isinstance(t[1], str) or t[1] == "":
+                raise PayeeError("payee tag without an identity")
+            out.append(t[1])
+    if len(out) != 1:
+        raise PayeeError(f"{len(out)} payee tags, want exactly 1")
+    return out[0]
+
+
 def check_payout(z: ZapRequest, ledger: Ledger) -> list[Span]:
-    """Check a payout zap's settles against what the payee is owed (SNP-05 §Settling): :func:`parse_settles` for the
-    zap's amount; every receipt of one offer; a pot receipt named only alone, a period only by its final part; a range
+    """Check a payout zap's settles against what the payee is owed (SNP-05 §Settling): exactly one payee tag, the
+    ledger's payee (:class:`PayeeError`, P3R1-AUD-07); :func:`parse_settles` for the zap's amount; every receipt of one offer; a pot receipt named only alone, a period only by its final part; a range
     from an earlier final part to a later one, settling every period between its ends that no other tag of the zap
     names; each tag's msat the payee's amount over what it settles; and nothing settled twice — by two tags, or by a
-    zap already received. Returns the spans the zap pays, the single tags first. Raises :class:`SettlesError`."""
+    zap already received; a range only over periods whose final parts are all published (P3R1-COR-03). Returns the
+    spans the zap pays, the single tags first. Raises :class:`SettlesError`."""
+    if parse_payee(z.tags) != ledger.payee():
+        raise PayeeError("the payee tag names another payee")
     ss = parse_settles(z.tags, z.amount_msat)
     offer = ""
 
@@ -1131,6 +1192,8 @@ def check_payout(z: ZapRequest, ledger: Ledger) -> list[Span]:
             frm = p + 1
         if frm <= last.period:
             cut.append(Span(offer, False, frm, last.period))
+        if not ledger.all_final(Span(offer, False, first.period, last.period)):
+            raise SettlesError(f"range {rng.first}..{rng.last} spans a period without its final part")
         owed = 0
         for sp in cut:
             if ledger.paid(sp):
@@ -1148,3 +1211,82 @@ def _check_span(ledger: Ledger, sp: Span, msat: int) -> None:
     owed = ledger.owed(sp)
     if owed != msat:
         raise SettlesError(f"settles {msat} msat, the payee is owed {owed}")
+
+
+@dataclass(frozen=True)
+class LnPeriod:
+    """One period an ln: guest's payout zap pays (SNP-05 §Settling, P3R1-MON-04): the offer, the period's bounds
+    [``start``, ``end``) and the msat paid for it."""
+
+    offer: str
+    start: int
+    end: int
+    msat: int
+
+    def tag(self) -> list[str]:
+        """``["period", <offer id>, <start>, <end>, <msat>]``."""
+        return ["period", self.offer, str(self.start), str(self.end), str(self.msat)]
+
+
+def ln_guest_zap(guest: str, server_key: str, periods: Sequence[LnPeriod], relays: Sequence[str],
+                 created_at: int) -> ZapRequest:
+    """The payout zap request to an ln: guest at Lightning address ``guest`` (SNP-04 §Lightning-address guests):
+    ``p`` the LNURL server's nostrPubkey, amount the periods' sum, one ``["payee", "ln:<guest>"]`` and one period tag
+    per period paid (1 to 24, each (offer, start) once). Any key may sign it. Raises :class:`SettlesError`."""
+    tags: list[tuple[str, ...]] = [("payee", "ln:" + guest)]
+    amount = 0
+    for p in periods:
+        if _exact_int(p.msat) is None or p.msat < 0:
+            raise SettlesError("period without msat")
+        amount += p.msat
+        tags.append(tuple(p.tag()))
+    parse_ln_periods(tags, amount)
+    return ZapRequest(server_key, amount, tuple(relays), tuple(tags), created_at)
+
+
+def parse_ln_periods(tags: Iterable[Sequence[str]], amount: Optional[int]) -> list[LnPeriod]:
+    """An ln: guest payout's period tags: each ``["period", <offer id>, <start>, <end>, <msat>]``, 64-hex offer,
+    ``start`` < ``end`` decimals of at most 2^53 − 1, msat a decimal; 1 to 24 of them, no (offer, start) twice, adding
+    up to ``amount`` (a positive zap amount), and no settles tag beside them. Raises :class:`SettlesError`."""
+    out: list[LnPeriod] = []
+    total = 0
+    seen: set[tuple[str, str]] = set()
+    for t in tags:
+        if not t:
+            continue
+        if t[0] == "settles":
+            raise SettlesError("an ln: payout carries no settles tag")
+        if t[0] != "period":
+            continue
+        if len(t) < 5 or not is_hex64(t[1]) or not _is_decimal(t[4]):
+            raise SettlesError(f"{list(t)!r} not in form")
+        start, end = _number(t[2]), _number(t[3])
+        if start is None or end is None or start >= end:
+            raise SettlesError(f"{list(t)!r} not in form")
+        k = (t[1], t[2])
+        if k in seen:
+            raise SettlesError(f"period {t[1]}:{t[2]} named twice")
+        seen.add(k)
+        m = int(t[4])
+        total += m
+        out.append(LnPeriod(t[1], start, end, m))
+    if not out or len(out) > MAX_SETTLES:
+        raise SettlesError(f"{len(out)} period tags, want 1 to {MAX_SETTLES}")
+    if _exact_int(amount) is None or amount is None or amount <= 0 or total != amount:
+        raise SettlesError(f"periods add up to {total} msat, the zap's amount is {amount!r}")
+    return out
+
+
+def check_ln_guest_payout(z: ZapRequest, guest: str, paid: Callable[[str, int], bool]) -> list[LnPeriod]:
+    """Check an ln: guest's payout zap (P3R1-MON-04): its payee tag ``"ln:<guest>"``, its period tags
+    (:func:`parse_ln_periods`), and no period paid before — ``paid(offer, start)`` reports a period a received zap
+    already paid to this guest, so an issuer that crashed between paying and recording, or retries a timed-out
+    payment, never pays a period twice. Returns the periods the zap pays. Raises :class:`SettlesError`
+    (:class:`PayeeError` for the payee tag)."""
+    if parse_payee(z.tags) != "ln:" + guest:
+        raise PayeeError("the payee tag names another guest")
+    ps = parse_ln_periods(z.tags, z.amount_msat)
+    for p in ps:
+        if paid(p.offer, p.start):
+            raise SettlesError(f"period {p.offer}:{p.start} already paid to {guest}")
+    return ps

@@ -455,7 +455,7 @@ def test_canonical_zap_request_is_relay_independent():
     assert snp05.description_hash(ev) == hashlib.sha256(canon).digest()
 
 
-@pytest.mark.parametrize("content", ["a\x00b", "\x1f", "\x7f ok? no:", "\ud800"])
+@pytest.mark.parametrize("content", ["a\x00b", "\x1f", "\x7f ok? no:"])
 def test_canonical_refuses_unescapable(content):
     ev = Event(pk(BOB).hex(), NOW, 9734, (("p", PAYEE), ("amount", "1"), ("relays", "wss://r.example")), content, "00" * 32, "00" * 64)
     if content.startswith("\x7f"):
@@ -463,6 +463,13 @@ def test_canonical_refuses_unescapable(content):
         return
     with pytest.raises(snp05.NoCanonical):
         snp05.canonical_zap_request(ev)
+
+
+def test_canonical_lone_surrogate_reads_as_replacement():
+    """An event's strings never hold an unpaired surrogate (nostr.Event reads one as U+FFFD, PAR-02): the canonical
+    serialization carries U+FFFD, never raises UnicodeEncodeError."""
+    ev = Event(pk(BOB).hex(), NOW, 9734, (("p", PAYEE), ("amount", "1"), ("relays", "wss://r.example")), "a\ud800b", "00" * 32, "00" * 64)
+    assert '"content":"a\ufffdb"'.encode() in snp05.canonical_zap_request(ev)
 
 
 def test_unicode_normalization_is_not_applied():
@@ -563,11 +570,24 @@ def test_check_invoice_and_received():
         snp05.check_invoice(ev, SERVER, other, "lnbc")
     # received: only the payee's own wallet's settled amount and hash
     h = snp05.description_hash(ev)
-    assert snp05.received(ev, snp05.Settled(21000, NOW, h)).amount_msat == 21000
-    for s in (snp05.Settled(21001, NOW, h), snp05.Settled(21000.0, NOW, h), snp05.Settled(21000, NOW, b"\1" * 32),
-              snp05.Settled(21000, NOW, h.hex())):
+    assert snp05.received(ev, snp05.Settled(21000, NOW, h, PH)).amount_msat == 21000
+    for s in (snp05.Settled(21001, NOW, h, PH), snp05.Settled(21000.0, NOW, h, PH), snp05.Settled(21000, NOW, b"\1" * 32, PH),
+              snp05.Settled(21000, NOW, h.hex(), PH)):
         with pytest.raises(snp05.ZapError):
             snp05.received(ev, s)
+
+
+PH = bytes(range(1, 33))  # a payment hash
+
+
+@pytest.mark.parametrize("ph", [b"", bytes(32), b"\1" * 31, b"\1" * 33, ("01" * 32), None])
+def test_received_needs_a_payment_hash(ph):
+    """Attack (P3F-4): a settled payment the wallet reports without its payment hash — empty, all zero, not 32 bytes,
+    hex text instead of bytes — cannot be told apart from another payment, so it never counts, whatever else holds."""
+    ev = zap()
+    with pytest.raises(snp05.ZapError) as e:
+        snp05.received(ev, snp05.Settled(21000, NOW, snp05.description_hash(ev), ph))  # type: ignore[arg-type]
+    assert e.value.reason == snp05.ZapError.PAYMENT_HASH
 
 
 def test_payout_destination():
@@ -593,9 +613,10 @@ R = ["%064x" % (i + 1) for i in range(80)]
 
 def test_plan_settles_72_hourly():
     owed = [snp05.Due(R[i], i, 100) for i in range(72)]
-    tags = snp05.plan_settles(owed)
+    tags, rest = snp05.plan_settles(owed)
     assert len(tags) == 24 and tags[0] == snp05.Settles(R[0], 49 * 100, R[48]) and tags[1] == snp05.Settles(R[49], 100)
-    assert snp05.plan_settles(owed[:24]) == [snp05.Settles(R[i], 100) for i in range(24)]
+    assert rest == []
+    assert snp05.plan_settles(owed[:24]) == ([snp05.Settles(R[i], 100) for i in range(24)], [])
     with pytest.raises(snp05.SettlesError):
         snp05.plan_settles([])
     with pytest.raises(snp05.SettlesError):
@@ -624,8 +645,15 @@ def test_parse_settles_refusals(tags, amount):
 
 
 class Ledger:
-    def __init__(self, refs, owed, pot_owed=0, paid=()):
+    def __init__(self, refs, owed, pot_owed=0, paid=(), payee=PAYEE, not_final=()):
         self.refs, self.owed_p, self.pot_owed, self.paid_p = refs, owed, pot_owed, set(paid)
+        self.payee_id, self.not_final = payee, set(not_final)
+
+    def payee(self):
+        return self.payee_id
+
+    def all_final(self, s):
+        return not any(s.from_ <= p <= s.to for p in self.not_final)
 
     def receipt(self, rid):
         return self.refs.get(rid)
@@ -642,13 +670,14 @@ def ledger_for(n, msat=100, paid=(), finals=None):
     return Ledger({R[i]: snp05.ReceiptRef("of", False, i, i in finals) for i in range(n)}, {i: msat for i in range(n)}, paid=paid)
 
 
-def payout(tags):
-    return snp05.ZapRequest(PAYEE, sum(int(t[2]) for t in tags), tags=tuple(map(tuple, tags)))
+def payout(tags, payee=PAYEE):
+    ptags = [] if payee is None else [["payee", payee]]
+    return snp05.ZapRequest(PAYEE, sum(int(t[2]) for t in tags), tags=tuple(map(tuple, ptags + tags)))
 
 
 def test_check_payout():
     owed = [snp05.Due(R[i], i, 100) for i in range(72)]
-    z = payout([s.tag() for s in snp05.plan_settles(owed)])
+    z = payout([s.tag() for s in snp05.plan_settles(owed)[0]])
     spans = snp05.check_payout(z, ledger_for(72))
     assert spans[-1] == snp05.Span("of", False, 0, 48) and len(spans) == 24
     with pytest.raises(snp05.SettlesError):  # any period settled already
@@ -682,9 +711,217 @@ def test_property_plan_settles_round_trips(msats, gap):
     and passes check_payout against the ledger it came from, paying every period exactly once."""
     periods = [i * (gap + 1) for i in range(len(msats))]
     owed = [snp05.Due(R[i], p, m) for i, (p, m) in enumerate(zip(periods, msats))]
-    tags = [s.tag() for s in snp05.plan_settles(owed)]
+    plan, rest = snp05.plan_settles(owed)
+    tags = [s.tag() for s in plan]
     assert len(tags) <= 24 and sum(len(t) == 4 for t in tags) <= 1
     led = Ledger({R[i]: snp05.ReceiptRef("of", False, p, True) for i, p in enumerate(periods)}, dict(zip(periods, msats)))
     spans = snp05.check_payout(payout(tags), led)
     covered = sorted(p for s in spans for p in periods if s.from_ <= p <= s.to)
-    assert covered == periods
+    assert covered + [d.period for d in rest] == periods  # the rest are the newest, left for a later zap
+    # a range never spans a gap: every period between its ends is owed (contiguous)
+    for t in plan:
+        if t.is_range:
+            ps = [d.period for d in owed if t.first <= d.receipt <= t.last]
+            assert ps == list(range(ps[0], ps[-1] + 1))
+
+
+# ------------------------------------------------------------------------------------------------ P3 R1: settling attacks
+
+OTHER = "ee" * 32
+
+
+@pytest.mark.parametrize(
+    "ptags",
+    [
+        [],  # no payee tag
+        [["payee", OTHER]],  # another payee: a zap forged to look like this payee's payout
+        [["payee", PAYEE], ["payee", PAYEE]],  # two, even the same
+        [["payee", PAYEE], ["payee", OTHER]],
+        [["payee"]],
+        [["payee", ""]],
+        [["payee", PAYEE.upper()]],  # not the ledger's identity byte for byte
+        [["payee", "ln:" + PAYEE]],
+    ],
+)
+def test_check_payout_payee_tag(ptags):
+    """Attack (P3R1-AUD-07): a payout zap is checked against the ledger of exactly the payee its one payee tag names;
+    no tag, two, another payee's, or a near miss is refused before any settles tag is read."""
+    tags = [["settles", R[0], "100"]]
+    z = snp05.ZapRequest(PAYEE, 100, tags=tuple(map(tuple, ptags + tags)))
+    with pytest.raises(snp05.PayeeError):
+        snp05.check_payout(z, ledger_for(2))
+    assert snp05.check_payout(payout(tags), ledger_for(2)) == [snp05.Span("of", False, 0, 0)]
+
+
+def test_parse_payee():
+    assert snp05.parse_payee([["payee", "ln:alice@x.example"], ["p", PAYEE]]) == "ln:alice@x.example"
+    for tags in ([], [["payee"]], [["payee", ""]], [["payee", "a"], ["payee", "b"]]):
+        with pytest.raises(snp05.PayeeError):
+            snp05.parse_payee(tags)
+
+
+def test_check_payout_range_over_a_period_not_final():
+    """Attack (P3R1-COR-03): a range settles every period between its ends, so it is refused when any of them has no
+    final part published yet (a period still open would be closed at a guessed amount); the same range is accepted
+    once every part is final."""
+    tags = [["settles", R[0], "500", R[4]]]
+    for nf in ({1}, {2}, {3}, {1, 3}):
+        with pytest.raises(snp05.SettlesError):
+            snp05.check_payout(payout(tags), Ledger(ledger_for(5).refs, {i: 100 for i in range(5)}, not_final=nf))
+    # a period outside the range not final changes nothing
+    led = Ledger(ledger_for(6).refs, {i: 100 for i in range(6)}, not_final={5})
+    assert snp05.check_payout(payout(tags), led) == [snp05.Span("of", False, 0, 4)]
+
+
+def test_check_payout_receipt_ids_resolve_to_periods():
+    """Attack (P3R1-AUD-08): paid-ness is per (offer, period, payee), never per receipt id — a part re-signed
+    unchanged (another id, the same period) is the same period: naming both ids pays the period twice and is refused,
+    and naming the second after the first was paid is refused."""
+    led = ledger_for(2)
+    alias = "%064x" % 999
+    led.refs[alias] = snp05.ReceiptRef("of", False, 0, True)  # another id of period 0's final part
+    with pytest.raises(snp05.SettlesError):
+        snp05.check_payout(payout([["settles", R[0], "100"], ["settles", alias, "100"]]), led)
+    led.paid_p = {0}
+    with pytest.raises(snp05.SettlesError):
+        snp05.check_payout(payout([["settles", alias, "100"]]), led)
+
+
+def test_plan_settles_contiguous_runs():
+    """P3R1-COR-03: past 24 owed periods the range folds only the oldest contiguous run; a gap (a period paid, or not
+    final) is never inside a range, and what does not fit is left for a later zap."""
+    # 30 periods with a gap after the first 5: the run is 0..4, then 23 singles, the rest left
+    periods = list(range(5)) + list(range(10, 35))
+    owed = [snp05.Due(R[i], p, 100) for i, p in enumerate(periods)]
+    tags, rest = snp05.plan_settles(owed)
+    assert tags[0] == snp05.Settles(R[0], 500, R[4]) and len(tags) == 24
+    assert [d.period for d in rest] == periods[5 + 23:]
+    # no run of two at the start (0, 2, 4, …): no range at all, the 24 oldest one each
+    sparse = [snp05.Due(R[i], 2 * i, 100) for i in range(30)]
+    tags, rest = snp05.plan_settles(sparse)
+    assert all(not t.is_range for t in tags) and len(tags) == 24 and [d.period for d in rest] == [2 * i for i in range(24, 30)]
+    # boundary: 24 owed is one tag each, 25 contiguous folds the two oldest
+    assert snp05.plan_settles(owed[5:29]) == ([snp05.Settles(d.receipt, 100) for d in owed[5:29]], [])
+    tags, rest = snp05.plan_settles(owed[5:30])
+    assert tags[0] == snp05.Settles(R[5], 200, R[6]) and len(tags) == 24 and rest == []
+    # every planned zap passes check_payout against a ledger where only owed periods are final
+    led = Ledger({R[i]: snp05.ReceiptRef("of", False, p, True) for i, p in enumerate(periods)},
+                 {p: 100 for p in periods}, not_final=set(range(5, 10)))
+    plan, _ = snp05.plan_settles(owed)
+    snp05.check_payout(payout([t.tag() for t in plan]), led)
+
+
+@pytest.mark.parametrize(
+    "tag, ok",
+    [
+        (["settles", R[0], "200", R[1]], True),
+        (["settles", R[0], "200", R[1], "junk"], True),  # elements after the 4th are ignored
+        (["settles", R[0], "200", R[1], R[2]], True),
+        (["settles", R[0], "200", ""], False),  # a 4th element always makes a range: not an id, not in form
+        (["settles", R[0], "200", "x"], False),
+        (["settles", R[0], "200", "AB" * 32], False),
+    ],
+)
+def test_settles_extension_rule(tag, ok):
+    """SNP-05 §Settling (P3 R1 EXT-12): a 4th element is always a range's last id; a 5th and later are ignored."""
+    if ok:
+        [s] = snp05.parse_settles([tag], 200)
+        assert s.is_range and s.last == R[1]
+    else:
+        with pytest.raises(snp05.SettlesError):
+            snp05.parse_settles([tag], 200)
+
+
+OFF = "%064x" % 0x191
+
+
+def _ln_zap(periods, guest="alice@ln.example", payee=None, extra=()):
+    tags = [["payee", payee if payee is not None else "ln:" + guest]] + [p.tag() for p in periods] + list(extra)
+    return snp05.ZapRequest("ab" * 32, sum(p.msat for p in periods), tags=tuple(map(tuple, tags)))
+
+
+def test_ln_guest_payout():
+    """P3R1-MON-04: an ln: guest's payout names its periods by ["period", offer, start, end, msat]; the issuer never
+    pays a period twice — not after a crash between paying and recording, not on a retry."""
+    ps = [snp05.LnPeriod(OFF, 1731000000, 1731003600, 1200), snp05.LnPeriod(OFF, 1731003600, 1731007200, 800)]
+    z = snp05.ln_guest_zap("alice@ln.example", "ab" * 32, ps, ["wss://r.example"], NOW)
+    assert z.amount_msat == 2000 and ("payee", "ln:alice@ln.example") in z.tags
+    assert snp05.check_ln_guest_payout(z, "alice@ln.example", lambda o, s: False) == ps
+    with pytest.raises(snp05.SettlesError):  # a period paid before: a retry after a crash
+        snp05.check_ln_guest_payout(z, "alice@ln.example", lambda o, s: (o, s) == (OFF, 1731003600))
+    with pytest.raises(snp05.PayeeError):  # another guest
+        snp05.check_ln_guest_payout(z, "mallory@ln.example", lambda o, s: False)
+
+
+@pytest.mark.parametrize(
+    "tags, amount",
+    [
+        ([["period", OFF, "0", "3600", "100"]] * 2, 200),  # (offer, start) twice
+        ([["period", OFF, "0", "3600", "100"]], 101),  # not adding up
+        ([["period", OFF, "0", "3600", "100"]], 0),
+        ([["period", OFF, "0", "3600", "0"]], 0),  # a zero zap
+        ([["period", OFF, "3600", "3600", "100"]], 100),  # ending at its start
+        ([["period", OFF, "3601", "3600", "100"]], 100),
+        ([["period", OFF, "0", str(2**53), "100"]], 100),  # end past 2^53 − 1
+        ([["period", OFF, "00", "3600", "100"]], 100),
+        ([["period", OFF, "0", "3600", "+100"]], 100),
+        ([["period", "AB" * 32, "0", "3600", "100"]], 100),
+        ([["period", OFF, "0", "3600"]], 100),
+        ([["period", OFF, "0", "3600", "100"], ["settles", R[0], "100"]], 200),  # a settles tag beside
+        ([], 0),
+        ([["period", OFF, str(i * 10), str(i * 10 + 1), "1"] for i in range(25)], 25),  # 25 periods
+        ([["period", OFF, "0", "3600", "100"]], None),
+        ([["period", OFF, "0", "3600", "100"]], 100.0),
+    ],
+)
+def test_parse_ln_periods_refusals(tags, amount):
+    with pytest.raises(snp05.SettlesError):
+        snp05.parse_ln_periods(tags, amount)
+
+
+def test_parse_ln_periods_bounds():
+    assert snp05.parse_ln_periods([["period", OFF, str(2**53 - 2), str(2**53 - 1), "1", "ignored"]], 1)[0].end == 2**53 - 1
+    assert len(snp05.parse_ln_periods([["period", OFF, str(i * 10), str(i * 10 + 1), "1"] for i in range(24)], 24)) == 24
+
+
+# ------------------------------------------------------------------------------------------------ P3 R1: PAR-06 harness
+
+
+def _invoice_case():
+    import json as _json
+    import pathlib as _pl
+
+    v = _json.loads((_pl.Path(__file__).parent / "vectors" / "snp05.json").read_text())
+    return next(c for c in v["cases"] if c["kind"] == "check_invoice" and c["expect"]["pay"])
+
+
+@pytest.mark.parametrize(
+    "where, key, bad",
+    [
+        ("server", "min_sendable", "01000"),
+        ("server", "min_sendable", "+1000"),
+        ("server", "min_sendable", "1e3"),
+        ("server", "min_sendable", ""),
+        ("server", "min_sendable", 1000),  # a JSON number, not a decimal string
+        ("server", "max_sendable", "1000000000.0"),
+        ("server", "max_sendable", " 1000000000"),
+        ("server", "max_sendable", "-1"),
+        ("invoice", "amount", "021000"),
+        ("invoice", "amount", "21000\n"),
+        ("invoice", "amount", "٢١"),  # non-ASCII digits
+        ("invoice", "description_hash", "FB0E95AFE1A11D49C8885534E33CA3389FD08B96D8CC133239CDBCB4CB902C56"),
+        ("invoice", "description_hash", "fb0e95"),
+        ("invoice", "description_hash", "zz" * 32),
+    ],
+)
+def test_check_invoice_harness_inputs_canonical(where, key, bad):
+    """P3 R1 PAR-06: the check_invoice harness inputs (the LNURL-pay server's sendables, the invoice's amount and
+    description hash) are canonical decimals / 64 lowercase hex; anything else fails the file in every SDK's CLI,
+    never read leniently into a passing case."""
+    from sharenotelib.vectors_p3 import snp05 as v5
+
+    c = _invoice_case()
+    assert v5._check_invoice(c) == c["expect"]
+    bad_case = {**c, where: {**c[where], key: bad}}
+    with pytest.raises(ValueError):
+        v5._check_invoice(bad_case)

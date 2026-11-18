@@ -8,7 +8,7 @@ from typing import Any, Callable, Mapping, Optional
 
 from .. import snp03, snp05, snp06
 from ..giftwrap import rumor
-from ..nostr import Event
+from ..nostr import Event, is_hex64
 
 Obj = dict[str, Any]
 
@@ -30,7 +30,9 @@ def _cli() -> Any:
 def quote(c: Mapping[str, Any]) -> Obj:
     t = snp06.Terms.of(_provider(c["announcement"]))
     o = snp06.Order.from_rumor(_rumor(c["order"]))
-    return _cli()._quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), o, t, c["now"], c["margin"], c["paid_before"]))
+    cli = _cli()
+    return cli._quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), o, t, c["now"], c["margin"], c["paid_before"],
+                                                    cli.max_msat_of(c.get("max_msat"))))
 
 
 def where_to_pay(c: Mapping[str, Any]) -> Obj:
@@ -60,7 +62,9 @@ def payment_script(c: Mapping[str, Any]) -> Obj:
                 h = snp05.description_hash(zr)
             except snp05.ZapError:
                 h = bytes(32)
-        settled = snp05.Settled(int(s["amount"]), s["settled_at"], h)
+        ph = s.get("payment_hash") or ""
+        settled = snp05.Settled(int(s["amount"]), s["settled_at"], h,
+                                bytes.fromhex(ph) if isinstance(ph, str) and is_hex64(ph.lower()) else b"")
         msgs, o = prov.payment(zr, settled, s["now"])
         state = msgs[0].state.value if msgs and isinstance(msgs[0], snp06.Status) else None
         outcomes.append([o.value, state])

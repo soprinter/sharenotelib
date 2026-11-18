@@ -10,6 +10,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import pathlib
+import re
 import sys
 from typing import Any, Callable, Mapping, Optional, Union
 
@@ -356,6 +357,14 @@ def _message(m: snp06.Message) -> Obj:
     return out
 
 
+def max_msat_of(s: object) -> Optional[int]:
+    """A quote case's ``max_msat``, the customer's own limit: absent or "" is none (go-sharenote's maxMsatOf: a
+    base-10 integer, else none)."""
+    if not isinstance(s, str) or not re.fullmatch(r"[+-]?[0-9]+", s):
+        return None
+    return int(s)
+
+
 def _quote_out(check: Callable[[], Any]) -> Obj:
     try:
         check()
@@ -436,7 +445,8 @@ def snp06_file(v: Mapping[str, Any]) -> Obj:
         for c in v["quotes"]:
             t = _terms(c["announcement"])
             qo = snp06.Order.from_rumor(_rumor(c["order"]))
-            res = _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), qo, t, c["now"], c["margin"], c["paid_before"]))
+            res = _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), qo, t, c["now"], c["margin"], c["paid_before"],
+                                                       max_msat_of(c.get("max_msat"))))
             quotes.append({"case": c["case"], **res})
     statuses = [{"case": c["case"], "valid": _status_valid(c["rumor"])} for c in v["statuses"]]
     merges = [{"case": c["case"], "merged": _merged(c["earlier"], c["later"])} for c in v.get("status_merge", [])]
@@ -739,7 +749,8 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
     if kind == "order_quote":
         o = snp06.Order.from_rumor(_rumor(c["order"]))
         t = _terms(c["announcement"])
-        return _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), o, t, c["now"], c["margin"], c["paid_before"]))
+        return _quote_out(lambda: snp06.check_quote(_rumor(c["quote"]), o, t, c["now"], c["margin"], c["paid_before"],
+                                                    max_msat_of(c.get("max_msat"))))
     if kind == "order_status":
         return {"valid": _status_valid(c["rumor"])}
     if kind == "status":

@@ -401,6 +401,8 @@ class QuoteReason(str, Enum):
     EXPIRING = "expiring"  # within the margin of, or past, its expiration
     UNIT = "unit"  # priced in a unit other than sat or msat
     OVER_CAP = "over-cap"  # more than the announced cap
+    UNPRICED = "unpriced"  # the terms price nothing and the customer set no limit: ask the user
+    OVER_LIMIT = "over-limit"  # more than the customer's own limit: ask the user
 
 
 class QuoteRejected(SharenoteError):
@@ -425,12 +427,16 @@ def cap_msat(terms: Terms, order: Order) -> Optional[int]:
     raise QuoteRejected(QuoteReason.UNIT)
 
 
-def check_quote(r: Event, order: Order, terms: Terms, now: int, margin: int, paid_before: bool) -> Quote:
+def check_quote(r: Event, order: Order, terms: Terms, now: int, margin: int, paid_before: bool,
+                max_msat: Optional[int] = None) -> Quote:
     """The customer's check of a quote rumor for its order before paying it (SNP-06 §Paying, step 2): from the
     order's provider and naming it; a valid quote; no quote paid for the order before (``paid_before``); not within
-    ``margin`` seconds of its expiration, nor past it; and, when ``terms`` — those of the announcement version the
-    order names — price its algorithm, a price in sat or msat and an amount of at most the cap. Returns the quote to
-    pay by zap (:func:`order_zap`); raises
+    ``margin`` seconds of its expiration, nor past it; when ``terms`` — those of the announcement version the order
+    names — price its algorithm, a price in sat or msat and an amount of at most the cap; and at most ``max_msat``,
+    the limit the customer set before ordering (None or 0: none). A quote whose terms price nothing is never paid
+    without that limit (``unpriced``): its amount is the provider's word alone, so the UI asks the user, showing the
+    amount (P3R1-ATT-03); one above the limit is ``over-limit``. Returns the quote to pay by zap
+    (:func:`order_zap`); raises
     :class:`QuoteRejected`, or first :class:`TermsVersionError` for terms of another version than the order names
     (:meth:`Terms.for_order`)."""
     terms.for_order(order)
@@ -447,6 +453,13 @@ def check_quote(r: Event, order: Order, terms: Terms, now: int, margin: int, pai
     ceiling = cap_msat(terms, order)
     if ceiling is not None and q.amount_msat > ceiling:
         raise QuoteRejected(QuoteReason.OVER_CAP)
+    if max_msat is not None and (not isinstance(max_msat, int) or isinstance(max_msat, bool)):
+        raise TypeError("max_msat is an int of msat")
+    limited = max_msat is not None and max_msat > 0
+    if ceiling is None and not limited:
+        raise QuoteRejected(QuoteReason.UNPRICED)
+    if limited and max_msat is not None and q.amount_msat > max_msat:
+        raise QuoteRejected(QuoteReason.OVER_LIMIT)
     return q
 
 
@@ -510,12 +523,14 @@ class PaymentOutcome(str, Enum):
 
 @dataclass(frozen=True)
 class HeldPayment:
-    """A payment kept for the operator to refund; ``zap_request`` is the event id of the zap request it paid."""
+    """A payment kept for the operator to refund, one per payment hash (so exactly that payment is refunded);
+    ``zap_request`` is the event id of the zap request it paid."""
 
     outcome: PaymentOutcome
     amount_msat: int
     settled_at: int
     zap_request: str
+    payment_hash: bytes = b""
 
 
 # ------------------------------------------------------------------------------------------------ statuses
@@ -759,6 +774,9 @@ class Entry:
     # amount — kept for the operator to refund, never silently (SNP-06 §Paying, step 5). An entry holding one is not
     # forgotten until Provider.refunded.
     held: list[HeldPayment] = field(default_factory=list)
+    # The payment hash of the payment that took the order (None: none yet): the same payment seen again changes
+    # nothing (Provider.payment).
+    paid_hash: Optional[bytes] = None
 
     @property
     def open(self) -> bool:
@@ -970,7 +988,13 @@ class Provider:
         takes the order — even when matched after it — and queues it. One settled later, a second one, or one of
         another amount is held on the order for refund (:attr:`Entry.held`), never silently kept; one naming an order
         the provider does not hold is :attr:`PaymentOutcome.UNKNOWN` for the caller to hold. A zap receipt alone
-        credits nothing."""
+        credits nothing.
+
+        A payment is its payment hash (P3F-4, P3R1-MON-01): the same hash matched again — a wallet re-delivering a
+        notification, a lookup after a restart — returns the outcome it got the first time and changes nothing (no
+        message, no second held entry); a payment with another hash is another payment, even for the same zap
+        request. The hashes are kept on the entry (:attr:`Entry.paid_hash`, :attr:`HeldPayment.payment_hash`), so
+        this holds across a restart."""
         try:
             z = snp05.received(zr, s)
         except SharenoteError:
@@ -982,10 +1006,16 @@ class Provider:
         e = self._orders.get(order_id)
         if e is None:
             return [], PaymentOutcome.UNKNOWN
+        ph = bytes(s.payment_hash)
+        if e.paid_hash == ph:
+            return [], PaymentOutcome.TAKEN
+        for h in e.held:
+            if h.payment_hash == ph:
+                return [], h.outcome
 
         def hold(o: PaymentOutcome) -> tuple[list[Message], PaymentOutcome]:
             assert e is not None
-            e.held.append(HeldPayment(o, z.amount_msat, s.settled_at, zr.id))
+            e.held.append(HeldPayment(o, z.amount_msat, s.settled_at, zr.id, ph))
             self.store.save(e)
             return [], o
 
@@ -995,6 +1025,7 @@ class Provider:
             return hold(PaymentOutcome.AMOUNT)
         if s.settled_at > e.quote.expiration:
             return hold(PaymentOutcome.LATE)
+        e.paid_hash = ph
         return self.paid(order_id, s.settled_at, now), PaymentOutcome.TAKEN
 
     def refunded(self, order_id: str) -> None:
@@ -1260,11 +1291,20 @@ class Customer:
         self.order = order
         self.terms = terms
         self.margin = margin
+        self.limit: Optional[int] = None  # the customer's own most for one quote, in msat (set_limit); None: none
         self.store: CustomerStore = MemoryCustomerStore() if store is None else store
         held = self.store.phase(order.id)
         self.phase, self.reason = held if held is not None else (Phase.PLACED, None)
         self.held = self.store.held(order.id)
         self.delivery = Delivery(order, received, registry, self.store)
+
+    def set_limit(self, max_msat: Optional[int]) -> None:
+        """Set the most the customer pays for this order's quote, in msat, before it orders (:func:`check_quote`'s
+        ``max_msat``): required to pay a provider whose terms price nothing, never above the announced cap otherwise.
+        None or 0 clears it."""
+        if max_msat is not None and (not isinstance(max_msat, int) or isinstance(max_msat, bool)):
+            raise TypeError("max_msat is an int of msat")
+        self.limit = max_msat if max_msat is not None and max_msat > 0 else None
 
     def _set(self, phase: Phase, reason: Optional[Reason] = None) -> None:
         self.phase, self.reason = phase, reason
@@ -1275,7 +1315,7 @@ class Customer:
         order is then
         ``quoted``. Only one quote is ever paid per order: once one is accepted, every later one, the same one resent
         included, is rejected ``paid-before``. Raises :class:`QuoteRejected`."""
-        q = check_quote(r, self.order, self.terms, now, self.margin, self.phase is not Phase.PLACED)
+        q = check_quote(r, self.order, self.terms, now, self.margin, self.phase is not Phase.PLACED, self.limit)
         self._set(Phase.QUOTED)
         return q
 
