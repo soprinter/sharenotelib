@@ -1,4 +1,5 @@
-"""The P3 vector files (go-sharenote ``testdata/vectors-p3``: snp03-nsp, snp04-pricing, snp05-zaps, snp06-zap).
+"""The P3 vector files (go-sharenote ``testdata/vectors-p3``: snp03-nsp, snp04-pricing, snp05-zaps, snp06-zap,
+snp08-reports).
 
 Each file is ``{"snp", "about", "cases": [{"case", "kind", …inputs, "expect": {…}}]}``; the outcome is
 ``{"cases": [{"case", "kind", …outcome}]}`` in input order, each outcome holding exactly the keys of its ``expect``
@@ -17,10 +18,10 @@ Runner = Callable[[Mapping[str, Any]], Obj]
 
 
 def _kinds() -> dict[str, Runner]:
-    from . import snp03, snp04, snp05, snp06
+    from . import snp03, snp04, snp05, snp06, snp08
 
     out: dict[str, Runner] = {}
-    for m in (snp03, snp04, snp05, snp06):
+    for m in (snp03, snp04, snp05, snp06, snp08):
         out.update(m.KINDS)
     return out
 

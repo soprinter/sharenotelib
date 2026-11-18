@@ -126,7 +126,10 @@ def test_snp08(got):
     assert [s["statuses"] for s in g["steps"]] == [s["expect"] for s in w["steps"]]
     assert w["ask_edges"] and g["ask_edges"] == [{"case": c["case"], "valid": c["valid"]} for c in w["ask_edges"]]
     assert w["report_requests"] and g["report_requests"] == [{"case": c["case"], "answer": c["expect"]} for c in w["report_requests"]]
-    assert w["reports"] and g["reports"] == [{"case": c["case"], "valid": c["valid"]} for c in w["reports"]]
+    # R-0: the file's reports predate the state and work tags (a mining tag): not valid now, and
+    # tests/vectors-p3/snp08-reports.json ports them.
+    assert w["reports"] and g["reports"] == [{"case": c["case"], "valid": False} for c in w["reports"]]
+    assert all(any(t[0] == "mining" for t in c["rumor"]["tags"]) for c in w["reports"])
 
 
 def test_snp09(got):
@@ -194,7 +197,8 @@ def test_extra_kinds(tmp_path):
         {"case": "ask-neg", "kind": "ask", "rumor": {**ask, "tags": ask["tags"] + [["priority", "-1"]]}},
         {"case": "rc", "kind": "receipt", "receipt": w5["receipts"][0]["receipt"], "offer": w5["offer"]},
         {"case": "rc-bad", "kind": "receipt", "receipt": w5["malformed"][-2]["receipt"], "offer": w5["offer"]},
-        {"case": "rp", "kind": "report", "rumor": w8["reports"][0]["rumor"]},
+        {"case": "rp", "kind": "report", "rumor": {**w8["reports"][0]["rumor"], "tags": [
+            ["state", "mining", "1"] if t[0] == "mining" else t for t in w8["reports"][0]["rumor"]["tags"]] + [["work", "ask"]]}},
         {"case": "cp", "kind": "caller_proof", "origin": w9["origin"], **{k: k9[0][k] for k in ("notes", "auth", "target", "method", "body", "now")}},
         {"case": "cp-two", "kind": "caller_proof", "origin": w9["origin"], **{k: k9[7][k] for k in ("notes", "auth", "target", "method", "body", "now")}},
         {"case": "u", "kind": "unpaid", "price_header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16", "origin": "https://api.example"},

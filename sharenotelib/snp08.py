@@ -1,22 +1,34 @@
-"""SNP-08 Ask: the ``kind:1728`` ask, ``1729`` status and ``1730`` report rumors, and the rig's state machine.
+"""SNP-08 Ask: the ``kind:1728`` ask, ``1729`` status and ``1730`` report rumors, the rig's state machine, guests'
+reports and the ``kind:1732`` found event.
 
-* :class:`Ask`, :class:`Status`, :class:`ReportRequest`, :class:`Report` — build rumors (``rumor``) and parse them
+* :class:`Ask`, :class:`Status`, :class:`ReportRequest`, :class:`Report` — build rumors and parse them
   (``from_rumor``). Rumors travel as NIP-59 gift wraps: :func:`send` / :func:`open_wrap`, or with a
   :class:`~sharenotelib.giftwrap.Sealer` that keeps its secret, :func:`send_with` / :func:`open_wrap_with`.
+* Reports are read in a :class:`Scope`: an owner's (the whole rig, work, queue, its own running ask's ``d``) or a
+  guest's — a key with a live connection on a stratum listed under the rig's key (SNP-04), which may request reports
+  but never ask: only its own workers, balances in sharenote.types.v1 units and blocks. :func:`authorize`,
+  :class:`Subscriptions` and :class:`RigView` are the rig's side; :meth:`Report.from_rumor` applies the extension
+  rule (unknown tags and values skipped, kept in ``Report.skipped``).
 * :class:`Rig` — versions, lifecycle, queue (rank, priority, arrival), expiration and the statuses a rig sends.
+* A block no note carries is a signed ``kind:1732`` found event (:class:`Found`, :func:`verify_found`): its header
+  must hash to its block and clear its own bits, directly or through its AuxPoW (:class:`AuxPoW`).
 * :func:`count_progress` — the owner's own count of an ask's notes (§Checking).
 """
 from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, replace
+import threading
+from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import Iterable, Mapping, Optional, Protocol, Sequence
+from typing import Any, Callable, Container, Iterable, Mapping, Optional, Protocol, Sequence
 
 from . import giftwrap, secp256k1, snp01, snp02
+from .types import Amount, BlockHashFuncError, MergeScheme, Role, Unit, valid_chain_id
+from .types import default as default_registry
 from .errors import SharenoteError
-from .nostr import CREATED_AT_RANGE, Event, created_at_in_range, is_hex64, is_lower_hex
+from .nostr import (CREATED_AT_RANGE, MAX_CREATED_AT, Event, created_at_in_range, is_hex64, is_lower_hex, make_event,
+                    sign_event, verify_event)
 from .snp01 import Registry, Tally, ZBit
 from .snp03 import is_decimal, is_relay_url
 
@@ -24,10 +36,17 @@ __all__ = [
     "ASK_KIND",
     "STATUS_KIND",
     "REPORT_KIND",
+    "FOUND_KIND",
     "MIN_EVERY",
+    "MAX_GUEST_EVERY",
+    "GUEST_IDLE",
+    "MAX_GUEST_WORKERS",
     "MAX_EXPIRATION",
     "MAX_NUMBER",
+    "MAX_CREATED_AT",
+    "CREATED_AT_RANGE",
     "MAX_BINDING",
+    "MAX_AUXPOW",
     "parse_expiration",
     "parse_number",
     "State",
@@ -36,10 +55,33 @@ __all__ = [
     "InvalidAsk",
     "Ask",
     "Status",
+    "InvalidReportRequest",
+    "RequestExpired",
     "ReportRequest",
+    "Scope",
+    "RigState",
+    "Work",
+    "Flag",
+    "BlockState",
+    "Unit",
+    "unit_name",
+    "parse_unit_name",
+    "Shares",
+    "Reject",
     "Worker",
+    "Balance",
+    "FoundBlock",
+    "InvalidReport",
+    "ReportItemSize",
     "Report",
-    "Mining",
+    "rumor_size",
+    "authorize",
+    "interval",
+    "Subscription",
+    "Subscriptions",
+    "RigWorker",
+    "RigFound",
+    "RigView",
     "RigEntry",
     "RigStore",
     "MemoryRigStore",
@@ -50,10 +92,23 @@ __all__ = [
     "open_wrap_with",
     "progress_filter",
     "count_progress",
+    "AuxPoWError",
+    "AuxPoW",
+    "FoundError",
+    "Found",
+    "verify_found",
+    "found_filter",
 ]
 
 ASK_KIND, STATUS_KIND, REPORT_KIND = 1728, 1729, 1730
 MIN_EVERY = 60
+"""The shortest report interval a request may ask for, in seconds."""
+MAX_GUEST_EVERY = 300
+"""The longest interval of its own a rig may answer a guest's live request at, in seconds."""
+GUEST_IDLE = 600
+"""How long, in seconds, a guest may have no connection before the rig ends its live request."""
+MAX_GUEST_WORKERS = 256
+"""The most workers a guest's report lists."""
 MAX_EXPIRATION = 2**53 - 1
 """The largest valid expiration, of an ask or a report request: exact in every common integer type (SNP-08
 §Expiration)."""
@@ -338,18 +393,35 @@ class Status:
         return out
 
 
+class InvalidReportRequest(SharenoteError):
+    """A malformed report request (dropped without answer)."""
+
+
+class RequestExpired(SharenoteError):
+    """A well-formed report request received at or after its expiration: dropped without answer. ``request`` is the
+    request read."""
+
+    def __init__(self, request: "ReportRequest") -> None:
+        super().__init__("snp08: report request received expired: dropped without answer")
+        self.request = request
+
+
 @dataclass(frozen=True)
 class ReportRequest:
-    """An owner's report request (``kind:1730`` to the rig)."""
+    """An owner's or a guest's report request (``kind:1730`` to the rig, without ``e``): once, or every ``every``
+    seconds until ``expiration``. ``pubkey``, ``id`` and ``created_at`` are the rumor's (set by :meth:`from_rumor`)."""
 
     expiration: int
     every: Optional[int] = None
+    pubkey: str = ""
+    id: str = ""
+    created_at: int = 0
 
     def __post_init__(self) -> None:
         if not _valid_expiration(self.expiration):
-            raise SharenoteError("expiration is Unix seconds, at most 2^53 - 1")
+            raise InvalidReportRequest("expiration is Unix seconds, at most 2^53 - 1")
         if self.every is not None and (not _number(self.every) or self.every < MIN_EVERY):
-            raise SharenoteError("every is a number of at least 60 seconds")
+            raise InvalidReportRequest("every is a number of at least 60 seconds")
 
     def tags(self) -> list[list[str]]:
         t = [["expiration", str(self.expiration)]]
@@ -357,154 +429,773 @@ class ReportRequest:
             t.append(["every", str(self.every)])
         return t
 
-    def rumor(self, owner: str, created_at: int) -> Event:
-        return giftwrap.rumor(owner, REPORT_KIND, self.tags(), "", created_at)
+    def rumor(self, sender: str, created_at: int) -> Event:
+        return giftwrap.rumor(sender, REPORT_KIND, self.tags(), "", created_at)
 
     @classmethod
-    def from_rumor(cls, r: Event) -> "ReportRequest":
-        """Read a request: one valid expiration, at most one ``every`` (a number of at least 60), and no ``e`` tag
-        (that marks a report). A request received expired is still well-formed. Raises :class:`SharenoteError`."""
-        exp, every = r.all("expiration"), r.all("every")
+    def from_rumor(cls, r: Event, now: Optional[int] = None) -> "ReportRequest":
+        """Read a request: created_at at most 2^53 - 1, no ``e`` tag (that marks a report), one valid expiration, at
+        most one ``every`` (a number of at least 60). Raises :class:`InvalidReportRequest`; with ``now``, a request
+        whose expiration is at or before it raises :class:`RequestExpired` (a request received expired is still
+        well-formed). Who may send one is the rig's decision (:func:`authorize`)."""
+        if r.kind != REPORT_KIND:
+            raise InvalidReportRequest("not kind 1730")
         if not created_at_in_range(r):
-            raise SharenoteError(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
-        if r.kind != REPORT_KIND or r.count("e") or len(exp) != 1 or len(every) > 1 or not exp[0] or parse_expiration(exp[0][0]) is None:
-            raise SharenoteError("a report request has one valid expiration, at most one every and no e")
-        ev = parse_number(every[0][0]) if every and every[0] else None
-        if every and (ev is None or ev < MIN_EVERY):
-            raise SharenoteError("every is a number of seconds, at least 60")
-        return cls(int(exp[0][0]), ev)
+            raise InvalidReportRequest(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
+        if r.count("e"):
+            raise InvalidReportRequest("an e tag marks a report, not a request")
+        exp = parse_expiration(r.first("expiration"))
+        if exp is None or r.count("expiration") != 1:
+            raise InvalidReportRequest("expiration")
+        every: Optional[int] = None
+        n = r.count("every")
+        if n > 1:
+            raise InvalidReportRequest("every repeated")
+        if n == 1:
+            every = parse_number(r.first("every"))
+            if every is None or every < MIN_EVERY:
+                raise InvalidReportRequest("every is not a number of at least 60")
+        q = cls(exp, every, r.pubkey, r.id, r.created_at)
+        if now is not None and exp <= now:
+            raise RequestExpired(q)
+        return q
+
+    def replaces(self, p: "ReportRequest") -> bool:
+        """Whether this request replaces the same key's earlier request ``p``: newer (created_at, ties to the larger
+        id) and from the same key."""
+        if self.pubkey != p.pubkey:
+            return False
+        if self.created_at != p.created_at:
+            return self.created_at > p.created_at
+        return self.id > p.id
 
 
-class Mining(str, Enum):
+class Scope(str, Enum):
+    """Whom a report is for: an owner sees the whole rig, a guest only its own workers (SNP-08 §The report)."""
+
+    OWNER = "owner"
+    GUEST = "guest"
+
+
+class RigState(str, Enum):
+    """A report's ``state``: whether the rig's work has a parent chain."""
+
+    MINING = "mining"
+    STANDBY = "standby"
+
+
+class Work(str, Enum):
+    """A report's ``work``: what the rig mines (owners only)."""
+
     ASK = "ask"
     USUAL = "usual"
-    STANDBY = "standby"
+
+
+class Flag(str, Enum):
+    """Why some of a balance is not paid yet."""
+
+    HELD = "held"
+    CAP_REACHED = "cap-reached"
+
+
+class BlockState(str, Enum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    STALE = "stale"
+    REJECTED = "rejected"
+    MATURED = "matured"
+    ORPHANED = "orphaned"
+
+
+_BLOCK_STATES = frozenset(s.value for s in BlockState)
+_FLAGS = frozenset(f.value for f in Flag)
+_UNIT_NAMES = {Unit.LIGHTNING_MSAT: "lightning-msat", Unit.CHAIN_SAT: "chain-sat", Unit.CHAIN_MSAT: "chain-msat"}
+_UNITS = {v: k for k, v in _UNIT_NAMES.items()}
+
+
+def unit_name(u: int) -> str:
+    """The ``balance`` tag's spelling of a sharenote.types.v1 Amount unit; ``""`` for a unit SNP-08 does not name."""
+    return _UNIT_NAMES.get(u, "")  # type: ignore[call-overload]
+
+
+def parse_unit_name(s: str) -> Optional[Unit]:
+    """:func:`unit_name`'s inverse; None for a name SNP-08 does not define."""
+    return _UNITS.get(s)
+
+
+@dataclass(frozen=True)
+class Shares:
+    """A worker's shares since it connected."""
+
+    accepted: int
+    rejected: int
+    stale: int
+
+
+@dataclass(frozen=True)
+class Reject:
+    """A worker's shares or connections the rig refused for ``reason`` since it connected."""
+
+    reason: str
+    count: int
 
 
 @dataclass(frozen=True)
 class Worker:
+    """One miner of a report: its rate (hashes per second) and last share, and the optional per-worker tags
+    (``since`` 0: not stated)."""
+
     name: str
     algorithm: str
     rate: int
     last_share: int
+    since: int = 0
+    shares: Optional[Shares] = None
+    rejects: tuple[Reject, ...] = ()
+    diff: Optional[ZBit] = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "rejects", tuple(self.rejects))
+
+    def tags(self) -> list[list[str]]:
+        t = [["worker", self.name, self.algorithm, str(self.rate), str(self.last_share)]]
+        if self.since > 0:
+            t.append(["since", self.name, str(self.since)])
+        if self.shares is not None:
+            s = self.shares
+            t.append(["shares", self.name, str(s.accepted), str(s.rejected), str(s.stale)])
+        t += [["reject", self.name, r.reason, str(r.count)] for r in self.rejects]
+        if self.diff is not None:
+            t.append(["diff", self.name, str(self.diff)])
+        return t
+
+
+@dataclass(frozen=True)
+class Balance:
+    """A guest's pay in one (unit, chain): earned, paid and unpaid, and why some is not paid yet. ``chain`` is ``""``
+    for lightning-msat. Amounts of different (unit, chain) are never added (:meth:`amounts`)."""
+
+    unit: Unit
+    chain: str
+    earned: int
+    paid: int
+    unpaid: int
+    flags: tuple[Flag, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "flags", tuple(self.flags))
+
+    @property
+    def tag_key(self) -> tuple[int, str]:
+        """The balance's (unit, chain)."""
+        return (int(self.unit), self.chain)
+
+    def amounts(self) -> tuple[Amount, Amount, Amount]:
+        """Earned, paid and unpaid as sharenote.types.v1 amounts of the balance's unit and chain (go-sharenote
+        ``Balance.Amounts``). Raises :class:`sharenotelib.types.AmountError` for a balance no Amount can hold."""
+        return (Amount(self.unit, self.chain, self.earned), Amount(self.unit, self.chain, self.paid),
+                Amount(self.unit, self.chain, self.unpaid))
 
     def tag(self) -> list[str]:
-        return ["worker", self.name, self.algorithm, str(self.rate), str(self.last_share)]
+        return ["balance", unit_name(self.unit), self.chain, str(self.earned), str(self.paid), str(self.unpaid),
+                *(Flag(f).value for f in self.flags)]
+
+
+@dataclass(frozen=True)
+class FoundBlock:
+    """A report's ``found`` tag: a block found by the workers the report covers (``hash`` 64 lowercase hex, display
+    order)."""
+
+    chain: str
+    hash: str
+    state: BlockState
+
+    def tag(self) -> list[str]:
+        return ["found", self.chain, self.hash, BlockState(self.state).value]
+
+
+class InvalidReport(SharenoteError):
+    """A report not valid for its reader (SNP-08 §The report), or one that cannot be written as SNP-08 defines it."""
+
+
+class ReportItemSize(InvalidReport):
+    """``report-item-size``: one worker (with its tags) or one found block does not fit in a part of ``max_bytes`` on
+    its own, wherever it stands — no part is ever sent above the limit."""
+
+
+def _is_int(n: object) -> bool:
+    return isinstance(n, int) and not isinstance(n, bool)
+
+
+def _is_reason(s: str) -> bool:
+    """A refusal code of the rig: lowercase a-z0-9-, not empty."""
+    return bool(s) and all("a" <= c <= "z" or "0" <= c <= "9" or c == "-" for c in s)
+
+
+def _check_balance(b: Balance) -> None:
+    def bad(why: str) -> InvalidReport:
+        return InvalidReport(f"malformed report: balance: {why}")
+
+    if b.unit == Unit.LIGHTNING_MSAT:
+        if b.chain != "":
+            raise bad("lightning-msat names no chain")
+    elif b.unit in (Unit.CHAIN_SAT, Unit.CHAIN_MSAT):
+        if not valid_chain_id(b.chain):
+            raise bad("a chain unit names a ChainId")
+    else:
+        raise bad("unit")
+    for v in (b.earned, b.paid, b.unpaid):
+        if not _is_int(v) or v < 0:
+            raise bad("amounts are numbers")
+    if b.paid + b.unpaid != b.earned:
+        raise bad("unpaid is earned less paid")
+    seen: set[str] = set()
+    for f in b.flags:
+        if not isinstance(f, str) or f not in _FLAGS or f in seen:
+            raise bad("flag")
+        seen.add(f)
+
+
+def _parse_balance(t: Sequence[str]) -> Optional[Balance]:
+    """``["balance", unit, chain, earned, paid, unpaid, flag…]``: None for a unit or flag this reader does not know
+    (the tag is skipped); raises :class:`InvalidReport` for a malformed tag of a known unit."""
+    if len(t) < 6:
+        raise InvalidReport("malformed report: balance: unit, chain, earned, paid, unpaid")
+    unit = parse_unit_name(t[1])
+    if unit is None:
+        return None
+    flags = []
+    for f in t[6:]:
+        if f not in _FLAGS:
+            return None
+        flags.append(Flag(f))
+    amounts = []
+    for s in t[3:6]:
+        if not is_decimal(s):
+            raise InvalidReport("malformed report: balance: amounts are numbers")
+        amounts.append(int(s))
+    b = Balance(unit, t[2], amounts[0], amounts[1], amounts[2], tuple(flags))
+    _check_balance(b)
+    return b
+
+
+def _at(t: Sequence[str], i: int) -> str:
+    return t[i] if i < len(t) else ""
 
 
 @dataclass(frozen=True)
 class Report:
-    """A rig's report (``kind:1730`` to the owner). ``worker_count`` is the rig's total number of workers (it
-    differs from ``len(workers)`` only in a part of a split report)."""
+    """A rig's answer to a request (``kind:1730`` with ``e``), as one reader reads it.
 
+    An owner's report (``scope`` OWNER) carries ``work``, ``queue`` and, when the running ask is the requester's own,
+    ``d``; a guest's carries none of them, may carry ``balances``, and lists at most :data:`MAX_GUEST_WORKERS`
+    workers. ``state`` and ``work`` are None when absent or a value this reader does not know (that tag is then in
+    ``skipped``). ``count`` is the ``workers`` tag (across all parts); ``part`` is ``(i, n)`` on one of several
+    reports split for size."""
+
+    scope: Scope
     e: str
-    rates: tuple[tuple[str, int], ...]
-    workers: tuple[Worker, ...]
-    mining: Mining
-    queue: int
+    state: Optional[RigState]
+    since: int = 0
+    work: Optional[Work] = None
     d: Optional[str] = None
+    queue: int = 0
+    rates: tuple[tuple[str, int], ...] = ()
+    count: int = 0
+    workers: tuple[Worker, ...] = ()
+    balances: tuple[Balance, ...] = ()
+    found: tuple[FoundBlock, ...] = ()
+    skipped: tuple[tuple[str, ...], ...] = ()
+    """Tags this reader does not know, or whose defined element holds a value it does not know (SNP-08 §Extension),
+    for display as unknown. :meth:`rumors` never writes them."""
     part: Optional[tuple[int, int]] = None
-    worker_count: Optional[int] = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "rates", tuple(self.rates))
-        object.__setattr__(self, "workers", tuple(self.workers))
-        if self.worker_count is None:
-            object.__setattr__(self, "worker_count", len(self.workers))
+        for f in ("rates", "workers", "balances", "found"):
+            object.__setattr__(self, f, tuple(getattr(self, f)))
+        object.__setattr__(self, "skipped", tuple(tuple(t) for t in self.skipped))
 
-    def _globals(self) -> list[list[str]]:
-        t = [["e", self.e]] + [["rate", a, str(r)] for a, r in self.rates]
-        t += [["workers", str(self.worker_count)], ["mining", self.mining.value]]
-        if self.d is not None:
-            t.append(["d", self.d])
-        return t + [["queue", str(self.queue)]]
+    # -- writing
+    def _global_tags(self) -> list[list[str]]:
+        assert self.state is not None
+        tags = [["e", self.e], ["state", RigState(self.state).value, str(self.since)]]
+        if self.scope is Scope.OWNER:
+            assert self.work is not None
+            tags.append(["work", Work(self.work).value])
+            if self.d is not None:
+                tags.append(["d", self.d])
+            tags.append(["queue", str(self.queue)])
+        tags += [["rate", a, str(r)] for a, r in self.rates]
+        tags.append(["workers", str(self.count)])
+        if self.scope is Scope.GUEST:
+            tags += [b.tag() for b in self.balances]
+        return tags
 
-    def tags(self) -> list[list[str]]:
-        t = self._globals() + [w.tag() for w in self.workers]
-        if self.part is not None:
-            t.append(["part", str(self.part[0]), str(self.part[1])])
-        return t
+    def rumors(self, rig: str, created_at: int, max_bytes: int = 0) -> list[Event]:
+        """The report as ``kind:1730`` rumors from ``rig``, tags in the order e, state, work, d, queue, rate…,
+        workers, balance…, then each worker's tags (worker, since, shares, reject…, diff), then found…; ``count`` is
+        set to the number of workers. When one rumor's JSON would exceed ``max_bytes`` (0: no limit), the workers and
+        found blocks are spread over several reports with the same ``e``, each carrying ``["part", i, n]`` and the
+        other tags repeated, every tag of a worker in the part of its worker tag; one that fits in no part alone raises
+        :class:`ReportItemSize`, and no part exceeds ``max_bytes``. The report is checked first (:meth:`check`;
+        :class:`InvalidReport`)."""
+        rp = replace(self, count=len(self.workers))
+        rp.check()
+        items = [w.tags() for w in rp.workers] + [[f.tag()] for f in rp.found]
+        glob = rp._global_tags()
 
-    def rumor(self, rig: str, created_at: int) -> Event:
-        return giftwrap.rumor(rig, REPORT_KIND, self.tags(), "", created_at)
+        def build(group: list[list[list[str]]], part: int, parts: int) -> Event:
+            tags = list(glob) + [t for it in group for t in it]
+            if parts > 1:
+                tags.append(["part", str(part), str(parts)])
+            return giftwrap.rumor(rig, REPORT_KIND, tags, "", created_at)
 
-    def split(self, max_bytes: int) -> list["Report"]:
-        """Split into parts whose tags fit ``max_bytes`` (as JSON), each repeating the global tags and carrying
-        ``part``; one report when it fits."""
-        def size(tags: list[list[str]]) -> int:
-            return len(json.dumps(tags, separators=(",", ":")))
+        whole = build(items, 1, 1)
+        if max_bytes <= 0 or rumor_size(whole) <= max_bytes:
+            return [whole]
+        # Greedy packing; part numbers are written once the count is known (the trial's 99999 is never shorter).
+        def fits(group: list[list[list[str]]]) -> bool:
+            return rumor_size(build(group, 99999, 99999)) <= max_bytes
 
-        if size(self.tags()) <= max_bytes:
-            return [self]
-        base = size(self._globals() + [["part", "9999", "9999"]])
-        groups: list[list[Worker]] = [[]]
-        used = base
+        too_big = ReportItemSize(f"snp08: report-item-size: one worker or block does not fit in {max_bytes} bytes")
+        groups: list[list[list[list[str]]]] = []
+        cur: list[list[list[str]]] = []
+        for it in items:
+            if fits(cur + [it]):
+                cur = cur + [it]
+                continue
+            # it does not fit after cur: it starts a part of its own, which it must fit alone — in every position.
+            if not fits([it]):
+                raise too_big
+            if cur:
+                groups.append(cur)
+            cur = [it]
+        groups.append(cur)
+        out = [build(g, i + 1, len(groups)) for i, g in enumerate(groups)]
+        if any(rumor_size(r) > max_bytes for r in out):
+            raise too_big
+        return out
+
+    def check(self) -> None:
+        """Whether the report can be written as SNP-08 defines it for its scope: known state and work, ``d`` only for
+        a running ask, no work/d/queue for a guest, balances only for a guest (at most 256 workers), names and rates
+        well formed, one rate per algorithm, worker names unique, a balance's unpaid its earned less its paid.
+        Raises :class:`InvalidReport`."""
+        def bad(why: str) -> InvalidReport:
+            return InvalidReport(f"malformed report: {why}")
+
+        if not is_hex64(self.e):
+            raise bad("e")
+        if self.state not in (RigState.MINING, RigState.STANDBY) or not _number(self.since):
+            raise bad("state")
+        if not _is_int(self.count) or self.count < len(self.workers):
+            raise bad("workers count")
+        if self.scope is Scope.OWNER:
+            if self.work not in (Work.ASK, Work.USUAL) or not _is_int(self.queue) or self.queue < 0 or self.balances:
+                raise bad("an owner's report: work, queue, no balance")
+            if self.d is not None and (self.work is not Work.ASK or not is_hex64(self.d)):
+                raise bad("d names a running ask")
+        elif self.scope is Scope.GUEST:
+            if self.work is not None or self.d is not None or self.queue != 0 or self.count > MAX_GUEST_WORKERS:
+                raise bad("a guest's report: no work, d or queue; at most 256 workers")
+        else:
+            raise bad("scope")
+        algs: set[str] = set()
+        for a, r in self.rates:
+            if not a or not snp01.valid_algorithm_id(a) or a in algs or not _is_int(r) or r < 0:
+                raise bad("rate")
+            algs.add(a)
+        names: set[str] = set()
         for w in self.workers:
-            ws = size([w.tag()]) + 1
-            if base + ws > max_bytes:
-                raise SharenoteError("a single worker does not fit")
-            if used + ws > max_bytes and groups[-1]:
-                groups.append([])
-                used = base
-            groups[-1].append(w)
-            used += ws
-        n = len(groups)
-        return [replace(self, workers=tuple(g), part=(i + 1, n)) for i, g in enumerate(groups)]
+            if (not w.name or w.name in names or not snp01.valid_algorithm_id(w.algorithm) or not _is_int(w.rate)
+                    or w.rate < 0 or not _number(w.last_share) or not _number(w.since)):
+                raise bad(f"worker {w.name!r}")
+            names.add(w.name)
+            reasons: set[str] = set()
+            for rj in w.rejects:
+                if not _is_reason(rj.reason) or rj.reason in reasons or not _number(rj.count):
+                    raise bad("reject")
+                reasons.add(rj.reason)
+            s = w.shares
+            if s is not None and not all(_number(x) for x in (s.accepted, s.rejected, s.stale)):
+                raise bad("shares")
+        keys: set[tuple[int, str]] = set()
+        for b in self.balances:
+            _check_balance(b)
+            if b.tag_key in keys:
+                raise bad("two balances of one unit and chain")
+            keys.add(b.tag_key)
+        blocks: set[tuple[str, str]] = set()
+        for f in self.found:
+            k = (f.chain, f.hash)
+            if not valid_chain_id(f.chain) or not is_hex64(f.hash) or f.state not in _BLOCK_STATES or k in blocks:
+                raise bad("found")
+            blocks.add(k)
 
+    # -- reading
     @classmethod
-    def from_rumor(cls, r: Event) -> "Report":
-        """Read a report: one ``e`` (64 lowercase hex); ``rate`` tags (algorithm, a rate), one per algorithm; one
-        ``workers``; ``worker`` tags (name, algorithm, rate, last share); one ``mining``; at most one ``d``; one
-        ``queue``; at most one ``["part", i, n]`` with 1 ≤ i ≤ n. Numbers follow SNP-08 (:func:`parse_number`),
-        rates are decimals without an upper bound; ``workers`` equals the worker tags, or is at least them in a part
-        of a split report. Raises :class:`SharenoteError`."""
-        def bad(why: str) -> SharenoteError:
-            return SharenoteError(f"malformed report: {why}")
+    def from_rumor(cls, r: Event, scope: Scope) -> "Report":
+        """Read a report rumor as a reader of ``scope`` reads it (an owner of the rig, or a guest on its stratum):
+        one ``e``; one ``state`` (mining or standby, and a number since); for an owner one ``work``, one ``queue``
+        and at most one ``d`` (64 lowercase hex, only with work ask), and no ``balance``; for a guest no work, d or
+        queue and at most 256 workers; ``rate`` tags (algorithm, decimal), one per algorithm; one ``workers`` count;
+        ``worker`` tags (a name unique in the report, algorithm, decimal rate, number last share); per-worker
+        ``since``, ``shares``, ``reject`` and ``diff`` tags, each naming a worker of this report (part), one each per
+        worker — reject one per worker and reason; ``balance`` tags (a known unit, a ChainId for a chain unit and
+        none for lightning-msat, unpaid = earned − paid, distinct known flags), one per unit and chain; ``found``
+        tags (a ChainId, 64 lowercase hex, distinct); and an optional ``part`` i of n.
 
-        if not created_at_in_range(r):
-            raise bad(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
-
-        def one(name: str) -> Optional[str]:
-            vals = r.all(name)
-            return vals[0][0] if len(vals) == 1 and vals[0] else None
+        SNP-08 §Extension: an unknown tag is skipped; so is a tag whose state, work, unit, flag, block state or reason
+        is a value this reader does not know (a reason outside a-z0-9-), keeping the rest — both land in ``skipped``.
+        A tag whose numbers, hashes or chain ids are malformed makes the report not valid. Raises
+        :class:`InvalidReport`."""
+        def bad(why: str) -> InvalidReport:
+            return InvalidReport(f"malformed report: {why}")
 
         if r.kind != REPORT_KIND:
             raise bad("not kind 1730")
-        e = one("e")
-        if e is None or not is_hex64(e):
-            raise bad("e")
-        rates = []
-        for x in r.all("rate"):
-            if len(x) < 2 or not snp01.valid_algorithm_id(x[0]) or not x[0] or not is_decimal(x[1]):
-                raise bad("rate")
-            rates.append((x[0], int(x[1])))
-        if len({a for a, _ in rates}) != len(rates):
-            raise bad("one rate per algorithm")
-        workers = []
-        for w in r.all("worker"):
-            last = parse_number(w[3]) if len(w) >= 4 else None
-            if last is None or not snp01.valid_algorithm_id(w[1]) or not is_decimal(w[2]):
-                raise bad("worker")
-            workers.append(Worker(w[0], w[1], int(w[2]), last))
-        wc, q = parse_number(one("workers")), parse_number(one("queue"))
-        if wc is None or q is None:
-            raise bad("workers and queue are one number each")
+        if not created_at_in_range(r):
+            raise bad(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
+        if scope not in (Scope.OWNER, Scope.GUEST):
+            raise bad("scope")
+        skipped: list[tuple[str, ...]] = []
+        count: dict[str, int] = {}
+        algs: set[str] = set()
+        e: Optional[str] = None
+        state: Optional[RigState] = None
+        since = 0
+        work: Optional[Work] = None
+        d: Optional[str] = None
+        queue = 0
+        n_workers = 0
+        rates: list[tuple[str, int]] = []
+        workers: list[dict] = []
+        worker_at: dict[str, int] = {}
+        per_worker: list[tuple[str, ...]] = []
+        balances: list[Balance] = []
+        balance_keys: set[tuple[int, str]] = set()
+        found: list[FoundBlock] = []
+        blocks: set[tuple[str, str]] = set()
+        part: Optional[tuple[int, int]] = None
+        for t in r.tags:
+            if not t:
+                continue
+            name = t[0]
+            count[name] = count.get(name, 0) + 1
+            if name == "e":
+                if len(t) < 2 or not is_hex64(t[1]):
+                    raise bad("e")
+                e = t[1]
+            elif name == "state":
+                if len(t) < 2:
+                    raise bad("state")
+                if t[1] in (RigState.MINING.value, RigState.STANDBY.value):
+                    s = parse_number(_at(t, 2))
+                    if s is None:
+                        raise bad("state since")
+                    state, since = RigState(t[1]), s
+                else:
+                    skipped.append(t)
+            elif name == "work":
+                if len(t) < 2:
+                    raise bad("work")
+                if t[1] in (Work.ASK.value, Work.USUAL.value):
+                    work = Work(t[1])
+                else:
+                    skipped.append(t)
+            elif name == "d":
+                if len(t) < 2 or not is_hex64(t[1]):
+                    raise bad("d")
+                d = t[1]
+            elif name == "queue":
+                q = parse_number(_at(t, 1))
+                if q is None:
+                    raise bad("queue")
+                queue = q
+            elif name == "rate":
+                if len(t) < 3 or not t[1] or not snp01.valid_algorithm_id(t[1]) or not is_decimal(t[2]) or t[1] in algs:
+                    raise bad("rate")
+                algs.add(t[1])
+                rates.append((t[1], int(t[2])))
+            elif name == "workers":
+                n = parse_number(_at(t, 1))
+                if n is None:
+                    raise bad("workers")
+                n_workers = n
+            elif name == "worker":
+                if len(t) < 5 or not t[1] or not snp01.valid_algorithm_id(t[2]) or not is_decimal(t[3]):
+                    raise bad("worker")
+                if t[1] in worker_at:
+                    raise bad("two workers of one name")
+                last = parse_number(t[4])
+                if last is None:
+                    raise bad("worker last share")
+                worker_at[t[1]] = len(workers)
+                workers.append({"name": t[1], "algorithm": t[2], "rate": int(t[3]), "last_share": last})
+            elif name in ("since", "shares", "reject", "diff"):
+                per_worker.append(t)
+            elif name == "balance":
+                b = _parse_balance(t)
+                if b is None:
+                    skipped.append(t)
+                    continue
+                if b.tag_key in balance_keys:
+                    raise bad("two balances of one unit and chain")
+                balance_keys.add(b.tag_key)
+                balances.append(b)
+            elif name == "found":
+                if len(t) < 4 or not valid_chain_id(t[1]) or not is_hex64(t[2]):
+                    raise bad("found")
+                k = (t[1], t[2])
+                if k in blocks:
+                    raise bad("a block found twice")
+                blocks.add(k)
+                if t[3] not in _BLOCK_STATES:
+                    skipped.append(t)
+                    continue
+                found.append(FoundBlock(t[1], t[2], BlockState(t[3])))
+            elif name == "part":
+                i, k2 = parse_number(_at(t, 1)), parse_number(_at(t, 2))
+                if i is None or k2 is None or i < 1 or i > k2:
+                    raise bad("part")
+                part = (i, k2)
+            else:
+                skipped.append(t)
+        for name in ("e", "state", "workers"):
+            if count.get(name, 0) != 1:
+                raise bad(f"exactly one {name}")
+        if count.get("part", 0) > 1:
+            raise bad("part repeated")
+        if scope is Scope.OWNER:
+            if count.get("work", 0) != 1 or count.get("queue", 0) != 1 or count.get("d", 0) > 1 or count.get("balance", 0) > 0:
+                raise bad("an owner's report: one work, one queue, at most one d, no balance")
+            if d is not None and work is Work.USUAL:
+                raise bad("d with no ask running")
+        else:
+            if count.get("work", 0) + count.get("d", 0) + count.get("queue", 0) > 0:
+                raise bad("a guest's report has no work, d or queue")
+            if n_workers > MAX_GUEST_WORKERS:
+                raise bad("a guest's report lists at most 256 workers")
+        once: set[tuple[str, str]] = set()
+        reasons: set[tuple[str, str]] = set()
+        for t in per_worker:
+            wi = worker_at.get(_at(t, 1))
+            if wi is None:
+                raise bad(f"{t[0]} names no worker of this report")
+            w = workers[wi]
+            if t[0] != "reject":
+                if (w["name"], t[0]) in once:
+                    raise bad(f"{t[0]} repeated for a worker")
+                once.add((w["name"], t[0]))
+            if t[0] == "since":
+                v = parse_number(_at(t, 2))
+                if v is None:
+                    raise bad("since")
+                w["since"] = v
+            elif t[0] == "shares":
+                a, rj, st = (parse_number(_at(t, i)) for i in (2, 3, 4))
+                if a is None or rj is None or st is None:
+                    raise bad("shares")
+                w["shares"] = Shares(a, rj, st)
+            elif t[0] == "reject":
+                c = parse_number(_at(t, 3))
+                if len(t) < 4 or c is None:
+                    raise bad("reject")
+                if not _is_reason(t[2]):
+                    skipped.append(t)
+                    continue
+                if (w["name"], t[2]) in reasons:
+                    raise bad("reject repeated for a worker and reason")
+                reasons.add((w["name"], t[2]))
+                w.setdefault("rejects", []).append(Reject(t[2], c))
+            else:
+                try:
+                    w["diff"] = ZBit.parse(_at(t, 2))
+                except ValueError:
+                    raise bad("diff") from None
+        parts = part[1] if part is not None else 0
+        if parts <= 1 and n_workers != len(workers) or parts > 1 and n_workers < len(workers):
+            raise bad("workers count does not match the worker tags")
+        return cls(scope, e or "", state, since, work, d, queue, tuple(rates), n_workers,
+                   tuple(Worker(**w) for w in workers), tuple(balances), tuple(found), tuple(skipped), part)
+
+
+def rumor_size(r: Event) -> int:
+    """The length in bytes of ``r``'s JSON as an unsigned rumor (no ``sig``), as go-sharenote writes it (Go's
+    ``encoding/json``: ``<``, ``>``, ``&``, U+2028 and U+2029 escaped): what SNP rumor size limits measure."""
+    d = r.to_dict()
+    d.pop("sig", None)
+    s = json.dumps(d, separators=(",", ":"), ensure_ascii=False)
+    extra = 5 * (s.count("<") + s.count(">") + s.count("&")) + 3 * (s.count(" ") + s.count(" "))
+    return len(s.encode("utf-8", "surrogatepass")) + extra
+
+
+# ------------------------------------------------------------------------------------------------ guests (rig side)
+
+
+def authorize(owners: Container[str], rumor: Event, guest: Optional[Callable[[str], bool]] = None) -> Optional[Scope]:
+    """Whether the rig takes a received rumor, and in which scope (SNP-08 §Transport): an ask (kind 1728) only from
+    an owner; a report request (kind 1730 without ``e``) from an owner, else from a guest — a key ``guest`` says has
+    a live connection on a stratum listed under the rig's key in an SNP-04 offer, under the identity its username
+    names. Every other message (an ask from a guest, a request from neither, a status, a report) is dropped without
+    answer: None. A key that is both an owner and a guest is an owner."""
+    owner = rumor.pubkey in owners
+    if rumor.kind == ASK_KIND and owner:
+        return Scope.OWNER
+    if rumor.kind != REPORT_KIND or rumor.count("e"):
+        return None
+    if owner:
+        return Scope.OWNER
+    if guest is not None and guest(rumor.pubkey):
+        return Scope.GUEST
+    return None
+
+
+def interval(every: int, scope: Scope, own: int) -> int:
+    """How often the rig answers a live request asking ``every`` seconds: ``every``, or for a guest the rig's own
+    longer interval ``own``, at most :data:`MAX_GUEST_EVERY`. It never shortens ``every``."""
+    if scope is Scope.GUEST and own > every:
+        return max(every, min(own, MAX_GUEST_EVERY))
+    return every
+
+
+@dataclass(frozen=True)
+class Subscription:
+    """A held report request: answered at ``next``, then every ``interval`` seconds until the request expires
+    (``interval`` 0: answered once)."""
+
+    request: ReportRequest
+    scope: Scope
+    interval: int = 0
+    next: int = 0
+
+
+class Subscriptions:
+    """The latest report request of each key (SNP-08 §The report): a newer request from a key replaces its older one,
+    an older one is ignored, a live request is answered at its interval until it expires, and a guest's ends once the
+    guest has had no connection for :data:`GUEST_IDLE` seconds. ``guest_every`` is the rig's own interval for guests'
+    live requests (0: none; capped at :data:`MAX_GUEST_EVERY`). Safe for concurrent use."""
+
+    def __init__(self, guest_every: int = 0) -> None:
+        self.guest_every = guest_every
+        self._lock = threading.Lock()
+        self._held: dict[str, Subscription] = {}
+
+    def add(self, q: ReportRequest, scope: Scope, now: int) -> bool:
+        """Hold a request the rig took (:func:`authorize`, then :meth:`ReportRequest.from_rumor` at ``now``) and
+        say whether it is answered now: False for a request the key's held one replaces (an older version, or a
+        replayed one). A once request is held too, until it expires, so a replay of an older one stays ignored."""
+        with self._lock:
+            h = self._held.get(q.pubkey)
+            if h is not None and not q.replaces(h.request):
+                return False
+            sub = Subscription(q, scope)
+            if q.every:
+                iv = interval(q.every, scope, self.guest_every)
+                sub = Subscription(q, scope, iv, now + iv)
+            self._held[q.pubkey] = sub
+            return True
+
+    def due(self, now: int, last_seen: Callable[[str], int]) -> list[Subscription]:
+        """End the requests that expired at or before ``now`` and the guests' requests whose guest's last live
+        connection (``last_seen``: ``now`` while connected, below 0 when never) is :data:`GUEST_IDLE` seconds or more
+        before ``now``; return the live requests due at ``now``, by key, each moved to its next answer."""
+        out = []
+        with self._lock:
+            for k in sorted(self._held):
+                sub = self._held[k]
+                if sub.request.expiration <= now:
+                    del self._held[k]
+                    continue
+                if sub.scope is Scope.GUEST:
+                    seen = last_seen(k)
+                    if seen < 0 or now - seen >= GUEST_IDLE:
+                        del self._held[k]
+                        continue
+                if sub.interval == 0 or sub.next > now:
+                    continue
+                nxt = sub.next
+                while nxt <= now:
+                    nxt += sub.interval
+                sub = replace(sub, next=nxt)
+                self._held[k] = sub
+                out.append(sub)
+        return out
+
+    def held(self, key: str) -> Optional[Subscription]:
+        """The key's held request, if any."""
+        with self._lock:
+            return self._held.get(key)
+
+
+@dataclass(frozen=True)
+class RigWorker:
+    """One worker as the rig knows it: the identity its username credits (SNP-04 §Username; the rig's own key, or
+    ``""``, for a built-in miner or a worker of the operator's own rigs) and what a report states of it. Names are
+    unique in the rig."""
+
+    identity: str
+    worker: Worker
+
+
+@dataclass(frozen=True)
+class RigFound:
+    """A block the rig found, with the identities of the workers that found it."""
+
+    block: FoundBlock
+    identities: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "identities", tuple(self.identities))
+
+
+@dataclass(frozen=True)
+class RigView:
+    """What a rig knows when it answers a report request: its state, its work, the running ask (``ask_owner``,
+    ``ask_d`` when ``work`` is ASK), the queue, its workers, each guest's balances (by identity) and its found
+    blocks."""
+
+    state: RigState
+    since: int
+    work: Optional[Work]
+    ask_owner: str = ""
+    ask_d: str = ""
+    queue: int = 0
+    workers: tuple[RigWorker, ...] = ()
+    balances: Mapping[str, Sequence[Balance]] = field(default_factory=dict)
+    found: tuple[RigFound, ...] = ()
+
+    def report(self, e: str, requester: str, scope: Scope) -> Report:
+        """The answer to request ``e`` from ``requester`` in ``scope`` (SNP-08 §The report): an owner sees every
+        worker, the work, the queue, and ``d`` only when the running ask is its own; a guest sees only its own
+        workers — those whose identity is its key, the first :data:`MAX_GUEST_WORKERS` of them in the rig's order —
+        its own balances and the blocks its workers found, and none of work, d or queue. Rates are the covered
+        workers' totals per algorithm, sorted by algorithm id. Raises :class:`InvalidReport`."""
+        if scope is Scope.OWNER:
+            mine: Callable[[Sequence[str]], bool] = lambda ids: True  # noqa: E731
+            d = self.ask_d if self.work is Work.ASK and self.ask_owner == requester and self.ask_d else None
+            rp = Report(scope, e, self.state, self.since, self.work, d, self.queue)
+        elif scope is Scope.GUEST:
+            mine = lambda ids: requester in ids  # noqa: E731
+            rp = Report(scope, e, self.state, self.since, balances=tuple(self.balances.get(requester, ())))
+        else:
+            raise InvalidReport("snp08: unknown report scope")
+        workers: list[Worker] = []
+        totals: dict[str, int] = {}
+        for rw in self.workers:
+            if not mine([rw.identity]):
+                continue
+            if scope is Scope.GUEST and len(workers) == MAX_GUEST_WORKERS:
+                break
+            workers.append(rw.worker)
+            totals[rw.worker.algorithm] = totals.get(rw.worker.algorithm, 0) + (rw.worker.rate or 0)
+        rp = replace(rp, rates=tuple((a, totals[a]) for a in sorted(totals)), workers=tuple(workers), count=len(workers),
+                     found=tuple(f.block for f in self.found if mine(f.identities)))
         try:
-            mining = Mining(one("mining"))
-        except ValueError:
-            raise bad("mining") from None
-        if r.count("d") > 1:
-            raise bad("d repeated")
-        part = r.all("part")
-        p: Optional[tuple[int, int]] = None
-        if part:
-            i, n = (parse_number(part[0][0]), parse_number(part[0][1])) if len(part[0]) >= 2 else (None, None)
-            if len(part) != 1 or i is None or n is None or not 1 <= i <= n:
-                raise bad("part is one [i, n] with 1 <= i <= n")
-            p = (i, n)
-        if (wc < len(workers)) if p is not None and p[1] > 1 else wc != len(workers):
-            raise bad("workers does not count the worker tags")
-        return cls(e, tuple(rates), tuple(workers), mining, q, r.first("d"), p, wc)
+            rp.check()
+        except InvalidReport as err:
+            raise InvalidReport(f"snp08: rig view: {err}") from None
+        return rp
 
 
 # ------------------------------------------------------------------------------------------------ the rig
@@ -574,7 +1265,7 @@ class Rig:
 
     ``owners`` maps owner keys to ranks; ``algorithms`` are what the rig mines (the first is its default when it
     mines one); ``default_z`` is its share size. ``max_queue`` bounds the live asks (``queue-full``; None, 0 or less: no bound, SNP-08 §Queue) and
-    ``max_ahead`` the seconds an expiration may lie ahead (``over-limit``; None, 0 or less: no bound, SNP-08 §Expiration). ``usual`` is what it mines with no ask.
+    ``max_ahead`` the seconds an expiration may lie ahead (``over-limit``; None, 0 or less: no bound, SNP-08 §Expiration).
     ``store`` (default :class:`MemoryRigStore`) keeps the asks: a rig over a store another one used resumes them,
     the running ask and the arrival order included.
 
@@ -588,7 +1279,6 @@ class Rig:
         default_z: ZBit,
         max_queue: Optional[int] = None,
         max_ahead: Optional[int] = None,
-        usual: Mining = Mining.USUAL,
         store: Optional[RigStore] = None,
     ):
         if not algorithms:
@@ -598,13 +1288,11 @@ class Rig:
         self.default_z = default_z
         self.max_queue = max_queue
         self.max_ahead = max_ahead
-        self.usual = usual
         self.store: RigStore = MemoryRigStore() if store is None else store
         self._asks: dict[tuple[str, str], RigEntry] = {(e.owner, e.d): e for e in self.store.load()}
         self._arrivals = max((e.arrival or 0 for e in self._asks.values()), default=0)
         self.head: Optional[RigEntry] = next((e for e in self._asks.values() if e.state is State.RUNNING), None)
         self._dirty: set[tuple[str, str]] = set()
-        self._reports: dict[str, tuple[str, ReportRequest, int, Optional[int]]] = {}
 
     # -- views
     def queue(self) -> list[RigEntry]:
@@ -617,8 +1305,9 @@ class Rig:
         return a.state if a else None
 
     @property
-    def mining(self) -> Mining:
-        return Mining.ASK if self.head is not None else self.usual
+    def work(self) -> "Work":
+        """What the rig mines: an ask while one runs, else its usual work (a report's ``work``)."""
+        return Work.ASK if self.head is not None else Work.USUAL
 
     def _status(self, a: RigEntry, state: State, version_id: Optional[str] = None, reason: Optional[Reason] = None) -> Status:
         """A status for ``a``: ``g``/``z`` only while queued or running, ``queue`` only while queued (its place in
@@ -816,41 +1505,6 @@ class Rig:
                 del self._asks[k]
                 self.store.delete(*k)
 
-    # -- reports
-    def report_request(self, r: Event, now: int) -> bool:
-        """Take a report request; a newer one from the same owner replaces the older. Dropped (False) when not
-        from an owner, malformed, older than the one held, or received expired."""
-        if r.pubkey not in self.owners:
-            return False
-        try:
-            req = ReportRequest.from_rumor(r)
-        except SharenoteError:
-            return False
-        cur = self._reports.get(r.pubkey)
-        if req.expiration <= now or (cur is not None and r.created_at < cur[2]):
-            return False
-        self._reports[r.pubkey] = (r.id, req, r.created_at, None)
-        return True
-
-    def reports_due(self, now: int, rates: Sequence[tuple[str, int]], workers: Sequence[Worker]) -> list[tuple[str, Report]]:
-        """The reports to send at ``now``: once for a request without ``every``, else every ``every`` seconds until
-        its expiration. ``d`` is given only to the owner of the running ask."""
-        out = []
-        for owner, (rid, req, created, last) in list(self._reports.items()):
-            if req.expiration <= now:
-                del self._reports[owner]
-                continue
-            if last is not None and (req.every is None or now - last < req.every):
-                continue
-            d = self.head.d if self.head is not None and self.head.owner == owner else None
-            queued = sum(1 for a in self._asks.values() if a.state is State.QUEUED)
-            out.append((owner, Report(rid, tuple(rates), tuple(workers), self.mining, queued, d)))
-            if req.every is None:
-                del self._reports[owner]
-            else:
-                self._reports[owner] = (rid, req, created, now)
-        return out
-
 
 # ------------------------------------------------------------------------------------------------ transport, checking
 
@@ -896,3 +1550,271 @@ def count_progress(
         if rec.algorithm == g and rec.identity.hex() == identity and rec.binding.hex() == binding and rec.target <= z.target:
             t.add(out.note)
     return t
+
+
+# ------------------------------------------------------------------------------------------------ found blocks
+
+FOUND_KIND = 1732
+"""A rig's public, signed event for a block it found that no note carries (SNP-08 §Found blocks)."""
+
+MAX_AUXPOW = snp02.MAX_PROOF
+"""The largest serialized AuxPoW proof a reader takes, in bytes: SNP-02's proof bound (65 535 — a merged note's proof
+has a u16 length), each branch at most :data:`~sharenotelib.snp02.MAX_BRANCH` (30) hashes. A larger one is refused
+before it is decoded (``auxpow-size``)."""
+
+
+class AuxPoWError(SharenoteError):
+    """An AuxPoW proof that is not in the merge scheme's encoding, or does not link (``code``: ``too-large``,
+    ``encoding``, ``index``, ``branch``, ``root``, ``size``, ``slot``, ``parent-id``, ``commitment``)."""
+
+    def __init__(self, code: str, why: str) -> None:
+        super().__init__(f"snp08: AuxPoW: {why}")
+        self.code = code
+
+
+class FoundError(SharenoteError):
+    """A found event a reader ignores. ``code`` names the failure as the vectors do: ``created-at-range``,
+    ``auxpow-size``, ``malformed``, ``signature``, ``chain``, ``hash``, ``work`` or ``auxpow``."""
+
+    def __init__(self, code: str, why: str) -> None:
+        super().__init__(f"snp08: found event: {why}")
+        self.code = code
+
+
+def _read_compact(b: bytes, i: int) -> tuple[int, int]:
+    try:
+        return snp02.read_compact_size(b, i)
+    except snp02.CoinbaseError as e:
+        raise AuxPoWError("encoding", f"branch length: {e}") from None
+
+
+@dataclass(frozen=True)
+class AuxPoW:
+    """A block's proof in the AuxPoW merge scheme, serialized as its nodes do: the parent coinbase (without witness
+    data), the parent block's hash (carried, not checked — as by the nodes), the coinbase's merkle branch and index,
+    the aux branch and slot, and the parent header (80 bytes)."""
+
+    coinbase: bytes
+    parent_hash: bytes
+    coinbase_branch: tuple[bytes, ...]
+    coinbase_index: int
+    aux_branch: tuple[bytes, ...]
+    aux_index: int
+    parent: bytes
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "coinbase_branch", tuple(self.coinbase_branch))
+        object.__setattr__(self, "aux_branch", tuple(self.aux_branch))
+
+    @classmethod
+    def parse(cls, b: bytes) -> "AuxPoW":
+        """Read a serialized AuxPoW: at most :data:`MAX_AUXPOW` bytes, compact sizes minimally encoded, each branch
+        at most 30 hashes, nothing left over. Raises :class:`AuxPoWError`."""
+        b = bytes(b)
+        if len(b) > MAX_AUXPOW:
+            raise AuxPoWError("too-large", "larger than 65535 bytes (auxpow-size)")
+        try:
+            cb, rest = snp02.split_coinbase(b)
+        except snp02.CoinbaseError as e:
+            raise AuxPoWError("encoding", f"coinbase: {e}") from None
+        if len(rest) < 32:
+            raise AuxPoWError("encoding", "ends early")
+        parent_hash, i = rest[:32], 32
+        branches: list[tuple[tuple[bytes, ...], int]] = []
+        for _ in range(2):
+            n, i = _read_compact(rest, i)
+            if n > snp02.MAX_BRANCH:
+                raise AuxPoWError("encoding", "branch length")
+            if len(rest) - i < 32 * n + 4:
+                raise AuxPoWError("encoding", "ends early")
+            br = tuple(rest[i + 32 * k : i + 32 * k + 32] for k in range(n))
+            i += 32 * n
+            branches.append((br, int.from_bytes(rest[i : i + 4], "little")))
+            i += 4
+        if len(rest) - i != 80:
+            raise AuxPoWError("encoding", "the parent header is not the last 80 bytes")
+        (cbr, cbi), (abr, abi) = branches
+        return cls(cb, parent_hash, cbr, cbi, abr, abi, rest[i:])
+
+    def encode(self) -> bytes:
+        """The serialized proof. Raises :class:`AuxPoWError`."""
+        try:
+            _, rest = snp02.split_coinbase(self.coinbase)
+        except snp02.CoinbaseError:
+            rest = b"x"
+        if rest:
+            raise AuxPoWError("encoding", "coinbase")
+        for br in (self.coinbase_branch, self.aux_branch):
+            if len(br) > snp02.MAX_BRANCH or any(len(h) != 32 for h in br):
+                raise AuxPoWError("encoding", "branch")
+        if len(self.parent_hash) != 32 or len(self.parent) != 80:
+            raise AuxPoWError("encoding", "parent hash or header")
+        out = bytes(self.coinbase) + bytes(self.parent_hash)
+        out += snp02.compact_size(len(self.coinbase_branch)) + b"".join(self.coinbase_branch)
+        out += (self.coinbase_index & 0xFFFFFFFF).to_bytes(4, "little")
+        out += snp02.compact_size(len(self.aux_branch)) + b"".join(self.aux_branch)
+        out += (self.aux_index & 0xFFFFFFFF).to_bytes(4, "little") + bytes(self.parent)
+        if len(out) > MAX_AUXPOW:
+            raise AuxPoWError("too-large", "larger than 65535 bytes (auxpow-size)")
+        return out
+
+    def link(self, aux_hash: bytes, chain: Any) -> None:
+        """Check that the proof links the aux block whose hash (raw byte order) is ``aux_hash`` to its parent header,
+        as the chain's nodes check an AuxPoW: the coinbase is the parent block's first transaction (index 0, its
+        branch reaching the parent's merkle root); its first input script holds the commitment marker once, followed
+        by the root the aux branch climbs to from ``aux_hash`` at ``aux_index``; the tree size is 2^(branch length)
+        and ``aux_index`` the chain's slot (its aux chain id and the commitment's merkle nonce); and the parent
+        header does not carry the aux chain's own chain id. The parent's work is the caller's to check. Raises
+        :class:`AuxPoWError`."""
+        if self.coinbase_index != 0:
+            raise AuxPoWError("index", "coinbase index is not 0")
+        if snp02.branch_root(snp01.sha256d(self.coinbase), self.coinbase_branch, 0) != self.parent[36:68]:
+            raise AuxPoWError("branch", "coinbase branch does not reach the parent's merkle root")
+        try:
+            c = snp02.find_commitment(snp02.parse_coinbase(self.coinbase).first_script)
+        except (snp02.CoinbaseError, snp02.CommitmentError) as e:
+            raise AuxPoWError("commitment", str(e)) from None
+        h = len(self.aux_branch)
+        if snp02.branch_root(aux_hash, self.aux_branch, self.aux_index) != c.root:
+            raise AuxPoWError("root", "aux branch from the block does not reach the committed root")
+        if c.tree_size != 1 << h:
+            raise AuxPoWError("size", "tree size is not 2^(aux branch length)")
+        if self.aux_index != snp02.slot(c.merkle_nonce, h, chain.aux_chain_id):
+            raise AuxPoWError("slot", "slot is not the chain's slot for the merkle nonce")
+        if chain.chain_id_mask != 0 and chain.read_chain_id(int.from_bytes(self.parent[0:4], "little")) == chain.aux_chain_id:
+            raise AuxPoWError("parent-id", "parent header carries the aux chain's own chain id")
+
+
+def _lower_hex(s: Optional[str]) -> Optional[bytes]:
+    if not s or len(s) % 2 or not is_lower_hex(s):
+        return None
+    return bytes.fromhex(s)
+
+
+def _pow(algorithm: str, header: bytes) -> bytes:
+    return snp01.scrypt_hash(header) if algorithm == snp01.SCRYPT.id else snp01.sha256d(header)
+
+
+def _clears(raw: bytes, bits: int) -> bool:
+    t = snp02.bits_to_target(bits)
+    return t > 0 and int.from_bytes(raw, "little") <= t
+
+
+@dataclass(frozen=True)
+class Found:
+    """A ``kind:1732`` event: a block of ``chain``, its hash in display order, its header and, for an aux chain, its
+    AuxPoW proof in the chain's merge-scheme encoding (None for a block whose own header carries the work)."""
+
+    rig: str
+    created_at: int
+    chain: str
+    block: str
+    header: bytes
+    auxpow: Optional[bytes] = None
+
+    def tags(self) -> list[list[str]]:
+        t = [["c", self.chain], ["block", self.block], ["header", self.header.hex()]]
+        if self.auxpow is not None:
+            t.append(["auxpow", self.auxpow.hex()])
+        return t
+
+    def event(self) -> Event:
+        """The unsigned event (its id computed)."""
+        return make_event(self.rig, FOUND_KIND, self.tags(), "", self.created_at)
+
+    def sign(self, secret: "int | bytes") -> Event:
+        """The event signed with the rig's secret key; its pubkey becomes that key's."""
+        return sign_event(secret, FOUND_KIND, self.tags(), "", self.created_at)
+
+    @classmethod
+    def from_event(cls, ev: Event) -> "Found":
+        """Read a ``kind:1732`` event: created_at at most 2^53 − 1, signed by its pubkey (the rig's key), exactly
+        one ``c`` (a ChainId), one ``block`` (64 lowercase hex), one ``header`` (lowercase hex, not empty) and at most
+        one ``auxpow`` (lowercase hex, not empty, at most :data:`MAX_AUXPOW` bytes — checked before decoding).
+        Unknown tags are ignored. It does not check the block (:meth:`check`). Raises :class:`FoundError`."""
+        if ev.kind != FOUND_KIND:
+            raise FoundError("malformed", "not kind 1732")
+        if not created_at_in_range(ev):
+            raise FoundError(CREATED_AT_RANGE, "created_at above 2^53 - 1")
+        if not verify_event(ev):
+            raise FoundError("signature", "not signed by its rig key")
+
+        def one(name: str) -> Optional[str]:
+            return ev.first(name) if ev.count(name) == 1 else None
+
+        c = one("c")
+        if not valid_chain_id(c):
+            raise FoundError("malformed", "c")
+        b = one("block")
+        if b is None or not is_hex64(b):
+            raise FoundError("malformed", "block")
+        header = _lower_hex(one("header"))
+        if header is None:
+            raise FoundError("malformed", "header")
+        auxpow: Optional[bytes] = None
+        n = ev.count("auxpow")
+        if n == 1:
+            a = ev.first("auxpow") or ""
+            if len(a) > 2 * MAX_AUXPOW:
+                raise FoundError("auxpow-size", "AuxPoW larger than 65535 bytes")
+            auxpow = _lower_hex(a)
+            if auxpow is None:
+                raise FoundError("malformed", "auxpow")
+        elif n > 1:
+            raise FoundError("malformed", "auxpow repeated")
+        assert c is not None
+        return cls(ev.pubkey, ev.created_at, c, b, header, auxpow)
+
+    def check(self, registry: Any = None) -> None:
+        """The reader's check of SNP-08 §Found blocks against ``registry`` (default: the built-in one): the chain is
+        in it with a block-hash function and a proof-of-work algorithm this package computes (``chain``); the header
+        hashes to ``block`` (``hash``); and its work clears the target its own bits encode — on the header itself when
+        there is no auxpow (the header's AuxPoW version flag clear), or through the AuxPoW for a merge-mined chain:
+        the chain takes the AuxPoW scheme, the header carries the AuxPoW flag and the chain's own chain id, and the
+        proof links the block to its parent header (:meth:`AuxPoW.link`; ``auxpow``) whose work clears the target
+        (``work``). Raises :class:`FoundError`."""
+        reg = default_registry() if registry is None else registry
+        chain = reg.lookup(self.chain)
+        if chain is None or chain.algorithm not in (snp01.SHA256D.id, snp01.SCRYPT.id):
+            raise FoundError("chain", f"{self.chain!r} is not a chain this reader can check")
+        try:
+            raw = chain.block_hash(self.header)
+        except BlockHashFuncError:
+            raise FoundError("chain", f"{self.chain!r} has no block-hash function") from None
+        except SharenoteError as e:
+            raise FoundError("hash", str(e)) from None
+        if raw[::-1].hex() != self.block:
+            raise FoundError("hash", "the header does not hash to its block")
+        version = int.from_bytes(self.header[0:4], "little")
+        bits = int.from_bytes(self.header[72:76], "little")
+        flagged = chain.auxpow_flag != 0 and version & chain.auxpow_flag != 0
+        if self.auxpow is None:
+            if flagged:
+                raise FoundError("auxpow", "the header's AuxPoW flag is set and no auxpow is given")
+            work = _pow(chain.algorithm, self.header)
+        else:
+            if chain.merge_scheme != MergeScheme.AUXPOW or not chain.has_role(Role.AUX) or not chain.has_aux_chain_id:
+                raise FoundError("auxpow", f"{self.chain!r} is not merge-mined")
+            if not flagged or chain.chain_id_mask != 0 and chain.read_chain_id(version) != chain.aux_chain_id:
+                raise FoundError("auxpow", "the header's version lacks the AuxPoW flag or the chain's id")
+            try:
+                a = AuxPoW.parse(self.auxpow)
+                a.link(raw, chain)
+            except AuxPoWError as e:
+                raise FoundError("auxpow-size" if e.code == "too-large" else "auxpow", str(e)) from None
+            work = _pow(chain.algorithm, a.parent)
+        if not _clears(work, bits):
+            raise FoundError("work", "the work does not clear the target its bits encode")
+
+
+def verify_found(ev: Event, registry: Any = None) -> Found:
+    """:meth:`Found.from_event` then :meth:`Found.check` against ``registry`` (default: the built-in one). Raises
+    :class:`FoundError`."""
+    f = Found.from_event(ev)
+    f.check(registry)
+    return f
+
+
+def found_filter(rig: str, chain: str) -> dict:
+    """The filter of a rig's found events on ``chain``."""
+    return {"kinds": [FOUND_KIND], "authors": [rig], "#c": [chain]}

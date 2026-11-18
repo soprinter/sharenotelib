@@ -1,0 +1,143 @@
+"""P3 vector kinds of SNP-08 (see the package docstring; go-sharenote ``testdata/vectors-p3/snp08-reports.json``):
+report, report_request, authorize, interval, subscriptions, rig_report, report_split, found."""
+from __future__ import annotations
+
+from typing import Any, Callable, Mapping, Optional
+
+from .. import snp08
+from ..errors import SharenoteError
+from ..giftwrap import rumor
+from ..nostr import Event
+from ..snp01 import ZBit
+
+Obj = dict[str, Any]
+
+
+def _rumor(d: Mapping[str, Any]) -> Event:
+    return rumor(d["pubkey"], d["kind"], d["tags"], d["content"], d["created_at"])
+
+
+def _scope(s: str) -> snp08.Scope:
+    try:
+        return snp08.Scope(s)
+    except ValueError:
+        raise SharenoteError(f"scope {s!r}") from None
+
+
+def request_answer(r: Mapping[str, Any], now: int) -> str:
+    """What a rig does with a report request at ``now``: valid, invalid or expired (both dropped)."""
+    try:
+        snp08.ReportRequest.from_rumor(_rumor(r), now)
+    except snp08.RequestExpired:
+        return "expired"
+    except SharenoteError:
+        return "invalid"
+    return "valid"
+
+
+def report(c: Mapping[str, Any]) -> Obj:
+    try:
+        rp = snp08.Report.from_rumor(_rumor(c["rumor"]), _scope(c["scope"]))
+    except snp08.InvalidReport:
+        return {"valid": False, "state": None, "work": None, "workers": None, "balances": None, "found": None, "skipped": None}
+    return {
+        "valid": True,
+        "state": rp.state.value if rp.state else None,
+        "work": rp.work.value if rp.work else None,
+        "workers": [w.name for w in rp.workers],
+        "balances": [[snp08.unit_name(b.unit), b.chain, str(b.earned), str(b.paid), str(b.unpaid), [f.value for f in b.flags]]
+                     for b in rp.balances],
+        "found": [[f.chain, f.hash, f.state.value] for f in rp.found],
+        "skipped": [t[0] for t in rp.skipped],
+    }
+
+
+def report_request(c: Mapping[str, Any]) -> Obj:
+    return {"answer": request_answer(c["rumor"], c["now"])}
+
+
+def authorize(c: Mapping[str, Any]) -> Obj:
+    guests = set(c["guests"])
+    scope = snp08.authorize(set(c["owners"]), _rumor(c["rumor"]), lambda k: k in guests)
+    return {"from": scope.value if scope else None}
+
+
+def interval(c: Mapping[str, Any]) -> Obj:
+    return {"interval": snp08.interval(c["every"], _scope(c["scope"]), c["own"])}
+
+
+def subscriptions(c: Mapping[str, Any]) -> Obj:
+    s = snp08.Subscriptions(c["guest_every"])
+    results: list[Any] = []
+    for st in c["steps"]:
+        if st["op"] == "add":
+            q = snp08.ReportRequest.from_rumor(_rumor(st["rumor"]), st["now"])
+            results.append(s.add(q, _scope(st["scope"]), st["now"]))
+        elif st["op"] == "due":
+            seen: Mapping[str, int] = st.get("last_seen") or {}
+            results.append([d.request.pubkey for d in s.due(st["now"], lambda k: seen.get(k, -1))])
+        else:
+            raise SharenoteError(f"op {st['op']!r}")
+    return {"results": results}
+
+
+def _balance(t: list) -> snp08.Balance:
+    unit = snp08.parse_unit_name(t[0])
+    if unit is None or len(t) < 5:
+        raise SharenoteError(f"balance {t}")
+    return snp08.Balance(unit, t[1], int(t[2]), int(t[3]), int(t[4]), tuple(snp08.Flag(f) for f in t[5:]))
+
+
+def rig_view(d: Mapping[str, Any]) -> snp08.RigView:
+    """A rig_report case's rig: state and work, the running ask, the queue, workers (identity, name, algorithm, rate,
+    last_share and the optional since, shares, reject, diff), balances by identity (the balance tag's elements after
+    its name) and found blocks with their identities."""
+    workers = []
+    for w in d.get("workers") or []:
+        sh = w.get("shares") or []
+        diff: Optional[ZBit] = ZBit.parse(w["diff"]) if w.get("diff") else None
+        workers.append(snp08.RigWorker(w.get("identity", ""), snp08.Worker(
+            w["name"], w["algorithm"], int(w["rate"]), w.get("last_share", 0), w.get("since", 0),
+            snp08.Shares(*sh) if len(sh) == 3 else None,
+            tuple(snp08.Reject(r[0], r[1]) for r in w.get("reject") or []), diff)))
+    found = [snp08.RigFound(snp08.FoundBlock(f["chain"], f["hash"], snp08.BlockState(f["state"])), tuple(f.get("identities") or []))
+             for f in d.get("found") or []]
+    return snp08.RigView(snp08.RigState(d["state"]), d.get("since", 0), snp08.Work(d["work"]) if d.get("work") else None,  # type: ignore[arg-type]
+                         d.get("ask_owner", ""), d.get("ask_d", ""), d.get("queue", 0), tuple(workers),
+                         {k: [_balance(t) for t in v] for k, v in (d.get("balances") or {}).items()}, tuple(found))
+
+
+def rig_report(c: Mapping[str, Any]) -> Obj:
+    rp = rig_view(c["rig"]).report(c["e"], c["requester"], _scope(c["scope"]))
+    rs = rp.rumors(c["requester"], 0, 0)
+    return {"tags": [list(t) for t in rs[0].tags]}
+
+
+def report_split(c: Mapping[str, Any]) -> Obj:
+    rp = rig_view(c["rig"]).report(c["e"], c["requester"], _scope(c["scope"]))
+    try:
+        rs = rp.rumors(c["requester"], 0, c["max_bytes"])
+    except snp08.ReportItemSize:
+        return {"error": "report-item-size", "parts": None}
+    return {"error": None, "parts": [[t[1] if t[0] == "worker" else t[2] for t in r.tags if t[0] in ("worker", "found")]
+                                     for r in rs]}
+
+
+def found(c: Mapping[str, Any]) -> Obj:
+    try:
+        snp08.verify_found(Event.from_dict(c["event"]))
+    except snp08.FoundError as e:
+        return {"valid": False, "error": e.code}
+    return {"valid": True, "error": None}
+
+
+KINDS: dict[str, Callable[[Mapping[str, Any]], Obj]] = {
+    "report": report,
+    "report_request": report_request,
+    "authorize": authorize,
+    "interval": interval,
+    "subscriptions": subscriptions,
+    "rig_report": rig_report,
+    "report_split": report_split,
+    "found": found,
+}

@@ -57,6 +57,22 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
     `verify_adjustment`, `check_adjustment`, `is_fold`, `entry_hash`, `StateDigest`.
   - NIP-98 call auth over the exact request bytes: `AuthCheck`, `SeenIDs`, `auth_event`, `clock_offset`, and the gRPC
     `Client` / `Verifier` (generic handler; SubmitBlock's auth deferred).
+- `snp08` (vectors `snp08-reports.json`):
+  - Reports read in a scope (owner or guest): per-worker `since`, `shares`, `reject`, `diff`; guests' `balance` in
+    sharenote.types.v1 units (`lightning-msat`, `chain-sat`, `chain-msat`) with `held` / `cap-reached`; `found` by
+    ChainId; the extension rule (unknown tags and values skipped, kept in `Report.skipped`); at most 256 workers for a
+    guest. `Report.rumors` writes and splits them (`rumor_size` measures as Go does; an item that fits no part alone,
+    in any position, raises `ReportItemSize` — `report-item-size`; no part exceeds the limit); `Report.check`.
+  - Rig side: `authorize` (guests request, never ask), `interval` (a guest's at most 300 s, never shorter than asked),
+    `Subscriptions` (replacement, replay ignored, a guest's ends 10 minutes after its last connection),
+    `RigView.report`.
+  - `ReportRequest.from_rumor(r, now)` raises `RequestExpired`; `ReportRequest` carries `pubkey`, `id`, `created_at`
+    and `replaces`.
+  - The `kind:1732` found event: `Found`, `verify_found` (signature, header → block, PoW vs bits, AuxPoW linking:
+    `AuxPoW.parse` / `encode` / `link`, at most 65 535 bytes — `auxpow-size`), `found_filter`; `snp02.split_coinbase`.
+  - Every SNP-08 rumor with `created_at` above 2^53 − 1 is refused (JS-1).
+  - `vectors_cli` reads `snp08-reports.json` (any file in the P3 layout) — byte-identical to go-sharenote.
+  - `Balance.amounts()`: earned, paid and unpaid as `sharenotelib.types` amounts.
 
 ### Changed / removed
 
@@ -68,6 +84,10 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
   returning msat; `invoice_within` and `InvoiceError` removed.
 - `snp07`: the v0 API (`check_template`, `build_job`, `parse_block`, `check_submission`, `call_metadata`, the
   `snp07.v1` proto) is replaced by the v1 port above.
+- `snp08`: the report's `mining` tag is gone — `state` (mining or standby, with since) and `work` (ask or usual,
+  owners only) replace it; `Report.from_rumor(r, scope)` takes the reader's `Scope`; `Mining`, `Report.split`,
+  `Rig(usual=…)`, `Rig.mining`, `Rig.report_request` and `Rig.reports_due` are removed (`Rig.work`,
+  `Subscriptions` and `RigView` replace them).
 
 ## [6.6.0] - 2026-11-16
 

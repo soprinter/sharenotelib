@@ -573,19 +573,18 @@ def _ask_valid(r: Mapping[str, Any]) -> bool:
 
 
 def _report_valid(r: Mapping[str, Any]) -> bool:
+    """The report read by an owner (the snps file and extra.json predate guest reports)."""
     try:
-        snp08.Report.from_rumor(_rumor(r))
+        snp08.Report.from_rumor(_rumor(r), snp08.Scope.OWNER)
         return True
     except SharenoteError:
         return False
 
 
 def _request_answer(r: Mapping[str, Any], now: int) -> str:
-    try:
-        q = snp08.ReportRequest.from_rumor(_rumor(r))
-    except SharenoteError:
-        return "invalid"
-    return "expired" if q.expiration <= now else "valid"
+    from .vectors_p3.snp08 import request_answer
+
+    return request_answer(r, now)
 
 
 def snp08_file(v: Mapping[str, Any]) -> Obj:

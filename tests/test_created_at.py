@@ -90,5 +90,6 @@ def test_rumors(at):
     with pytest.raises(snp08.SharenoteError, match="created-at-range"):
         snp08.ReportRequest.from_rumor(req)
     rep = giftwrap.rumor(A, 1730, [["e", "e" * 64]], "", at)
-    with pytest.raises(snp08.SharenoteError, match="created-at-range"):
-        snp08.Report.from_rumor(rep)
+    for scope in snp08.Scope:
+        with pytest.raises(snp08.SharenoteError, match="created-at-range"):
+            snp08.Report.from_rumor(rep, scope)
