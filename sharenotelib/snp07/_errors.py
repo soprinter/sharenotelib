@@ -1,0 +1,170 @@
+"""SNP-07 errors. Every one is a :class:`Snp07Error` whose ``name`` is the stable string the shared vectors use
+(go-sharenote ``snp07test.ErrName``); ``"other"`` for an error outside that table."""
+from __future__ import annotations
+
+from typing import Optional
+
+from ..errors import SharenoteError
+
+__all__ = [
+    "Snp07Error",
+    "CheckError",
+    "err_name",
+    # shape (client check 1, decoding)
+    "IdError", "TokenError", "PrevBlockError", "BranchHashError", "BranchLengthError", "ExtranonceSizeError",
+    "AuxHeaderError", "NoTreeError", "ChainNameError", "AuxDuplicateError",
+    # delivery
+    "DeliveryError", "UnknownCaseError", "UnknownBaseError", "UnknownRefError", "FirstNotFullError", "DeltaChainError",
+    "DeltaParentError",
+    # client checks
+    "NoTargetError", "CoinbaseParseError", "CommitPlaceError", "ExtranoncePlaceError", "MarkerError", "MarkerEdgeError",
+    "TreeSizeError", "SlotError", "AuxSlotError", "AuxBranchError", "VersionError", "ParentChainError", "AuxChainError",
+    "FeeTermsError", "NoPayoutError", "ValueOverflowError", "NoOutputsError", "PayeeError", "FeeError",
+    "FeeScriptError", "ExtraOutputError", "AuxSchemeError", "AuxMerkleError", "MaskError", "StaleError", "GroupCheckError",
+    # job
+    "VersionMaskError", "TimeRollError", "AuxRootMarkerError", "ExtranonceMarkerError", "BitsTargetError",
+    "EventShapeError",
+    # receipts, reports
+    "ReceiptShapeError", "ReceiptSigError", "ReceiptKeyError", "ReceiptOtherError", "ReportError",
+    # access
+    "AdjustBodyError", "AdjustEventError", "AdjustSignerError", "AccessZapError", "UnmappableError", "CreditOverflowError",
+    "NotRefusalError",
+]
+
+
+class Snp07Error(SharenoteError):
+    """An SNP-07 error; ``name`` is its stable vector name."""
+
+    name = "other"
+
+
+def _e(cls_name: str, name: str, doc: str, base: type[Snp07Error] = Snp07Error) -> type[Snp07Error]:
+    return type(cls_name, (base,), {"name": name, "__doc__": doc, "__module__": __name__})
+
+
+# Shape errors: a message that fails one does not decode (client check 1).
+IdError = _e("IdError", "id", "template id longer than 128 bytes")
+TokenError = _e("TokenError", "token", "template token not 1 to 64 bytes")
+PrevBlockError = _e("PrevBlockError", "prev-block", "prev_block is not 32 bytes")
+BranchHashError = _e("BranchHashError", "branch-hash", "a branch hash is not 32 bytes")
+BranchLengthError = _e("BranchLengthError", "branch-length", "a branch holds more than 30 hashes")
+ExtranonceSizeError = _e("ExtranonceSizeError", "extranonce-size", "extranonce_size is not between 4 and 16")
+AuxHeaderError = _e("AuxHeaderError", "aux-header", "an aux header is not 80 bytes")
+NoTreeError = _e("NoTreeError", "no-tree", "the template has no aux tree")
+ChainNameError = _e("ChainNameError", "chain-name", "a chain is not a ChainId")
+AuxDuplicateError = _e("AuxDuplicateError", "aux-duplicate", "a chain is listed twice in the template's aux entries")
+
+
+class DeliveryError(Snp07Error):
+    """A delivery error (SNP-07 §Negotiation): the client discards the template and reopens the stream; more than 3
+    such reopens in 10 minutes make the endpoint a fault (:class:`ReopenBudget`)."""
+
+
+UnknownCaseError = _e("UnknownCaseError", "unknown-case", "a Template.body or AuxEntry case this reader does not know",
+                      DeliveryError)
+UnknownBaseError = _e("UnknownBaseError", "unknown-base",
+                      "AuxDelta.base_id is not the template last written on the stream", DeliveryError)
+UnknownRefError = _e("UnknownRefError", "unknown-ref", "AuxRef names a chain with no AuxCommit written on the stream",
+                     DeliveryError)
+FirstNotFullError = _e("FirstNotFullError", "first-not-full",
+                       "a stream's first template is not a Full with every AuxCommit in full", DeliveryError)
+DeltaChainError = _e("DeltaChainError", "delta-chain",
+                     "AuxDelta removes a chain the base template lacks, or upserts and removes one chain", DeliveryError)
+DeltaParentError = _e("DeltaParentError", "other", "a delta changes only aux commits, the tree and omitted chains")
+
+# Client check failures.
+NoTargetError = _e("NoTargetError", "no-target", "bits encode no target above zero")
+CoinbaseParseError = _e("CoinbaseParseError", "coinbase", "the assembled coinbase does not parse")
+CommitPlaceError = _e("CommitPlaceError", "commit-place", "the commitment is not inside the first input's script")
+ExtranoncePlaceError = _e("ExtranoncePlaceError", "extranonce-place",
+                          "the extra-nonce is not inside the first input's script")
+MarkerError = _e("MarkerError", "marker", "FA BE 6D 6D occurs in the parent coinbase outside the commitment")
+MarkerEdgeError = _e("MarkerEdgeError", "marker-edge",
+                     "the bytes beside the extra-nonce begin or end FA BE 6D 6D, so some extra-nonces form a second marker")
+TreeSizeError = _e("TreeSizeError", "tree-size", "tree_size is not 2^len(aux_branch), or above 2^8")
+SlotError = _e("SlotError", "slot", "tree.slot is not the z-chain's slot for merkle_nonce")
+AuxSlotError = _e("AuxSlotError", "aux-slot", "an AuxCommit's slot is not its chain's slot, or two slots coincide")
+AuxBranchError = _e("AuxBranchError", "aux-branch", "aux_branch is not the z-chain leaf's siblings in the template's tree")
+VersionError = _e("VersionError", "version",
+                  "the template's announcement is neither the accepted version nor one auto-acceptable from it")
+ParentChainError = _e("ParentChainError", "parent-chain", "the template's chain is not the group's parent")
+AuxChainError = _e("AuxChainError", "aux-chain",
+                   "an AuxCommit is for a chain the group lacks, the client did not list, or the registry cannot place")
+FeeTermsError = _e("FeeTermsError", "fee-terms", "the version has no usable fee for a chain of the template")
+NoPayoutError = _e("NoPayoutError", "no-payout", "the client lists no payout for the parent")
+ValueOverflowError = _e("ValueOverflowError", "value", "a coinbase's output values sum past 2^64 - 1")
+NoOutputsError = _e("NoOutputsError", "no-outputs", "a coinbase has no output")
+PayeeError = _e("PayeeError", "payee", "a coinbase's first output does not pay the client's script V - f'")
+FeeError = _e("FeeError", "fee", "a coinbase's fee is not the version's fee for its chain")
+FeeScriptError = _e("FeeScriptError", "fee-script", "a coinbase's fee output does not pay the version's fee script")
+ExtraOutputError = _e("ExtraOutputError", "extra-output",
+                      "a coinbase has a non-zero output beyond the client's and the fee")
+AuxSchemeError = _e("AuxSchemeError", "aux-scheme", "an AuxCommit's merge scheme is not known")
+AuxMerkleError = _e("AuxMerkleError", "aux-merkle",
+                    "an aux coinbase and its branch do not reach the aux header's merkle root")
+MaskError = _e("MaskError", "mask", "version_mask sets a bit the registry does not allow for every chain of the group")
+StaleError = _e("StaleError", "stale",
+                "a prev_block is a block the client knows to be older than, or a sibling of, its viewed tip")
+
+
+class GroupCheckError(Snp07Error):
+    """The version's group fails the registry's group check (check 6); ``reason`` is the registry's."""
+
+    def __init__(self, message: str, reason: str) -> None:
+        super().__init__(message)
+        self.reason = reason
+
+    @property
+    def name(self) -> str:  # type: ignore[override]
+        return "group" if self.reason == "algorithm" else "other"
+
+
+# Job.
+VersionMaskError = _e("VersionMaskError", "other", "version differs from the template's outside version_mask")
+TimeRollError = _e("TimeRollError", "other", "header time outside the template's rolling range (time to time + 600 s)")
+AuxRootMarkerError = _e("AuxRootMarkerError", "other", "the aux root puts a second FA BE 6D 6D in the coinbase")
+ExtranonceMarkerError = _e("ExtranonceMarkerError", "other", "the extra-nonce puts a second FA BE 6D 6D in the coinbase")
+BitsTargetError = _e("BitsTargetError", "other", "bits encode no target a Z-bit's target can reach")
+EventShapeError = _e("EventShapeError", "other", "a ChainEvent's block or prev_block is not 32 bytes")
+
+# Receipts and reports.
+ReceiptShapeError = _e("ReceiptShapeError", "receipt-shape",
+                       "receipt body has no canonical encoding (a field of the wrong size, or a chain twice)")
+ReceiptSigError = _e("ReceiptSigError", "receipt-sig", "receipt signature does not verify under receipt_pubkey")
+ReceiptKeyError = _e("ReceiptKeyError", "receipt-key",
+                     "no version of the announcer created at or before received_at lists receipt_pubkey")
+ReceiptOtherError = _e("ReceiptOtherError", "receipt-other", "the receipt names another submission")
+ReportError = _e("ReportError", "report", "block report not valid")
+
+# Access.
+AdjustBodyError = _e("AdjustBodyError", "adjust-body",
+                     "adjustment body not canonical (unknown fields, or a Prepaid with more than announcement, "
+                     "paid_until and next)")
+AdjustEventError = _e("AdjustEventError", "adjust-event", "adjustment event not a valid kind:27235 over the body")
+AdjustSignerError = _e("AdjustSignerError", "adjust-signer",
+                       "adjustment signed by a key that is neither an operator key nor the announcer")
+AccessZapError = _e("AccessZapError", "access-zap",
+                    "an access zap request has exactly one p (the announcer), e and group")
+CreditOverflowError = _e("CreditOverflowError", "overflow", "a time or amount of the credit passes 2^64 - 1")
+UnmappableError = _e("UnmappableError", "unmappable", "the payment names no hourly version of the group")
+NotRefusalError = _e("NotRefusalError", "other", "not an SNP-07 refusal")
+
+
+class CheckError(Snp07Error):
+    """A failed client check (SNP-07 §Client checks, 1–7): ``check`` its number, ``cause`` the failure."""
+
+    def __init__(self, check: int, cause: Snp07Error) -> None:
+        super().__init__(f"client check {check}: {cause}")
+        self.check = check
+        self.cause = cause
+
+    @property
+    def name(self) -> str:  # type: ignore[override]
+        return self.cause.name
+
+
+def err_name(err: Optional[BaseException]) -> Optional[str]:
+    """``err``'s vector name: None for None, ``"other"`` for an error outside the table."""
+    if err is None:
+        return None
+    return err.name if isinstance(err, Snp07Error) else "other"

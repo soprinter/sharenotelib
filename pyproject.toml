@@ -13,7 +13,8 @@ authors = [
 license = { text = "CC0-1.0" }
 requires-python = ">=3.10"
 # idna: SNP-09 origins map hosts to A-labels by UTS #46 (sharenotelib/_uts46.py; the stdlib codec is IDNA 2003).
-dependencies = ["idna>=3.7"]
+# protobuf, googleapis-common-protos: SNP-07 v1 messages, receipts, refusals (google.rpc) and canonical encodings.
+dependencies = ["idna>=3.7", "protobuf>=7.35.1,<8", "googleapis-common-protos>=1.76.0"]
 keywords = ["sharenote", "proof-of-work", "proof-of-energy", "nostr", "merged-mining", "sdk"]
 classifiers = [
   "Programming Language :: Python :: 3",
@@ -25,8 +26,8 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-# The generated SNP-07 gRPC stubs (sharenotelib.snp07.snp07_pb2*) need the protobuf and grpc runtimes.
-grpc = ["grpcio>=1.85.1", "protobuf>=7.35.1,<8"]
+# The SNP-07 gRPC stubs (sharenotelib.snp07.snp07_pb2_grpc), snp07.Client and snp07.Verifier need the grpc runtime.
+grpc = ["grpcio>=1.85.1"]
 
 [project.urls]
 Homepage = "https://github.com/soprinter/sharenotelib"
@@ -45,6 +46,7 @@ dependencies = [
   "grpcio>=1.85.1",
   "grpcio-tools>=1.85.1",
   "protobuf>=7.35.1,<8",
+  "googleapis-common-protos>=1.76.0",
   "mypy>=1.10",
   "types-protobuf",
   "types-grpcio",
@@ -53,8 +55,8 @@ dependencies = [
 [tool.hatch.envs.default.scripts]
 test = "pytest"
 typecheck = "mypy sharenotelib"
-# Regenerate the SNP-07 stubs from sharenotelib/snp07/snp07.proto (a copy of snps/proto/snp07.proto).
-protos = "python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. sharenotelib/snp07/snp07.proto"
+# Regenerate sharenotelib/typesv1 and sharenotelib/snp07 from their .proto copies (go-sharenote's).
+protos = "python scripts/gen_protos.py"
 
 [tool.hatch.version]
 path = "sharenotelib/__about__.py"
@@ -62,6 +64,11 @@ path = "sharenotelib/__about__.py"
 [tool.mypy]
 python_version = "3.10"
 files = ["sharenotelib"]
+
+[[tool.mypy.overrides]]
+# googleapis-common-protos ships no stubs.
+module = ["google.rpc", "google.rpc.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -35,19 +35,34 @@ class TemplatesStub:
             channel: A grpc.Channel.
         """
         self.WorkStream = channel.unary_stream(
-                '/snp07.v1.Templates/WorkStream',
+                '/sharenote.snp07.v1.Templates/WorkStream',
                 request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.WorkRequest.SerializeToString,
                 response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.Template.FromString,
                 _registered_method=True)
         self.SubmitBlock = channel.unary_unary(
-                '/snp07.v1.Templates/SubmitBlock',
+                '/sharenote.snp07.v1.Templates/SubmitBlock',
                 request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockSubmission.SerializeToString,
                 response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockResult.FromString,
                 _registered_method=True)
+        self.BlockStatus = channel.unary_stream(
+                '/sharenote.snp07.v1.Templates/BlockStatus',
+                request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockStatusRequest.SerializeToString,
+                response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockState.FromString,
+                _registered_method=True)
         self.ChainEvents = channel.unary_stream(
-                '/snp07.v1.Templates/ChainEvents',
+                '/sharenote.snp07.v1.Templates/ChainEvents',
                 request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainEventsRequest.SerializeToString,
                 response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainEvent.FromString,
+                _registered_method=True)
+        self.ChainInfo = channel.unary_unary(
+                '/sharenote.snp07.v1.Templates/ChainInfo',
+                request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoRequest.SerializeToString,
+                response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoResponse.FromString,
+                _registered_method=True)
+        self.Account = channel.unary_stream(
+                '/sharenote.snp07.v1.Templates/Account',
+                request_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.AccountRequest.SerializeToString,
+                response_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.AccountInfo.FromString,
                 _registered_method=True)
 
 
@@ -55,22 +70,37 @@ class TemplatesServicer:
     """Missing associated documentation comment in .proto file."""
 
     def WorkStream(self, request, context):
-        """Templates for one chain, algorithm and payout script, pushed on every change.
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def SubmitBlock(self, request, context):
-        """A merged record whose header is a block of the parent chain; sent again, it answers the earlier result.
-        """
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def BlockStatus(self, request, context):
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def ChainEvents(self, request, context):
-        """Tips connected and disconnected on one chain.
-        """
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ChainInfo(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Account(self, request, context):
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -88,16 +118,31 @@ def add_TemplatesServicer_to_server(servicer, server):
                     request_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockSubmission.FromString,
                     response_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockResult.SerializeToString,
             ),
+            'BlockStatus': grpc.unary_stream_rpc_method_handler(
+                    servicer.BlockStatus,
+                    request_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockStatusRequest.FromString,
+                    response_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.BlockState.SerializeToString,
+            ),
             'ChainEvents': grpc.unary_stream_rpc_method_handler(
                     servicer.ChainEvents,
                     request_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainEventsRequest.FromString,
                     response_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainEvent.SerializeToString,
             ),
+            'ChainInfo': grpc.unary_unary_rpc_method_handler(
+                    servicer.ChainInfo,
+                    request_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoRequest.FromString,
+                    response_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoResponse.SerializeToString,
+            ),
+            'Account': grpc.unary_stream_rpc_method_handler(
+                    servicer.Account,
+                    request_deserializer=sharenotelib_dot_snp07_dot_snp07__pb2.AccountRequest.FromString,
+                    response_serializer=sharenotelib_dot_snp07_dot_snp07__pb2.AccountInfo.SerializeToString,
+            ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'snp07.v1.Templates', rpc_method_handlers)
+            'sharenote.snp07.v1.Templates', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('snp07.v1.Templates', rpc_method_handlers)
+    server.add_registered_method_handlers('sharenote.snp07.v1.Templates', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -118,7 +163,7 @@ class Templates:
         return grpc.experimental.unary_stream(
             request,
             target,
-            '/snp07.v1.Templates/WorkStream',
+            '/sharenote.snp07.v1.Templates/WorkStream',
             sharenotelib_dot_snp07_dot_snp07__pb2.WorkRequest.SerializeToString,
             sharenotelib_dot_snp07_dot_snp07__pb2.Template.FromString,
             options,
@@ -145,9 +190,36 @@ class Templates:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/snp07.v1.Templates/SubmitBlock',
+            '/sharenote.snp07.v1.Templates/SubmitBlock',
             sharenotelib_dot_snp07_dot_snp07__pb2.BlockSubmission.SerializeToString,
             sharenotelib_dot_snp07_dot_snp07__pb2.BlockResult.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def BlockStatus(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/sharenote.snp07.v1.Templates/BlockStatus',
+            sharenotelib_dot_snp07_dot_snp07__pb2.BlockStatusRequest.SerializeToString,
+            sharenotelib_dot_snp07_dot_snp07__pb2.BlockState.FromString,
             options,
             channel_credentials,
             insecure,
@@ -172,9 +244,63 @@ class Templates:
         return grpc.experimental.unary_stream(
             request,
             target,
-            '/snp07.v1.Templates/ChainEvents',
+            '/sharenote.snp07.v1.Templates/ChainEvents',
             sharenotelib_dot_snp07_dot_snp07__pb2.ChainEventsRequest.SerializeToString,
             sharenotelib_dot_snp07_dot_snp07__pb2.ChainEvent.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ChainInfo(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/sharenote.snp07.v1.Templates/ChainInfo',
+            sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoRequest.SerializeToString,
+            sharenotelib_dot_snp07_dot_snp07__pb2.ChainInfoResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Account(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/sharenote.snp07.v1.Templates/Account',
+            sharenotelib_dot_snp07_dot_snp07__pb2.AccountRequest.SerializeToString,
+            sharenotelib_dot_snp07_dot_snp07__pb2.AccountInfo.FromString,
             options,
             channel_credentials,
             insecure,

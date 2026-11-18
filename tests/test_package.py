@@ -1,4 +1,5 @@
-"""The package layout: one module per SNP, no grpc runtime needed to import it."""
+"""The package layout: one module per SNP; the protobuf runtime is a dependency (SNP-07 v1 messages, receipts and
+canonical encodings are protobuf), the grpc runtime is not needed to import it."""
 import subprocess
 import sys
 
@@ -13,5 +14,5 @@ def test_modules_and_version():
 
 
 def test_import_without_grpc():
-    code = "import sys; sys.modules['grpc'] = None; sys.modules['google.protobuf'] = None; import sharenotelib.snp07"
+    code = "import sys; sys.modules['grpc'] = None; import sharenotelib.snp07; sharenotelib.snp07.check_block"
     subprocess.run([sys.executable, "-c", code], check=True)

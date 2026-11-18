@@ -6,6 +6,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+SNP-07 v1 Template Service, ported from go-sharenote (`snp07/`, vectors `snp07.json`, plan-nspd P3.7). **Breaking**
+(R-0, nothing released depends on v0): the v0 `snp07` API (`check_template`, `build_job`, `parse_block`,
+`check_submission`, `call_metadata`, the `snp07.v1` proto) is replaced; `protobuf` and `googleapis-common-protos` are
+runtime dependencies.
+
+### Added
+
+- `snp07`: the `sharenote.snp07.v1` proto (`snp07_pb2`, `snp07_pb2_grpc`) and `sharenotelib.typesv1` (the
+  `sharenote.types.v1` proto); `scripts/gen_protos.py`.
+- Delivery: `Stream` (Full, AuxRef, AuxDelta resolved; delivery errors `reopens`), `Encoder`, `ReopenBudget`.
+- Client checks 1–7 (`check`, `CheckError`, `check_of`) with the marker-edge check, `check_outputs`, `fee_of`,
+  `aux_root`; `TipTracker` (tip rule, reopen after 10 s unconfirmed).
+- Jobs: `new_job`, `Job.coinbase/merkle_root/header_at/note/mint`, `max_zbit_for_bits`, `clamp_zbit`,
+  `share_target`, `classify_header`.
+- Blocks: `cleared`, `submission`, `check_submission_size`, `check_block` (B-5; signable refusals,
+  `aux-root-mismatch` per chain), `submission_digest`.
+- Receipts: `receipt_bytes`, `sign_receipt`, `verify_receipt`, `receipt_names`, `answer_counts`; kind:1736
+  `new_block_report` / `verify_block_report`.
+- Refusals: the v1 code table, `class_of`, `downgrade`, `Refusal` (as `google.rpc.Status`, `abort`),
+  `parse_refusal`, `parse_features`; negotiation reactions.
+- Access: `order_fit` (caps outside 31…400 d unknown), `credit` (20-minute grace and budget, cap, carry, held reasons; a credit whose times or amounts would pass 2^64 − 1 refused `overflow`, account unchanged), `access_zap_tags/target`,
+  `canonical` (fields in number order at every depth; unknown fields refused), `adjustment_bytes`,
+  `verify_adjustment`, `check_adjustment`, `is_fold`, `entry_hash`, `StateDigest`.
+- NIP-98 call auth over the exact request bytes: `AuthCheck`, `SeenIDs`, `auth_event`, `clock_offset`, and the gRPC
+  `Client` / `Verifier` (generic handler; SubmitBlock's auth deferred).
+
 ## [6.6.0] - 2026-11-16
 
 Follows snps R5, the spec track (`r5-spec`: SNP-07 client check 3 bounds the outputs' sum to 64 bits and the

@@ -4,13 +4,14 @@ The Python SDK for the **Sharenote Proposals** (SNP-01 … SNP-09): proof-of-ene
 spec text alone; every module passes the shared conformance vectors of the
 [snps](https://github.com/soprinter/snps) repository.
 
-Python ≥ 3.10, fully typed (`py.typed`). One runtime dependency, [`idna`](https://pypi.org/project/idna/): SNP-09
-origins map hosts to A-labels by UTS #46, which the standard library's IDNA 2003 codec does not do. The SNP-07 gRPC
-stubs need the optional `grpc` extra.
+Python ≥ 3.10, fully typed (`py.typed`). Runtime dependencies: [`idna`](https://pypi.org/project/idna/) (SNP-09
+origins map hosts to A-labels by UTS #46, which the standard library's IDNA 2003 codec does not do), and `protobuf` with
+`googleapis-common-protos` (SNP-07 v1 messages, receipts, refusals and canonical encodings are protobuf). The SNP-07
+gRPC stubs, `snp07.Client` and `snp07.Verifier` need the optional `grpc` extra.
 
 ```bash
 pip install sharenotelib            # core
-pip install "sharenotelib[grpc]"    # + SNP-07 gRPC stubs (grpcio, protobuf)
+pip install "sharenotelib[grpc]"    # + SNP-07 gRPC client/server wiring (grpcio)
 ```
 
 ## Modules
@@ -25,7 +26,7 @@ One module per SNP, named after it:
 | `snp04` | Work Offer | `Offer` (1726), `answer`, `contributions`, `reward_split` |
 | `snp05` | Payout Receipts | `Receipt` (1727) with `n` tags, `audit`, `equivocates`, destination requests, BOLT11 amounts |
 | `snp06` | Mining Providers | `Order`/`Quote`/`Status` rumors (1724/1725/1731), `decide`, `Provider` order book, `check_quote`, `Customer`, `Delivery` checks |
-| `snp07` | Node Service Providers | `Template`, `check_template`, `build_job`, gRPC stubs `snp07_pb2*` |
+| `snp07` | Node Service Providers | `Stream`/`Encoder` (Full, AuxRef, AuxDelta), `check` (client checks 1–7), `new_job`, `check_block`, receipts (`receipt_bytes`, `verify_receipt`), kind:1736 reports, refusals, access (`order_fit`, `credit`, adjustments, `canonical`, `StateDigest`), NIP-98 `Client`/`Verifier`; messages `snp07_pb2` |
 | `snp08` | Ask | `Ask`/`Status`/`Report` rumors, the `Rig` state machine |
 | `snp09` | Access Paid in Work | `PriceHeader`, `binding`, caller proof, `Service` (checks 1–10), `Epochs`, MCP |
 
@@ -63,11 +64,12 @@ Downstream modules take a `registry` (default `snp02.REGISTRY`: `sha256d`, `scry
 
 ```bash
 hatch run test        # pytest: vectors, units, hypothesis properties, upstream BIP-340/NIP-44 vectors
-hatch run protos      # regenerate the SNP-07 stubs from sharenotelib/snp07/snp07.proto
+hatch run protos      # regenerate sharenotelib/typesv1 and sharenotelib/snp07 from their .proto copies
 ```
 
-`tests/vectors` must equal `snps/vectors` byte for byte (and `sharenotelib/snp07/snp07.proto` must equal
-`snps/proto/snp07.proto`): the tests look for an snps checkout at `$SNPS_DIR` or `../snps`; CI checks it out.
+`tests/vectors` must equal `snps/vectors` byte for byte (the SNP-07 v1 vectors, go-sharenote's `snp07.json`, sit in
+`tests/vectors-p3` until snps carries them; `sharenotelib/snp07/snp07.proto` and `sharenotelib/typesv1/types.proto`
+are go-sharenote's protos, only the types import path changed): the tests look for an snps checkout at `$SNPS_DIR` or `../snps`; CI checks it out.
 
 ### Cross-SDK parity
 

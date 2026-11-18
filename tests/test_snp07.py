@@ -1,480 +1,544 @@
-"""SNP-07: templates, client checks, job assembly, notes and blocks, call auth, gRPC stubs."""
+"""SNP-07: every case of the shared vectors (go-sharenote snp07.json), then delivery, the client checks, jobs and the
+NSP's block check, with the attacks each must stop (forged/reordered input, boundaries ±1, overflow, malicious NSP
+and client)."""
+from __future__ import annotations
+
 import dataclasses
+import json
 import pathlib
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
-from sharenotelib import nostr, snp02, snp07
+import snp07fx as F
+from sharenotelib import _chains, snp02, snp07
+from sharenotelib._snp07_vectors import SECTIONS, evaluate, template_to_json
 from sharenotelib.snp01 import ZBit
-from sharenotelib.snp03 import Nsp
-from sharenotelib.snp07 import ChainEvent, ChainEventType, Template, TemplateCheck, TemplateRejected
+from sharenotelib.snp07 import pb
 
-from conftest import ALICE, NOW, pk, vector
-
-V = vector("snp07.json")
-H = bytes.fromhex
-GEN = "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
-
-
-def template(d):
-    d = dict(d)
-    for k in ("prev_block", "coinbase_head", "coinbase_middle", "coinbase_tail"):
-        d[k] = H(d[k])
-    for k in ("coinbase_branch", "aux_branch"):
-        d[k] = tuple(H(x) for x in d[k])
-    return Template(**d)
-
-
-T = template(V["template"])
-ACCEPTED, FEE = V["accepted_announcement"], V["announcement_fee_ppm"]
-PAYOUT = H(V["payout_script"])
-TIP = H(V["tip"])
-
-
-def check(t, accepted=ACCEPTED, fee=FEE, payout=PAYOUT, tip=TIP):
-    try:
-        snp07.check_template(t, accepted, fee, payout, tip)
-    except TemplateRejected as e:
-        return e.check
-    return None
+VECTORS = json.loads((pathlib.Path(__file__).parent / "vectors-p3" / "snp07.json").read_text())
+R = dataclasses.replace
 
 
 # ------------------------------------------------------------------------------------------------ vectors
 
 
-def test_template_passes():
-    assert check(T) is None
+def _cases():
+    for s in SECTIONS:
+        for i, c in enumerate(VECTORS[s]):
+            yield pytest.param(s, c, id=f"{s}[{i}] {c['case']}")
 
 
-@pytest.mark.parametrize("c", V["dropped"], ids=lambda c: c["case"])
-def test_dropped_templates(c):
-    assert check(template(c["template"])) == c["check"]
+@pytest.mark.parametrize("section,case", list(_cases()))
+def test_vector(section, case):
+    assert evaluate(section, case["input"]) == case["expect"]
 
 
-@pytest.mark.parametrize("c", V["versions"], ids=lambda c: c["case"])
-def test_r4_c_10_accepted_version(c):
-    """R4-C-10: client check 3 is against the version the client accepted for the stream: a template naming any other
-    version is dropped whatever it pays, and the accepted one's fee bounds the NSP output."""
-    t = template(c["template"])
-    assert check(t, accepted=c["accepted"], fee=c["fee_ppm"]) == c["check"]
-    if c["check"] == 3 and t.announcement != c["accepted"]:
-        with pytest.raises(TemplateRejected, match="not accepted"):
-            snp07.check_template(t, c["accepted"], c["fee_ppm"], PAYOUT, TIP)
+def test_vector_sections_complete():
+    assert set(SECTIONS) == {k for k, v in VECTORS.items() if isinstance(v, list)}
+    assert sum(len(VECTORS[s]) for s in SECTIONS) == 288
 
 
-def test_r4_a_08_bits_with_no_target():
-    """R4-A-08: bits that encode no target fail check 1, so no such template reaches share_target or classify_header."""
-    cases = [c for c in V["dropped"] if c["check"] == 1]
-    assert len(cases) == 5
-    for c in cases:
-        t = template(c["template"])
-        with pytest.raises(TemplateRejected, match="bits encode no target"):
-            snp07.check_template(t, ACCEPTED, FEE, PAYOUT, TIP)
-        with pytest.raises(snp07.BitsTargetError):
-            snp07.share_target(ZBit.parse("8z00"), t.bits)
+# ------------------------------------------------------------------------------------------------ helpers
 
 
-def test_job_vector():
-    j = V["job"]
-    job = snp07.build_job(T, H(j["identity"]), ZBit.parse(j["zbit"]), H(j["binding"]), j["algorithm"], H(j["extranonce"]))
-    assert job.zchain_hash.hex() == j["zchain_hash"] and job.aux_root.hex() == j["aux_root"]
-    assert job.commitment.hex() == j["commitment"] and job.coinbase.hex() == j["coinbase"] and job.merkle_root.hex() == j["merkle_root"]
-    hdr = H(j["header"])
-    assert job.header(int.from_bytes(hdr[76:], "little")) == hdr
-    note = job.note(hdr)
-    n = V["note"]
-    assert note.encode().hex() == n["record"]
-    out = snp02.verify(note.encode())
-    assert out.verdict.value == n["verdict"] and out.h.hex() == n["H"]
-    assert job.is_block(hdr) is n["is_block"]
-    sub = job.submission(hdr)
-    assert sub.template_id == "t1" and sub.note == note.encode()
+@pytest.fixture(scope="module")
+def fx() -> F.Fixture:
+    return F.new()
+
+
+@pytest.fixture(scope="module")
+def block(fx) -> F.Block:
+    return F.mine(fx)
+
+
+def check_err(t, terms):
+    try:
+        snp07.check(t, terms)
+    except snp07.CheckError as e:
+        return e.check, e.name
+    return None
+
+
+def wire(m) -> bytes:
+    return m.SerializeToString()
+
+
+# ------------------------------------------------------------------------------------------------ delivery
+
+
+def test_stream_round_trip_full_ref_delta(fx):
+    enc, s = snp07.Encoder(), snp07.Stream()
+    t1 = fx.template
+    assert s.apply(enc.full(t1)) == t1
+    t2 = R(t1, id=b"tpl-0002", token=b"tok-2", clean=False)
+    m2 = enc.full(t2)
+    assert [e.WhichOneof("entry") for e in m2.full.aux] == ["ref"]  # the AuxCommit already written: a reference
+    assert s.apply(m2) == t2
+    aux = R(t1.aux[0], height=301)
+    t3 = R(t2, id=b"tpl-0003", aux=(aux,))
+    m3 = enc.delta(t3)
+    assert m3.WhichOneof("body") == "aux_delta" and len(m3.aux_delta.upsert) == 1
+    assert s.apply(m3) == t3
+    t4 = R(t3, id=b"tpl-0004", aux=())
+    m4 = enc.delta(t4)
+    assert list(m4.aux_delta.removed) == [F.AUX]
+    assert s.apply(m4) == t4
+
+
+def test_delta_changing_the_parent_refused(fx):
+    enc = snp07.Encoder()
+    with pytest.raises(snp07.DeltaParentError):
+        enc.delta(fx.template)  # before any Full
+    enc.full(fx.template)
+    with pytest.raises(snp07.DeltaParentError):
+        enc.delta(R(fx.template, height=121))
+
+
+def _full(fx, **kw):
+    m = snp07.Encoder().full(fx.template)
+    for k, v in kw.items():
+        setattr(m.full, k, v)
+    return m
+
+
+@pytest.mark.parametrize("mutate,name", [
+    (lambda m: setattr(m, "id", b"x" * 129), "id"),
+    (lambda m: setattr(m, "token", b""), "token"),
+    (lambda m: setattr(m, "token", b"x" * 65), "token"),
+    (lambda m: setattr(m.full, "prev_block", b"\x00" * 31), "prev-block"),
+    (lambda m: setattr(m.full, "extranonce_size", 3), "extranonce-size"),
+    (lambda m: setattr(m.full, "extranonce_size", 17), "extranonce-size"),
+    (lambda m: m.full.coinbase_branch.extend([b"\x00" * 32] * 29), "branch-length"),
+    (lambda m: m.full.coinbase_branch.append(b"\x00" * 31), "branch-hash"),
+    (lambda m: m.full.ClearField("tree"), "no-tree"),
+    (lambda m: setattr(m.full, "chain", "Flokicoin"), "chain-name"),
+    (lambda m: setattr(m.full, "chain", "a" * 33), "chain-name"),
+    (lambda m: setattr(m.full.aux[0].commit, "header", b"\x00" * 79), "aux-header"),
+    (lambda m: m.full.aux.append(m.full.aux[0]), "aux-duplicate"),
+    (lambda m: m.ClearField("body"), "unknown-case"),
+])
+def test_shape_and_delivery_errors(fx, mutate, name):
+    m = snp07.Encoder().full(fx.template)
+    mutate(m)
+    s = snp07.Stream()
+    with pytest.raises(snp07.Snp07Error) as e:
+        s.apply(m)
+    assert e.value.name == name
+    assert s.last is None
+    assert snp07.check_of(e.value) == (0 if snp07.reopens(e.value) else 1)
+
+
+def test_bounds_accepted_at_the_limit(fx):
+    t = R(fx.template, id=b"i" * 128, token=b"t" * 64)
+    assert snp07.Stream().apply(snp07.Encoder().full(t)).id == b"i" * 128
+    m = snp07.Encoder().full(fx.template)
+    m.full.extranonce_size = 16
+    assert snp07.Stream().apply(m).extranonce_size == 16
+
+
+def test_unknown_body_case_on_the_wire_reopens(fx):
+    # a Template whose body is field 9 (a case added later): readers keep it as an unknown field
+    raw = wire(pb.Template(id=b"x", token=b"t")) + bytes([0x4A, 0x00])
+    m = pb.Template.FromString(raw)
+    with pytest.raises(snp07.UnknownCaseError) as e:
+        snp07.Stream().apply(m)
+    assert snp07.reopens(e.value)
+
+
+def test_unknown_aux_entry_case_reopens(fx):
+    m = snp07.Encoder().full(fx.template)
+    m.full.aux[0].Clear()
+    with pytest.raises(snp07.UnknownCaseError):
+        snp07.Stream().apply(m)
+
+
+def test_ref_first_and_unknown_ref_and_base(fx):
+    t = fx.template
+    m = pb.Template(id=b"a", token=b"t")
+    m.full.CopyFrom(snp07.Encoder().full(t).full)
+    m.full.aux[0].Clear()
+    m.full.aux[0].ref.chain = F.AUX
+    with pytest.raises(snp07.FirstNotFullError):
+        snp07.Stream().apply(m)
+    s = snp07.Stream()
+    s.apply(snp07.Encoder().full(R(t, aux=())))
+    with pytest.raises(snp07.UnknownRefError):
+        s.apply(m)
+    s = snp07.Stream()
+    with pytest.raises(snp07.FirstNotFullError):
+        s.apply(pb.Template(id=b"b", token=b"t", aux_delta=pb.AuxDelta(base_id=b"a", tree=t.tree.proto())))
+    s.apply(snp07.Encoder().full(t))
+    with pytest.raises(snp07.UnknownBaseError):
+        s.apply(pb.Template(id=b"b", token=b"t", aux_delta=pb.AuxDelta(base_id=b"zz", tree=t.tree.proto())))
+    # after a delivery error the stream has no base: a correct delta is refused too
+    with pytest.raises(snp07.UnknownBaseError):
+        s.apply(pb.Template(id=b"c", token=b"t", aux_delta=pb.AuxDelta(base_id=t.id, tree=t.tree.proto())))
+
+
+def test_delta_chain_errors(fx):
+    t = fx.template
+    for d in (pb.AuxDelta(base_id=t.id, tree=t.tree.proto(), removed=["pepecoin-regtest"]),
+              pb.AuxDelta(base_id=t.id, tree=t.tree.proto(), removed=[F.AUX, F.AUX]),
+              pb.AuxDelta(base_id=t.id, tree=t.tree.proto(), removed=[F.AUX], upsert=[t.aux[0].proto()])):
+        s = snp07.Stream()
+        s.apply(snp07.Encoder().full(t))
+        with pytest.raises(snp07.DeltaChainError):
+            s.apply(pb.Template(id=b"d", token=b"t", aux_delta=d))
+    s = snp07.Stream()
+    s.apply(snp07.Encoder().full(t))
+    with pytest.raises(snp07.AuxDuplicateError):
+        s.apply(pb.Template(id=b"d", token=b"t", aux_delta=pb.AuxDelta(
+            base_id=t.id, tree=t.tree.proto(), upsert=[t.aux[0].proto(), t.aux[0].proto()])))
+
+
+def test_delta_is_never_clean(fx):
+    s = snp07.Stream()
+    s.apply(snp07.Encoder().full(fx.template))
+    t = s.apply(pb.Template(id=b"d", token=b"t", aux_delta=pb.AuxDelta(base_id=fx.template.id,
+                                                                       tree=fx.template.tree.proto())))
+    assert t.clean is False and t.aux == fx.template.aux
+
+
+def test_reopen_budget():
+    b = snp07.ReopenBudget()
+    assert [b.reopen(t) for t in (0, 1, 2)] == [False, False, False]
+    assert b.reopen(599) is True  # a 4th within 10 minutes
+    b = snp07.ReopenBudget()
+    for t in (0, 1, 2):
+        b.reopen(t)
+    assert b.reopen(600) is False  # the first left the window
+
+
+@settings(max_examples=40, deadline=None)
+@given(st.lists(st.tuples(st.booleans(), st.integers(0, 2**32 - 1)), min_size=1, max_size=6))
+def test_property_encoder_stream_agree(steps):
+    """Whatever sequence of aux changes an NSP writes (Full or AuxDelta), the client resolves exactly its templates."""
+    base = F.new().template
+    enc, s = snp07.Encoder(), snp07.Stream()
+    assert s.apply(enc.full(base)) == base
+    for i, (as_delta, height) in enumerate(steps):
+        aux = () if height % 3 == 0 else (R(base.aux[0], height=height),)
+        t = R(base, id=b"t%d" % i, aux=aux, clean=False)
+        m = enc.delta(t) if as_delta else enc.full(t)
+        assert s.apply(m) == t
 
 
 # ------------------------------------------------------------------------------------------------ client checks
 
 
-def replace(**kw):
-    return dataclasses.replace(T, **kw)
+def test_honest_template_passes_every_check(fx):
+    assert snp07.check(fx.template, fx.terms).id == F.VERSION1
 
 
-@pytest.mark.parametrize(
-    "kw, chk",
-    [
-        (dict(extranonce_size=3), TemplateCheck.PARSES),
-        (dict(extranonce_size=17), TemplateCheck.PARSES),
-        (dict(prev_block=b"\x11" * 31), TemplateCheck.PARSES),
-        (dict(coinbase_branch=(b"\0" * 32,) * 31), TemplateCheck.PARSES),
-        (dict(aux_branch=(b"\0" * 31,)), TemplateCheck.PARSES),
-        (dict(coinbase_tail=T.coinbase_tail[:-1]), TemplateCheck.PARSES),
-        (dict(coinbase_tail=T.coinbase_tail + b"\0"), TemplateCheck.PARSES),
-        (dict(merkle_nonce=4), TemplateCheck.COMMITMENT),
-    ],
-)
-def test_client_check_units(kw, chk):
-    assert check(replace(**kw)) == chk
+def _middle_edge(fx, middle: bytes, tail_prefix: bytes = b""):
+    """A template whose coinbase_middle / tail carry ``middle`` before and ``tail_prefix`` after the extra-nonce,
+    pushed inside the first input's script."""
+    t = fx.template
+    head = bytearray(t.coinbase_head)
+    head[41] += len(middle) - 1 + len(tail_prefix)  # the script length byte
+    return R(t, coinbase_head=bytes(head), coinbase_middle=middle, coinbase_tail=tail_prefix + t.coinbase_tail)
 
 
-def test_marker_outside_script_is_dropped():
-    # an output script holding the marker: FA BE 6D 6D occurs outside the commitment
-    tail = T.coinbase_tail
-    i = tail.index(H("1600145555"))
-    bad_tail = tail[:i] + H("16") + snp02.MARKER + tail[i + 5 :]
-    assert check(replace(coinbase_tail=bad_tail)) == TemplateCheck.COMMITMENT
+@pytest.mark.parametrize("k", [1, 2, 3])
+def test_marker_edge_before_the_extranonce(fx, k):
+    t = _middle_edge(fx, bytes([8]) + snp02.MARKER[:k])
+    assert check_err(t, fx.terms) == (2, "marker-edge")
 
 
-def test_commitment_outside_first_script():
-    # a coinbase that parses, with the commitment in a zero-value output's script instead of the first input's
-    import struct
-
-    head = (struct.pack("<i", 1) + b"\x01" + b"\0" * 32 + b"\xff" * 4 + b"\x04\x03\x2a\x00\x00" + b"\xff" * 4
-            + b"\x02" + struct.pack("<q", 0) + bytes([44 + 1 + 8]))
-    tail = struct.pack("<q", 5000000000) + bytes([len(PAYOUT)]) + PAYOUT + b"\0" * 4
-    t = replace(coinbase_head=head, coinbase_middle=b"\x08", coinbase_tail=tail)
-    assert check(t) == TemplateCheck.PARSES  # check 1: the commitment must lie inside the first input's script
+@pytest.mark.parametrize("k", [1, 2, 3])
+def test_marker_edge_after_the_extranonce(fx, k):
+    t = _middle_edge(fx, bytes([8]), snp02.MARKER[4 - k:])
+    assert check_err(t, fx.terms) == (2, "marker-edge")
 
 
-def test_outputs_and_tip():
-    assert check(T, accepted="ff" * 32) == TemplateCheck.OUTPUTS  # another version than the accepted one
-    no_fee = Nsp("main", (GEN,), ("sha256d-aux",), "https://nsp.example")
-    assert check(T, fee=no_fee.fee) == TemplateCheck.OUTPUTS  # absent fee: no NSP output allowed
-    assert check(T, payout=b"\x51") == TemplateCheck.OUTPUTS  # two outputs not to the payout script
-    assert check(T, tip=b"\x22" * 32) == TemplateCheck.TIP
+def test_job_skips_an_extranonce_holding_the_marker(fx):
+    j = snp07.new_job(fx.template, F.record())
+    with pytest.raises(snp07.ExtranonceMarkerError):
+        j.coinbase(snp02.MARKER + bytes(4))
+    with pytest.raises(snp07.ExtranonceMarkerError):
+        j.coinbase(bytes(4) + snp02.MARKER)
+    assert len(j.coinbase(bytes(8))) == fx.template.coinbase_len
 
 
-def test_tip_is_display_order():
-    # the vector's tip is asymmetric: prev_block raw order, the tip display order (as ChainEvents gives ids)
-    assert TIP != T.prev_block and TIP == T.prev_block[::-1]
-    assert check(T) is None
-    assert check(T, tip=T.prev_block) == TemplateCheck.TIP  # raw order given as the tip: stale
-    tracker = snp07.TipTracker()
-    tracker.apply(ChainEvent(ChainEventType.CONNECTED, 42, V["tip"], "00" * 32))
-    assert tracker.tip is not None and check(T, tip=bytes.fromhex(tracker.tip)) is None
+def test_aux_root_marker_refused():
+    """A z-chain hash whose aux root writes FA BE 6D 6D into the commitment is refused: another binding is needed."""
+    t = F.new(F.Options(no_aux=True)).template  # height 0: the root is the z-chain hash
+    assert t.tree.tree_size == 1
+    with pytest.raises(snp07.AuxRootMarkerError):
+        snp07.new_job_from_hash(t, F.record(), bytes(28) + snp02.MARKER[::-1])
+    assert snp07.new_job_from_hash(t, F.record(), bytes(32)).aux_root == bytes(32)
 
 
-def test_nsp_fee_against_the_sum_of_outputs():
-    from sharenotelib import snp02
-
-    cb = snp02.parse_coinbase(snp07.assemble_coinbase(T, bytes(44), bytes(T.extranonce_size)))
-    nsp = [o for o in cb.outputs if o.value and o.script != PAYOUT]
-    assert len(nsp) == 1  # the NSP output is found without its script
-    total, value = cb.total_value, nsp[0].value
-    exact = -(-value * 1_000_000 // total)  # the least fee (ppm) that allows this output
-    assert check(T, fee=exact) is None and check(T, fee=exact - 1) == TemplateCheck.OUTPUTS
+def test_wrong_tree_and_slots(fx):
+    t = fx.template
+    assert check_err(R(t, tree=R(t.tree, tree_size=4)), fx.terms) == (2, "tree-size")
+    assert check_err(R(t, tree=R(t.tree, slot=t.tree.slot ^ 1)), fx.terms)[0] == 2
+    assert check_err(R(t, aux=(R(t.aux[0], slot=t.tree.slot),)), fx.terms) == (2, "aux-slot")
+    tall = R(t, tree=snp07.AuxTree(512, t.tree.merkle_nonce, snp02.slot(t.tree.merkle_nonce, 9), (bytes(32),) * 9))
+    assert check_err(tall, fx.terms) == (2, "tree-size")
 
 
-# ------------------------------------------------------------------------------------------------ jobs
+def test_aux_chain_unknown_or_unplaceable(fx):
+    t = fx.template
+    assert check_err(R(t, aux=(R(t.aux[0], chain="litecoin-regtest"),)), fx.terms) == (3, "aux-chain")
+    assert check_err(R(t, aux=(R(t.aux[0], chain="nochain"),)), fx.terms) == (3, "aux-chain")
 
 
-def test_job_rules():
-    j = V["job"]
-    args = (H(j["identity"]), ZBit(1), H(j["binding"]))
-    with pytest.raises(ValueError):
-        snp07.build_job(T, *args, "sha256d", H(j["extranonce"]))
-    with pytest.raises(ValueError):
-        snp07.build_job(T, *args, "sha256d-aux", b"\0" * 7)
-    with pytest.raises(ValueError):
-        snp07.build_job(T, *args, "sha256d-aux", snp02.MARKER * 2)
-    job = snp07.build_job(T, *args, "sha256d-aux", H(j["extranonce"]))
-    assert job.header(0, version=T.version | 0x2000)[:4] != job.header(0)[:4]
-    with pytest.raises(ValueError):
-        job.header(0, version=T.version | 1)
+def test_version_and_auto_accept(fx):
+    t = R(fx.template, announcement=F.VERSION2)
+    assert check_err(t, fx.terms) == (3, "version")
+    v2 = R(fx.terms.accepted, id=F.VERSION2)
+    terms = R(fx.terms, auto_accept={F.VERSION2: v2}.get)
+    assert snp07.check(t, terms).id == F.VERSION2
+    # an auto_accept answering another version's terms is not taken
+    terms = R(fx.terms, auto_accept=lambda _id: fx.terms.accepted)
+    assert check_err(t, terms) == (3, "version")
 
 
-def test_note_and_block_rules():
-    j = V["job"]
-    job = snp07.build_job(T, pk(ALICE), ZBit(30), H(j["binding"]), "scrypt-aux", H(j["extranonce"]))
-    hdr = next(job.header(n) for n in range(1000) if not job.is_block(job.header(n)))
-    with pytest.raises(ValueError):
-        job.note(hdr)  # not a share at 30z00
-    with pytest.raises(ValueError):
-        job.submission(hdr)  # nor a block
-    # a new identity, Z-bit or binding needs no new template
-    j2 = snp07.build_job(T, pk(ALICE), ZBit(1), b"", "scrypt-aux", H(j["extranonce"]))
-    n = next(i for i in range(1000) if j2.is_share(j2.header(i)))
-    assert snp02.verify(j2.note(j2.header(n)).encode()).ok
+def test_fee_above_a_million_ppm_unusable(fx):
+    fees = dict(fx.terms.accepted.fees)
+    fees[F.PARENT] = snp07.ChainFee(1_000_001, F.FEE_PARENT)
+    terms = R(fx.terms, accepted=R(fx.terms.accepted, fees=fees))
+    assert check_err(fx.template, terms) == (3, "fee-terms")
 
 
-# ------------------------------------------------------------------------------------------------ auth, tip, proto
+def test_mask_bit_outside_the_group(fx):
+    t = R(fx.template, version_mask=fx.template.version_mask | (1 << 16))  # a chain-id bit a node reads
+    assert check_err(t, fx.terms) == (6, "mask")
 
 
-def test_call_metadata():
-    key, value = snp07.call_metadata(ALICE, "https://nsp.example", "WorkStream", NOW, b"\x0a\x02ab")
-    ev = nostr.decode_auth_event(value)
-    assert key == "authorization"
-    nostr.check_http_auth(ev, "https://nsp.example/snp07.v1.Templates/WorkStream", "POST", NOW, payload=b"\x0a\x02ab")
+def test_aux_scheme_unknown_and_merkle(fx):
+    t = fx.template
+    assert check_err(R(t, aux=(R(t.aux[0], scheme=0),)), fx.terms) == (5, "aux-scheme")
+    assert check_err(R(t, aux=(R(t.aux[0], scheme=7),)), fx.terms) == (5, "aux-scheme")
+    t2 = F.rebranch(R(t, aux=(R(t.aux[0], coinbase_branch=(bytes(32),)),)))
+    assert check_err(t2, fx.terms) == (5, "aux-merkle")
 
 
-def test_tip_tracker():
-    t = snp07.TipTracker()
-    assert t.tip_raw is None
-    t.apply(ChainEvent(ChainEventType.CONNECTED, 42, "aa" * 31 + "bb", "11" * 32))
-    assert t.tip == "aa" * 31 + "bb" and t.tip_raw == H("bb" + "aa" * 31) and t.height == 42
-    t.apply(ChainEvent(ChainEventType.DISCONNECTED, 41, "cc" * 32, "11" * 32))  # not the tip: ignored
-    assert t.height == 42
-    t.apply(ChainEvent(ChainEventType.DISCONNECTED, 42, "aa" * 31 + "bb", "11" * 32))
-    assert t.tip == "11" * 32 and t.height == 41
+def test_tip_rule(fx):
+    class Tips:
+        def __init__(self, known):
+            self.known = known
+
+        def mineable(self, chain, prev):
+            return prev not in self.known.get(chain, ())
+
+    terms = R(fx.terms, tips=Tips({F.PARENT: {fx.template.prev_block}}))
+    assert check_err(fx.template, terms) == (7, "stale")
+    terms = R(fx.terms, tips=Tips({F.AUX: {snp07.header_prev_block(fx.template.aux[0].header)}}))
+    assert check_err(fx.template, terms) == (7, "stale")
 
 
-def test_proto_is_the_spec_copy():
-    import os
-
-    snps = pathlib.Path(os.environ.get("SNPS_DIR", pathlib.Path(__file__).parent.parent.parent / "snps"))
-    ours = pathlib.Path(snp07.__file__).parent / "snp07.proto"
-    assert ours.read_bytes() == (snps / "proto" / "snp07.proto").read_bytes()
+# outputs ------------------------------------------------------------------------------------------
 
 
-def test_generated_stubs_roundtrip():
-    from sharenotelib.snp07 import snp07_pb2, snp07_pb2_grpc
-
-    m = T.to_proto(snp07_pb2)
-    back = snp07_pb2.Template.FromString(m.SerializeToString())
-    assert Template.from_proto(back) == T
-    assert hasattr(snp07_pb2_grpc, "TemplatesStub") and hasattr(snp07_pb2_grpc, "TemplatesServicer")
-    assert snp07_pb2.DESCRIPTOR.package == "snp07.v1"
-    assert [m.name for m in snp07_pb2.DESCRIPTOR.services_by_name["Templates"].methods] == ["WorkStream", "SubmitBlock", "ChainEvents"]
+def _outs(v, ppm, shift=False, payout=F.PAYOUT_PARENT, fee=F.FEE_PARENT):
+    f = snp07.fee_of(v, ppm) - (1 if shift and snp07.fee_of(v, ppm) else 0)
+    return [snp02.TxOut(v - f, payout)] + ([snp02.TxOut(f, fee)] if f else [])
 
 
-def test_grpc_end_to_end():
-    """A local in-process server: a WorkStream template passes the client checks and SubmitBlock answers."""
-    from concurrent import futures
+@settings(max_examples=300)
+@given(st.integers(0, 2**64 - 1), st.integers(0, 1_000_000), st.booleans())
+def test_property_honest_outputs_pass(v, ppm, parent):
+    snp07.check_outputs(_outs(v, ppm), F.PAYOUT_PARENT, snp07.ChainFee(ppm, F.FEE_PARENT), parent)
 
-    import grpc
 
-    from sharenotelib.snp07 import snp07_pb2 as pb, snp07_pb2_grpc as rpc
-
-    class Servicer(rpc.TemplatesServicer):
-        def WorkStream(self, request, context):
-            md = dict(context.invocation_metadata())
-            ev = nostr.decode_auth_event(md["authorization"])
-            nostr.check_http_auth(ev, "https://nsp.example/snp07.v1.Templates/WorkStream", "POST", ev.created_at,
-                                  payload=request.SerializeToString())
-            yield T.to_proto(pb)
-
-        def SubmitBlock(self, request, context):
-            ok = snp02.verify(request.note).ok
-            return pb.BlockResult(block="00" * 32, accepted=ok)
-
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=2))
-    rpc.add_TemplatesServicer_to_server(Servicer(), server)
-    port = server.add_insecure_port("127.0.0.1:0")
-    server.start()
+@settings(max_examples=300)
+@given(st.integers(1, 2**64 - 1), st.integers(0, 1_000_000), st.sampled_from([-1, 1]), st.booleans())
+def test_property_fee_off_by_one_refused(v, ppm, d, parent):
+    """An NSP taking one unit more (or, on an aux chain, less) than its fee is refused; on the parent f − 1 is the
+    allowed shift."""
+    outs = _outs(v, ppm)
+    f = snp07.fee_of(v, ppm)
+    if f + d < 0 or f + d > v or (len(outs) == 1 and d < 0):
+        return
+    nf = f + d
+    new = [snp02.TxOut(v - nf, F.PAYOUT_PARENT)] + ([snp02.TxOut(nf, F.FEE_PARENT)] if nf else [])
+    allowed = parent and d == -1 and f > 0
     try:
-        with grpc.insecure_channel(f"127.0.0.1:{port}") as ch:
-            stub = rpc.TemplatesStub(ch)
-            req = pb.WorkRequest(chain=GEN, algorithm="sha256d-aux", payout_script=PAYOUT)
-            md = [snp07.call_metadata(ALICE, "https://nsp.example", "WorkStream", NOW, req.SerializeToString())]
-            got = [Template.from_proto(t) for t in stub.WorkStream(req, metadata=md)]
-            assert got == [T] and check(got[0]) is None
-            res = stub.SubmitBlock(pb.BlockSubmission(template_id="t1", note=H(V["note"]["record"])))
-            assert res.accepted
-    finally:
-        server.stop(None)
+        snp07.check_outputs(new, F.PAYOUT_PARENT, snp07.ChainFee(ppm, F.FEE_PARENT), parent)
+        ok = True
+    except snp07.Snp07Error:
+        ok = False
+    assert ok == allowed
 
 
-# ------------------------------------------------------------------------------------------------ batch 4: Z-bit, time, markers
+@given(st.integers(0, 2**64 - 1), st.integers(0, 1_000_000))
+def test_property_fee_of_is_the_exact_floor(v, ppm):
+    from fractions import Fraction
+
+    f = snp07.fee_of(v, ppm)
+    assert f == int(Fraction(v * ppm, 10**6)) and 0 <= f <= v
 
 
-@pytest.mark.parametrize(
-    "bits,want",
-    [
-        (0x207FFFFF, "1z00"),  # regtest
-        (0x1D00FFFF, "32z00"),  # difficulty 1
-        (0x17034219, "78z29"),  # mainnet-like
-        (0x1903A30C, "62z13"),
-        (0x20008000, "9z00"),  # a power of two: T(9z00) = 2^247 exactly
-        (0x21008000, "1z00"),  # 2^255 = T(1z00)
-        (0x01010000, "255z99"),  # target 1: every Z-bit reaches it
-    ],
-)
-def test_max_zbit_for_bits(bits, want):
-    got = snp07.max_zbit_for_bits(bits)
-    assert str(got) == want
-    target = snp02.bits_to_target(bits)
-    assert got.target >= target
-    if got != ZBit(255, 99):
-        nxt = ZBit(got.z + 1, 0) if got.cc == 99 else ZBit(got.z, got.cc + 1)
-        assert nxt.target < target
+def test_outputs_overflow_and_extras():
+    fee = snp07.ChainFee(0, b"")
+    with pytest.raises(snp07.ValueOverflowError):
+        snp07.check_outputs([snp02.TxOut(2**64 - 1, b"a"), snp02.TxOut(1, b"b")], b"a", fee, True)
+    with pytest.raises(snp07.NoOutputsError):
+        snp07.check_outputs([], b"a", fee, True)
+    with pytest.raises(snp07.PayeeError):  # a third non-zero output leaves the client short: payee first
+        snp07.check_outputs([snp02.TxOut(5, b"a"), snp02.TxOut(0, b"w"), snp02.TxOut(1, b"x")], b"a", fee, True)
+    snp07.check_outputs([snp02.TxOut(5, b"a"), snp02.TxOut(0, b"w"), snp02.TxOut(0, b"x")], b"a", fee, True)
+    with pytest.raises(snp07.FeeTermsError):
+        snp07.check_outputs([snp02.TxOut(5, b"a")], b"a", snp07.ChainFee(1_000_001, b""), True)
 
 
-@pytest.mark.parametrize("bits", [0, 0x1D80FFFF, 0x2100FFFF, 0x21010000, 0xFF7FFFFF])
-def test_max_zbit_unreachable(bits):
-    with pytest.raises(snp07.BitsTargetError):
-        snp07.max_zbit_for_bits(bits)
-    with pytest.raises(snp07.BitsTargetError):
-        snp07.clamp_zbit(ZBit(1), bits)
+# ------------------------------------------------------------------------------------------------ jobs, Z-bits
 
 
-def test_clamp_zbit():
-    assert str(snp07.clamp_zbit(ZBit(20), 0x207FFFFF)) == "1z00"
-    assert str(snp07.clamp_zbit(ZBit(1), 0x207FFFFF)) == "1z00"
-    assert snp07.clamp_zbit(ZBit(20), 0x17034219) == ZBit(20)
-    assert str(snp07.clamp_zbit(ZBit(33), 0x1D00FFFF)) == "32z00"
-    assert snp07.clamp_zbit(ZBit(31, 50), 0x1D00FFFF) == ZBit(31, 50)
-
-
-@pytest.mark.parametrize("d,ok", [(-1, False), (0, True), (1, True), (599, True), (600, True), (601, False)])
-def test_time_rolling(d, ok):
-    t = dataclasses.replace(T, bits=0x207FFFFF)  # every share is a block
-    time = t.time + d
-    job = snp07.build_job(t, pk(ALICE), ZBit(1), b"", "sha256d-aux", bytes(t.extranonce_size))
-    if ok:
-        snp07.check_time(t, time)
-        hdr = job.header(7, time=time)
-        assert int.from_bytes(hdr[68:72], "little") == time
-    else:
-        with pytest.raises(snp07.TimeRollError):
-            snp07.check_time(t, time)
-        with pytest.raises(snp07.TimeRollError):
-            job.header(7, time=time)
-    # the NSP accepts a block at every time in the range and refuses one outside it
-    base = job.header(0)
-    hdr = next(h for h in (base[:68] + time.to_bytes(4, "little") + base[72:76] + n.to_bytes(4, "little") for n in range(10_000)) if job.is_share(h))
-    note = snp02.merged_note(job.record, job.proof(hdr)).encode()
-    if ok:
-        assert snp07.check_submission(t, note).raw == note
-    else:
-        with pytest.raises(snp07.SubmissionRejected):
-            snp07.check_submission(t, note)
-
-
-def test_time_rolling_edges():
-    assert snp07.MAX_TIME_ROLL == 600
-    end = dataclasses.replace(T, time=0xFFFFFF00)
-    snp07.check_time(end, 0xFFFFFFFF)
+def test_job_header_bounds(fx):
+    j = snp07.new_job(fx.template, F.record())
+    mr = j.merkle_root(j.coinbase(bytes(8)))
+    t = fx.template
+    assert snp07.header_time(j.header_at(mr, t.version, t.time + 600, 0)) == t.time + 600
     with pytest.raises(snp07.TimeRollError):
-        snp07.check_time(end, 0xFFFFFEFF)
-    job = snp07.build_job(T, pk(ALICE), ZBit(1), b"", "sha256d-aux", bytes(T.extranonce_size))
-    assert job.header(0)[68:72] == T.time.to_bytes(4, "little")  # the template's time by default
+        j.header_at(mr, t.version, t.time + 601, 0)
+    with pytest.raises(snp07.TimeRollError):
+        j.header_at(mr, t.version, t.time - 1, 0)
+    with pytest.raises(snp07.VersionMaskError):
+        j.header(mr, t.version ^ 1, 0)
+    assert snp07.header_version(j.header(mr, t.version ^ (t.version_mask & -t.version_mask), 0)) != t.version
 
 
-def test_check_submission_refusals():
-    with pytest.raises(snp07.SubmissionRejected):
-        snp07.check_submission(T, b"junk")
-    # a merged note whose header does not clear bits
-    hard = dataclasses.replace(T, bits=0x1D00FFFF)
-    job = snp07.build_job(hard, pk(ALICE), ZBit(1), b"", "sha256d-aux", bytes(T.extranonce_size))
-    hdr = next(job.header(n) for n in range(10_000) if job.is_share(job.header(n)))
-    with pytest.raises(snp07.SubmissionRejected):
-        snp07.check_submission(hard, job.note(hdr).encode())
-    # a plain (not merged) note
-    from sharenotelib import snp01
+def test_job_refuses_non_aux_and_wrong_extranonce(fx):
     from sharenotelib.snp01 import Record
 
-    plain = snp01.mine(Record("sha256d", pk(ALICE), ZBit(1))).encode()
-    with pytest.raises(snp07.SubmissionRejected):
-        snp07.check_submission(dataclasses.replace(T, bits=0x207FFFFF), plain)
-    # the vector note is a block on its template
-    assert snp07.check_submission(T, H(V["note"]["record"])).h.hex() == V["note"]["H"]
+    with pytest.raises(ValueError):
+        snp07.new_job(fx.template, Record("scrypt", F.record().identity, ZBit(1)))
+    j = snp07.new_job(fx.template, F.record())
+    with pytest.raises(ValueError):
+        j.coinbase(bytes(7))
 
 
-def test_extranonce_markers():
-    n = T.extranonce_size
-    args = (pk(ALICE), ZBit(1), b"", "sha256d-aux")
-    for x in (snp02.MARKER + bytes(n - 4), bytes(n - 4) + snp02.MARKER, bytes(2) + snp02.MARKER + bytes(n - 6)):
-        with pytest.raises(snp07.ExtranonceMarkerError):
-            snp07.build_job(T, *args, x)
-    snp07.build_job(T, *args, bytes(n - 3) + H("fabe6d"))  # three marker bytes are no marker
-    edge = dataclasses.replace(T, coinbase_tail=H("6d6d") + T.coinbase_tail)
-    with pytest.raises(snp07.ExtranonceMarkerError):
-        snp07.build_job(edge, *args, bytes(n - 2) + H("fabe"))
-    edge = dataclasses.replace(T, coinbase_middle=T.coinbase_middle + H("fabe"))
-    with pytest.raises(snp07.ExtranonceMarkerError):
-        snp07.build_job(edge, *args, H("6d6d") + bytes(n - 2))
-    assert issubclass(snp07.ExtranonceMarkerError, snp07.MarkerError) and issubclass(snp07.MarkerError, ValueError)
+def test_block_and_note(fx, block):
+    assert block.job.mint(block.coinbase, block.header).h == block.pow
+    pw, cl = snp07.cleared(fx.template, F.ALGORITHM, block.header)
+    assert pw == block.pow and [c.chain for c in cl] == [F.PARENT, F.AUX]
 
 
-@pytest.mark.parametrize("at,piece,refused,tree", [
-    (0, snp02.MARKER, True, 1), (10, snp02.MARKER, True, 1), (28, snp02.MARKER, True, 1),
-    (29, H("fabe6d"), False, 1), (29, H("fabe6d"), True, 0x6D),
-])
-def test_aux_root_markers(monkeypatch, at, piece, refused, tree):
-    flat = dataclasses.replace(T, aux_branch=(), tree_size=tree, slot=0)  # the root is the z-chain hash
-    committed = bytearray(32)
-    committed[at : at + len(piece)] = piece
-    root = bytes(committed)
-    if snp02.Commitment(root, 1, 0).encode()[4:36] != root:  # the commitment carries the root byte-reversed
-        root = root[::-1]
-    monkeypatch.setattr(snp07.snp02, "zchain_hash", lambda rec: root)
-    args = (flat, pk(ALICE), ZBit(1), b"", "sha256d-aux", bytes(T.extranonce_size))
-    if refused:
-        with pytest.raises(snp07.AuxRootMarkerError):
-            snp07.build_job(*args)
-    else:
-        snp07.build_job(*args)
+@pytest.mark.parametrize("bits,mx", [(0x207FFFFF, "1z00"), (0x1D00FFFF, None)])
+def test_max_zbit_for_bits(bits, mx):
+    m = snp07.max_zbit_for_bits(bits)
+    if mx:
+        assert str(m) == mx
+    assert m.target >= snp02.bits_to_target(bits)
+    if m < ZBit(255, 99):
+        nxt = ZBit(m.z, m.cc + 1) if m.cc < 99 else ZBit(m.z + 1, 0)
+        assert nxt.target < snp02.bits_to_target(bits)
 
 
-def test_vector_nsp_submissions():
-    """R2-A-01, -02, -03: every header clearing bits is a block, share or not; ids unique across streams; a block
-    sent again answers its earlier result, whatever its template."""
-    n = V["nsp"]
-    ids = [i for st in n["streams"] for i in st["templates"]]
-    assert len(ids) == len(set(ids))
-    submitted: set[bytes] = set()
-    no_share = False
-    for c in n["submissions"]:
-        rec = H(c["record"])
-        got = {"answer": "INVALID_ARGUMENT", "block": None, "share": None}
-        try:
-            b = snp07.parse_block(rec)
-            if b.id in submitted:
-                got = {"answer": "earlier", "block": b.display_id, "share": b.share}
-            elif c["template_id"] not in c["served"] or c["template_id"] not in n["templates"]:
-                got["answer"] = "NOT_FOUND"
-            else:
-                b = snp07.check_submission(template(n["templates"][c["template_id"]]), rec)
-                submitted.add(b.id)
-                got = {"answer": "submit", "block": b.display_id, "share": b.share}
-                no_share = no_share or not b.share
-                assert (b.note() is None) == (not b.share)
-        except snp07.SubmissionRejected:
-            pass
-        assert got == {"answer": c["expect"], "block": c["block"], "share": c["share"]}, c["case"]
-    assert no_share
-
-
-def test_overflowing_bits_clear_nothing():
-    assert snp02.bits_to_target(0x2200FFFF) == 0
-    with pytest.raises(snp07.SubmissionRejected):
-        snp07.check_submission(dataclasses.replace(T, bits=0x2200FFFF), H(V["note"]["record"]))
-
-
-def test_r3_a_16_share_targets_and_headers():
-    """R3-A-16: a job's share target is the easier of T(z) and the parent target of bits; a client submits every
-    header that clears bits, a block that is no share included (SNP-07 §Blocks, :92)."""
-    assert V["share_targets"] and V["headers"]
-    for c in V["share_targets"]:
-        assert format(snp07.share_target(ZBit.parse(c["zbit"]), c["bits"]), "064x") == c["share_target"], c["case"]
-        assert format(snp02.bits_to_target(c["bits"]), "064x") == c["block_target"], c["case"]
-    for c in V["headers"]:
-        o = snp07.classify_header(H(c["H"]), ZBit.parse(c["zbit"]), c["bits"])
-        assert (o.share, o.block, o.submit) == (c["share"], c["block"], c["submit"]), c["case"]
-    j = V["job"]
-    job = snp07.build_job(T, H(j["identity"]), ZBit.parse(j["zbit"]), H(j["binding"]), j["algorithm"], H(j["extranonce"]))
-    assert format(job.share_target, "064x") == j["share_target"]
+@pytest.mark.parametrize("bits", [0, 0x00800000, 0x23000001, 0x22010000])
+def test_bits_without_a_reachable_target(bits):
     with pytest.raises(snp07.BitsTargetError):
-        snp07.share_target(ZBit(8), 0)
-    # a regtest job at 30z00: a header that clears bits but not T(z) is a block that is no share, and is submitted
-    job30 = snp07.build_job(T, pk(ALICE), ZBit(30), H(j["binding"]), "scrypt-aux", H(j["extranonce"]))
-    hdr = next(job30.header(n) for n in range(1000) if job30.is_block(job30.header(n)))
-    assert not job30.is_share(hdr)
-    sub = job30.submission(hdr)
-    b = snp07.check_submission(T, sub.note)
-    assert not b.share and b.note() is None
+        snp07.max_zbit_for_bits(bits)
 
 
-def test_r5_d_12_output_sum_and_fee_bound():
-    """R5-D-12: check 3 drops a template whose outputs sum past 2^64 - 1, and every template under a fee above
-    10^6 ppm, as go-sharenote and sharenotejs do; a fee that is no non-negative integer is a caller error."""
-    c = next(d for d in V["dropped"] if d["case"] == "outputs summing past 2^64 - 1, all to the client")
-    with pytest.raises(TemplateRejected, match="2\\^64"):
-        snp07.check_template(template(c["template"]), ACCEPTED, FEE, PAYOUT, TIP)
-    over = [v for v in V["versions"] if v["fee_ppm"] > 1_000_000]
-    assert len(over) == 2
-    for v in over:
-        with pytest.raises(TemplateRejected, match="1000000") as e:
-            snp07.check_template(template(v["template"]), v["accepted"], v["fee_ppm"], PAYOUT, TIP)
-        assert e.value.check == 3
-    for bad in (-1, 0.5, True):
-        with pytest.raises(ValueError):
-            snp07.check_template(T, ACCEPTED, bad, PAYOUT, TIP)
+def test_classify_header():
+    o = snp07.classify_header(bytes(32), ZBit(1), 0x207FFFFF)
+    assert o.share and o.block and o.submit
+    o = snp07.classify_header(b"\x7f\xff\xfe" + b"\xff" * 29, ZBit(2), 0x207FFFFF)
+    assert not o.share and o.block and o.submit  # a block that is no share is still submitted
+
+
+# ------------------------------------------------------------------------------------------------ block check
+
+
+def _sub(block, **kw):
+    m = pb.BlockSubmission()
+    m.CopyFrom(block.submission)
+    for k, v in kw.items():
+        if isinstance(v, list):
+            del getattr(m, k)[:]
+            getattr(m, k).extend(v)
+        else:
+            setattr(m, k, v)
+    return m
+
+
+def test_block_check_honest(fx, block):
+    bc, r = snp07.check_block(fx.template, F.ALGORITHM, block.submission)
+    assert r is None and [c.chain for c in bc.submit()] == [F.PARENT, F.AUX]
+    assert snp07.submission_digest(block.submission) == snp07.submission_digest(_sub(block))
+
+
+@pytest.mark.parametrize("kw,code,signable", [
+    ({"header": b"\x00" * 79}, "block-malformed", False),
+    ({"zchain_leaf": b"\x00" * 31}, "block-malformed", False),
+    ({"token": b"forged"}, "template-unknown", False),
+    ({"announcement": F.VERSION2}, "template-unknown", False),
+    ({"template_id": b"other"}, "template-unknown", False),
+])
+def test_block_check_refusals_before_pow(fx, block, kw, code, signable):
+    _, r = snp07.check_block(fx.template, F.ALGORITHM, _sub(block, **kw))
+    assert r is not None and r.code == code and r.signable is signable
+
+
+def test_block_check_bits_and_target(fx, block):
+    h = bytearray(block.header)
+    h[72:76] = (0x1D00FFFF).to_bytes(4, "little")
+    _, r = snp07.check_block(fx.template, F.ALGORITHM, _sub(block, header=bytes(h)))
+    assert r.code == "target-not-met" and not r.signable
+    # a header no target clears (hard parent bits in the template, header bits matching)
+    t = R(fx.template, bits=0x1D00FFFF, aux=(R(fx.template.aux[0], header=bytes(h[:72]) + fx.template.aux[0].header[72:]),))
+    _, r = snp07.check_block(t, F.ALGORITHM, _sub(block, header=bytes(h)))
+    assert r.code == "target-not-met"
+
+
+def test_block_check_signable_after_pow(fx, block):
+    # fee stripped: the coinbase pays the client everything (re-mined so the PoW holds)
+    t = fx.template
+    _, middle, tail = F.parent_parts(120, F.outputs(t_value := fx.opts.parent_value, 0, F.PAYOUT_PARENT, F.FEE_PARENT))
+    forged = R(t, coinbase_tail=tail)
+    b = F.mine(F.Fixture(fx.opts, forged, fx.terms))
+    _, r = snp07.check_block(t, F.ALGORITHM, b.submission)
+    assert r.code == "coinbase-mismatch" and r.signable
+    assert t_value > 0
+    # a branch of another tx set
+    other = R(t, coinbase_branch=(bytes([0xB9]) + bytes(31),))
+    b = F.mine(F.Fixture(fx.opts, other, fx.terms))
+    _, r = snp07.check_block(t, F.ALGORITHM, b.submission)
+    assert r.code == "coinbase-mismatch" and r.signable
+
+
+def test_block_check_aux_tampering_rejects_that_chain_only(fx, block):
+    a = block.submission.aux[0]
+    tampered = pb.AuxCommit()
+    tampered.CopyFrom(a)
+    tampered.height = 999
+    for aux in ([], [a, a], [tampered]):
+        bc, r = snp07.check_block(fx.template, F.ALGORITHM, _sub(block, aux=aux))
+        assert r is None
+        assert [(c.chain, c.reason) for c in bc.chains] == [(F.PARENT, ""), (F.AUX, "aux-root-mismatch")]
+        assert [c.chain for c in bc.submit()] == [F.PARENT]
+    bc, _ = snp07.check_block(fx.template, F.ALGORITHM, _sub(block, zchain_leaf=b"\x01" * 32))
+    assert bc.chains[1].reason == "aux-root-mismatch" and not bc.chains[0].reason
+
+
+def test_submission_size():
+    assert snp07.check_submission_size(64 << 10) is None
+    r = snp07.check_submission_size((64 << 10) + 1)
+    assert r.code == "block-malformed" and not r.signable
+
+
+def test_template_json_shape_matches_the_vectors(fx):
+    assert template_to_json(fx.template) == VECTORS["checks"][0]["input"]["template"]
+
+
+def test_registry_group_check():
+    reg = _chains.default_registry()
+    with pytest.raises(_chains.GroupError) as e:
+        reg.check_group("dogecoin-regtest", [])
+    assert e.value.reason == "role"
+    with pytest.raises(_chains.GroupError) as e:
+        reg.check_group("litecoin-regtest", [])
+    assert e.value.reason == "parent-gate"
+    with pytest.raises(_chains.GroupError) as e:
+        reg.check_group("flokicoin-regtest", ["dogecoin"])
+    assert e.value.reason == "network"
+    g = reg.check_group("flokicoin-regtest", ["dogecoin-regtest", "pepecoin-regtest", "bellscoin-regtest"])
+    assert g.aux_height <= _chains.MAX_AUX_HEIGHT and g.version_mask & 0xFFFF0000 == 0
+    with pytest.raises(_chains.CollisionError):
+        _chains.height_for([1, 1 | 1 << 8], 8)
