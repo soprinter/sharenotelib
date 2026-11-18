@@ -12,12 +12,13 @@
 """
 from __future__ import annotations
 
+import hmac
 import ipaddress
 import re
 import unicodedata
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Iterable, Mapping, Optional, Sequence, Union
+from typing import Any, Iterable, Mapping, Optional, Sequence, Union
 
 from . import secp256k1, snp01, snp02
 from .errors import SharenoteError
@@ -49,6 +50,26 @@ __all__ = [
     "ln_guest_pay",
     "CODE_BAD_USERNAME",
     "CODE_BAD_OPTION",
+    "CODE_RIG_AUTH",
+    "CODE_NIP05_UNRESOLVED",
+    "WHY_WORKER",
+    "WHY_LENGTH",
+    "WHY_FORBIDDEN_CHAR",
+    "WHY_WHITESPACE",
+    "WHY_KEY",
+    "WHY_NIP05_DOMAIN",
+    "WHY_SCHEME",
+    "WHY_NIP05_LOCAL",
+    "WHY_LN_ADDRESS",
+    "WHY_RIG_NAME",
+    "OPTION_RIG",
+    "STRATUM_UNAUTHORIZED",
+    "MAX_RIG_NAME",
+    "RigAuthError",
+    "Nip05UnresolvedError",
+    "authorize_error",
+    "check_rig",
+    "pot_msat",
     "MAX_IDENTITY",
     "MAX_WORKER",
     "SCHEME_LIGHTNING",
@@ -503,8 +524,13 @@ class Offer:
     @property
     def pays(self) -> bool:
         """Whether the offer promises this reader pay it can count on: a pricing case it knows and a method it knows
-        (lightning). Any other offer pays it nothing; its contributions still count."""
-        return self.pricing is not None and self.pricing.known and METHOD_LIGHTNING in self.methods
+        (lightning) — for a pot, a reward in ``sat`` or ``msat``, the units a zap pays (:func:`pot_msat`). Any other
+        offer pays it nothing; its contributions still count."""
+        if self.pricing is None or not self.pricing.known or METHOD_LIGHTNING not in self.methods:
+            return False
+        if self.pricing.name == PRICING_POT:
+            return self.reward is not None and pot_msat(self.reward.unit, self.reward.amount) is not None
+        return True
 
     @property
     def per_note(self) -> bool:
@@ -653,10 +679,43 @@ def ln_guest_pay(rate: int, w: int, carry: int, shares: Iterable[int]) -> tuple[
     return divmod(total, w)
 
 
+def pot_msat(unit: str, amount: int) -> Optional[int]:
+    """An amount of a pot's reward unit as the msat a zap pays it in (SNP-04 §Pot, SNP-05 §Settling): ×1000 for
+    ``"sat"``, ×1 for ``"msat"`` (exactly those names). None for any other unit — a pot in it is not paid over
+    Lightning — or a negative amount. Every payout planner and checker converts with it."""
+    if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+        return None
+    if unit == "sat":
+        return amount * 1000
+    if unit == "msat":
+        return amount
+    return None
+
+
 # ------------------------------------------------------------------------------------------------ guests
 
 CODE_BAD_USERNAME = "bad-username"
 CODE_BAD_OPTION = "bad-option"
+CODE_RIG_AUTH = "rig-auth"  # a rig name without the server's rig secret, or with another
+CODE_NIP05_UNRESOLVED = "nip05-unresolved"  # a NIP-05 name that does not resolve to a key when the guest connects
+
+# Why a username is refused: the ``why`` of bad-username (SNP-04 §Username), checked in this order.
+WHY_WORKER = "worker"  # the part after "/" is not 1 to 64 of A-Z a-z 0-9 . _ -, or a second "/"
+WHY_LENGTH = "length"  # <identity> empty or longer than 320 bytes
+WHY_FORBIDDEN_CHAR = "forbidden-char"  # invalid UTF-8, a control or a bidirectional-formatting character
+WHY_WHITESPACE = "whitespace"  # <identity> starts or ends with white space (a paste)
+WHY_KEY = "key"  # looks like a key (npub1… in any case, or 64 hex in any case) but is not row 1
+WHY_NIP05_DOMAIN = "nip05-domain"  # row 2 with a domain that is not a DNS name
+WHY_SCHEME = "scheme"  # a scheme other than ln:, or a ":" outside a scheme (LN: included)
+WHY_NIP05_LOCAL = "nip05-local"  # an "@" whose local part is not ASCII a-z 0-9 - _ . (lowercased)
+WHY_LN_ADDRESS = "ln-address"  # ln: not followed by a Lightning address
+WHY_RIG_NAME = "rig-name"  # row 4 not 1 to 64 of A-Z a-z 0-9 . _ -
+
+#: The option key carrying the server's rig secret, written critical (``!rig=<secret>``).
+OPTION_RIG = "rig"
+#: The stratum error code of a refused mining.authorize.
+STRATUM_UNAUTHORIZED = 24
+MAX_RIG_NAME = 64  # bytes of a rig name (row 4)
 MAX_IDENTITY = 320  # bytes of <identity>
 MAX_WORKER = 64  # bytes of <worker>
 SCHEME_LIGHTNING = "ln"
@@ -669,9 +728,14 @@ _BIDI = frozenset({0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066
 
 
 class BadUsername(SharenoteError):
-    """A username breaking a rule of SNP-04 §Username, or naming an unknown scheme: refused ``bad-username``."""
+    """A username breaking a rule of SNP-04 §Username, or naming an unknown scheme: refused ``bad-username``, with
+    ``why`` the first rule broken (a ``WHY_*`` value)."""
 
     code = CODE_BAD_USERNAME
+
+    def __init__(self, why: str) -> None:
+        super().__init__(f"{CODE_BAD_USERNAME}: {why}")
+        self.why = why
 
 
 class BadOption(SharenoteError):
@@ -680,13 +744,50 @@ class BadOption(SharenoteError):
     code = CODE_BAD_OPTION
 
 
+class RigAuthError(SharenoteError):
+    """A rig name connecting without the server's rig secret, or with another (:func:`check_rig`): ``rig-auth``."""
+
+    code = CODE_RIG_AUTH
+
+
+class Nip05UnresolvedError(SharenoteError):
+    """A NIP-05 name the server could not resolve to a key when the guest connected: ``nip05-unresolved``."""
+
+    code = CODE_NIP05_UNRESOLVED
+
+
+def authorize_error(err: Optional[BaseException]) -> Optional[list[Any]]:
+    """The error a server answers a refused mining.authorize with (SNP-04 §Username): ``[24, "<code>" or
+    "<code>: <why>", None]``; None for None."""
+    if err is None:
+        return None
+    msg = CODE_BAD_USERNAME
+    if isinstance(err, BadUsername):
+        msg += ": " + err.why
+    elif isinstance(err, (BadOption, RigAuthError, Nip05UnresolvedError)):
+        msg = err.code
+    return [STRATUM_UNAUTHORIZED, msg, None]
+
+
+def check_rig(opts: Iterable["Option"], secret: str) -> None:
+    """Check a rig-name connection's options against the server's rig secret (non-empty): exactly the option ``rig``,
+    critical, equal to ``secret`` in constant time; else raise :class:`RigAuthError`."""
+    if not secret:
+        raise RigAuthError(CODE_RIG_AUTH)
+    want = secret.encode("utf-8", "surrogatepass")
+    for o in opts:
+        if o.key == OPTION_RIG and o.critical and hmac.compare_digest(o.value.encode("utf-8", "surrogatepass"), want):
+            return
+    raise RigAuthError(CODE_RIG_AUTH)
+
+
 class IdentityKind(str, Enum):
     """What a username's ``<identity>`` names, in the order SNP-04 §Username parses them."""
 
     KEY = "key"  # an x-only key, from npub1… or 64 lowercase hex
     NIP05 = "nip05"  # a NIP-05 name, resolved when the guest connects
     LIGHTNING = "ln"  # ln:<name>@<domain>: a Lightning address, no key
-    RIG = "rig"  # a worker name of the issuer's own rigs, only with the server's password
+    RIG = "rig"  # a rig name of the issuer's own rigs, only with its rig secret (check_rig)
 
 
 @dataclass(frozen=True)
@@ -802,37 +903,60 @@ def _utf8_len(s: str) -> Optional[int]:
 
 
 def parse_username(s: object) -> Username:
-    """Parse a guest username (SNP-04 §Username) in the spec's order: an npub or 64 lowercase hex that is a valid
-    x-only key; else ``<local>@<domain>`` whose local part, lowercased, is of a-z 0-9 - _ . — always a NIP-05 name
-    (its domain lowercased must be a DNS name); else a scheme ``^[a-z][a-z0-9-]{0,15}:`` — ``ln:<name>@<domain>`` is
-    a Lightning address, any other scheme is refused; else a rig worker name, with no ``:`` or ``@``. ``/``
-    separates at most one ``<worker>`` of 1 to 64 of A-Z a-z 0-9 . _ -; ``<identity>`` is 1 to 320 bytes of UTF-8
-    with no control or bidirectional-formatting character. Raises :class:`BadUsername` (also for a value that is
-    not a ``str``: bytes are not decoded)."""
+    """Parse a guest username (SNP-04 §Username): ``<identity>[/<worker>]``, split at the first ``/``. The identity is
+    matched in the spec's order: an npub or 64 lowercase hex that is a valid x-only key; anything else that looks like
+    a key (npub1… or 64 hex, in any case) is refused (key); ``<local>@<domain>`` whose local part, lowercased, is of
+    a-z 0-9 - _ . — always a NIP-05 name; a scheme ``^[a-z][a-z0-9-]{0,15}:`` — ``ln:<name>@<domain>`` is a Lightning
+    address, ASCII-lowercased; any other scheme is refused; else a rig name of 1 to 64 of A-Z a-z 0-9 . _ -. Raises
+    :class:`BadUsername` naming the first rule broken (``WHY_*``; also for a value that is not a ``str``: bytes are not
+    decoded)."""
     if not isinstance(s, str):
-        raise BadUsername(f"a username is text, not {type(s).__name__}")
+        raise BadUsername(WHY_FORBIDDEN_CHAR)
     ident, slash, worker = s.partition("/")
     if slash and ("/" in worker or _WORKER.fullmatch(worker) is None):
-        raise BadUsername("worker")
-    n = _utf8_len(ident)
-    if not ident or n is None or n > MAX_IDENTITY or _forbidden(ident):
-        raise BadUsername("identity")
+        raise BadUsername(WHY_WORKER)
+    if not ident or len(ident.encode("utf-8", "surrogatepass")) > MAX_IDENTITY:
+        raise BadUsername(WHY_LENGTH)
+    if _utf8_len(ident) is None or _forbidden(ident):
+        raise BadUsername(WHY_FORBIDDEN_CHAR)
+    if ident[0] in _GO_SPACE or ident[-1] in _GO_SPACE:
+        raise BadUsername(WHY_WHITESPACE)
     key = _parse_key(ident)
     if key is not None:
         return Username(IdentityKind.KEY, key=key, worker=worker)
+    if _looks_like_key(ident):
+        raise BadUsername(WHY_KEY)
     local, at, domain = ident.partition("@")
     if at and _NIP05_LOCAL.fullmatch(_ascii_lower(local)):
         if not _is_domain(_ascii_lower(domain)):
-            raise BadUsername("NIP-05 domain")
+            raise BadUsername(WHY_NIP05_DOMAIN)
         return Username(IdentityKind.NIP05, name=_ascii_lower(local) + "@" + _ascii_lower(domain), worker=worker)
     m = _SCHEME.match(ident)
     if m:
-        if m.group(0) != SCHEME_LIGHTNING + ":" or not _is_lightning_address(ident[m.end():]):
-            raise BadUsername("scheme")
-        return Username(IdentityKind.LIGHTNING, name=ident[m.end():], worker=worker)
-    if ":" in ident or "@" in ident:
-        raise BadUsername("rig name")
+        if m.group(0) != SCHEME_LIGHTNING + ":":
+            raise BadUsername(WHY_SCHEME)
+        addr = _ascii_lower(ident[m.end():])
+        if not _is_lightning_address(addr):
+            raise BadUsername(WHY_LN_ADDRESS)
+        return Username(IdentityKind.LIGHTNING, name=addr, worker=worker)
+    if ":" in ident:
+        raise BadUsername(WHY_SCHEME)
+    if "@" in ident:
+        raise BadUsername(WHY_NIP05_LOCAL)
+    if _WORKER.fullmatch(ident) is None:  # 1 to 64 (MAX_RIG_NAME) of A-Z a-z 0-9 . _ -
+        raise BadUsername(WHY_RIG_NAME)
     return Username(IdentityKind.RIG, name=ident, worker=worker)
+
+
+#: Go's unicode.IsSpace (the controls among them are refused earlier as forbidden-char).
+_GO_SPACE = frozenset("\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+                      "\u2028\u2029\u202f\u205f\u3000")
+_HEX64 = re.compile(r"[0-9a-fA-F]{64}")
+
+
+def _looks_like_key(s: str) -> bool:
+    """An identity a miner meant as a key: npub1… in any ASCII case, or 64 hex digits in any case."""
+    return _ascii_lower(s).startswith("npub1") or _HEX64.fullmatch(s) is not None
 
 
 @dataclass(frozen=True)

@@ -459,9 +459,10 @@ KEYHEX = "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
         ("Alice@Example.com/asic1", "nip05", "alice@example.com", "asic1"),
         ("ln:alice+tips@example.com/w", "ln", "alice+tips@example.com", "w"),
         ("rig-7", "rig", "rig-7", ""),
-        (KEYHEX.upper(), "rig", KEYHEX.upper(), ""),  # uppercase hex is no key: a rig name
         ("ALICE@Example.COM", "nip05", "alice@example.com", ""),  # A-Z lowered (PY-1)
-        ("\u0391\u03a3", "rig", "\u0391\u03a3", ""),  # a non-ASCII rig name is kept as written
+        ("ln:Alice@Example.COM/w", "ln", "alice@example.com", "w"),  # ln: ASCII-lowered (P3 R1)
+        ("Rig_7.b", "rig", "Rig_7.b", ""),  # a rig name is kept as written
+        ("r" * 64, "rig", "r" * 64, ""),
     ],
 )
 def test_username_ok(s, kind, value, worker):
@@ -473,7 +474,7 @@ def test_username_ok(s, kind, value, worker):
     "s",
     [
         "", "/w", "alice@example.com/a/b", "alice@example.com/", "alice@example.com/" + "w" * 65, "alice@example.com/w x",
-        "alice@localhost", "ln:alice", "ln:Alice@example.com", "btc:bc1q", "rig:7", "a@b@c.com", "rig\u202e7",
+        "alice@localhost", "ln:alice", "LN:alice@example.com", "btc:bc1q", "rig:7", "a@b@c.com", "rig\u202e7",
         "rig\x007", "rig\u20667", "rig\u200f", "rig\u061c", "rig\x85", "a" * 321, "é" * 161, "rig\ud800",
         "x:" + KEYHEX, "\u0130:x", NPUB + "@x", "ln:" + NPUB,
         # PY-1: A-Z only is lowered — the Kelvin sign is not "k", U+0130 is not "i"; a non-ASCII local part or domain
@@ -486,24 +487,23 @@ def test_username_bad(s):
         snp04.parse_username(s)
 
 
-@pytest.mark.parametrize("s", [NPUB[:-1] + "q", NPUB.upper() + "x", " " + KEYHEX, "npub1" + "q" * 58, "ff" * 32])
-def test_username_not_a_key_is_a_rig_name(s):
-    """A broken npub (checksum), a spaced or off-curve hex key: never a key — read as a rig name (no ':' or '@'),
-    which only the server's own password admits (SNP-04 §Username order, as go-sharenote)."""
-    u = snp04.parse_username(s)
-    assert u.kind is snp04.IdentityKind.RIG and u.key is None and u.name == s
+@pytest.mark.parametrize("s", [NPUB[:-1] + "q", NPUB.upper() + "x", "npub1" + "q" * 58, "ff" * 32, KEYHEX.upper(),
+                               NPUB.upper(), "NpUb1x", "npub1"])
+def test_username_key_looking_text_refused(s):
+    """A broken npub (checksum), an uppercase or off-curve hex key: never a key and never a rig name either — refused
+    ``key`` (P3 R1 UX-09: a typo in a key never mines for a rig)."""
+    with pytest.raises(snp04.BadUsername) as e:
+        snp04.parse_username(s)
+    assert e.value.why == snp04.WHY_KEY
 
 
 def test_username_bytes_and_types_refused():
     for v in (KEYHEX.encode(), bytearray(b"rig"), None, 7, ["rig"]):
         with pytest.raises(snp04.BadUsername):
             snp04.parse_username(v)
-    assert len("é" * 160) * 2 == 320 and snp04.parse_username("é" * 160).kind is snp04.IdentityKind.RIG  # bytes, not chars
-
-
-def test_username_npub_case_and_bech32m():
-    assert snp04.parse_username(NPUB.upper()).kind is snp04.IdentityKind.RIG  # NPUB1… is not an npub: the prefix is lowercase
-    assert snp04.parse_username(NPUB.upper()).name == NPUB.upper()
+    with pytest.raises(snp04.BadUsername) as e:  # 320 bytes, not chars: a length fine, but no ASCII rig name
+        snp04.parse_username("é" * 160)
+    assert e.value.why == snp04.WHY_RIG_NAME
 
 
 def test_options():

@@ -61,9 +61,10 @@ def _ln_guest(c: Mapping[str, Any]) -> Obj:
 def _username(c: Mapping[str, Any]) -> Obj:
     try:
         u = snp04.parse_username(c["input"])
-    except snp04.BadUsername:
-        return {"error": snp04.CODE_BAD_USERNAME, "identity": None, "key": None, "name": None, "worker": None}
-    return {"error": None, "identity": u.kind.value, "key": u.key, "name": u.name, "worker": u.worker}
+    except snp04.BadUsername as e:
+        return {"error": snp04.CODE_BAD_USERNAME, "why": e.why, "identity": None, "key": None, "name": None,
+                "worker": None}
+    return {"error": None, "why": None, "identity": u.kind.value, "key": u.key, "name": u.name, "worker": u.worker}
 
 
 def _options(c: Mapping[str, Any]) -> Obj:
