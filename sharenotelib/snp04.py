@@ -520,17 +520,19 @@ class Offer:
 
     def period(self, k: int) -> Optional[tuple[int, int]]:
         """The bounds ``(start, end)`` of period ``k`` (SNP-04 §Per note): start = created_at + k·period, end = start
-        + period, the last cut at closes. None for a non-per_note offer, or a period that starts at or after closes
-        or past 2^53 − 1."""
+        + period, the last cut at closes. None for a non-per_note offer, an offer created after 2^53 − 1, or a period
+        that starts at or after closes, or starts or ends past 2^53 − 1 (PY-3b)."""
         if self.pricing_case != PRICING_PER_NOTE:
             return None
         _nat(k, "k")
         assert self.pricing is not None and self.pricing.period is not None
         p, created = self.pricing.period, self._created_at()
-        if k > (MAX_NUMBER - created) // p:
+        if created > MAX_NUMBER or k > (MAX_NUMBER - created) // p:
             return None
         start = created + k * p
         end = start + p
+        if end > MAX_NUMBER:  # no period starts or ends past 2^53 − 1
+            return None
         if self.closes is not None:
             if start >= self.closes:
                 return None
@@ -541,7 +543,7 @@ class Offer:
         """The index of the period holding a note created at ``t``; None when no period holds it (before created_at,
         at or after closes, or not per_note)."""
         _nat(t, "t")
-        if self.pricing_case != PRICING_PER_NOTE or t < self._created_at():
+        if self.pricing_case != PRICING_PER_NOTE or t < self._created_at() or self._created_at() > MAX_NUMBER:
             return None
         assert self.pricing is not None and self.pricing.period is not None
         k = (t - self._created_at()) // self.pricing.period
@@ -696,10 +698,13 @@ class Username:
     worker: str = ""
 
 
-def _go_lower(s: str) -> str:
-    """Go's ``strings.ToLower``: each code point by its simple lowercase mapping (U+0130 → ``i``, no final-sigma
-    context), as the other SDKs read it."""
-    return "".join("i" if c == "İ" else (c.lower() if len(c.lower()) == 1 else c) for c in s)
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _ascii_lower(s: str) -> str:
+    """A–Z lowered, nothing else (PY-1): no Unicode case folding, so the Kelvin sign U+212A never becomes ``k`` and a
+    non-ASCII local part or domain never matches the NIP-05 row (every SDK lowers the same bytes)."""
+    return s.translate(_ASCII_LOWER)
 
 
 def _is_domain(s: str) -> bool:
@@ -771,7 +776,7 @@ def _parse_key(s: str) -> Optional[str]:
         return None
     if s.startswith("npub1"):
         b = _npub(s)
-    elif len(s) == 64 and _go_lower(s) == s:
+    elif len(s) == 64 and _ascii_lower(s) == s:
         b = bytes.fromhex(s) if re.fullmatch(r"[0-9a-f]{64}", s) else None
     else:
         return None
@@ -813,10 +818,10 @@ def parse_username(s: object) -> Username:
     if key is not None:
         return Username(IdentityKind.KEY, key=key, worker=worker)
     local, at, domain = ident.partition("@")
-    if at and _NIP05_LOCAL.fullmatch(_go_lower(local)):
-        if not _is_domain(_go_lower(domain)):
+    if at and _NIP05_LOCAL.fullmatch(_ascii_lower(local)):
+        if not _is_domain(_ascii_lower(domain)):
             raise BadUsername("NIP-05 domain")
-        return Username(IdentityKind.NIP05, name=_go_lower(local) + "@" + _go_lower(domain), worker=worker)
+        return Username(IdentityKind.NIP05, name=_ascii_lower(local) + "@" + _ascii_lower(domain), worker=worker)
     m = _SCHEME.match(ident)
     if m:
         if m.group(0) != SCHEME_LIGHTNING + ":" or not _is_lightning_address(ident[m.end():]):

@@ -1348,6 +1348,198 @@
    }
   },
   {
+   "at": 9007199254740992,
+   "case": "period: an offer created at 2^53: no period",
+   "expect": {
+    "end": null,
+    "period": null,
+    "start": null
+   },
+   "kind": "period_of",
+   "offer": {
+    "id": "eb663693e23e8560bf7fa7cf0a2cab2f0e78e31150cf9ecfd39693003ad375e5",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 9007199254740992,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "pricing",
+      "per_note",
+      "1000",
+      "10000",
+      "3600"
+     ],
+     [
+      "method",
+      "lightning"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://pool.example.com:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "4958d01a1ce7207f426f47bd70c2ed3be045749f8dff86f4d81acc588bbc6d01c3766bea98be824dd2f203390f62b980c8b6dba8463c4696322edf8f4a6bbfad"
+   }
+  },
+  {
+   "at": 9007199254740991,
+   "case": "period: an offer created at 2^53 - 1: period 0 would end past it, no period",
+   "expect": {
+    "end": null,
+    "period": null,
+    "start": null
+   },
+   "kind": "period_of",
+   "offer": {
+    "id": "de4f3bb63533592a363b15213952379d3732802783563c8968509a0680f6517a",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 9007199254740991,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "pricing",
+      "per_note",
+      "1000",
+      "10000",
+      "3600"
+     ],
+     [
+      "method",
+      "lightning"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://pool.example.com:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "cb063ccfe27a2951ad09a8184cc690abfd52484987ddae55486c6b22772d48ce9fd23a6532fcad1e74e38fa34700abf4b48ad53bc854a7e3f9492eefed39e1a5"
+   }
+  },
+  {
+   "at": 9007199254740990,
+   "case": "period: the last period ends exactly at 2^53 - 1",
+   "expect": {
+    "end": 9007199254740991,
+    "period": 0,
+    "start": 9007199254737391
+   },
+   "kind": "period_of",
+   "offer": {
+    "id": "6c7d132f300d80331d7a5125f06a18f7b1f3571878fb7fe8b19de1a237fecb0d",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 9007199254737391,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "pricing",
+      "per_note",
+      "1000",
+      "10000",
+      "3600"
+     ],
+     [
+      "method",
+      "lightning"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://pool.example.com:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "7d1367a47b1cb75a5b184b97db565d0062cd13a38b6f528974df20838dac8524ce5eddedbeab05be182ff5900eb4b7d8cd7dfd2ad56fde964df0098a7ca4107d"
+   }
+  },
+  {
+   "at": 9007199254740991,
+   "case": "period: after the last period that ends by 2^53 - 1: none",
+   "expect": {
+    "end": null,
+    "period": null,
+    "start": null
+   },
+   "kind": "period_of",
+   "offer": {
+    "id": "6c7d132f300d80331d7a5125f06a18f7b1f3571878fb7fe8b19de1a237fecb0d",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 9007199254737391,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "pricing",
+      "per_note",
+      "1000",
+      "10000",
+      "3600"
+     ],
+     [
+      "method",
+      "lightning"
+     ],
+     [
+      "stratum",
+      "stratum+tcp://pool.example.com:3333",
+      "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "7d1367a47b1cb75a5b184b97db565d0062cd13a38b6f528974df20838dac8524ce5eddedbeab05be182ff5900eb4b7d8cd7dfd2ad56fde964df0098a7ca4107d"
+   }
+  },
+  {
    "cap": "10000",
    "cap_applied": "0",
    "case": "SNP-04's example: rate 1000, cap 10000, z 20z00",
@@ -1624,6 +1816,66 @@
     "worker": ""
    },
    "input": "A64DB41E2968C849C2A5615BA0D6E816734A6D3E6EA6ECD6F3ACB7D59DAA9102",
+   "kind": "username"
+  },
+  {
+   "case": "username: K@EXAMPLE.COM",
+   "expect": {
+    "error": null,
+    "identity": "nip05",
+    "key": null,
+    "name": "k@example.com",
+    "worker": ""
+   },
+   "input": "K@EXAMPLE.COM",
+   "kind": "username"
+  },
+  {
+   "case": "username: Kelvin@example.com",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "worker": null
+   },
+   "input": "Kelvin@example.com",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@example.coK",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "worker": null
+   },
+   "input": "alice@example.coK",
+   "kind": "username"
+  },
+  {
+   "case": "username: Émile@example.com",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "worker": null
+   },
+   "input": "Émile@example.com",
+   "kind": "username"
+  },
+  {
+   "case": "username: Kelvin",
+   "expect": {
+    "error": null,
+    "identity": "rig",
+    "key": null,
+    "name": "Kelvin",
+    "worker": ""
+   },
+   "input": "Kelvin",
    "kind": "username"
   },
   {

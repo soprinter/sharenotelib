@@ -317,6 +317,18 @@ def test_unicode_keys_and_ids_not_normalized():
         n.usable("other")
 
 
+def test_nesting_depth_64():
+    """PY-2: content nested deeper than 64 (the outermost value at depth 1) is refused by every SDK alike."""
+    ok = '{"x":' + "[" * 63 + "]" * 63 + "}"
+    assert T.parse_json(ok) is not None
+    for bad in ('{"x":' + "[" * 64 + "]" * 64 + "}", "[" * 65 + "]" * 65, '{"a":' * 64 + "{}" + "}" * 64):
+        with pytest.raises(T.TermsError, match="deeper than 64"):
+            T.parse_json(bad)
+    deep = content_with(lambda d: groups(d)[0].update(zzz=json.loads("[" * 62 + "1" + "]" * 62)))  # depth 65
+    with pytest.raises(AnnouncementError, match="deeper than 64"):
+        Nsp.from_event(raw(deep, [["d", "main"]]))  # the whole version: not protojson this reader takes
+
+
 def test_canonical_json_is_gos():
     assert T.canonical_json(T.parse_json('{"b":"<&>","a":[1.0," "]}')) == '{"a":[1.0,"\\u2028"],"b":"\\u003c\\u0026\\u003e"}'
     assert T.canonical_json({"é": 1, "z": 2}) == '{"z":2,"é":1}'

@@ -460,8 +460,7 @@ KEYHEX = "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
         ("ln:alice+tips@example.com/w", "ln", "alice+tips@example.com", "w"),
         ("rig-7", "rig", "rig-7", ""),
         (KEYHEX.upper(), "rig", KEYHEX.upper(), ""),  # uppercase hex is no key: a rig name
-        ("\u212aim@example.com", "nip05", "kim@example.com", ""),  # Kelvin sign lowercases to k, as in Go
-        ("\u0130@example.com", "nip05", "i@example.com", ""),  # Go's simple lowercase mapping, not Python's "i̇"
+        ("ALICE@Example.COM", "nip05", "alice@example.com", ""),  # A-Z lowered (PY-1)
         ("\u0391\u03a3", "rig", "\u0391\u03a3", ""),  # a non-ASCII rig name is kept as written
     ],
 )
@@ -477,6 +476,9 @@ def test_username_ok(s, kind, value, worker):
         "alice@localhost", "ln:alice", "ln:Alice@example.com", "btc:bc1q", "rig:7", "a@b@c.com", "rig\u202e7",
         "rig\x007", "rig\u20667", "rig\u200f", "rig\u061c", "rig\x85", "a" * 321, "é" * 161, "rig\ud800",
         "x:" + KEYHEX, "\u0130:x", NPUB + "@x", "ln:" + NPUB,
+        # PY-1: A-Z only is lowered — the Kelvin sign is not "k", U+0130 is not "i"; a non-ASCII local part or domain
+        # never matches the NIP-05 row, and an "@" leaves nothing else: bad-username
+        "\u212aim@example.com", "\u0130@example.com", "alice@\u212aexample.com", "\u0430lice@example.com", "alice@ex\u00e4mple.com",
     ],
 )
 def test_username_bad(s):

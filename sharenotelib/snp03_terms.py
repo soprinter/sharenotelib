@@ -23,6 +23,7 @@ __all__ = [
     "Num",
     "Obj",
     "parse_json",
+    "MAX_DEPTH",
     "canonical_json",
     "Amount",
     "UNIT_NAMES",
@@ -133,10 +134,28 @@ def parse_json(text: Union[str, bytes]) -> Any:
         raise
     except ValueError as e:
         raise TermsError(str(e)) from None
-    try:
-        return _fix_strings(v)
-    except RecursionError:
-        raise TermsError("JSON nested too deeply") from None
+    if _depth(v) > MAX_DEPTH:
+        raise TermsError(f"nested deeper than {MAX_DEPTH}")
+    return _fix_strings(v)
+
+
+#: The deepest nesting of objects and arrays NspTerms content may have, the outermost value at depth 1 (PY-2): deeper
+#: content is not protojson this reader takes — every SDK refuses it at the same depth.
+MAX_DEPTH = 64
+
+
+def _depth(v: Any) -> int:
+    """The nesting depth of objects and arrays in ``v`` (a scalar is 0), without recursion."""
+    deepest, stack = 0, [(v, 1)]
+    while stack:
+        x, d = stack.pop()
+        if isinstance(x, Obj):
+            deepest = max(deepest, d)
+            stack.extend((y, d + 1) for y in x.vals.values())
+        elif isinstance(x, list):
+            deepest = max(deepest, d)
+            stack.extend((y, d + 1) for y in x)
+    return deepest
 
 
 _GO_ESCAPES = {"<": "\\u003c", ">": "\\u003e", "&": "\\u0026", " ": "\\u2028", " ": "\\u2029"}
@@ -648,8 +667,7 @@ def strict_decode(v: Any, cls: type) -> tuple[Any, list[Unknown]]:
     unk: list[Unknown] = []
     try:
         pruned = _prune(v, cls, "", unk)
-    except RecursionError:
-        # Only JSON nested near Python's recursion limit gets here (Go reads up to 10000 levels): refused, never a crash.
+    except RecursionError:  # unreachable for parse_json values (depth ≤ MAX_DEPTH); a hand-built value: refused
         raise TermsError("JSON nested too deeply") from None
     if pruned is None:
         raise TermsError(f"{cls.__name__} is null")
