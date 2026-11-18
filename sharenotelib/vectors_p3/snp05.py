@@ -1,5 +1,5 @@
-"""P3 vector kinds of SNP-05 (see the package docstring): canonical, zap_request, check_invoice, zap_receipt, part,
-audit_period, equivocation, plan_settles, plan_ln_periods, judge_payouts, judge_ln_payouts."""
+"""P3 vector kinds of SNP-05 (see the package docstring): canonical, zap_request, check_invoice, bolt11, zap_receipt,
+part, audit_period, equivocation, plan_settles, plan_ln_periods, judge_payouts, judge_ln_payouts."""
 from __future__ import annotations
 
 import re
@@ -77,6 +77,18 @@ def _check_invoice(c: Mapping[str, Any]) -> Obj:
     except snp05.ZapError as e:
         return {"pay": False, "error": e.reason}
     return {"pay": True, "error": None}
+
+
+def _bolt11(c: Mapping[str, Any]) -> Obj:
+    """P3F10-2: a zap receipt's bolt11 read by SNP-05's grammar alone: its amount (null without one) and payment hash,
+    both null when it does not read."""
+    s = c.get("bolt11")
+    if not isinstance(s, str):
+        raise ValueError("bolt11: missing")
+    b = snp05.read_bolt11(s)
+    if b is None:
+        return {"amount_msat": None, "payment_hash": None}
+    return {"amount_msat": None if b.amount_msat is None else str(b.amount_msat), "payment_hash": b.payment_hash}
 
 
 def _zap_receipt(c: Mapping[str, Any]) -> Obj:
@@ -304,6 +316,7 @@ KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "zap_request": _zap_request,
     "lnurl_callback": _lnurl_callback,
     "check_invoice": _check_invoice,
+    "bolt11": _bolt11,
     "zap_receipt": _zap_receipt,
     "part": _part,
     "audit_period": _audit_period,
