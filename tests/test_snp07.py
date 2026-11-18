@@ -17,7 +17,7 @@ from sharenotelib._snp07_vectors import SECTIONS, evaluate, template_to_json
 from sharenotelib.snp01 import ZBit
 from sharenotelib.snp07 import pb
 
-VECTORS = json.loads((pathlib.Path(__file__).parent / "vectors-p3" / "snp07.json").read_text())
+VECTORS = json.loads((pathlib.Path(__file__).parent / "vectors" / "snp07.json").read_text())
 R = dataclasses.replace
 
 

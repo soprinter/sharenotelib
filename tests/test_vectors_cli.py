@@ -16,10 +16,8 @@ from conftest import ALICE, NOW, pk
 from migrate_legacy import snp04_migrated, snp05_migrated
 
 HERE = pathlib.Path(__file__).parent
-# snp07.json: the SNP-07 v1 file (go-sharenote snp07/snp07test) lives in vectors-p3 until the snps gate copies it to
-# snps/vectors; tests/vectors/snp07.json stays byte-identical to snps until then (test_vectors_sync).
-P3 = HERE / "vectors-p3"
-FILES = sorted([p for p in (HERE / "vectors").glob("*.json") if p.stem != "snp07"] + [P3 / "snp07.json"])
+# tests/vectors/snp07.json is the SNP-07 v1 file (go-sharenote testdata/vectors/snp07.json, snp07/snp07test).
+FILES = sorted((HERE / "vectors").glob("*.json"))
 
 
 def cli(path) -> str:

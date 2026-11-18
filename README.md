@@ -67,9 +67,9 @@ hatch run test        # pytest: vectors, units, hypothesis properties, upstream 
 hatch run protos      # regenerate sharenotelib/typesv1 and sharenotelib/snp07 from their .proto copies
 ```
 
-`tests/vectors` must equal `snps/vectors` byte for byte (the SNP-07 v1 vectors, go-sharenote's `snp07.json`, sit in
-`tests/vectors-p3` until snps carries them; `sharenotelib/snp07/snp07.proto` and `sharenotelib/typesv1/types.proto`
-are go-sharenote's protos, only the types import path changed): the tests look for an snps checkout at `$SNPS_DIR` or `../snps`; CI checks it out.
+`tests/vectors` must equal `snps/vectors` byte for byte (`snp07.json` is the SNP-07 v1 file, go-sharenote's
+`testdata/vectors/snp07.json`; `sharenotelib/snp07/snp07.proto` and `sharenotelib/typesv1/types.proto` are
+go-sharenote's protos, only the types import path changed): the tests look for an snps checkout at `$SNPS_DIR` or `../snps`; CI checks it out.
 
 ### Cross-SDK parity
 
