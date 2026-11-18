@@ -1039,5 +1039,461 @@
       "error": "group_network",
       "note": "regtest with main"
     }
+  ],
+  "registry": [
+    {
+      "aux_chain_id": 21326,
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "zchain",
+      "merge_scheme": "MERGE_SCHEME_AUXPOW",
+      "name": "z-chain",
+      "network": "NETWORK_ANY",
+      "roles": [
+        "ROLE_AUX"
+      ]
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 35,
+        "p2sh_versions": [
+          5
+        ],
+        "segwit_hrp": "fc"
+      },
+      "algorithm": "scrypt",
+      "aux_chain_id": 33,
+      "auxpow_flag": 256,
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "chain_id_mask": 4128768,
+      "decimals": 8,
+      "genesis": "c3474fa0b6c00824b01ce630d03f4ba49e11ced6373164b38ed2741dcd90ba84",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "flokicoin",
+      "merge_scheme": "MERGE_SCHEME_AUXPOW",
+      "name": "Flokicoin",
+      "network": "NETWORK_MAIN",
+      "roles": [
+        "ROLE_PARENT",
+        "ROLE_AUX"
+      ],
+      "subsidy": [
+        {
+          "halving": {
+            "base_sat": "100000000000",
+            "floor_sat": "2100000000",
+            "interval": "210000"
+          }
+        }
+      ],
+      "target_interval_seconds": 60
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 111,
+        "p2sh_versions": [
+          196
+        ],
+        "segwit_hrp": "fcrt"
+      },
+      "algorithm": "scrypt",
+      "aux_chain_id": 33,
+      "auxpow_flag": 256,
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "chain_id_mask": 4128768,
+      "decimals": 8,
+      "genesis": "fe35ecff929d98563ca9157264217f18d7f1662455d975ba661fe2ae25edec1c",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "flokicoin-regtest",
+      "merge_scheme": "MERGE_SCHEME_AUXPOW",
+      "name": "Flokicoin regtest",
+      "network": "NETWORK_REGTEST",
+      "roles": [
+        "ROLE_PARENT",
+        "ROLE_AUX"
+      ],
+      "subsidy": [
+        {
+          "halving": {
+            "base_sat": "100000000000",
+            "floor_sat": "2100000000",
+            "interval": "150"
+          }
+        }
+      ],
+      "target_interval_seconds": 60
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 30,
+        "p2sh_versions": [
+          22
+        ]
+      },
+      "algorithm": "scrypt",
+      "aux_chain_id": 98,
+      "auxpow_flag": 256,
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "chain_id_mask": 4294901760,
+      "decimals": 8,
+      "genesis": "1a91e3dace36e2be3bf030a65679fe821aa1d6ef92e7c9902eb318182c355691",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "dogecoin",
+      "merge_scheme": "MERGE_SCHEME_AUXPOW",
+      "name": "Dogecoin",
+      "network": "NETWORK_MAIN",
+      "roles": [
+        "ROLE_AUX"
+      ],
+      "subsidy": [
+        {
+          "unmodelled": {}
+        },
+        {
+          "from_height": "145000",
+          "halving": {
+            "base_sat": "50000000000000",
+            "interval": "100000"
+          }
+        },
+        {
+          "fixed_sat": "1000000000000",
+          "from_height": "600000"
+        }
+      ],
+      "target_interval_seconds": 60
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 111,
+        "p2sh_versions": [
+          196
+        ]
+      },
+      "algorithm": "scrypt",
+      "aux_chain_id": 98,
+      "auxpow_flag": 256,
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "chain_id_mask": 4294901760,
+      "decimals": 8,
+      "genesis": "3d2160a3b5dc4a9d62e7e66a295f70313ac808440ef7400d6c0772171ce973a5",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "dogecoin-regtest",
+      "merge_scheme": "MERGE_SCHEME_AUXPOW",
+      "name": "Dogecoin regtest",
+      "network": "NETWORK_REGTEST",
+      "roles": [
+        "ROLE_AUX"
+      ],
+      "subsidy": [
+        {
+          "halving": {
+            "base_sat": "50000000000000",
+            "interval": "150"
+          }
+        },
+        {
+          "fixed_sat": "1000000000000",
+          "from_height": "900"
+        }
+      ],
+      "target_interval_seconds": 1
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 56,
+        "p2sh_versions": [
+          22
+        ]
+      },
+      "algorithm": "scrypt",
+      "aux_chain_id": 63,
+      "auxpow_flag": 256,
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "chain_id_mask": 4294901760,
+      "decimals": 8,
+      "genesis": "37981c0c48b8d48965376c8a42ece9a0838daadb93ff975cb091f57f8c2a5faa",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "pepecoin",
+      "merge_scheme": "MERGE_SCHEME_AUXPOW",
+      "name": "Pepecoin",
+      "network": "NETWORK_MAIN",
+      "roles": [
+        "ROLE_AUX"
+      ],
+      "subsidy": [
+        {
+          "halving": {
+            "base_sat": "50000000000000",
+            "interval": "100000"
+          }
+        },
+        {
+          "fixed_sat": "1000000000000",
+          "from_height": "600000"
+        }
+      ],
+      "target_interval_seconds": 60
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 111,
+        "p2sh_versions": [
+          196
+        ]
+      },
+      "algorithm": "scrypt",
+      "aux_chain_id": 63,
+      "auxpow_flag": 256,
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "chain_id_mask": 4294901760,
+      "decimals": 8,
+      "genesis": "770975b0f98319520694563de107ff94fd501c0d1c16f3a405868faf36b51c28",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "pepecoin-regtest",
+      "merge_scheme": "MERGE_SCHEME_AUXPOW",
+      "name": "Pepecoin regtest",
+      "network": "NETWORK_REGTEST",
+      "roles": [
+        "ROLE_AUX"
+      ],
+      "subsidy": [
+        {
+          "halving": {
+            "base_sat": "50000000000000",
+            "interval": "150"
+          }
+        },
+        {
+          "fixed_sat": "1000000000000",
+          "from_height": "900"
+        }
+      ],
+      "target_interval_seconds": 1
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 65,
+        "p2sh_versions": [
+          28
+        ]
+      },
+      "algorithm": "scrypt",
+      "aux_chain_id": 168,
+      "auxpow_flag": 256,
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "chain_id_mask": 4294901760,
+      "decimals": 8,
+      "genesis": "e81c430d51410470bcefcd8ecd4661bde27fb2ef14df54d48fb6c2cdaa0c1fde",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "trumpow",
+      "merge_scheme": "MERGE_SCHEME_AUXPOW",
+      "name": "Trumpow",
+      "network": "NETWORK_MAIN",
+      "roles": [
+        "ROLE_AUX"
+      ],
+      "subsidy": [
+        {
+          "halving": {
+            "base_sat": "100000000000000",
+            "interval": "100000"
+          }
+        },
+        {
+          "fixed_sat": "1000000000000",
+          "from_height": "700000"
+        }
+      ],
+      "target_interval_seconds": 60
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 111,
+        "p2sh_versions": [
+          196
+        ]
+      },
+      "algorithm": "scrypt",
+      "aux_chain_id": 168,
+      "auxpow_flag": 256,
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "chain_id_mask": 4294901760,
+      "decimals": 8,
+      "genesis": "0adc5031c521d2163977f517a611a6292cb87d74fbd544f8fe2684a6bb1c2d28",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "trumpow-regtest",
+      "merge_scheme": "MERGE_SCHEME_AUXPOW",
+      "name": "Trumpow regtest",
+      "network": "NETWORK_REGTEST",
+      "roles": [
+        "ROLE_AUX"
+      ],
+      "subsidy": [
+        {
+          "halving": {
+            "base_sat": "100000000000000",
+            "interval": "150"
+          }
+        },
+        {
+          "fixed_sat": "1000000000000",
+          "from_height": "1050"
+        }
+      ],
+      "target_interval_seconds": 1
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 25,
+        "p2sh_versions": [
+          30
+        ],
+        "segwit_hrp": "bel"
+      },
+      "algorithm": "scrypt",
+      "aux_chain_id": 16,
+      "auxpow_flag": 256,
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "chain_id_mask": 2031616,
+      "decimals": 8,
+      "genesis": "e5be24df57c43a82d15c2f06bda961296948f8f8eb48501bed1efb929afe0698",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "bellscoin",
+      "merge_scheme": "MERGE_SCHEME_AUXPOW",
+      "name": "Bellscoin",
+      "network": "NETWORK_MAIN",
+      "roles": [
+        "ROLE_AUX"
+      ],
+      "subsidy": [
+        {
+          "fixed_sat": "200000000"
+        },
+        {
+          "from_height": "101",
+          "unmodelled": {}
+        },
+        {
+          "fixed_sat": "200000000",
+          "from_height": "144000"
+        },
+        {
+          "from_height": "145000",
+          "unmodelled": {}
+        },
+        {
+          "fixed_sat": "200000000",
+          "from_height": "518400"
+        }
+      ],
+      "target_interval_seconds": 60
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 111,
+        "p2sh_versions": [
+          196
+        ],
+        "segwit_hrp": "bcrt"
+      },
+      "algorithm": "scrypt",
+      "aux_chain_id": 16,
+      "auxpow_flag": 256,
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "chain_id_mask": 2031616,
+      "decimals": 8,
+      "genesis": "f97be01b640a39ac10c75da8d749bed0b065f25d9b28f51fe8070a6cdf976e1a",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "bellscoin-regtest",
+      "merge_scheme": "MERGE_SCHEME_AUXPOW",
+      "name": "Bellscoin regtest",
+      "network": "NETWORK_REGTEST",
+      "roles": [
+        "ROLE_AUX"
+      ],
+      "subsidy": [
+        {
+          "fixed_sat": "200000000"
+        },
+        {
+          "from_height": "101",
+          "unmodelled": {}
+        },
+        {
+          "fixed_sat": "200000000",
+          "from_height": "518400"
+        }
+      ],
+      "target_interval_seconds": 60
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 48,
+        "p2sh_versions": [
+          5,
+          50
+        ],
+        "segwit_hrp": "ltc"
+      },
+      "algorithm": "scrypt",
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "decimals": 8,
+      "genesis": "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "litecoin",
+      "name": "Litecoin",
+      "network": "NETWORK_MAIN",
+      "parent_gate": "mweb-parent",
+      "required_capabilities": [
+        "mweb"
+      ],
+      "roles": [
+        "ROLE_PARENT"
+      ],
+      "subsidy": [
+        {
+          "halving": {
+            "base_sat": "5000000000",
+            "interval": "840000"
+          }
+        }
+      ],
+      "target_interval_seconds": 150
+    },
+    {
+      "addresses": {
+        "p2pkh_version": 111,
+        "p2sh_versions": [
+          196,
+          58
+        ],
+        "segwit_hrp": "rltc"
+      },
+      "algorithm": "scrypt",
+      "block_hash": "BLOCK_HASH_SHA256D",
+      "decimals": 8,
+      "genesis": "530827f38f93b43ed12af0b3ad25a288dc02ed74d6d7857862df51fc56c416f9",
+      "header_format": "HEADER_FORMAT_BITCOIN80",
+      "id": "litecoin-regtest",
+      "name": "Litecoin regtest",
+      "network": "NETWORK_REGTEST",
+      "parent_gate": "mweb-parent",
+      "required_capabilities": [
+        "mweb"
+      ],
+      "roles": [
+        "ROLE_PARENT"
+      ],
+      "subsidy": [
+        {
+          "halving": {
+            "base_sat": "5000000000",
+            "interval": "150"
+          }
+        }
+      ],
+      "target_interval_seconds": 150
+    }
   ]
 }

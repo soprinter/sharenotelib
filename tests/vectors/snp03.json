@@ -4528,6 +4528,65 @@
    "expect": "pay"
   },
   {
+   "case": "no min, 0 sat: nothing to pay",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ]
+    ],
+    "content": "",
+    "id": "824cafe1b67553ce64311882ed63cb8467f7a95b229330a0d7710e4ec4245e63",
+    "sig": "d028b0f9f216f1afea9b9ccb1f3781a0a3f5d182f9e1da4164a7d0aaa8b892adc9ac705e852b2596c5b4a96f6e83cb87425b4c878c8b896d21fff9c61a9f9e74"
+   },
+   "payment": [
+    "0",
+    "sat"
+   ],
+   "expect": "none"
+  },
+  {
+   "case": "min 0 sat, 0 msat: nothing to pay",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "min",
+      "0",
+      "sat"
+     ]
+    ],
+    "content": "",
+    "id": "f08167f63c66b419468cc1be7bcae4e61f22089b61eb5630ca45cb2dc2b61918",
+    "sig": "2d12889d001c28f32f8feac5a2f4003a9b2edeb38b84c51655ce3e4412245d0d78a23e0ae95d20e9d0fcc2d1771c405361031e7cc9a8a530f8384697af2ea67f"
+   },
+   "payment": [
+    "0",
+    "msat"
+   ],
+   "expect": "none"
+  },
+  {
    "case": "min of 30 digits in msat, the same in sat (amounts are unbounded)",
    "announcement": {
     "kind": 31726,
@@ -4784,6 +4843,6 @@
    "expect": "none"
   }
  ],
- "min_payments_note": "a Pay announcement and a payment (amount, unit): pay when the payment reaches min (or there is none), carry when it is below; min is compared only in the same unit, or between sat and msat (1 sat = 1000 msat), and otherwise the payer does not pay by the announcement (none)",
+ "min_payments_note": "a Pay announcement and a payment (amount, unit): pay when the payment reaches min (or there is none), carry when it is below; a payment of 0 is nothing to pay (none); min is compared only in the same unit, or between sat and msat (1 sat = 1000 msat), and otherwise the payer does not pay by the announcement (none)",
  "tag_edges_note": "announcements with one tag at the edge of its rule (a number counting seconds or items: a decimal without sign or leading zeros, at most 2^53 - 1; an amount: the same without an upper bound; max and horizon at least 1; g and price at most one per algorithm, price only for an algorithm in g; max, horizon and min at most once; the NSP's rules are in snp03-nsp.json; a Pay announcement's relay at most 8 times), each valid or not"
 }

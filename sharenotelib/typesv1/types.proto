@@ -23,7 +23,7 @@ package sharenote.types.v1;
 // The unit of an Amount.
 enum Unit {
   UNIT_UNSPECIFIED = 0;
-  UNIT_CHAIN_SAT = 1;       // 10^-8 coin of `chain`, the on-chain unit
+  UNIT_CHAIN_SAT = 1;       // 10^-8 coin of `chain` (10^-decimals, and decimals is 8 on every v1 chain), the on-chain unit
   UNIT_CHAIN_MSAT = 2;      // 10^-11 coin of `chain` (1/1000 sat), for accounting and payout math
   UNIT_LIGHTNING_MSAT = 3;  // a Lightning millisatoshi; `chain` is empty
 }
@@ -46,15 +46,25 @@ enum MergeScheme {
 // The function that gives a block its id from its header.
 enum BlockHash {
   BLOCK_HASH_UNSPECIFIED = 0;
-  BLOCK_HASH_SHA256D = 1;  // SHA-256d of the 80-byte header
+  BLOCK_HASH_SHA256D = 1;  // SHA-256d of the header (HEADER_FORMAT_BITCOIN80: its 80 bytes)
+}
+
+// The layout of a chain's block header, which sizes every `header` field that carries one of its headers. A record
+// with a format the reader does not know is a chain it does not know (a group naming it is unusable, an aux chain of
+// it is not offered); another format arrives as new fields or a new oneof case under a feature, never as a new size
+// of an existing field.
+enum HeaderFormat {
+  HEADER_FORMAT_UNSPECIFIED = 0;
+  HEADER_FORMAT_BITCOIN80 = 1;  // the 80-byte Bitcoin header: version, previous block, merkle root, time, bits, nonce
 }
 
 // The network a registry entry belongs to.
 enum Network {
-  NETWORK_UNSPECIFIED = 0;  // every network (the z-chain)
+  NETWORK_UNSPECIFIED = 0;  // unknown: never read as "every network"
   NETWORK_MAIN = 1;
   NETWORK_TEST = 2;
   NETWORK_REGTEST = 3;
+  NETWORK_ANY = 4;          // every network: the z-chain only
 }
 
 // What a chain can be in a merge-mined group.
@@ -70,10 +80,14 @@ message BlockRef {
   string hash = 2;  // 64 lowercase hex, display order
 }
 
-// The address formats a chain accepts as a payout: P2PKH always, P2WPKH where it has segwit.
+// The address formats a chain accepts as a payout: P2PKH always, P2WPKH where it has segwit. Two chains may share
+// a version or a prefix (dogecoin and dingocoin both use P2PKH 0x1E; every regtest chain 0x6F): an address is always
+// read for a named chain, never used to find one.
 message AddressFormats {
-  uint32 p2pkh_version = 1;   // base58check version byte of a P2PKH address
-  string segwit_hrp = 2;      // bech32 human-readable part of a P2WPKH address; empty = no segwit
+  uint32 p2pkh_version = 1;            // base58check version byte of a P2PKH address
+  string segwit_hrp = 2;               // bech32 human-readable part of a P2WPKH address; empty = no segwit
+  repeated uint32 p2sh_versions = 3;   // base58check versions of P2SH addresses: recognised only to refuse them
+                                       // as `address_type` (never a payout), ascending
 }
 
 // The subsidy rule over a range of heights, from `from_height` to the next era's.
@@ -101,7 +115,7 @@ message Unmodelled {}
 message Chain {
   string id = 1;                          // ChainId
   string name = 2;                        // display name
-  Network network = 3;
+  Network network = 3;                    // NETWORK_ANY only for the z-chain
   string genesis = 4;                     // genesis block id, 64 lowercase hex, display order; empty for the z-chain
   BlockRef fork_block = 5;                // set only when another entry shares the genesis
   string algorithm = 6;                   // proof-of-work id of its headers in the SNP-01 registry ("scrypt")
@@ -113,8 +127,10 @@ message Chain {
   string parent_gate = 12;                // a build gate required to serve it as a parent ("" = none)
   repeated string required_capabilities = 13;  // driver capabilities a group with this chain needs
   AddressFormats addresses = 14;
-  uint32 decimals = 15;                   // 8 on every chain: sat = 10^-8 coin
+  uint32 decimals = 15;                   // 8, the only v1 value (sat = 10^-8 coin); a record with another value is a
+                                          // chain the reader does not know
   uint32 target_interval_seconds = 16;
   BlockHash block_hash = 17;
   repeated SubsidyEra subsidy = 18;       // ascending from_height, the first from 0; empty for the z-chain
+  HeaderFormat header_format = 19;        // the layout of its headers (and of the z-chain's parent headers)
 }

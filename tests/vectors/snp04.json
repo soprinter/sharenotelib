@@ -47,6 +47,141 @@
    "kind": "offer"
   },
   {
+   "case": "offer: pot with a reward in msat and lightning",
+   "event": {
+    "id": "3afe53b99e03ad2f4eb8d16e9932007f7fa98d7cf2721f04a5d55f218c1fdfe6",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "pricing",
+      "pot"
+     ],
+     [
+      "reward",
+      "1000",
+      "msat"
+     ],
+     [
+      "method",
+      "lightning"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "1d61e0db36ea9add2d60240fbed2596b6099dcabab5828705ebd1e7759ac95ae14de5851b57601b2dbbfc1dde2d66f7515ea30cd2456b2ed91ae87fea53b40ae"
+   },
+   "expect": {
+    "pays": true,
+    "per_note": false,
+    "rule": null,
+    "valid": true
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: pot with a reward in USD and lightning: pays nothing",
+   "event": {
+    "id": "16a42a5f061e72fd9e88c4447b22d8c1ab0023c6b212d5f91b16eb5f6bfb3455",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "pricing",
+      "pot"
+     ],
+     [
+      "reward",
+      "1000",
+      "USD"
+     ],
+     [
+      "method",
+      "lightning"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "cd96d5b440af39a8a18caf563877055821127c739c375906059d608aec36dcc75a4917bb67229b0cb2f7b4546be84784370d5e326d645c8859af028c5809f15a"
+   },
+   "expect": {
+    "pays": false,
+    "per_note": false,
+    "rule": null,
+    "valid": true
+   },
+   "kind": "offer"
+  },
+  {
+   "case": "offer: pot with a reward in SAT (not sat) and lightning: pays nothing",
+   "event": {
+    "id": "b852fb79ba1542bd4884a1f9ebef9b153b97c55c6226bc041ece9b488404c138",
+    "pubkey": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
+    "created_at": 1731000000,
+    "kind": 1726,
+    "tags": [
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "20z00"
+     ],
+     [
+      "pricing",
+      "pot"
+     ],
+     [
+      "reward",
+      "1000",
+      "SAT"
+     ],
+     [
+      "method",
+      "lightning"
+     ],
+     [
+      "relay",
+      "wss://relay.example"
+     ]
+    ],
+    "content": "",
+    "sig": "32a6d6dd0a4819c9189a725d1c1a9e8ca206f29a149f7db60ee70e010d4264d23a08d2967f291a7df5230f30f19117393dedc0532f0fd545243e6c256bffbd21"
+   },
+   "expect": {
+    "pays": false,
+    "per_note": false,
+    "rule": null,
+    "valid": true
+   },
+   "kind": "offer"
+  },
+  {
    "case": "offer: per_note with a stratum",
    "event": {
     "id": "a89810e369d091f3263f53d395c5151a5ef5fa6b2e99a684b37302cec412bc63",
@@ -1801,6 +1936,7 @@
     "identity": "key",
     "key": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
     "name": null,
+    "why": null,
     "worker": "asic1"
    },
    "input": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102/asic1",
@@ -1813,6 +1949,7 @@
     "identity": "key",
     "key": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
     "name": null,
+    "why": null,
     "worker": ""
    },
    "input": "npub15exmg83fdryyns49v9d6p4hgzee55mf7d6nwe4hn4jmat8d2jypq0utlvu",
@@ -1825,6 +1962,7 @@
     "identity": "nip05",
     "key": null,
     "name": "alice@example.com",
+    "why": null,
     "worker": "asic1"
    },
    "input": "Alice@Example.com/asic1",
@@ -1837,6 +1975,7 @@
     "identity": "ln",
     "key": null,
     "name": "alice+tips@example.com",
+    "why": null,
     "worker": "asic1"
    },
    "input": "ln:alice+tips@example.com/asic1",
@@ -1849,6 +1988,7 @@
     "identity": "rig",
     "key": null,
     "name": "rig-7",
+    "why": null,
     "worker": ""
    },
    "input": "rig-7",
@@ -1857,11 +1997,12 @@
   {
    "case": "username: A64DB41E2968C849C2A5615BA0D6E816734A6D3E6EA6ECD6F3ACB7D59DAA9102",
    "expect": {
-    "error": null,
-    "identity": "rig",
+    "error": "bad-username",
+    "identity": null,
     "key": null,
-    "name": "A64DB41E2968C849C2A5615BA0D6E816734A6D3E6EA6ECD6F3ACB7D59DAA9102",
-    "worker": ""
+    "name": null,
+    "why": "key",
+    "worker": null
    },
    "input": "A64DB41E2968C849C2A5615BA0D6E816734A6D3E6EA6ECD6F3ACB7D59DAA9102",
    "kind": "username"
@@ -1873,6 +2014,7 @@
     "identity": "nip05",
     "key": null,
     "name": "k@example.com",
+    "why": null,
     "worker": ""
    },
    "input": "K@EXAMPLE.COM",
@@ -1885,6 +2027,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "nip05-local",
     "worker": null
    },
    "input": "Kelvin@example.com",
@@ -1897,6 +2040,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "nip05-domain",
     "worker": null
    },
    "input": "alice@example.coK",
@@ -1909,6 +2053,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "nip05-local",
     "worker": null
    },
    "input": "Émile@example.com",
@@ -1917,13 +2062,53 @@
   {
    "case": "username: Kelvin",
    "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "rig-name",
+    "worker": null
+   },
+   "input": "Kelvin",
+   "kind": "username"
+  },
+  {
+   "case": "username: ln:Alice@Example.com",
+   "expect": {
+    "error": null,
+    "identity": "ln",
+    "key": null,
+    "name": "alice@example.com",
+    "why": null,
+    "worker": ""
+   },
+   "input": "ln:Alice@Example.com",
+   "kind": "username"
+  },
+  {
+   "case": "username: Rig_7.b/a1",
+   "expect": {
     "error": null,
     "identity": "rig",
     "key": null,
-    "name": "Kelvin",
+    "name": "Rig_7.b",
+    "why": null,
+    "worker": "a1"
+   },
+   "input": "Rig_7.b/a1",
+   "kind": "username"
+  },
+  {
+   "case": "username: rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+   "expect": {
+    "error": null,
+    "identity": "rig",
+    "key": null,
+    "name": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "why": null,
     "worker": ""
    },
-   "input": "Kelvin",
+   "input": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
    "kind": "username"
   },
   {
@@ -1933,6 +2118,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "length",
     "worker": null
    },
    "input": "",
@@ -1945,6 +2131,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "worker",
     "worker": null
    },
    "input": "alice@example.com/a/b",
@@ -1957,6 +2144,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "worker",
     "worker": null
    },
    "input": "alice@example.com/",
@@ -1969,6 +2157,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "worker",
     "worker": null
    },
    "input": "alice@example.com/wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
@@ -1981,6 +2170,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "nip05-domain",
     "worker": null
    },
    "input": "alice@localhost",
@@ -1993,21 +2183,10 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "ln-address",
     "worker": null
    },
    "input": "ln:alice",
-   "kind": "username"
-  },
-  {
-   "case": "username: ln:Alice@example.com",
-   "expect": {
-    "error": "bad-username",
-    "identity": null,
-    "key": null,
-    "name": null,
-    "worker": null
-   },
-   "input": "ln:Alice@example.com",
    "kind": "username"
   },
   {
@@ -2017,6 +2196,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "scheme",
     "worker": null
    },
    "input": "btc:bc1q",
@@ -2029,9 +2209,23 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "scheme",
     "worker": null
    },
    "input": "rig:7",
+   "kind": "username"
+  },
+  {
+   "case": "username: LN:alice@example.com",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "scheme",
+    "worker": null
+   },
+   "input": "LN:alice@example.com",
    "kind": "username"
   },
   {
@@ -2041,6 +2235,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "nip05-domain",
     "worker": null
    },
    "input": "a@b@c.com",
@@ -2053,6 +2248,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "forbidden-char",
     "worker": null
    },
    "input": "rig‮7",
@@ -2065,6 +2261,7 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "forbidden-char",
     "worker": null
    },
    "input": "rig\u00007",
@@ -2077,9 +2274,153 @@
     "identity": null,
     "key": null,
     "name": null,
+    "why": "length",
     "worker": null
    },
    "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@example.com ",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "whitespace",
+    "worker": null
+   },
+   "input": "alice@example.com ",
+   "kind": "username"
+  },
+  {
+   "case": "username:  a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "whitespace",
+    "worker": null
+   },
+   "input": " a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@example.com ",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "whitespace",
+    "worker": null
+   },
+   "input": "alice@example.com ",
+   "kind": "username"
+  },
+  {
+   "case": "username: npub1notakey",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "key",
+    "worker": null
+   },
+   "input": "npub1notakey",
+   "kind": "username"
+  },
+  {
+   "case": "username: NPUB15EXMG83FDRYYNS49V9D6P4HGZEE55MF7D6NWE4HN4JMAT8D2JYPQ0UTLVU",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "key",
+    "worker": null
+   },
+   "input": "NPUB15EXMG83FDRYYNS49V9D6P4HGZEE55MF7D6NWE4HN4JMAT8D2JYPQ0UTLVU",
+   "kind": "username"
+  },
+  {
+   "case": "username: npub15exmg83fdryyns49v9d6p4hgzee55mf7d6nwe4hn4jmat8d2jypq0utlvq",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "key",
+    "worker": null
+   },
+   "input": "npub15exmg83fdryyns49v9d6p4hgzee55mf7d6nwe4hn4jmat8d2jypq0utlvq",
+   "kind": "username"
+  },
+  {
+   "case": "username: 0000000000000000000000000000000000000000000000000000000000000000",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "key",
+    "worker": null
+   },
+   "input": "0000000000000000000000000000000000000000000000000000000000000000",
+   "kind": "username"
+  },
+  {
+   "case": "username: my rig 1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "rig-name",
+    "worker": null
+   },
+   "input": "my rig 1",
+   "kind": "username"
+  },
+  {
+   "case": "username: rig​7",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "rig-name",
+    "worker": null
+   },
+   "input": "rig​7",
+   "kind": "username"
+  },
+  {
+   "case": "username: rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "rig-name",
+    "worker": null
+   },
+   "input": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+   "kind": "username"
+  },
+  {
+   "case": "username: ﬁ",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "rig-name",
+    "worker": null
+   },
+   "input": "ﬁ",
    "kind": "username"
   },
   {
@@ -2157,6 +2498,34 @@
     "d"
    ],
    "password": "d=a=b"
+  },
+  {
+   "case": "options: the rig secret, critical, on a server taking rig names",
+   "expect": {
+    "error": null,
+    "options": [
+     [
+      "rig",
+      "s3cret",
+      true
+     ]
+    ]
+   },
+   "kind": "options",
+   "known": [
+    "rig"
+   ],
+   "password": "x,!rig=s3cret"
+  },
+  {
+   "case": "options: the rig secret on a server taking no rig names: bad-option",
+   "expect": {
+    "error": "bad-option",
+    "options": null
+   },
+   "kind": "options",
+   "known": null,
+   "password": "!rig=s3cret"
   },
   {
    "case": "offer: signature does not verify",

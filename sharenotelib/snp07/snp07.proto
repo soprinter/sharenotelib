@@ -159,8 +159,9 @@ message ChainResult {
   bytes block = 2;                    // the chain's block hash
   uint64 height = 3;
   State state = 4;
-  string reason = 5;
+  string reason = 5;                  // a code of the reason list, never node text (BlockState.node_text has it)
   bool delivered = 6;
+  uint64 tip_height = 7;              // the NSP's tip height of this chain when the request arrived
 }
 
 enum State {
@@ -225,6 +226,7 @@ message BlockReport {
 message ChainHeader {
   string chain = 1;
   bytes header = 2;                   // 80 bytes
+  bytes auxpow = 3;                   // an aux chain: the block's AuxPoW proof over the report's parent header
 }
 
 // ---------------------------------------------------------------------------------------------------- chain info
@@ -349,6 +351,8 @@ message AdjustmentBody {
   uint64 credit_seq = 5;
   string reason = 6;
   uint64 created_at = 7;
+  uint64 previous_paid_until = 8;     // the entry's paid_until the adjustment was applied to
+  sint64 seconds = 9;                 // paid_until − previous_paid_until: negative for a decrease
 }
 
 message HeldPayment {

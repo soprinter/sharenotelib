@@ -252,20 +252,22 @@ class BlockResult(_message.Message):
     def __init__(self, chains: _Optional[_Iterable[_Union[ChainResult, _Mapping]]] = ..., auth_error: _Optional[_Union[_error_details_pb2.ErrorInfo, _Mapping]] = ..., receipt: _Optional[_Union[SubmitReceipt, _Mapping]] = ...) -> None: ...
 
 class ChainResult(_message.Message):
-    __slots__ = ("chain", "block", "height", "state", "reason", "delivered")
+    __slots__ = ("chain", "block", "height", "state", "reason", "delivered", "tip_height")
     CHAIN_FIELD_NUMBER: _ClassVar[int]
     BLOCK_FIELD_NUMBER: _ClassVar[int]
     HEIGHT_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
     DELIVERED_FIELD_NUMBER: _ClassVar[int]
+    TIP_HEIGHT_FIELD_NUMBER: _ClassVar[int]
     chain: str
     block: bytes
     height: int
     state: State
     reason: str
     delivered: bool
-    def __init__(self, chain: _Optional[str] = ..., block: _Optional[bytes] = ..., height: _Optional[int] = ..., state: _Optional[_Union[State, str]] = ..., reason: _Optional[str] = ..., delivered: _Optional[bool] = ...) -> None: ...
+    tip_height: int
+    def __init__(self, chain: _Optional[str] = ..., block: _Optional[bytes] = ..., height: _Optional[int] = ..., state: _Optional[_Union[State, str]] = ..., reason: _Optional[str] = ..., delivered: _Optional[bool] = ..., tip_height: _Optional[int] = ...) -> None: ...
 
 class BlockStatusRequest(_message.Message):
     __slots__ = ("blocks", "follow")
@@ -348,12 +350,14 @@ class BlockReport(_message.Message):
     def __init__(self, receipt: _Optional[_Union[SubmitReceipt, _Mapping]] = ..., parent: _Optional[_Union[ChainHeader, _Mapping]] = ..., aux: _Optional[_Iterable[_Union[ChainHeader, _Mapping]]] = ...) -> None: ...
 
 class ChainHeader(_message.Message):
-    __slots__ = ("chain", "header")
+    __slots__ = ("chain", "header", "auxpow")
     CHAIN_FIELD_NUMBER: _ClassVar[int]
     HEADER_FIELD_NUMBER: _ClassVar[int]
+    AUXPOW_FIELD_NUMBER: _ClassVar[int]
     chain: str
     header: bytes
-    def __init__(self, chain: _Optional[str] = ..., header: _Optional[bytes] = ...) -> None: ...
+    auxpow: bytes
+    def __init__(self, chain: _Optional[str] = ..., header: _Optional[bytes] = ..., auxpow: _Optional[bytes] = ...) -> None: ...
 
 class ChainInfoRequest(_message.Message):
     __slots__ = ("chains", "heights", "with_events")
@@ -533,7 +537,7 @@ class AdjustmentCredit(_message.Message):
     def __init__(self, adjust_id: _Optional[str] = ..., reason: _Optional[str] = ..., event: _Optional[str] = ..., body: _Optional[bytes] = ...) -> None: ...
 
 class AdjustmentBody(_message.Message):
-    __slots__ = ("adjust_id", "key", "group", "prepaid", "credit_seq", "reason", "created_at")
+    __slots__ = ("adjust_id", "key", "group", "prepaid", "credit_seq", "reason", "created_at", "previous_paid_until", "seconds")
     ADJUST_ID_FIELD_NUMBER: _ClassVar[int]
     KEY_FIELD_NUMBER: _ClassVar[int]
     GROUP_FIELD_NUMBER: _ClassVar[int]
@@ -541,6 +545,8 @@ class AdjustmentBody(_message.Message):
     CREDIT_SEQ_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
     CREATED_AT_FIELD_NUMBER: _ClassVar[int]
+    PREVIOUS_PAID_UNTIL_FIELD_NUMBER: _ClassVar[int]
+    SECONDS_FIELD_NUMBER: _ClassVar[int]
     adjust_id: str
     key: bytes
     group: str
@@ -548,7 +554,9 @@ class AdjustmentBody(_message.Message):
     credit_seq: int
     reason: str
     created_at: int
-    def __init__(self, adjust_id: _Optional[str] = ..., key: _Optional[bytes] = ..., group: _Optional[str] = ..., prepaid: _Optional[_Union[Prepaid, _Mapping]] = ..., credit_seq: _Optional[int] = ..., reason: _Optional[str] = ..., created_at: _Optional[int] = ...) -> None: ...
+    previous_paid_until: int
+    seconds: int
+    def __init__(self, adjust_id: _Optional[str] = ..., key: _Optional[bytes] = ..., group: _Optional[str] = ..., prepaid: _Optional[_Union[Prepaid, _Mapping]] = ..., credit_seq: _Optional[int] = ..., reason: _Optional[str] = ..., created_at: _Optional[int] = ..., previous_paid_until: _Optional[int] = ..., seconds: _Optional[int] = ...) -> None: ...
 
 class HeldPayment(_message.Message):
     __slots__ = ("payment_hash", "amount", "reason", "held_at", "settled_at", "superseded_by", "superseded_effective_at", "cap_seconds")

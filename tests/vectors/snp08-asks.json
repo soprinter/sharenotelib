@@ -2776,6 +2776,234 @@
    ]
   },
   {
+   "case": "created_at bound: asks past the created_at bound",
+   "expect": {
+    "steps": [
+     {
+      "case": "a first ask created at 2^53: refused created-at-range, final",
+      "statuses": [
+       {
+        "d": "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d",
+        "e": "86a0b27ad73013150ca6c6f3f5949b70b0de5b7cd0d6177fb858ff2532c72a8f",
+        "reason": "created-at-range",
+        "state": "refused"
+       }
+      ]
+     },
+     {
+      "case": "the same rumor again: answered refused again",
+      "statuses": [
+       {
+        "d": "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d",
+        "e": "86a0b27ad73013150ca6c6f3f5949b70b0de5b7cd0d6177fb858ff2532c72a8f",
+        "reason": "created-at-range",
+        "state": "refused"
+       }
+      ]
+     },
+     {
+      "case": "Alice asks Q: running",
+      "statuses": [
+       {
+        "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "e": "c570748fb5dd9cd69a33bfa8c90e996b2abe6b904a985fa8a3acfb78e2a8ca84",
+        "g": "scrypt-aux",
+        "queue": 1,
+        "state": "queued",
+        "z": "12z00"
+       },
+       {
+        "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "e": "c570748fb5dd9cd69a33bfa8c90e996b2abe6b904a985fa8a3acfb78e2a8ca84",
+        "g": "scrypt-aux",
+        "state": "running",
+        "z": "12z00"
+       }
+      ]
+     },
+     {
+      "case": "Q, newer, created at 2^53: refused created-at-range, Q runs as it was",
+      "statuses": [
+       {
+        "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "e": "222141747ce4e2e6b618f4e1c03ba8f1f9137c0081617dfa6a948710641f2edb",
+        "reason": "created-at-range",
+        "state": "refused"
+       }
+      ]
+     },
+     {
+      "case": "Q, newer, created at 2^53 - 1, the largest: applied",
+      "statuses": [
+       {
+        "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "e": "4bea55b0d893a15d1a23b159936ee33fd907be01d69091028765f7e301666bd4",
+        "g": "scrypt-aux",
+        "state": "running",
+        "z": "12z00"
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "rig",
+   "rig": {
+    "algorithms": [
+     "scrypt-aux"
+    ],
+    "default_z": "12z00",
+    "max_queue": null,
+    "owners": {
+     "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102": 1
+    }
+   },
+   "steps": [
+    {
+     "case": "a first ask created at 2^53: refused created-at-range, final",
+     "input": {
+      "kind": "ask",
+      "now": 1731000000,
+      "rumor": {
+       "content": "",
+       "created_at": 9007199254740992,
+       "kind": 1728,
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "tags": [
+        [
+         "d",
+         "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "case": "the same rumor again: answered refused again",
+     "input": {
+      "kind": "ask",
+      "now": 1731000001,
+      "rumor": {
+       "content": "",
+       "created_at": 9007199254740992,
+       "kind": 1728,
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "tags": [
+        [
+         "d",
+         "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "case": "Alice asks Q: running",
+     "input": {
+      "kind": "ask",
+      "now": 1731000002,
+      "rumor": {
+       "content": "",
+       "created_at": 1731000002,
+       "kind": 1728,
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "tags": [
+        [
+         "d",
+         "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "case": "Q, newer, created at 2^53: refused created-at-range, Q runs as it was",
+     "input": {
+      "kind": "ask",
+      "now": 1731000003,
+      "rumor": {
+       "content": "",
+       "created_at": 9007199254740992,
+       "kind": 1728,
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "tags": [
+        [
+         "d",
+         "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ],
+        [
+         "want",
+         "13z00"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "case": "Q, newer, created at 2^53 - 1, the largest: applied",
+     "input": {
+      "kind": "ask",
+      "now": 1731000004,
+      "rumor": {
+       "content": "",
+       "created_at": 9007199254740991,
+       "kind": 1728,
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "tags": [
+        [
+         "d",
+         "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ],
+        [
+         "want",
+         "13z00"
+        ]
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
    "case": "ask: priority 0",
    "expect": {
     "valid": true

@@ -1,5 +1,5 @@
 {
- "about": "Reports (kind 1730) as an owner or a guest reads them: state, work, per-worker since/shares/reject/diff, balance in sharenote.types.v1 Amount units with the held/cap-reached flags, found by ChainId, the extension rule; who a rig takes a request from (guests request, never ask); a rig's view scoped to an owner or a guest; guest intervals and the 10-minute end; found events (kind 1732) with the reader's checks. The legacy reports (mining tag) ported to state and work.",
+ "about": "Reports (kind 1730) as an owner or a guest reads them: state, work, per-worker since/shares/reject/diff, balance per offer in sharenote.types.v1 Amount units with the no-pay-address/cap-reached/below-min flags, found by ChainId, the extension rule; who a rig takes a request from (guests request, never ask); a rig's view scoped to an owner or a guest; guest intervals and the 10-minute end; found events (kind 1732) with the reader's checks. The legacy reports (mining tag) ported to state and work.",
  "cases": [
   {
    "case": "report: an owner's report",
@@ -100,16 +100,18 @@
    "expect": {
     "balances": [
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
       [
-       "held"
+       "no-pay-address"
       ]
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -135,7 +137,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "fbcd3c6115758e07e51b0642421b5b3c31daec2a3f6e44dacb3c8253ff7bce29",
+    "id": "cf1998291ce740ec0c963492be5504cdf588a91d8688b6c93e88eafc9d7f4d1d",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -167,15 +169,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -298,7 +302,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "fbcd3c6115758e07e51b0642421b5b3c31daec2a3f6e44dacb3c8253ff7bce29",
+    "id": "cf1998291ce740ec0c963492be5504cdf588a91d8688b6c93e88eafc9d7f4d1d",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -330,15 +334,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -1928,7 +1934,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "e93e0e5c701192a6504e6cea3e5a668895b582b23ba0e2441d7588ac823ba3f5",
+    "id": "0235ea6bc1d6258f91a74c3c390d43cd4fb6b647f6ce6d83f981aac7eefa2d95",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -2002,6 +2008,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "1",
@@ -2027,7 +2034,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "beb888e1956c29dfac75e597b46a641ce4d53718b4e2873e4a33124ce73d6439",
+    "id": "209aead18d1a681b8708e21a2c08fe430efc132d2475b0bc1cf73a7ba593e6dd",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -2101,6 +2108,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "token",
       "",
       "1",
@@ -2232,7 +2240,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "e3c9cbe95f02af037e9edebb1464339c6461bf60224f3e1712c61708a55e8a15",
+    "id": "3739571cdb38da3bbf149f1cd28d821be93e884229210bd9070966faa00542cc",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -2264,15 +2272,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -2308,7 +2318,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "62260d5adc5e385eb446af851901dca2387237c617484841e4d88e42d76da3bc",
+    "id": "2f5fbd18fe2e0d9326cb0d79898c1aee10b7c8097e7c02c5de0b5116ce2da746",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -2340,15 +2350,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -2384,7 +2396,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "234377ef92475043aee4de998540f441d8faf6ab08f51e3dfc3d9cc8a0faab76",
+    "id": "a31a55a36b9ce2529026aae84b5599fa06c3eeedfb02fb4d1d57fc16a76abafa",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -2416,15 +2428,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -2460,7 +2474,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "1dc4145276a1f1b931e56829dcf5cd97875fad401f4596a25e95b7d09941aa42",
+    "id": "cec7722f85981ead4ce9f3d0a754eac993359f5d9f75d7ffd8c34eca77fdc0eb",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -2492,15 +2506,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -4470,16 +4486,18 @@
    "expect": {
     "balances": [
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
       [
-       "held"
+       "no-pay-address"
       ]
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -4507,7 +4525,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "0e14e3e51d8a8e0f58ce2ed45e352652f7d0e3e753fd364fc7026bc0d789cad9",
+    "id": "6eb115f9d8e2a21fb5c32c0fb55532de3cbe68c2931b3a4d306d2e9519f22f8c",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -4539,15 +4557,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -4562,6 +4582,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-wei",
       "flokicoin",
       "999",
@@ -4579,16 +4600,18 @@
    "expect": {
     "balances": [
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
       [
-       "held"
+       "no-pay-address"
       ]
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -4616,7 +4639,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "bf8211fe16a80dff4a0f79afe558d14a9bc6ab8d7535e4aaa21ec26a162210dc",
+    "id": "9866180b7372377b58290991e9ad5865deb5327761019b2519aa0959d02eb036",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -4648,15 +4671,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -4671,6 +4696,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-msat",
       "flokicoin",
       "1",
@@ -4697,7 +4723,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "2dcfc8be87759c76e7edbe606bac9992d95fba27fd8dbaea8052282fdfd59495",
+    "id": "88eccde7956a33557426ddd6b3a1e67bee420b99806f19f5a3450f636fa2ec91",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -4729,15 +4755,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -4752,6 +4780,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "flokicoin",
       "1",
@@ -4777,7 +4806,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "b3f985f546fdc39dc354d36a8c67d345f90b272b5babec838fee3f0372219520",
+    "id": "a78e696585f148c558b6bb46dac39d7e16e3cf1c1243ffe8be938e0fc157aa9b",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -4809,15 +4838,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -4832,6 +4863,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "",
       "1",
@@ -4857,7 +4889,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "d2f5be8ac1cb69d76d33e42da1cd4720f055d9184c614cd9ae794b5411eaebd9",
+    "id": "e43375d3311ec77818d092068d6123d0bb99628fff819a0a196f0122f67d48d6",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -4889,15 +4921,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -4912,6 +4946,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-msat",
       "Floki",
       "1",
@@ -4925,7 +4960,7 @@
    "scope": "guest"
   },
   {
-   "case": "report: balance: two of one unit and chain",
+   "case": "report: balance: two of one offer, unit and chain",
    "expect": {
     "balances": null,
     "found": null,
@@ -4937,7 +4972,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "7b63ded651560be39ac8533a33bf73d971f03b79a828ad4765845f9949c6b764",
+    "id": "06e4bd7e23f07f51ffc11dba3076916e50f4f0530b74441e016fda767f266ddd",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -4969,15 +5004,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -4992,6 +5029,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1",
@@ -5009,16 +5047,18 @@
    "expect": {
     "balances": [
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
       [
-       "held"
+       "no-pay-address"
       ]
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5027,6 +5067,7 @@
       []
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "dogecoin",
       "1",
@@ -5052,7 +5093,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "e671f921ad6c23791a3157eb315bcc8e4c2556b848371c930d70ca68de109efe",
+    "id": "83efe04e6f9e38655ceb3e0506c5aa7f2d332082f050cfcadcc96ec1b7e39463",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -5084,15 +5125,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5107,6 +5150,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "dogecoin",
       "1",
@@ -5124,16 +5168,18 @@
    "expect": {
     "balances": [
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
       [
-       "held"
+       "no-pay-address"
       ]
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5142,6 +5188,7 @@
       []
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-msat",
       "flokicoin",
       "7",
@@ -5167,7 +5214,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "81a0241733efdd812ba77c495215ca8ebd035f9c4e4a3eae19686e7c07c62727",
+    "id": "00f15dcb81fb86eddc0752f4b43bae479edd032746997c7f2a6cde4b923abdff",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -5199,15 +5246,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5222,6 +5271,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-msat",
       "flokicoin",
       "7",
@@ -5247,7 +5297,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "c21259724379f95a4e4d62c0d5d3135047f29f45efa12ecfbceb7f3d52eeb718",
+    "id": "57004a05bb2c029c5833568c9bc336cced8b6bd02f7087f17352b4523f1742e7",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -5279,15 +5329,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5302,6 +5354,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "dogecoin",
       "10",
@@ -5327,7 +5380,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "d88d07262ba5719a0c7d106ee88f7ed6e4b1fb1b05081ad6773091d4f89ae9fd",
+    "id": "879d0b22cadd68abdfc4ae46b0e66a7a56c0cd56d90de5d0cfd415010a90d639",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -5359,15 +5412,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5382,6 +5437,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "dogecoin",
       "1",
@@ -5399,16 +5455,18 @@
    "expect": {
     "balances": [
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
       [
-       "held"
+       "no-pay-address"
       ]
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5417,6 +5475,7 @@
       []
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "dogecoin",
       "99999999999999999999999999999999999999999999999999999999999999999999999999999999",
@@ -5442,7 +5501,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "e03db8e04b1b60d891f096293b668b0db45459c5c8c05d2f39388d717693404d",
+    "id": "e6a492f1ee73b090138955f23c7615289e78e3c5913c2c142b8bfabef95410aa",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -5474,15 +5533,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5497,6 +5558,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "dogecoin",
       "99999999999999999999999999999999999999999999999999999999999999999999999999999999",
@@ -5522,7 +5584,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "d50851cbe74ae669365664d1934af93514b0d4cb5b7f74802c38c88074a4a9dc",
+    "id": "60cd5cb8207eac09d844372cae8b482662ee62f53c75744bb13e409930b89268",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -5554,15 +5616,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5577,6 +5641,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "dogecoin",
       "-1",
@@ -5594,16 +5659,18 @@
    "expect": {
     "balances": [
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
       [
-       "held"
+       "no-pay-address"
       ]
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5612,13 +5679,14 @@
       []
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "dogecoin",
       "1",
       "0",
       "1",
       [
-       "held",
+       "no-pay-address",
        "cap-reached"
       ]
      ]
@@ -5640,7 +5708,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "aa580057aa21e4877a2617e1c97ae59ce6df6d48ab885772cc22addaabe39769",
+    "id": "501cef614b29b768e39757d285259df2ffeb58e3578bf138a2af2367f7d3a77c",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -5672,15 +5740,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5695,12 +5765,13 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "dogecoin",
       "1",
       "0",
       "1",
-      "held",
+      "no-pay-address",
       "cap-reached"
      ]
     ],
@@ -5722,7 +5793,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "491a1f6f14ef290e8db56f3036662ac27a63ee83fdd7dd18da831101c26d18a3",
+    "id": "d101dbc1fa0032ad39ba79c5061e53ebd8ed5fc3bd082437f12b980175808275",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -5754,15 +5825,545 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0"
+     ],
+     [
+      "found",
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "dogecoin",
+      "1",
+      "0",
+      "1",
+      "no-pay-address",
+      "no-pay-address"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "scope": "guest"
+  },
+  {
+   "case": "report: balance: a second offer of the same unit and chain",
+   "expect": {
+    "balances": [
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      [
+       "no-pay-address"
+      ]
+     ],
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0",
+      []
+     ],
+     [
+      "bfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbf",
+      "chain-sat",
+      "flokicoin",
+      "30",
+      "0",
+      "30",
+      []
+     ]
+    ],
+    "found": [
+     [
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ]
+    ],
+    "skipped": [],
+    "state": "standby",
+    "valid": true,
+    "work": null,
+    "workers": [
+     "asic1"
+    ]
+   },
+   "kind": "report",
+   "rumor": {
+    "id": "d0d3669ee283977d643542b59fac16d6ef43b04617278987f1651b10bd267900",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1730,
+    "tags": [
+     [
+      "e",
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     ],
+     [
+      "state",
+      "standby",
+      "1731000000"
+     ],
+     [
+      "rate",
+      "scrypt-aux",
+      "1000"
+     ],
+     [
+      "workers",
+      "1"
+     ],
+     [
+      "worker",
+      "asic1",
+      "scrypt-aux",
+      "1000",
+      "1731000100"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      "no-pay-address"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0"
+     ],
+     [
+      "found",
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ],
+     [
+      "balance",
+      "bfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbf",
+      "chain-sat",
+      "flokicoin",
+      "30",
+      "0",
+      "30"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "scope": "guest"
+  },
+  {
+   "case": "report: balance: below-min (carried to a later zap)",
+   "expect": {
+    "balances": [
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      [
+       "no-pay-address"
+      ]
+     ],
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0",
+      []
+     ],
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "dogecoin",
+      "5",
+      "0",
+      "5",
+      [
+       "below-min"
+      ]
+     ]
+    ],
+    "found": [
+     [
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ]
+    ],
+    "skipped": [],
+    "state": "standby",
+    "valid": true,
+    "work": null,
+    "workers": [
+     "asic1"
+    ]
+   },
+   "kind": "report",
+   "rumor": {
+    "id": "1c4cbd779f2503805373a3618fca47af192397b6e4b8f589444a6b9d1595979d",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1730,
+    "tags": [
+     [
+      "e",
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     ],
+     [
+      "state",
+      "standby",
+      "1731000000"
+     ],
+     [
+      "rate",
+      "scrypt-aux",
+      "1000"
+     ],
+     [
+      "workers",
+      "1"
+     ],
+     [
+      "worker",
+      "asic1",
+      "scrypt-aux",
+      "1000",
+      "1731000100"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      "no-pay-address"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0"
+     ],
+     [
+      "found",
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "dogecoin",
+      "5",
+      "0",
+      "5",
+      "below-min"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "scope": "guest"
+  },
+  {
+   "case": "report: balance: held is not a flag: the tag is skipped",
+   "expect": {
+    "balances": [
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      [
+       "no-pay-address"
+      ]
+     ],
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0",
+      []
+     ]
+    ],
+    "found": [
+     [
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ]
+    ],
+    "skipped": [
+     "balance"
+    ],
+    "state": "standby",
+    "valid": true,
+    "work": null,
+    "workers": [
+     "asic1"
+    ]
+   },
+   "kind": "report",
+   "rumor": {
+    "id": "ee69f3deb781c84dd28e4f628abc2765c4d52bb38321f022d168b41774592c1d",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1730,
+    "tags": [
+     [
+      "e",
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     ],
+     [
+      "state",
+      "standby",
+      "1731000000"
+     ],
+     [
+      "rate",
+      "scrypt-aux",
+      "1000"
+     ],
+     [
+      "workers",
+      "1"
+     ],
+     [
+      "worker",
+      "asic1",
+      "scrypt-aux",
+      "1000",
+      "1731000100"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      "no-pay-address"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0"
+     ],
+     [
+      "found",
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "dogecoin",
+      "5",
+      "0",
+      "5",
+      "held"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "scope": "guest"
+  },
+  {
+   "case": "report: balance: the offer id in upper case",
+   "expect": {
+    "balances": null,
+    "found": null,
+    "skipped": null,
+    "state": null,
+    "valid": false,
+    "work": null,
+    "workers": null
+   },
+   "kind": "report",
+   "rumor": {
+    "id": "846c7b952a8fc63424b8fc74a19781aff1c505e3f9d5509eb2cbd80373983add",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1730,
+    "tags": [
+     [
+      "e",
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     ],
+     [
+      "state",
+      "standby",
+      "1731000000"
+     ],
+     [
+      "rate",
+      "scrypt-aux",
+      "1000"
+     ],
+     [
+      "workers",
+      "1"
+     ],
+     [
+      "worker",
+      "asic1",
+      "scrypt-aux",
+      "1000",
+      "1731000100"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      "no-pay-address"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0"
+     ],
+     [
+      "found",
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ],
+     [
+      "balance",
+      "BFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBFBF",
+      "chain-sat",
+      "dogecoin",
+      "1",
+      "0",
+      "1"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "scope": "guest"
+  },
+  {
+   "case": "report: balance: no offer id (unit first)",
+   "expect": {
+    "balances": null,
+    "found": null,
+    "skipped": null,
+    "state": null,
+    "valid": false,
+    "work": null,
+    "workers": null
+   },
+   "kind": "report",
+   "rumor": {
+    "id": "9f2755cdc215e13447455d11a1b84ae1da455b15b82a340ec129cfdf8cac8842",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1730,
+    "tags": [
+     [
+      "e",
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     ],
+     [
+      "state",
+      "standby",
+      "1731000000"
+     ],
+     [
+      "rate",
+      "scrypt-aux",
+      "1000"
+     ],
+     [
+      "workers",
+      "1"
+     ],
+     [
+      "worker",
+      "asic1",
+      "scrypt-aux",
+      "1000",
+      "1731000100"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      "no-pay-address"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5781,9 +6382,90 @@
       "dogecoin",
       "1",
       "0",
+      "1"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "scope": "guest"
+  },
+  {
+   "case": "report: balance: a malformed offer id with an unknown unit",
+   "expect": {
+    "balances": null,
+    "found": null,
+    "skipped": null,
+    "state": null,
+    "valid": false,
+    "work": null,
+    "workers": null
+   },
+   "kind": "report",
+   "rumor": {
+    "id": "c1cfd78d4cf152708e5d4840e1f078e16f4824c21598288bc7633340e1c98ba5",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1730,
+    "tags": [
+     [
+      "e",
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     ],
+     [
+      "state",
+      "standby",
+      "1731000000"
+     ],
+     [
+      "rate",
+      "scrypt-aux",
+      "1000"
+     ],
+     [
+      "workers",
+      "1"
+     ],
+     [
+      "worker",
+      "asic1",
+      "scrypt-aux",
+      "1000",
+      "1731000100"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      "no-pay-address"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0"
+     ],
+     [
+      "found",
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ],
+     [
+      "balance",
+      "af",
+      "token",
+      "",
       "1",
-      "held",
-      "held"
+      "0",
+      "1"
      ]
     ],
     "content": "",
@@ -5804,7 +6486,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "ba0df8ddd98f47d1f40d76eeb71cef087c24f7d1ed7d98fd9153bad31353fbb9",
+    "id": "d00cefeffcaaad023f33812a21163982fd0d3afe50abf0edfd3d75842f49fa40",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -5836,15 +6518,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5859,6 +6543,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "dogecoin",
       "1",
@@ -5875,16 +6560,18 @@
    "expect": {
     "balances": [
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
       [
-       "held"
+       "no-pay-address"
       ]
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5912,7 +6599,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "4b54b0e6974c0dc7def03c537822b29b5b1eb2abc9fa1e874ca7762a979173c8",
+    "id": "ef6c431627aa47653cbf10fe891a8ae2e4638f719a7aa42fc4b6ce994a8b2a6c",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -5944,15 +6631,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -5982,16 +6671,18 @@
    "expect": {
     "balances": [
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
       [
-       "held"
+       "no-pay-address"
       ]
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -6019,7 +6710,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "e1bb1f93911b2a532a3d5a8932795c65fa4c0927c9306dd967a4a969d4f2310f",
+    "id": "84719a055ec42584793226de57a9f185ee8e3fe5cbfcd395c7d7063dcaad33b7",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -6051,15 +6742,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -6097,7 +6790,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "54d8f76c9e371aae05c2faf248c4e15e0d977a39e505e849258f9bcbbdc46d82",
+    "id": "6e9e26000b4b8dbd138de375ffcd1237347dce6810a32d161c9b94a5efa24df7",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -6129,15 +6822,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -6175,7 +6870,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "a7ba81c72a93e7417292c02e12aa5511dbf5f6b5fa196e79bdd862f4b58e25a5",
+    "id": "7361b4a0f5d2ca8f975611c7a54b09ba2f64bb6479b09ce2334bee05ac0af9f0",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -6207,15 +6902,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -6253,7 +6950,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "5a40033fb9953d5fdbb8b1849d64ddcc7ead650b91919c46d09b5176d00ed1f7",
+    "id": "fbc33a74c1dc68c3bb42a850aa6a8bcabb5565ffb29f36a8b38356ddc6b192d2",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 1731000000,
     "kind": 1730,
@@ -6285,15 +6982,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -12682,16 +13381,18 @@
    "expect": {
     "balances": [
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
       [
-       "held"
+       "no-pay-address"
       ]
      ],
      [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -12717,7 +13418,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "5f0e5e8238f7c444134767375eb77da6ce0711d0636de9ea415c4685b2f36812",
+    "id": "7fba644bfdfaa8f16ac4a2a408d7af48c238d9946a52f6c28381ae08ef59bb0b",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 9007199254740991,
     "kind": 1730,
@@ -12749,15 +13450,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -12789,7 +13492,7 @@
    },
    "kind": "report",
    "rumor": {
-    "id": "51d0a671db5f72915c2a7b9c78128769767d704b65fdd07164da5eee8a822606",
+    "id": "4978c63992b9638b6da03d2e20d642046556d7aad29f79c22ba8c047640f20ff",
     "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
     "created_at": 9007199254740992,
     "kind": 1730,
@@ -12821,15 +13524,17 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "flokicoin",
       "1000",
       "400",
       "600",
-      "held"
+      "no-pay-address"
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "5000",
@@ -15111,12 +15816,13 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "lightning-msat",
       "",
       "10",
       "4",
       "6",
-      "held"
+      "no-pay-address"
      ],
      [
       "worker",
@@ -15178,6 +15884,7 @@
     "balances": {
      "777d2994da1f514a0800240e59b743cc748eb42f4572ac93a2e42e3701d3392a": [
       [
+       "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
        "chain-sat",
        "dogecoin",
        "99",
@@ -15187,12 +15894,13 @@
      ],
      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613": [
       [
+       "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
        "lightning-msat",
        "",
        "10",
        "4",
        "6",
-       "held"
+       "no-pay-address"
       ]
      ]
     },
@@ -15296,6 +16004,7 @@
      ],
      [
       "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
       "chain-sat",
       "dogecoin",
       "99",
@@ -15325,6 +16034,7 @@
     "balances": {
      "777d2994da1f514a0800240e59b743cc748eb42f4572ac93a2e42e3701d3392a": [
       [
+       "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
        "chain-sat",
        "dogecoin",
        "99",
@@ -15334,12 +16044,13 @@
      ],
      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613": [
       [
+       "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
        "lightning-msat",
        "",
        "10",
        "4",
        "6",
-       "held"
+       "no-pay-address"
       ]
      ]
     },
@@ -15446,6 +16157,7 @@
     "balances": {
      "777d2994da1f514a0800240e59b743cc748eb42f4572ac93a2e42e3701d3392a": [
       [
+       "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
        "chain-sat",
        "dogecoin",
        "99",
@@ -15455,12 +16167,13 @@
      ],
      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613": [
       [
+       "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
        "lightning-msat",
        "",
        "10",
        "4",
        "6",
-       "held"
+       "no-pay-address"
       ]
      ]
     },
@@ -15659,6 +16372,7 @@
     "balances": {
      "777d2994da1f514a0800240e59b743cc748eb42f4572ac93a2e42e3701d3392a": [
       [
+       "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
        "chain-sat",
        "dogecoin",
        "99",
@@ -15668,12 +16382,13 @@
      ],
      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613": [
       [
+       "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
        "lightning-msat",
        "",
        "10",
        "4",
        "6",
-       "held"
+       "no-pay-address"
       ]
      ]
     },
@@ -15868,6 +16583,7 @@
     "balances": {
      "777d2994da1f514a0800240e59b743cc748eb42f4572ac93a2e42e3701d3392a": [
       [
+       "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
        "chain-sat",
        "dogecoin",
        "99",
@@ -15877,12 +16593,13 @@
      ],
      "c3bb02673c15e350c1a10d91a9a78f63ee0b4b3f3e4611e06d40c245308bd613": [
       [
+       "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
        "lightning-msat",
        "",
        "10",
        "4",
        "6",
-       "held"
+       "no-pay-address"
       ]
      ]
     },

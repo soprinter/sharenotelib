@@ -1,0 +1,2332 @@
+{
+ "about": "the descriptors of sharenote.types.v1, sharenote.snp03.v1 and sharenote.snp07.v1 as the reference SDK compiles them: per file its messages (fields: name, number, label, type, oneof), enums (values) and services (methods). An SDK with hand-written message tables equals it exactly; snps check.py compares it with the .proto text.",
+ "files": [
+  {
+   "enums": [
+    {
+     "name": "sharenote.types.v1.Unit",
+     "values": [
+      [
+       "UNIT_UNSPECIFIED",
+       0
+      ],
+      [
+       "UNIT_CHAIN_SAT",
+       1
+      ],
+      [
+       "UNIT_CHAIN_MSAT",
+       2
+      ],
+      [
+       "UNIT_LIGHTNING_MSAT",
+       3
+      ]
+     ]
+    },
+    {
+     "name": "sharenote.types.v1.MergeScheme",
+     "values": [
+      [
+       "MERGE_SCHEME_UNSPECIFIED",
+       0
+      ],
+      [
+       "MERGE_SCHEME_AUXPOW",
+       1
+      ]
+     ]
+    },
+    {
+     "name": "sharenote.types.v1.BlockHash",
+     "values": [
+      [
+       "BLOCK_HASH_UNSPECIFIED",
+       0
+      ],
+      [
+       "BLOCK_HASH_SHA256D",
+       1
+      ]
+     ]
+    },
+    {
+     "name": "sharenote.types.v1.HeaderFormat",
+     "values": [
+      [
+       "HEADER_FORMAT_UNSPECIFIED",
+       0
+      ],
+      [
+       "HEADER_FORMAT_BITCOIN80",
+       1
+      ]
+     ]
+    },
+    {
+     "name": "sharenote.types.v1.Network",
+     "values": [
+      [
+       "NETWORK_UNSPECIFIED",
+       0
+      ],
+      [
+       "NETWORK_MAIN",
+       1
+      ],
+      [
+       "NETWORK_TEST",
+       2
+      ],
+      [
+       "NETWORK_REGTEST",
+       3
+      ],
+      [
+       "NETWORK_ANY",
+       4
+      ]
+     ]
+    },
+    {
+     "name": "sharenote.types.v1.Role",
+     "values": [
+      [
+       "ROLE_UNSPECIFIED",
+       0
+      ],
+      [
+       "ROLE_PARENT",
+       1
+      ],
+      [
+       "ROLE_AUX",
+       2
+      ]
+     ]
+    }
+   ],
+   "messages": [
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "unit",
+       "number": 1,
+       "oneof": null,
+       "type": "sharenote.types.v1.Unit"
+      },
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "value",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.types.v1.Amount"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "height",
+       "number": 1,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "hash",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.types.v1.BlockRef"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "p2pkh_version",
+       "number": 1,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "segwit_hrp",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "p2sh_versions",
+       "number": 3,
+       "oneof": null,
+       "type": "uint32"
+      }
+     ],
+     "name": "sharenote.types.v1.AddressFormats"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "from_height",
+       "number": 1,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "fixed_sat",
+       "number": 2,
+       "oneof": "rule",
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "halving",
+       "number": 3,
+       "oneof": "rule",
+       "type": "sharenote.types.v1.Halving"
+      },
+      {
+       "label": "singular",
+       "name": "unmodelled",
+       "number": 4,
+       "oneof": "rule",
+       "type": "sharenote.types.v1.Unmodelled"
+      }
+     ],
+     "name": "sharenote.types.v1.SubsidyEra"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "base_sat",
+       "number": 1,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "interval",
+       "number": 2,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "floor_sat",
+       "number": 3,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.types.v1.Halving"
+    },
+    {
+     "fields": [],
+     "name": "sharenote.types.v1.Unmodelled"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "id",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "name",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "network",
+       "number": 3,
+       "oneof": null,
+       "type": "sharenote.types.v1.Network"
+      },
+      {
+       "label": "singular",
+       "name": "genesis",
+       "number": 4,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "fork_block",
+       "number": 5,
+       "oneof": null,
+       "type": "sharenote.types.v1.BlockRef"
+      },
+      {
+       "label": "singular",
+       "name": "algorithm",
+       "number": 6,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "roles",
+       "number": 7,
+       "oneof": null,
+       "type": "sharenote.types.v1.Role"
+      },
+      {
+       "label": "optional",
+       "name": "aux_chain_id",
+       "number": 8,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "chain_id_mask",
+       "number": 9,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "auxpow_flag",
+       "number": 10,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "merge_scheme",
+       "number": 11,
+       "oneof": null,
+       "type": "sharenote.types.v1.MergeScheme"
+      },
+      {
+       "label": "singular",
+       "name": "parent_gate",
+       "number": 12,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "required_capabilities",
+       "number": 13,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "addresses",
+       "number": 14,
+       "oneof": null,
+       "type": "sharenote.types.v1.AddressFormats"
+      },
+      {
+       "label": "singular",
+       "name": "decimals",
+       "number": 15,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "target_interval_seconds",
+       "number": 16,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "block_hash",
+       "number": 17,
+       "oneof": null,
+       "type": "sharenote.types.v1.BlockHash"
+      },
+      {
+       "label": "repeated",
+       "name": "subsidy",
+       "number": 18,
+       "oneof": null,
+       "type": "sharenote.types.v1.SubsidyEra"
+      },
+      {
+       "label": "singular",
+       "name": "header_format",
+       "number": 19,
+       "oneof": null,
+       "type": "sharenote.types.v1.HeaderFormat"
+      }
+     ],
+     "name": "sharenote.types.v1.Chain"
+    }
+   ],
+   "package": "sharenote.types.v1",
+   "path": "sharenote/types/v1/types.proto",
+   "services": []
+  },
+  {
+   "enums": [],
+   "messages": [
+    {
+     "fields": [
+      {
+       "label": "repeated",
+       "name": "groups",
+       "number": 1,
+       "oneof": null,
+       "type": "sharenote.snp03.v1.Group"
+      },
+      {
+       "label": "repeated",
+       "name": "payment",
+       "number": 2,
+       "oneof": null,
+       "type": "sharenote.snp03.v1.PaymentMethod"
+      },
+      {
+       "label": "singular",
+       "name": "info",
+       "number": 3,
+       "oneof": null,
+       "type": "sharenote.snp03.v1.Info"
+      },
+      {
+       "label": "repeated",
+       "name": "required_capabilities",
+       "number": 4,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "capabilities",
+       "number": 5,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.snp03.v1.NspTerms"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "label",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "contact",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.snp03.v1.Info"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "zap",
+       "number": 1,
+       "oneof": "method",
+       "type": "sharenote.snp03.v1.Zap"
+      }
+     ],
+     "name": "sharenote.snp03.v1.PaymentMethod"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "lightning_address",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "relays",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.snp03.v1.Zap"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "id",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "label",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "algorithm",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "parent",
+       "number": 4,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "aux",
+       "number": 5,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "endpoints",
+       "number": 6,
+       "oneof": null,
+       "type": "sharenote.snp03.v1.Endpoint"
+      },
+      {
+       "label": "singular",
+       "name": "service",
+       "number": 7,
+       "oneof": "model",
+       "type": "sharenote.snp03.v1.ServiceTerms"
+      },
+      {
+       "label": "repeated",
+       "name": "required_capabilities",
+       "number": 8,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "capabilities",
+       "number": 9,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.snp03.v1.Group"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "url",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "priority",
+       "number": 2,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "weight",
+       "number": 3,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "repeated",
+       "name": "required_capabilities",
+       "number": 4,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "capabilities",
+       "number": 5,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "receipt_pubkey",
+       "number": 6,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp03.v1.Endpoint"
+    },
+    {
+     "fields": [
+      {
+       "label": "repeated",
+       "name": "fees",
+       "number": 1,
+       "oneof": null,
+       "type": "sharenote.snp03.v1.ChainFee"
+      },
+      {
+       "label": "singular",
+       "name": "fee_only",
+       "number": 2,
+       "oneof": "pricing",
+       "type": "sharenote.snp03.v1.FeeOnly"
+      },
+      {
+       "label": "singular",
+       "name": "hourly",
+       "number": 3,
+       "oneof": "pricing",
+       "type": "sharenote.snp03.v1.Hourly"
+      }
+     ],
+     "name": "sharenote.snp03.v1.ServiceTerms"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "ppm_fee",
+       "number": 2,
+       "oneof": "fee",
+       "type": "sharenote.snp03.v1.PpmFee"
+      },
+      {
+       "label": "singular",
+       "name": "no_fee",
+       "number": 3,
+       "oneof": "fee",
+       "type": "sharenote.snp03.v1.NoFee"
+      }
+     ],
+     "name": "sharenote.snp03.v1.ChainFee"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "ppm",
+       "number": 1,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "script",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp03.v1.PpmFee"
+    },
+    {
+     "fields": [],
+     "name": "sharenote.snp03.v1.NoFee"
+    },
+    {
+     "fields": [],
+     "name": "sharenote.snp03.v1.FeeOnly"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "price",
+       "number": 1,
+       "oneof": null,
+       "type": "sharenote.types.v1.Amount"
+      },
+      {
+       "label": "singular",
+       "name": "min_hours",
+       "number": 2,
+       "oneof": null,
+       "type": "uint32"
+      }
+     ],
+     "name": "sharenote.snp03.v1.Hourly"
+    }
+   ],
+   "package": "sharenote.snp03.v1",
+   "path": "sharenote/snp03/v1/snp03.proto",
+   "services": []
+  },
+  {
+   "enums": [
+    {
+     "name": "sharenote.snp07.v1.State",
+     "values": [
+      [
+       "STATE_UNSPECIFIED",
+       0
+      ],
+      [
+       "STATE_PENDING",
+       1
+      ],
+      [
+       "STATE_ACCEPTED",
+       2
+      ],
+      [
+       "STATE_STALE",
+       3
+      ],
+      [
+       "STATE_REJECTED",
+       4
+      ],
+      [
+       "STATE_MATURED",
+       5
+      ],
+      [
+       "STATE_ORPHANED",
+       6
+      ]
+     ]
+    },
+    {
+     "name": "sharenote.snp07.v1.HeldReason",
+     "values": [
+      [
+       "HELD_REASON_UNSPECIFIED",
+       0
+      ],
+      [
+       "HELD_REASON_VERSION_SUPERSEDED",
+       1
+      ],
+      [
+       "HELD_REASON_OVER_CAP",
+       2
+      ],
+      [
+       "HELD_REASON_NEXT_PENDING",
+       3
+      ],
+      [
+       "HELD_REASON_UNMAPPABLE",
+       4
+      ]
+     ]
+    },
+    {
+     "name": "sharenote.snp07.v1.ChainEvent.Kind",
+     "values": [
+      [
+       "KIND_UNSPECIFIED",
+       0
+      ],
+      [
+       "KIND_CONNECTED",
+       1
+      ],
+      [
+       "KIND_DISCONNECTED",
+       2
+      ]
+     ]
+    }
+   ],
+   "messages": [
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "group",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "announcement",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "payouts",
+       "number": 3,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.ChainPayout"
+      },
+      {
+       "label": "repeated",
+       "name": "features",
+       "number": 4,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.snp07.v1.WorkRequest"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "script",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp07.v1.ChainPayout"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "id",
+       "number": 1,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "token",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "full",
+       "number": 3,
+       "oneof": "body",
+       "type": "sharenote.snp07.v1.Full"
+      },
+      {
+       "label": "singular",
+       "name": "aux_delta",
+       "number": 4,
+       "oneof": "body",
+       "type": "sharenote.snp07.v1.AuxDelta"
+      }
+     ],
+     "name": "sharenote.snp07.v1.Template"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "announcement",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "handle",
+       "number": 3,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "height",
+       "number": 4,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "version",
+       "number": 5,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "prev_block",
+       "number": 6,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "time",
+       "number": 7,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "bits",
+       "number": 8,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "version_mask",
+       "number": 9,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "clean",
+       "number": 10,
+       "oneof": null,
+       "type": "bool"
+      },
+      {
+       "label": "singular",
+       "name": "coinbase_head",
+       "number": 11,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "coinbase_middle",
+       "number": 12,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "coinbase_tail",
+       "number": 13,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "extranonce_size",
+       "number": 14,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "repeated",
+       "name": "coinbase_branch",
+       "number": 15,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "tree",
+       "number": 16,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.AuxTree"
+      },
+      {
+       "label": "repeated",
+       "name": "aux",
+       "number": 17,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.AuxEntry"
+      },
+      {
+       "label": "repeated",
+       "name": "omitted",
+       "number": 18,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.Omitted"
+      },
+      {
+       "label": "repeated",
+       "name": "features",
+       "number": 19,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.snp07.v1.Full"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "tree_size",
+       "number": 1,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "merkle_nonce",
+       "number": 2,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "slot",
+       "number": 3,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "repeated",
+       "name": "aux_branch",
+       "number": 4,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp07.v1.AuxTree"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "commit",
+       "number": 1,
+       "oneof": "entry",
+       "type": "sharenote.snp07.v1.AuxCommit"
+      },
+      {
+       "label": "singular",
+       "name": "ref",
+       "number": 2,
+       "oneof": "entry",
+       "type": "sharenote.snp07.v1.AuxRef"
+      }
+     ],
+     "name": "sharenote.snp07.v1.AuxEntry"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "scheme",
+       "number": 2,
+       "oneof": null,
+       "type": "sharenote.types.v1.MergeScheme"
+      },
+      {
+       "label": "singular",
+       "name": "slot",
+       "number": 3,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "height",
+       "number": 4,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "header",
+       "number": 5,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "coinbase",
+       "number": 6,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "repeated",
+       "name": "coinbase_branch",
+       "number": 7,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "handle",
+       "number": 8,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp07.v1.AuxCommit"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.snp07.v1.AuxRef"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "base_id",
+       "number": 1,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "repeated",
+       "name": "upsert",
+       "number": 2,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.AuxCommit"
+      },
+      {
+       "label": "repeated",
+       "name": "removed",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "tree",
+       "number": 4,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.AuxTree"
+      },
+      {
+       "label": "repeated",
+       "name": "omitted",
+       "number": 5,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.Omitted"
+      }
+     ],
+     "name": "sharenote.snp07.v1.AuxDelta"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "code",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "reason",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "since",
+       "number": 4,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.Omitted"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "group",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "chains",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.snp07.v1.ChainEventsRequest"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "kind",
+       "number": 2,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.ChainEvent.Kind"
+      },
+      {
+       "label": "singular",
+       "name": "height",
+       "number": 3,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "block",
+       "number": 4,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "prev_block",
+       "number": 5,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "header",
+       "number": 6,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp07.v1.ChainEvent"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "template_id",
+       "number": 1,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "group",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "token",
+       "number": 3,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "announcement",
+       "number": 4,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "header",
+       "number": 5,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "coinbase",
+       "number": 6,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "repeated",
+       "name": "coinbase_branch",
+       "number": 7,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "handle",
+       "number": 8,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "zchain_leaf",
+       "number": 9,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "repeated",
+       "name": "aux",
+       "number": 10,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.AuxCommit"
+      }
+     ],
+     "name": "sharenote.snp07.v1.BlockSubmission"
+    },
+    {
+     "fields": [
+      {
+       "label": "repeated",
+       "name": "chains",
+       "number": 1,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.ChainResult"
+      },
+      {
+       "label": "singular",
+       "name": "auth_error",
+       "number": 2,
+       "oneof": null,
+       "type": "google.rpc.ErrorInfo"
+      },
+      {
+       "label": "singular",
+       "name": "receipt",
+       "number": 3,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.SubmitReceipt"
+      }
+     ],
+     "name": "sharenote.snp07.v1.BlockResult"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "block",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "height",
+       "number": 3,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "state",
+       "number": 4,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.State"
+      },
+      {
+       "label": "singular",
+       "name": "reason",
+       "number": 5,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "delivered",
+       "number": 6,
+       "oneof": null,
+       "type": "bool"
+      },
+      {
+       "label": "singular",
+       "name": "tip_height",
+       "number": 7,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.ChainResult"
+    },
+    {
+     "fields": [
+      {
+       "label": "repeated",
+       "name": "blocks",
+       "number": 1,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.BlockRef"
+      },
+      {
+       "label": "singular",
+       "name": "follow",
+       "number": 2,
+       "oneof": null,
+       "type": "bool"
+      }
+     ],
+     "name": "sharenote.snp07.v1.BlockStatusRequest"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "block",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp07.v1.BlockRef"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "block",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "height",
+       "number": 3,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "state",
+       "number": 4,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.State"
+      },
+      {
+       "label": "singular",
+       "name": "confirmations",
+       "number": 5,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "maturity",
+       "number": 6,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "reason",
+       "number": 7,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "node_text",
+       "number": 8,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "updated_at",
+       "number": 9,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.BlockState"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "body",
+       "number": 1,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.ReceiptBody"
+      },
+      {
+       "label": "singular",
+       "name": "sig",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp07.v1.SubmitReceipt"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "instance_id",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "receipt_pubkey",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "announcer",
+       "number": 3,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "group",
+       "number": 4,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "submitter",
+       "number": 5,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "template_id",
+       "number": 6,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "token_digest",
+       "number": 7,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "received_at",
+       "number": 8,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "repeated",
+       "name": "chains",
+       "number": 9,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.ChainResult"
+      },
+      {
+       "label": "singular",
+       "name": "journal_seq",
+       "number": 10,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.ReceiptBody"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "receipt",
+       "number": 1,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.SubmitReceipt"
+      },
+      {
+       "label": "singular",
+       "name": "parent",
+       "number": 2,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.ChainHeader"
+      },
+      {
+       "label": "repeated",
+       "name": "aux",
+       "number": 3,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.ChainHeader"
+      }
+     ],
+     "name": "sharenote.snp07.v1.BlockReport"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "header",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "auxpow",
+       "number": 3,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp07.v1.ChainHeader"
+    },
+    {
+     "fields": [
+      {
+       "label": "repeated",
+       "name": "chains",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "heights",
+       "number": 2,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "with_events",
+       "number": 3,
+       "oneof": null,
+       "type": "bool"
+      }
+     ],
+     "name": "sharenote.snp07.v1.ChainInfoRequest"
+    },
+    {
+     "fields": [
+      {
+       "label": "repeated",
+       "name": "announcers",
+       "number": 1,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "repeated",
+       "name": "versions",
+       "number": 2,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.VersionInfo"
+      },
+      {
+       "label": "singular",
+       "name": "credit_cap_seconds",
+       "number": 3,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "accepting_sessions",
+       "number": 4,
+       "oneof": null,
+       "type": "bool"
+      },
+      {
+       "label": "repeated",
+       "name": "chains",
+       "number": 5,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.ChainView"
+      },
+      {
+       "label": "singular",
+       "name": "truncated",
+       "number": 6,
+       "oneof": null,
+       "type": "bool"
+      }
+     ],
+     "name": "sharenote.snp07.v1.ChainInfoResponse"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "announcement",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "repeated",
+       "name": "groups",
+       "number": 2,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.VersionGroup"
+      },
+      {
+       "label": "singular",
+       "name": "event",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.snp07.v1.VersionInfo"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "id",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "newest",
+       "number": 2,
+       "oneof": null,
+       "type": "bool"
+      },
+      {
+       "label": "singular",
+       "name": "payable",
+       "number": 3,
+       "oneof": null,
+       "type": "bool"
+      }
+     ],
+     "name": "sharenote.snp07.v1.VersionGroup"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "algorithm",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "tip_height",
+       "number": 3,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "tip_header",
+       "number": 4,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "tip_auxpow",
+       "number": 5,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "repeated",
+       "name": "blocks",
+       "number": 6,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.HeaderAt"
+      }
+     ],
+     "name": "sharenote.snp07.v1.ChainView"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "height",
+       "number": 1,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "header",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "auxpow",
+       "number": 3,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp07.v1.HeaderAt"
+    },
+    {
+     "fields": [
+      {
+       "label": "repeated",
+       "name": "groups",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "follow",
+       "number": 2,
+       "oneof": null,
+       "type": "bool"
+      }
+     ],
+     "name": "sharenote.snp07.v1.AccountRequest"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "group",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "server_time",
+       "number": 2,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "session_version",
+       "number": 3,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.SessionVersion"
+      },
+      {
+       "label": "singular",
+       "name": "prepaid",
+       "number": 4,
+       "oneof": "entitlement",
+       "type": "sharenote.snp07.v1.Prepaid"
+      },
+      {
+       "label": "singular",
+       "name": "fee_only",
+       "number": 5,
+       "oneof": "entitlement",
+       "type": "sharenote.snp07.v1.FeeOnlyAccess"
+      }
+     ],
+     "name": "sharenote.snp07.v1.AccountInfo"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "announcement",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "servable_until",
+       "number": 2,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.SessionVersion"
+    },
+    {
+     "fields": [],
+     "name": "sharenote.snp07.v1.FeeOnlyAccess"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "announcement",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "paid_until",
+       "number": 2,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "next",
+       "number": 3,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.NextVersion"
+      },
+      {
+       "label": "singular",
+       "name": "grace_until",
+       "number": 4,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "credit_seq",
+       "number": 5,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "repeated",
+       "name": "credits",
+       "number": 6,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.CreditEntry"
+      },
+      {
+       "label": "repeated",
+       "name": "held",
+       "number": 7,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.HeldPayment"
+      },
+      {
+       "label": "singular",
+       "name": "carry",
+       "number": 8,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.Prepaid"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "announcement",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "from",
+       "number": 2,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.NextVersion"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "credit_seq",
+       "number": 1,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "zap",
+       "number": 2,
+       "oneof": "source",
+       "type": "sharenote.snp07.v1.ZapCredit"
+      },
+      {
+       "label": "singular",
+       "name": "manual",
+       "number": 3,
+       "oneof": "source",
+       "type": "sharenote.snp07.v1.ManualCredit"
+      },
+      {
+       "label": "singular",
+       "name": "adjustment",
+       "number": 4,
+       "oneof": "source",
+       "type": "sharenote.snp07.v1.AdjustmentCredit"
+      },
+      {
+       "label": "singular",
+       "name": "settled_at",
+       "number": 5,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "seconds",
+       "number": 6,
+       "oneof": null,
+       "type": "sint64"
+      },
+      {
+       "label": "singular",
+       "name": "uncredited_msat",
+       "number": 7,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.CreditEntry"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "payment_hash",
+       "number": 1,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp07.v1.ZapCredit"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "reason",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "payment_hash",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp07.v1.ManualCredit"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "adjust_id",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "reason",
+       "number": 2,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "event",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "body",
+       "number": 4,
+       "oneof": null,
+       "type": "bytes"
+      }
+     ],
+     "name": "sharenote.snp07.v1.AdjustmentCredit"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "adjust_id",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "key",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "group",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "prepaid",
+       "number": 4,
+       "oneof": "entitlement",
+       "type": "sharenote.snp07.v1.Prepaid"
+      },
+      {
+       "label": "singular",
+       "name": "credit_seq",
+       "number": 5,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "reason",
+       "number": 6,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "created_at",
+       "number": 7,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "previous_paid_until",
+       "number": 8,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "seconds",
+       "number": 9,
+       "oneof": null,
+       "type": "sint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.AdjustmentBody"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "payment_hash",
+       "number": 1,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "amount",
+       "number": 2,
+       "oneof": null,
+       "type": "sharenote.types.v1.Amount"
+      },
+      {
+       "label": "singular",
+       "name": "reason",
+       "number": 3,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.HeldReason"
+      },
+      {
+       "label": "singular",
+       "name": "held_at",
+       "number": 4,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "settled_at",
+       "number": 5,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "superseded_by",
+       "number": 6,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "superseded_effective_at",
+       "number": 7,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "cap_seconds",
+       "number": 8,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.HeldPayment"
+    }
+   ],
+   "package": "sharenote.snp07.v1",
+   "path": "sharenote/snp07/v1/snp07.proto",
+   "services": [
+    {
+     "methods": [
+      {
+       "client_streaming": false,
+       "input": "sharenote.snp07.v1.WorkRequest",
+       "name": "WorkStream",
+       "output": "sharenote.snp07.v1.Template",
+       "server_streaming": true
+      },
+      {
+       "client_streaming": false,
+       "input": "sharenote.snp07.v1.BlockSubmission",
+       "name": "SubmitBlock",
+       "output": "sharenote.snp07.v1.BlockResult",
+       "server_streaming": false
+      },
+      {
+       "client_streaming": false,
+       "input": "sharenote.snp07.v1.BlockStatusRequest",
+       "name": "BlockStatus",
+       "output": "sharenote.snp07.v1.BlockState",
+       "server_streaming": true
+      },
+      {
+       "client_streaming": false,
+       "input": "sharenote.snp07.v1.ChainEventsRequest",
+       "name": "ChainEvents",
+       "output": "sharenote.snp07.v1.ChainEvent",
+       "server_streaming": true
+      },
+      {
+       "client_streaming": false,
+       "input": "sharenote.snp07.v1.ChainInfoRequest",
+       "name": "ChainInfo",
+       "output": "sharenote.snp07.v1.ChainInfoResponse",
+       "server_streaming": false
+      },
+      {
+       "client_streaming": false,
+       "input": "sharenote.snp07.v1.AccountRequest",
+       "name": "Account",
+       "output": "sharenote.snp07.v1.AccountInfo",
+       "server_streaming": true
+      }
+     ],
+     "name": "sharenote.snp07.v1.Templates"
+    }
+   ]
+  }
+ ]
+}
