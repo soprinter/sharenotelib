@@ -301,10 +301,11 @@ def test_report_counter_by_block_not_receipt():
     and a later one 5 s on answer pending and not delivered, and the view says not landed, so withheld counts
     (P3F4-3, P3F5-3)."""
     a = snp07.verify_block_report(_report("withheld", delivered=False, later=later_by()), KEYS)
-    c = snp07.ReportCounter()
-    assert c.add(a, NOT_LANDED) == 2
+    assert snp07.judge([a], NOT_LANDED).against(a.announcer) == 2
     b = dataclasses.replace(a, receipt_digest=b"\x09" * 32)  # another receipt (another digest) for the same blocks
-    assert c.add(b, NOT_LANDED) == 0 and c.against(a.announcer) == 2
+    j = snp07.judge([a, b], NOT_LANDED)
+    assert j.against(a.announcer) == 2 and len(j) == 2
+    assert all(x.receipt_digest == min(a.receipt_digest, b.receipt_digest) for x in j)  # the lower digest is shown
 
 
 def test_false_refusal_claim_needs_a_refused_chain():

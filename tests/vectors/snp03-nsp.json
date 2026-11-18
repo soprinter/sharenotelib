@@ -13305,6 +13305,303 @@
    "kind": "pay"
   },
   {
+   "case": "pay: the lightning destination aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@ln.example: invalid",
+   "event": {
+    "id": "f4509883444486851402c7ac04520096d995388f432e91c1d617ec7c3f938565",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@ln.example"
+     ]
+    ],
+    "content": "",
+    "sig": "95779725bd7995cab79190b5bae5a30a2031a0d52236ecf294565f47a85c810f84bc497f87dd91d8de2fad66a3d89d35ebb191615c9b52cfd16b17ec0646e4e7"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination LNURL1DP68GURN8GHJ7VFEXGHRQT3J9CCJ7MRWW4EXCUP0V9KXJCM925LX9R: invalid",
+   "event": {
+    "id": "b27d40a0e8faa5263da2b0b3f07895fd4e01cc01972a413d9fe170ce76961073",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7VFEXGHRQT3J9CCJ7MRWW4EXCUP0V9KXJCM925LX9R"
+     ]
+    ],
+    "content": "",
+    "sig": "7f851a1d9fe4c430c653147c8c7cce720e9c7ba844df11a54c5d42a19572f885ab59738e2a796a5328dcf608013aae9fe0c6dab3cb001fcd5c54f0d551367f0b"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination LNURL1DP68GURN8GHJ7VFJXUHRQT3S9CCJ7UQP2ZCGV: invalid",
+   "event": {
+    "id": "ba286530cbda43ab077ca8f9860be0351ff3fd8cacb7cff91810e65342101ff1",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7VFJXUHRQT3S9CCJ7UQP2ZCGV"
+     ]
+    ],
+    "content": "",
+    "sig": "241986c96208692b127af510ef0799bff306edcdec9042cbb4bd32bd4ceffd8e352691a20084f686227917e2c098604c10d04ed8be5fa496164d81b24d3653a3"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination LNURL1DP68GURN8GHJ7MR0VDSKC6R0WD6Z7UQDQ7LR3: invalid",
+   "event": {
+    "id": "33d2da7eb844a503fb980726b3dc05131d0285c7ba4c722a69244c1b8e9872a6",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7MR0VDSKC6R0WD6Z7UQDQ7LR3"
+     ]
+    ],
+    "content": "",
+    "sig": "5c4856053973f57a4e10d70855adb152d5a777d3cc990facf9dfe82adc48c2eafc89920c08112d02b50ad9ecc284b888be7387f48c834c8dc061a726f0106f41"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination LNURL1DP68GURN8GHJ7KE68GC46TMSD3J28F: invalid",
+   "event": {
+    "id": "2bd38cf15cc4d6c1a7a9c57f7c5db27c1de39da8c500a94e3411ff9915edaaac",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7KE68GC46TMSD3J28F"
+     ]
+    ],
+    "content": "",
+    "sig": "ad84a30c15e0df6ccf67105ad9f5f44b796427bc64308dc33d7e23782612c3eb7ff410c38d5b644cfd2adb8506b76c42a88ceb14c8b8adbfeb88619da53c93f3"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination LNURL1DP68GURN8GHJ7KE68FWJ7UQJJF693: invalid",
+   "event": {
+    "id": "8a5ae9f6c0c160c6f672a24741babbba09e4f27f1e2d341566c3599ffda40938",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7KE68FWJ7UQJJF693"
+     ]
+    ],
+    "content": "",
+    "sig": "d68151ff16089e8341a7b830005505cd0d7b994fc97c3151da27db9b6428f4cccd5cb93d9679e288a40e334d7288ad2bfca178a072a3d1c705619ab4e8d3049c"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination LNURL1DP68GURN8GHJ7VFK8YHRYDF59CCNVWFWXG6NGTMVV96X2UM5GLV2CT: invalid",
+   "event": {
+    "id": "9fd9126e0ecd2f2ebc5fd348e95f11a6fee082c13457ccb904fb1af89c595802",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7VFK8YHRYDF59CCNVWFWXG6NGTMVV96X2UM5GLV2CT"
+     ]
+    ],
+    "content": "",
+    "sig": "1b5e3e0116424d2c6d8533964b9fe7ec63bc411744491682c6ea3d31c1f4c0b7c0600fe6305e3fc4ef7dfa65f51ac2e6f41750120f8d3ee4f94971329dc2ba2f"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination LNURL1DP68GURN8GHJ7VFS9CCZUVPWXYARSVPCXQHKZW0GKWJ: invalid",
+   "event": {
+    "id": "5e8eb3b36a14117de978f0512de14d4e5fd053510aa829d231fb18deae4d013f",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7VFS9CCZUVPWXYARSVPCXQHKZW0GKWJ"
+     ]
+    ],
+    "content": "",
+    "sig": "71c9419879482fb73fc424bb4ca5213c1eb8a9ba4687f4d3921352e668db7e951639adf1190534a8161efabed49cf3b6bd17a7775952b41c7c2866175c6f65ec"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination LNURL1DP68GURN8GHJ7CFWXPUZ7UQ0VUDVZ: invalid",
+   "event": {
+    "id": "02b9ae49339ace4af3760e010b31c5acc66fdb4726408d7cd7e285210c65de07",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7CFWXPUZ7UQ0VUDVZ"
+     ]
+    ],
+    "content": "",
+    "sig": "e14393f4a592150c57e4762aaaf8e967fb438ff83714e910c6ccfbd73839928c8d50d8ce9353f5c95a26d07332c5b15cbfaa0d6b93c7f8a15342f3a4d0cf202c"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination LNURL1DP68GURN8GHJ7CFWV4UXZMTSD3JJLSAFAYYNX8: invalid",
+   "event": {
+    "id": "a718a7eff8ac1d5a4580baad908b41aac61683eed00396e4ef2d2b093e487329",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7CFWV4UXZMTSD3JJLSAFAYYNX8"
+     ]
+    ],
+    "content": "",
+    "sig": "0a18c2c9f42c3d62d4208993139f00044687de2bfeca4581b631cb009b4a9295521095e66ffea58b85f73f215997845751c34e71da36c70ede6f693b5c19f403"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: the lightning destination LNURL1DP68GURN8GHJ7CFWV4UXZMTSD3JJLLCP8UK5A: invalid",
+   "event": {
+    "id": "30aedfae2c967656e33cfb1263acd92bd47870ebd9de03e9788296f55229e57c",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7CFWV4UXZMTSD3JJLLCP8UK5A"
+     ]
+    ],
+    "content": "",
+    "sig": "174e3adfe88f4e2df80f601319f565352e71a474e0e144125b2519d81753cb617e1167a498a2bea0695dcdb1ac5a03f5f5ea72a0c38c326b7642936e4bc0a25e"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
    "case": "pay: lightning first",
    "event": {
     "id": "824cafe1b67553ce64311882ed63cb8467f7a95b229330a0d7710e4ec4245e63",
@@ -13612,9 +13909,9 @@
    "kind": "pay"
   },
   {
-   "case": "pay: an LNURL to a dotted quad",
+   "case": "pay: an LNURL with a port",
    "event": {
-    "id": "b27d40a0e8faa5263da2b0b3f07895fd4e01cc01972a413d9fe170ce76961073",
+    "id": "02e93decd0b1e047e72b519d73270b7cab98b8bc2f8e22e8fc15a7d1c27715c3",
     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
     "created_at": 1731000000,
     "kind": 31726,
@@ -13626,14 +13923,14 @@
      [
       "pay",
       "lightning",
-      "LNURL1DP68GURN8GHJ7VFEXGHRQT3J9CCJ7MRWW4EXCUP0V9KXJCM925LX9R"
+      "LNURL1DP68GURN8GHJ7MRW9EJHSCTDWPKX2W3CXS6RXTMVDE6HYMRS9ASKC6TRV5CDWP5C"
      ]
     ],
     "content": "",
-    "sig": "7f851a1d9fe4c430c653147c8c7cce720e9c7ba844df11a54c5d42a19572f885ab59738e2a796a5328dcf608013aae9fe0c6dab3cb001fcd5c54f0d551367f0b"
+    "sig": "cbc66be84c53ff897e33c08112c425a97f22ca20e94bbc9ea07e27cab08abb03eb10b70ad2172b71d2837cc6bafface63c36141fb59632e430ce89288998b24c"
    },
    "expect": {
-    "lightning": "LNURL1DP68GURN8GHJ7VFEXGHRQT3J9CCJ7MRWW4EXCUP0V9KXJCM925LX9R",
+    "lightning": "LNURL1DP68GURN8GHJ7MRW9EJHSCTDWPKX2W3CXS6RXTMVDE6HYMRS9ASKC6TRV5CDWP5C",
     "valid": true
    },
    "kind": "pay"
@@ -13774,6 +14071,141 @@
    "kind": "pay"
   },
   {
+   "case": "pay: an LNURL carrying %73ecret=: invalid",
+   "event": {
+    "id": "8501ef29145b2a10851deb4604023bebd82452dfc6505b6beec6afbaa6895cee",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7MRW9EJHSCTDWPKX2TELY5MNXETRWFJHG0F3HHWGUJ"
+     ]
+    ],
+    "content": "",
+    "sig": "2326cf1d5bd47c68fe31ad958717c4124a089569e646f44a1711aeaa096b379324d2267b931f229df5ba42e388cc9a01bfe0020abdcc34f28ef8325ae0b4538d"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL carrying secret%3D: invalid",
+   "event": {
+    "id": "5e24af4fb0575d6fee39cba87754e76a352cf8d003fedd3a81381d05b4ba444d",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7MRW9EJHSCTDWPKX2TMS8AEK2CMJV46Z2V6YXY6MJESU"
+     ]
+    ],
+    "content": "",
+    "sig": "f3e7d11f36e6d3fcfbbb77cd2ddba108d22e804980a54bfde422e8da0e40c84cc6e3e144a8fdeda3f1437e932b9d39d50eadebe3c9e3b85a3e5065252cd535f5"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL carrying %2573ecret=: invalid",
+   "event": {
+    "id": "cdb7356f012f90cffa2fff223b750a67bc1bb3fe4a82e667c1d5cf16ee97a6b9",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7MRW9EJHSCTDWPKX2TMS8UJNYDFHXDJKXUN9WS7NZGZMMSL"
+     ]
+    ],
+    "content": "",
+    "sig": "a89fe7fcd1d31eba9050c3cd7fc8101e06e4e3fad1681c56b7d0c56588483820e6385efbdae632502d40ec9bba52aa99574f0a45dd24aa947ffd838b557b7dbc"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL with another escape",
+   "event": {
+    "id": "6a72750ba0033a752ce9ac0748d9241ae374092df83ec291ed5ce927bd382274",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7MRW9EJHSCTDWPKX2TMS8UJNGVFAXY98SAP7"
+     ]
+    ],
+    "content": "",
+    "sig": "832c2dd2d9fb736d6e7a3e00a93fd5ca9b9ac38c24e3b38b4318ef0284df2235901c218861ebb64edbc9287c86bd0118a014c28ff3b986382704091aa791232e"
+   },
+   "expect": {
+    "lightning": "LNURL1DP68GURN8GHJ7MRW9EJHSCTDWPKX2TMS8UJNGVFAXY98SAP7",
+    "valid": true
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LNURL with secret= in its path: invalid",
+   "event": {
+    "id": "012c35e833f6450b6776c975e91a73eb495dea56da7e549d52cdf9c9b9635e54",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "LNURL1DP68GURN8GHJ7MRW9EJHSCTDWPKX2T6NG4P4Y32584UQHCK5MK"
+     ]
+    ],
+    "content": "",
+    "sig": "2e99091116d0007b01abb129863796ab1b85635a103b1c09affdf33c0c4b0ec68c01dda4fd9f67dc5f9e26830806c14c4841da8e0ca27c1d9b4c0930e7e82dcf"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
    "case": "pay: an LNURL in mixed case: invalid",
    "event": {
     "id": "74ed3f0350ed9cbbdb9af837f34153b70d3b1ee6d37eb9f4e8916d595dcc01cc",
@@ -13886,6 +14318,182 @@
    "kind": "pay"
   },
   {
+   "case": "pay: a relay at a.0x: invalid",
+   "event": {
+    "id": "ca5d9a058c8fc6bb51897c1e77593cff6ca7cf1adf2054042578615663414f5e",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "relay",
+      "wss://a.0x"
+     ]
+    ],
+    "content": "",
+    "sig": "e0bd6a4cf9d30ab58dc0f47b932ed7bae4280d347f71346c7007be666abb5ccc313a284b514065180765c9597e858a244df6e01e4f11c087fb245ac38390c5e7"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: a bolt12 offer under its own method, then a Lightning address",
+   "event": {
+    "id": "6ffef2725f00f2e2e5dfc652c231ef92e5ea16be9bd02345f75b6cb2007ecff3",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "bolt12",
+      "lno1qcp4256ypq"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ]
+    ],
+    "content": "",
+    "sig": "2e674a1a419bb094fbff07c1e731e828ecbeee85e68a33877d4820c0b8075b87e946d8b85881b7423334d5d6e88dc5bec9526949a8dabde1478d1cbd1f6236f5"
+   },
+   "expect": {
+    "lightning": "alice@ln.example",
+    "valid": true
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: a bolt12 offer under lightning: invalid",
+   "event": {
+    "id": "69b91e9cbb7ec04e33c19a0ac49129223960ba478953c00baa72b12d4dbedac5",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "lno1qcp4256ypq"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ]
+    ],
+    "content": "",
+    "sig": "4dbd1cffa28b78d4730c7913862cb66f5dfc4301f6eb53e6a18102874fdc69e8de66923e76405932ed3fc9f99af95e01172ac405494e976d6b428cd817a1f62b"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: an LUD-17 lnurlp:// URL under lightning: invalid",
+   "event": {
+    "id": "92450905d23039dd269db24706dba79347baaafa7d6928dec087af142e07fe38",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "lnurlp://ln.example/p"
+     ]
+    ],
+    "content": "",
+    "sig": "2d3d7b0f4a4a66bc40f7e83ca060e306b89fff68734578692f21d83889d4ba7c6467ee149dd1e95f483fb45c4f88ac27f0792dd758377cc8d61166d93a182814"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: LIGHTNING in upper case is another method: skipped",
+   "event": {
+    "id": "98d4c650b6d3db87cbd7a00ff787dfcbb2a810610700ff4b07936f9a1515fdd4",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "LIGHTNING",
+      "alice@127.0.0.1"
+     ]
+    ],
+    "content": "",
+    "sig": "09730177fc20e9340fbacfabbea2453320cfc9ec1b24251904cac0a155ebe9d33592bc97a6a849cc0f5750a8350718acebb9dfde2dccc6f115bde179263dd0f0"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": true
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: Lightning is another method: skipped",
+   "event": {
+    "id": "58696e83831bfb53da02934ccd6cedc9dd29d2831385205521a5a41bd9f5d057",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "Lightning",
+      "alice@ln.example"
+     ]
+    ],
+    "content": "",
+    "sig": "35c266c5ed9803adce1b79b66b1e11bbc3980891f29ffb6f2df3b8d3d5961faede59f4f48b5f1f5cae5cb87758fc94fdbfb6cb35dc40105be4bce0367304cfa5"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": true
+   },
+   "kind": "pay"
+  },
+  {
    "case": "pay: a relay at an IPv4 shorthand: invalid",
    "event": {
     "id": "5581275391875ae2770d90d3ae25e018f453fb9e166d9c87cfdbc061692364e4",
@@ -13915,6 +14523,313 @@
     "valid": false
    },
    "kind": "pay"
+  },
+  {
+   "case": "pay: a Lightning address of 320 bytes",
+   "event": {
+    "id": "ccc369ae7699306b5efb826b8350f1e7873f39230b98711d5c91e5668d9b3959",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@ln.example"
+     ]
+    ],
+    "content": "",
+    "sig": "4e61153ad065635143f3303031f78fc058ed6b7850c93cd9a122e415472052413ba1f8352dac37045ff6a299328bdef208ff8a88494307155097a3786b1b6238"
+   },
+   "expect": {
+    "lightning": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@ln.example",
+    "valid": true
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "public address: 127.0.0.1",
+   "expect": {
+    "public": false
+   },
+   "ip": "127.0.0.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: ::1",
+   "expect": {
+    "public": false
+   },
+   "ip": "::1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 0.0.0.0",
+   "expect": {
+    "public": false
+   },
+   "ip": "0.0.0.0",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: ::",
+   "expect": {
+    "public": false
+   },
+   "ip": "::",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 10.0.0.1",
+   "expect": {
+    "public": false
+   },
+   "ip": "10.0.0.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 172.16.0.1",
+   "expect": {
+    "public": false
+   },
+   "ip": "172.16.0.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 192.168.1.1",
+   "expect": {
+    "public": false
+   },
+   "ip": "192.168.1.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 169.254.169.254",
+   "expect": {
+    "public": false
+   },
+   "ip": "169.254.169.254",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: fe80::1",
+   "expect": {
+    "public": false
+   },
+   "ip": "fe80::1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: fc00::1",
+   "expect": {
+    "public": false
+   },
+   "ip": "fc00::1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: fd12:3456::1",
+   "expect": {
+    "public": false
+   },
+   "ip": "fd12:3456::1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 100.64.0.1",
+   "expect": {
+    "public": false
+   },
+   "ip": "100.64.0.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 224.0.0.1",
+   "expect": {
+    "public": false
+   },
+   "ip": "224.0.0.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: ff02::1",
+   "expect": {
+    "public": false
+   },
+   "ip": "ff02::1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 255.255.255.255",
+   "expect": {
+    "public": false
+   },
+   "ip": "255.255.255.255",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 240.0.0.1",
+   "expect": {
+    "public": false
+   },
+   "ip": "240.0.0.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 0.1.2.3",
+   "expect": {
+    "public": false
+   },
+   "ip": "0.1.2.3",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 192.0.0.8",
+   "expect": {
+    "public": false
+   },
+   "ip": "192.0.0.8",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 198.18.0.1",
+   "expect": {
+    "public": false
+   },
+   "ip": "198.18.0.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: ::ffff:127.0.0.1",
+   "expect": {
+    "public": false
+   },
+   "ip": "::ffff:127.0.0.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: ::127.0.0.1",
+   "expect": {
+    "public": false
+   },
+   "ip": "::127.0.0.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 64:ff9b::7f00:1",
+   "expect": {
+    "public": false
+   },
+   "ip": "64:ff9b::7f00:1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 64:ff9b:1::1",
+   "expect": {
+    "public": false
+   },
+   "ip": "64:ff9b:1::1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 2002:7f00:1::",
+   "expect": {
+    "public": false
+   },
+   "ip": "2002:7f00:1::",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 2001:0:4136:e378:8000:63bf:3fff:fdd2",
+   "expect": {
+    "public": false
+   },
+   "ip": "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: fec0::1",
+   "expect": {
+    "public": false
+   },
+   "ip": "fec0::1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 1.1.1.1",
+   "expect": {
+    "public": true
+   },
+   "ip": "1.1.1.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 93.184.216.34",
+   "expect": {
+    "public": true
+   },
+   "ip": "93.184.216.34",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 100.63.255.255",
+   "expect": {
+    "public": true
+   },
+   "ip": "100.63.255.255",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 100.128.0.0",
+   "expect": {
+    "public": true
+   },
+   "ip": "100.128.0.0",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 172.32.0.0",
+   "expect": {
+    "public": true
+   },
+   "ip": "172.32.0.0",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 192.0.2.1",
+   "expect": {
+    "public": true
+   },
+   "ip": "192.0.2.1",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 2606:4700:4700::1111",
+   "expect": {
+    "public": true
+   },
+   "ip": "2606:4700:4700::1111",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: ::ffff:8.8.8.8",
+   "expect": {
+    "public": true
+   },
+   "ip": "::ffff:8.8.8.8",
+   "kind": "public_addr"
+  },
+  {
+   "case": "public address: 64:ff9b::808:808",
+   "expect": {
+    "public": true
+   },
+   "ip": "64:ff9b::808:808",
+   "kind": "public_addr"
   }
  ],
  "snp": "SNP-03 (P3)"

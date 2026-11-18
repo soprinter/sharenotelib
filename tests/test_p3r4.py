@@ -25,7 +25,7 @@ from sharenotelib import _strictjson as sj
 from sharenotelib import giftwrap as gw
 from sharenotelib import nostr, secp256k1, snp03, snp04, snp05, snp07
 from sharenotelib.snp07 import pb
-from test_snp05 import ISSUER_PK, OFF, PAYEE, R, LnLedger, Ledger, ledger_for, payout
+from test_snp05 import ISSUER_PK, OFF, PAYEE, R, LnLedger, Ledger, Payout, check_payout, judged, ledger_for, payout
 from test_snp07_access import CAP, U64, V1, book, pay, ver
 from test_snp07_access import NOW as ANOW
 from test_snp07_receipts import CLIENT, KEYS, URL, _report, server  # noqa: F401  (server: a fixture)
@@ -294,28 +294,33 @@ def test_nip05_root_before_pool_username(s, why):
 def test_paid_msat_counts_a_range_once():
     """P3F4-7: <paid> adds a range tag's msat once, never once per period it covers; a refused payout adds 0."""
     led = ledger_for(3)
-    spans = snp05.check_payout(payout([["settles", R[0], "300", R[2]]]), led).spans
-    assert spans == (snp05.Span("of", False, 0, 2),) and snp05.paid_msat(led, spans) == 300
-    two = snp05.check_payout(payout([["settles", R[0], "100"], ["settles", R[1], "200", R[2]]]), led).spans
-    assert snp05.paid_msat(led, two) == 300
-    assert snp05.paid_msat(led, []) == 0
+    v = judged(payout([["settles", R[0], "300", R[2]]]), led)
+    assert v.spans == (snp05.Span("of", False, 0, 2),) and v.paid_msat == 300
+    assert judged(payout([["settles", R[0], "100"], ["settles", R[1], "200", R[2]]]), led).paid_msat == 300
+    assert judged(payout([["settles", R[0], "300", R[2]]], signer=PAYEE), led).paid_msat == 0  # refused whole
+    assert judged(payout([["settles", R[0], "200", R[2]]]), led).paid_msat == 0  # its one tag refused
     pot = Ledger({R[0]: snp05.ReceiptRef("of", True)}, {}, pot_owed=5)
-    assert snp05.paid_msat(pot, snp05.check_payout(payout([["settles", R[0], "5"]]), pot).spans) == 5
+    assert judged(payout([["settles", R[0], "5"]]), pot).paid_msat == 5
 
 
 def test_range_all_or_none():
     """A range one period short of what it names is refused whole (never part-settled): the tag settles nothing, its
     periods stay open (P3F5-4)."""
-    po = snp05.check_payout(payout([["settles", R[0], "200", R[2]]]), ledger_for(3))
-    assert po == snp05.Payout((), (snp05.TagRefusal(0, snp05.TAG_AMOUNT),))
+    po = check_payout(payout([["settles", R[0], "200", R[2]]]), ledger_for(3))
+    assert po == Payout((), (snp05.TagRefusal(0, snp05.TAG_AMOUNT),))
     # one period of the range already paid: nothing settles
-    po = snp05.check_payout(payout([["settles", R[0], "300", R[2]]]), ledger_for(3, paid={1}))
-    assert po == snp05.Payout((), (snp05.TagRefusal(0, snp05.TAG_PAID),))
+    po = check_payout(payout([["settles", R[0], "300", R[2]]]), ledger_for(3, paid={1}))
+    assert po == Payout((), (snp05.TagRefusal(0, snp05.TAG_PAID),))
 
 
 def test_ln_paid_msat_each_tag_once():
     ps = [snp05.LnPeriod(OFF, 1731000000, 1731003600, 1200), snp05.LnPeriod(OFF, 1731003600, 1731007200, 800)]
-    assert snp05.ln_paid_msat(ps) == 2000 and snp05.ln_paid_msat([]) == 0
+    owed = {(p.offer, p.start): (p.end, p.msat) for p in ps}
+    z = dataclasses.replace(snp05.ln_guest_zap("alice@ln.example", "ab" * 32, ps, ["wss://r.example"], 1), signer=ISSUER_PK)
+    [v] = snp05.judge_ln_payouts([z], "alice@ln.example", LnLedger(owed))
+    assert v.paid_msat == 2000
+    [v] = snp05.judge_ln_payouts([dataclasses.replace(z, signer=PAYEE)], "alice@ln.example", LnLedger(owed))
+    assert v.paid_msat == 0 and v.err is not None
 
 
 # ------------------------------------------------------------------------------------------------ NIP-98 header
@@ -528,9 +533,8 @@ def test_verified_claims_carry_the_answer():
     assert all(c.state == pb.STATE_PENDING and not c.delivered and not c.still_held for c in r.claims)
     assert all(c.standing(lambda ch, blk: NO) is S.UNCONFIRMED for c in r.claims)  # no later receipt
     r = snp07.verify_block_report(_report("withheld"), KEYS)
-    c = snp07.ReportCounter()
-    assert c.add(r, lambda ch, blk: NO) == 0 and c.against(r.announcer) == 0
-    assert c.count(r.announcer, S.NOT_LANDED) == len(r.claims)
+    j = snp07.judge([r], lambda ch, blk: NO)
+    assert j.against(r.announcer) == 0 and j.count(r.announcer, S.NOT_LANDED) == len(r.claims)
 
 
 def _vr(announcer: bytes, claims) -> snp07.VerifiedReport:
@@ -540,9 +544,9 @@ def _vr(announcer: bytes, claims) -> snp07.VerifiedReport:
 
 @settings(max_examples=50, deadline=None)
 @given(st.randoms(use_true_random=False))
-def test_counter_order_independent(rnd):
-    """P3F4S7-1, P3F5S7-1: shuffles of the same reports give the same tallies: each block keeps its strongest
-    standing, whichever report came first."""
+def test_judge_order_independent(rnd):
+    """P3F4S7-1, P3F5S7-1, P3F6-3: shuffles of the same reports give the same judgement: each block keeps its
+    strongest standing, whichever report came first."""
     a, b = b"\x0a" * 32, b"\x0b" * 32
     blocks = [bytes([i]) * 32 for i in range(4)]
     reports = [
@@ -559,23 +563,22 @@ def test_counter_order_independent(rnd):
     for _ in range(4):
         rs = reports[:]
         rnd.shuffle(rs)
-        c = snp07.ReportCounter()
-        added = sum(c.add(r, view) for r in rs)
-        got = (added, c.against(a), c.count(a, S.NOT_LANDED), c.against(b), c.count(b, S.NOT_LANDED))
+        j = snp07.judge(rs, view)
+        got = (j, j.against(a), j.count(a, S.NOT_LANDED), j.against(b), j.count(b, S.NOT_LANDED))
         assert want is None or got == want
         want = got
-    assert want == (2, 1, 3, 1, 0)
+    assert want is not None and want[1:] == (1, 3, 1, 0)
 
 
-def test_counter_rejudges_a_changed_view():
-    """P3F5S7-1/3: a block first met unverified (view unknown) becomes an accusation when the view later says not
-    landed; a block met as an accusation is never weakened by a later landed view (strongest kept)."""
+def test_judge_rejudges_a_changed_view():
+    """P3F5S7-1/3, P3F6-3: judging is pure — a block met unverified (view unknown) is an accusation once the view says
+    not landed, and landed (the accusation taken back) once a reorg puts it in the main chain."""
     a = b"\x0a" * 32
     r = _vr(a, [("x", b"\x01" * 32, "withheld", pb.STATE_PENDING, False)])
-    c = snp07.ReportCounter()
-    assert c.add(r, None) == 0 and c.count(a, S.UNVERIFIED) == 1
-    assert c.add(r, lambda ch, blk: NO) == 1 and c.against(a) == 1 and c.count(a, S.UNVERIFIED) == 0
-    assert c.add(r, lambda ch, blk: YES) == 0 and c.against(a) == 1 and c.count(a, S.LANDED) == 0
+    assert snp07.judge([r], None).count(a, S.UNVERIFIED) == 1
+    assert snp07.judge([r], lambda ch, blk: NO).against(a) == 1
+    j = snp07.judge([r], lambda ch, blk: YES)
+    assert j.against(a) == 0 and j.count(a, S.LANDED) == 1 and j[0].text == snp07.TEXT_LANDED
 
 
 def _claim_tags(claims):
@@ -621,9 +624,9 @@ def test_template_chain_must_be_the_parent_chain():
     (lambda n: {"aux": [{}] * n}, 256, 255),
     (lambda n: {"receipt": {"body": {"chains": [{}] * n}}}, 256, 255),
     (lambda n: {"template": {"aux": [{}] * n}}, 256, 255),
-    (lambda n: {"template": {"coinbase_branch": ["AA=="] * n}}, 33, 32),
-    (lambda n: {"template": {"aux_branch": ["AA=="] * n}}, 33, 32),
-    (lambda n: {"template": {"aux": [{"coinbase_branch": ["AA=="] * n}]}}, 33, 32),
+    (lambda n: {"template": {"coinbase_branch": ["AA=="] * n}}, 31, 30),
+    (lambda n: {"template": {"aux_branch": ["AA=="] * n}}, 31, 30),
+    (lambda n: {"template": {"aux": [{"coinbase_branch": ["AA=="] * n}]}}, 31, 30),
 ])
 def test_report_list_caps(make, n, limit):
     """P3F4-8: the lists are capped before any entry is read; at the cap the content decodes."""

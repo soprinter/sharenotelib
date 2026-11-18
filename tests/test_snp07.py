@@ -37,7 +37,7 @@ def test_vector(section, case):
 
 def test_vector_sections_complete():
     assert set(SECTIONS) == {k for k, v in VECTORS.items() if isinstance(v, list)}
-    assert sum(len(VECTORS[s]) for s in SECTIONS) == 613
+    assert sum(len(VECTORS[s]) for s in SECTIONS) == 644
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -580,11 +580,14 @@ def test_block_check_aux_tampering_rejects_that_chain_only(fx, block):
     tampered = pb.AuxCommit()
     tampered.CopyFrom(a)
     tampered.height = 999
-    for aux in ([], [a, a], [tampered]):
+    for aux in ([], [tampered]):
         bc, r = snp07.check_block(fx.template, F.ALGORITHM, _sub(block, aux=aux))
         assert r is None
         assert [(c.chain, c.reason) for c in bc.chains] == [(F.PARENT, ""), (F.AUX, "aux-root-mismatch")]
         assert [c.chain for c in bc.submit()] == [F.PARENT]
+    # more AuxCommits than the template has: block-malformed at step 2, before the proof of work (P3F6-5)
+    bc, r = snp07.check_block(fx.template, F.ALGORITHM, _sub(block, aux=[a, a]))
+    assert r is not None and r.code == "block-malformed" and not r.signable and bc.chains == ()
     bc, _ = snp07.check_block(fx.template, F.ALGORITHM, _sub(block, zchain_leaf=b"\x01" * 32))
     assert bc.chains[1].reason == "aux-root-mismatch" and not bc.chains[0].reason
 

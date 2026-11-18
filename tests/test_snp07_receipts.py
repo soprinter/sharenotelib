@@ -425,11 +425,17 @@ def test_auth_tag_tricks():
         return nostr.sign_event(CLIENT, kind, tags, "", NOW)
 
     cases = [
-        (mk(good + [("u", URL + "/other")]), "url"),
+        (mk(good + [("u", URL + "/other")]), "shape"),  # u twice: never read first-wins (P3F6-6)
+        (mk(good + [("method", "POST")]), "shape"),  # method twice
+        (mk(good + [("u",)]), "shape"),  # a u without a value counts
+        (mk([("u",), *good[1:]]), "shape"),
         (mk(good + [("payload", "00" * 32)]), "payload-mismatch"),
         (mk(good[:2]), "payload-mismatch"),
-        (mk(good[1:]), "bad-sig"),  # no u
-        (mk(good, kind=1), "bad-sig"),
+        (mk(good[1:]), "shape"),  # no u
+        (mk([good[0], good[2]]), "shape"),  # no method
+        (mk(good, kind=1), "shape"),  # another kind, before the signature
+        (mk(good, kind=27234), "shape"),
+        (mk([("u", URL + "/other"), *good[1:]]), "url"),
         (mk([good[0], ("method", "GET"), good[2]]), "method"),
     ]
     for ev, why in cases:

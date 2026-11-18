@@ -209,10 +209,10 @@ def test_unknown_claims_listed_never_counted():
     r = snp07.verify_block_report(_claims_report([(F.PARENT, "withheld"), (F.AUX, "censored")], delivered=False), KEYS)
     assert [(c.chain, c.claim) for c in r.claims] == [(F.PARENT, "withheld")]
     assert [(c.chain, c.claim) for c in r.unknown] == [(F.AUX, "censored")]
-    counter = snp07.ReportCounter()
     # the withheld claim stays unconfirmed (no later receipt), the unknown one is never judged
-    assert counter.add(r, lambda ch, blk: snp07.Landed.NO) == 0 and counter.against(r.announcer) == 0
-    assert counter.count(r.announcer, snp07.Standing.UNCONFIRMED) == 1
+    j = snp07.judge([r], lambda ch, blk: snp07.Landed.NO)
+    assert j.against(r.announcer) == 0 and len(j) == 1
+    assert j.count(r.announcer, snp07.Standing.UNCONFIRMED) == 1
 
 
 @pytest.mark.parametrize("claims, why", [

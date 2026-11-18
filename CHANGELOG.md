@@ -11,6 +11,41 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R6 fixes (go-sharenote p3/integration 296dad4, snps 6b96b3b)
+
+- Vectors: `tests/vectors` = snps `vectors/` 6b96b3b byte for byte (snp03-nsp `pay` 61 + `public_addr` 35, snp05
+  `judge_payouts` 61 / `judge_ln_payouts` 22 / `zap_request` 11, snp06 `order_decision` 55, snp07 `auth` 27 /
+  `block_checks` 42 / `decode` 41 / `reports` 162, snp09 `keyed.calls` 42). Protos copied from snps (comments only;
+  the generated modules are unchanged). The parity CLI is byte-identical to the Go CLI on all 23 files.
+- **Breaking** SNP-05 payouts judged by one pure function (P3F6-4, P3F6O-1/2/3): `judge_payouts(zaps, ledger)` and
+  `judge_ln_payouts(zaps, guest, ledger)` replace `check_payout`, `check_ln_guest_payout`, `paid_msat`, `ln_paid_msat`,
+  `Payout`, `LnPayout` and the ledgers' `paid` (deleted). Every zap is judged in the (created_at, id) order
+  (`zap_before`), whatever order it was met in; one `PayoutVerdict` / `LnPayoutVerdict` (`err`, `spans` / `periods`,
+  `refused`, `paid_msat`) per zap, in that order. `ZapRequest.id` is set by `parse_zap_request`. A single through a
+  non-final part is refused `not-final` and never "named twice" nor cut out of a range; a range end also named by a
+  single makes the zap not in form; `not-final` (an end or a period inside) comes before `range-end`.
+  `plan_settles` documents that the issuer leaves out every period a sent, not failed zap names (MON-01).
+- **Breaking** SNP-03 Pay (P3F6-2, P3F6O-5/6/7): an LNURL host is a DNS name (`is_domain`), never an IP literal or
+  `localhost`; `secret=` is also found behind repeated `%HH` escapes; `decode_lnurl` refuses non-ASCII data.
+  `snp03.public_addr(ip)`: the addresses a payer may dial after DNS resolution.
+- **Breaking** SNP-09 caller proof (P3F6-1): exactly one `u` and `method`, at most one `payload` (exactly one with a
+  body, the empty body's hash without one), each of two elements, compared byte for byte, before the NIP-98 checks.
+- **Breaking** SNP-07 block reports (P3F6-3): `ReportCounter` deleted; `judge(reports, view) -> Judgement` (one
+  `JudgedBlock` per (announcer, chain, block): strongest standing, the evidence with the lowest receipt digest then
+  claim value, its text; `against`, `count`), re-run whenever the chain view changes. `will_count(ev, versions,
+  registry, view)` is `verify_block_report` + `judge`. `late` is backed exactly like `withheld`; `later_receipt` must
+  carry the same `instance_id` and `receipt_pubkey`. `ReportClaim.text` and the `TEXT_*` constants (the `unconfirmed`
+  text reworded). `MAX_REPORT_BRANCH` is 30.
+- SNP-07 auth (P3F6-6): `WHY_SHAPE` — another kind, or not exactly one `u` and one `method` tag each with a value, is
+  `auth-invalid` why `shape`, checked before the replay window and the signature.
+- SNP-07 step 2 on the wire (P3F6-5): `read_submission_head` / `SubmissionHead`, `Template.admits`, `Verifier.admit`
+  and `read_submission(raw, admit)` — a submission step 2 refuses is never parsed; **breaking** `check_block`: more
+  AuxCommits than the template's is `block-malformed`, unsigned.
+- **Breaking** SNP-07 receipt reasons (P3F6-7): `REASON_CODES` replaced by `reason_codes()` (a copy of the display
+  list); a v1 receipt is checked against a separate frozen list and the literal States 0–6.
+- Tests: `tests/test_p3r6.py` — attacks for every rule above (caller-tag tricks, SSRF ranges and LNURL hosts, payout
+  histories in any order, auth shape before signature, admit before parse, frozen reasons, judge order-free/reorg).
+
 ### P3 R5 fixes (go-sharenote p3/integration e191a1c, snps 1056399)
 
 - Vectors: `tests/vectors` = snps `vectors/` 1056399 byte for byte (descriptors `BlockReport.later_receipt`,

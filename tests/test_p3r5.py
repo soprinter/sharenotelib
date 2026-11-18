@@ -159,7 +159,7 @@ def _lnurl(url: str, upper=False) -> str:
 
 @pytest.mark.parametrize("dest, ok", [
     (LUD01, True), (LUD01.lower(), True),
-    (_lnurl("https://192.0.2.1/lnurlp/alice"), True),  # a dotted quad is the endpoint rule's (P3F5O-4)
+    (_lnurl("https://192.0.2.1/lnurlp/alice"), False),  # an LNURL host is a DNS name (P3F6O-6 amends P3F5O-4)
     (_lnurl("https://pay.example.com/lnurlp/alice?tag=payRequest&x=%2F"), True),
     (_lnurl("https://pay.example.com:8443"), True),
     (_lnurl("https://pay.example.com/" + "a" * 1100), True),  # past BIP-173's 90 characters
@@ -429,7 +429,7 @@ def test_receipt_v1_values_only(edit):
 
 def test_receipt_every_v1_value_encodes():
     for st_ in range(7):
-        for reason in ("", *snp07.REASON_CODES):
+        for reason in ("", *snp07.reason_codes()):
             b = body()
             b.chains[0].state, b.chains[0].reason = st_, reason
             snp07.receipt_bytes(b)
@@ -564,29 +564,25 @@ def test_x_and_p_exact_arity(name, extra):
     assert _why(_report(mutate=mutate)) == "report"
 
 
-def test_counter_keeps_the_strongest_standing_in_any_order():
+def test_judge_keeps_the_strongest_standing_in_any_order():
     a = _verify(_report("withheld", delivered=False, later=later_by()))
     b = _verify(_report("withheld", delivered=False))
     for order in ((a, b), (b, a)):
-        c = snp07.ReportCounter()
-        for r in order:
-            c.add(r, NOT_LANDED)
-        assert c.against(a.announcer) == len(a.claims) and c.count(a.announcer, snp07.Standing.UNCONFIRMED) == 0
+        j = snp07.judge(order, NOT_LANDED)
+        assert j.against(a.announcer) == len(a.claims) and j.count(a.announcer, snp07.Standing.UNCONFIRMED) == 0
 
 
 def test_will_count():
-    """P3F5-8: the publishing side knows before it publishes whether a claim can count."""
-    b = body()
-    b.chains[0].delivered = False
-    first = signed(b)
-    lb = body()
-    lb.chains[0].delivered = False
-    later_by()(lb)
-    later = signed(lb)
-    assert snp07.will_count(first, later, F.PARENT, "withheld")
-    assert not snp07.will_count(first, None, F.PARENT, "withheld")
-    assert not snp07.will_count(signed(body()), later, F.PARENT, "late")  # said delivered
-    assert snp07.will_count(first, None, F.AUX, "false-refusal")
+    """P3F6-3: will_count is judge on the single signed report the client is about to publish — every claim's
+    standing and text under its own view; an invalid report raises its error, never "will count"."""
+    j = snp07.will_count(_report("withheld", delivered=False, later=later_by()), KEYS, view=NOT_LANDED)
+    assert j and all(b.standing is snp07.Standing.ACCUSATION and b.text == snp07.TEXT_WITHHELD for b in j)
+    j = snp07.will_count(_report("withheld", delivered=False), KEYS, view=NOT_LANDED)  # no later receipt
+    assert j.against(j[0].announcer) == 0 and all(b.text == snp07.TEXT_UNCONFIRMED for b in j)
+    j = snp07.will_count(_report("late"), KEYS)  # said delivered: not landed, whatever the view
+    assert all(b.standing is snp07.Standing.NOT_LANDED and b.text == snp07.TEXT_SAID_DELIVERED for b in j)
+    with pytest.raises(snp07.ReportClaimError):  # a false-refusal on a chain not refused
+        snp07.will_count(_report("false-refusal"), KEYS)
 
 
 def test_standing_texts_are_the_specs():

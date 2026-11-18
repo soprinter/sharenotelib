@@ -373,7 +373,7 @@ def _receipt_for_report(mutate) -> pb.SubmitReceipt:
     ("late", lambda c: setattr(c, "reason", "block-malformed"), False),
     ("late", lambda c: setattr(c, "tip_height", c.height), False),  # not at tip + 1: a lost race, not late
     ("late", lambda c: setattr(c, "tip_height", c.height - 2), False),
-    ("late", lambda c: setattr(c, "reason", "node-rejected"), True),
+    ("late", lambda c: setattr(c, "reason", "node-rejected"), False),  # P3F6-3: late is backed exactly like withheld
 ])
 def test_report_claim_backed_by_the_receipt(claim, mutate, backed):
     """Attack: a miner accuses an NSP of withholding or lateness the NSP's own signed receipt contradicts."""
@@ -417,12 +417,12 @@ def test_report_content_bound():
 def test_report_counter_counts_distinct_blocks():
     """Attack: one receipt re-published under many keys to inflate the count against an NSP (withheld over a pending,
     not-delivered answer: a counting claim, P3F4-3)."""
-    c = snp07.ReportCounter()
     a = _verify(_report("withheld", signer=F.MINER, delivered=False, later=later_by()))
     b = _verify(_report("withheld", signer=CLIENT, delivered=False, later=later_by()))
     d = _verify(_report("late", signer=F.key("third")))
-    assert [c.add(a, NOT_LANDED), c.add(b, NOT_LANDED), c.add(d, NOT_LANDED)] == [2, 0, 0]
-    assert c.against(ANNOUNCER) == 2 and c.against(bytes(32)) == 0
+    j = snp07.judge([a, b, d], NOT_LANDED)
+    assert [snp07.judge(rs, NOT_LANDED).against(ANNOUNCER) for rs in ([a], [a, b], [a, b, d])] == [2, 2, 2]
+    assert j.against(ANNOUNCER) == 2 and j.against(bytes(32)) == 0
 
 
 # ------------------------------------------------------------------------------------------------ refusals, features
