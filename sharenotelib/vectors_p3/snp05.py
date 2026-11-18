@@ -107,6 +107,9 @@ class _Ledger:
     def __init__(self, c: Mapping[str, Any]):
         self.c = c
 
+    def issuer(self) -> str:
+        return str(self.c.get("issuer") or "")
+
     def payee(self) -> str:
         return str(self.c.get("payee") or "")
 
@@ -130,7 +133,8 @@ class _Ledger:
 
 
 def _check_payout(c: Mapping[str, Any]) -> Obj:
-    z = snp05.ZapRequest("", _int(c["amount"]), tags=tuple(tuple(t) for t in c["tags"] or []))
+    z = snp05.ZapRequest("", _int(c["amount"]), tags=tuple(tuple(t) for t in c["tags"] or []),
+                         signer=str(c.get("signer") or ""))
     try:
         spans = snp05.check_payout(z, _Ledger(c))
     except snp05.SettlesError:
@@ -160,11 +164,33 @@ def _pot_pair(c: Mapping[str, Any]) -> Obj:
     return {"equivocates": eq, "cutoff": cut, "findings": [snp05.audit(o, r, found, cutoff_at=cut).labels() for r in rs]}
 
 
+class _LnLedger:
+    """An ln_payout case's ledger: ln_owed lists the issuer's periods [offer, start, end, msat] the guest is owed;
+    ln_paid the (offer, start) already paid by the issuer's zaps."""
+
+    def __init__(self, c: Mapping[str, Any]):
+        self.c = c
+
+    def issuer(self) -> str:
+        return str(self.c.get("issuer") or "")
+
+    def owed(self, offer: str, start: int) -> Optional[tuple[int, int]]:
+        for o in self.c.get("ln_owed") or []:
+            if len(o) == 4 and o[0] == offer and str(o[1]) == str(start):
+                end = int(o[2]) if str(o[2]).isdigit() and str(o[2]).isascii() and int(o[2]) < 2**64 else 0
+                m = str(o[3])
+                return end, int(m) if snp04._is_decimal(m) else -1  # an unreadable msat equals no pay
+        return None
+
+    def paid(self, offer: str, start: int) -> bool:
+        return any(len(p) == 2 and p[0] == offer and str(p[1]) == str(start) for p in self.c.get("ln_paid") or [])
+
+
 def _ln_payout(c: Mapping[str, Any]) -> Obj:
-    paid = {(p[0], str(p[1])) for p in c.get("ln_paid") or [] if len(p) == 2}
-    z = snp05.ZapRequest("", _int(c["amount"]), tags=tuple(tuple(t) for t in c["tags"] or []))
+    z = snp05.ZapRequest("", _int(c["amount"]), tags=tuple(tuple(t) for t in c["tags"] or []),
+                         signer=str(c.get("signer") or ""))
     try:
-        ps = snp05.check_ln_guest_payout(z, c["guest"], lambda offer, start: (offer, str(start)) in paid)
+        ps = snp05.check_ln_guest_payout(z, c["guest"], _LnLedger(c))
     except snp05.SettlesError:
         return {"ok": False, "periods": None}
     return {"ok": True, "periods": [[p.offer, p.start, p.end, str(p.msat)] for p in ps]}

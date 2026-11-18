@@ -58,7 +58,9 @@ __all__ = [
     "where_to_pay",
     "order_zap",
     "PaymentOutcome",
-    "HeldPayment",
+    "PaymentRecord",
+    "HASH_KEEP",
+    "NotHeld",
     "Status",
     "InvalidStatus",
     "StatusMergeError",
@@ -402,7 +404,7 @@ class QuoteReason(str, Enum):
     UNIT = "unit"  # priced in a unit other than sat or msat
     OVER_CAP = "over-cap"  # more than the announced cap
     UNPRICED = "unpriced"  # the terms price nothing and the customer set no limit: ask the user
-    OVER_LIMIT = "over-limit"  # more than the customer's own limit: ask the user
+    OVER_OWN_LIMIT = "over-own-limit"  # more than the customer's own limit (0: any amount): ask the user
 
 
 class QuoteRejected(SharenoteError):
@@ -433,9 +435,10 @@ def check_quote(r: Event, order: Order, terms: Terms, now: int, margin: int, pai
     order's provider and naming it; a valid quote; no quote paid for the order before (``paid_before``); not within
     ``margin`` seconds of its expiration, nor past it; when ``terms`` — those of the announcement version the order
     names — price its algorithm, a price in sat or msat and an amount of at most the cap; and at most ``max_msat``,
-    the limit the customer set before ordering (None or 0: none). A quote whose terms price nothing is never paid
-    without that limit (``unpriced``): its amount is the provider's word alone, so the UI asks the user, showing the
-    amount (P3R1-ATT-03); one above the limit is ``over-limit``. Returns the quote to pay by zap
+    the limit the customer set before ordering (None: none set; 0: a limit of 0, which no quote meets — never paid
+    automatically, P3F2M-4). A quote whose terms price nothing is never paid without that limit (``unpriced``): its
+    amount is the provider's word alone, so the UI asks the user, showing the amount (P3R1-ATT-03); one above the
+    limit is ``over-own-limit`` (named apart from the provider's order refusal ``over-limit``). Returns the quote to pay by zap
     (:func:`order_zap`); raises
     :class:`QuoteRejected`, or first :class:`TermsVersionError` for terms of another version than the order names
     (:meth:`Terms.for_order`)."""
@@ -455,11 +458,10 @@ def check_quote(r: Event, order: Order, terms: Terms, now: int, margin: int, pai
         raise QuoteRejected(QuoteReason.OVER_CAP)
     if max_msat is not None and (not isinstance(max_msat, int) or isinstance(max_msat, bool)):
         raise TypeError("max_msat is an int of msat")
-    limited = max_msat is not None and max_msat > 0
-    if ceiling is None and not limited:
+    if ceiling is None and max_msat is None:
         raise QuoteRejected(QuoteReason.UNPRICED)
-    if limited and max_msat is not None and q.amount_msat > max_msat:
-        raise QuoteRejected(QuoteReason.OVER_LIMIT)
+    if max_msat is not None and q.amount_msat > max_msat:
+        raise QuoteRejected(QuoteReason.OVER_OWN_LIMIT)
     return q
 
 
@@ -513,24 +515,51 @@ def order_zap(q: Quote, to: PayTo, payer_relays: Iterable[str], created_at: int)
 class PaymentOutcome(str, Enum):
     """What a received payment does to the provider's order book (:meth:`Provider.payment`)."""
 
-    NONE = "none"  # not a payment the provider counts: nothing changes
-    TAKEN = "taken"  # the quote is paid (settled at or before its expiration) and the order queued
+    NONE = "none"  # not a payment the provider counts: nothing changes and nothing is recorded
+    TAKEN = "taken"  # the quote is paid (settled at or before its expiration) and the order queued; an excess held
     LATE = "late"  # settled after the quote's expiration: held for refund, the order not taken
     SECOND = "second"  # for an order already paid, ended or never quoted: held for refund
     AMOUNT = "amount"  # an amount other than the quote's: held for refund
-    UNKNOWN = "unknown"  # naming an order the provider does not hold: the caller holds it for refund
+    UNKNOWN = "unknown"  # naming an order the provider does not hold: held for refund, whole
+
+
+#: How long a provider keeps a payment hash after its last change, and after forgetting its order: the order
+#: retention plus 30 days, in all at least as long as a wallet reports a payment again (P3F2-5, P3F2M-1).
+HASH_KEEP = 30 * 86400
 
 
 @dataclass(frozen=True)
-class HeldPayment:
-    """A payment kept for the operator to refund, one per payment hash (so exactly that payment is refunded);
-    ``zap_request`` is the event id of the zap request it paid."""
+class PaymentRecord:
+    """The provider's memory of one payment, by its payment hash (SNP-06 §Paying, step 6; P3F2-5): what it did, and
+    what of it is held for the operator to refund. A provider keeps every record it made — taken, held or refunded —
+    while it holds the record's order and for at least :data:`HASH_KEEP` after the later of the record's last change
+    and the order being forgotten, so the same payment reported again changes nothing, even once it was refunded or
+    its order forgotten.
 
+    ``order`` is the order the zap request named in its one ``e`` tag; ``amount_msat`` the zap request's amount;
+    ``held_msat`` what is held for refund — everything received for a payment that took no order, the excess above
+    the quote for one that took it (0: nothing held); ``refunded`` whether the operator refunded it; ``zap_request``
+    the zap request's event id; ``until`` the earliest time the record may be forgotten once its order is gone and
+    nothing of it is held unrefunded."""
+
+    payment_hash: bytes
+    order: str
     outcome: PaymentOutcome
     amount_msat: int
+    held_msat: int
     settled_at: int
     zap_request: str
-    payment_hash: bytes = b""
+    until: int
+    refunded: bool = False
+
+    @property
+    def held(self) -> bool:
+        """Whether the record holds money not yet refunded."""
+        return self.held_msat > 0 and not self.refunded
+
+
+class NotHeld(SharenoteError):
+    """A refund of a payment hash the provider holds nothing for (:meth:`Provider.refunded`)."""
 
 
 # ------------------------------------------------------------------------------------------------ statuses
@@ -770,13 +799,6 @@ class Entry:
     paid: bool = False
     notes: list[str] = field(default_factory=list)
     ended: Optional[int] = None  # when it became done or failed (a refused order: when it was refused)
-    # Payments received for the order that do not take it — settled after its quote expired, a second one, or another
-    # amount — kept for the operator to refund, never silently (SNP-06 §Paying, step 5). An entry holding one is not
-    # forgotten until Provider.refunded.
-    held: list[HeldPayment] = field(default_factory=list)
-    # The payment hash of the payment that took the order (None: none yet): the same payment seen again changes
-    # nothing (Provider.payment).
-    paid_hash: Optional[bytes] = None
 
     @property
     def open(self) -> bool:
@@ -784,10 +806,8 @@ class Entry:
 
     def forgettable(self, now: int) -> bool:
         """SNP-06 §Expiration: a refused order once its expiration or :data:`KEEP_REFUSED` after its refusal has come,
-        whichever first; a taken one once its expiration has come and it ended at least :data:`KEEP` ago. Never while
-        it holds a payment to refund."""
-        if self.held:
-            return False
+        whichever first; a taken one once its expiration has come and it ended at least :data:`KEEP` ago. (The provider
+        also keeps it while a payment held for it is not refunded.)"""
         if not self.taken:
             return min(self.expiration, (self.ended or 0) + KEEP_REFUSED) <= now
         return self.expiration <= now and self.ended is not None and self.ended + KEEP <= now
@@ -795,7 +815,8 @@ class Entry:
 
 class ProviderStore(Protocol):
     """Where a :class:`Provider` keeps its order book, so a restarted provider resumes it: every entry, saved after
-    each change and deleted when forgotten."""
+    each change and deleted when forgotten; and every :class:`PaymentRecord` by payment hash, which outlives its
+    order (SNP-06 §Paying, step 6)."""
 
     def load(self) -> list[Entry]:
         """Every entry held."""
@@ -809,12 +830,34 @@ class ProviderStore(Protocol):
         """Forget the entry of ``order_id``."""
         ...
 
+    def load_payments(self) -> list[PaymentRecord]:
+        """Every payment record kept."""
+        ...
+
+    def save_payment(self, record: PaymentRecord) -> None:
+        """Insert or replace ``record`` (by its payment hash)."""
+        ...
+
+    def delete_payment(self, payment_hash: bytes) -> None:
+        """Forget the record of ``payment_hash``."""
+        ...
+
 
 class MemoryProviderStore:
-    """An in-process :class:`ProviderStore`: keeps copies of the entries."""
+    """An in-process :class:`ProviderStore`: keeps copies of the entries and the payment records."""
 
     def __init__(self) -> None:
         self._entries: dict[str, Entry] = {}
+        self._payments: dict[bytes, PaymentRecord] = {}
+
+    def load_payments(self) -> list[PaymentRecord]:
+        return list(self._payments.values())
+
+    def save_payment(self, record: PaymentRecord) -> None:
+        self._payments[bytes(record.payment_hash)] = record
+
+    def delete_payment(self, payment_hash: bytes) -> None:
+        self._payments.pop(bytes(payment_hash), None)
 
     def load(self) -> list[Entry]:
         return [replace(e, notes=list(e.notes)) for e in self._entries.values()]
@@ -874,6 +917,7 @@ class Provider:
         self.quote_ttl = quote_ttl
         self.store: ProviderStore = MemoryProviderStore() if store is None else store
         self._orders: dict[str, Entry] = {e.id: e for e in self.store.load()}
+        self._payments: dict[bytes, PaymentRecord] = {bytes(r.payment_hash): r for r in self.store.load_payments()}
         self._arrivals = max((e.arrival for e in self._orders.values()), default=0)
 
     # -- views
@@ -983,57 +1027,78 @@ class Provider:
 
     def payment(self, zr: Event, s: "snp05.Settled", now: int) -> tuple[list[Message], PaymentOutcome]:
         """Apply, at ``now``, a payment the provider's own wallet confirmed settled (``s``) for zap request ``zr``
-        (SNP-06 §Paying, steps 3 and 5): it counts only when :func:`snp05.received` holds and the request names one
+        (SNP-06 §Paying, steps 3, 5 and 6): it counts only when :func:`snp05.received` holds and the request names one
         order in exactly one ``e`` tag. A payment with the quote's amount settled at or before the quote's expiration
-        takes the order — even when matched after it — and queues it. One settled later, a second one, or one of
-        another amount is held on the order for refund (:attr:`Entry.held`), never silently kept; one naming an order
-        the provider does not hold is :attr:`PaymentOutcome.UNKNOWN` for the caller to hold. A zap receipt alone
-        credits nothing.
+        takes the order — even when matched after it — and queues it; anything received above the quote is held for
+        refund. A payment settled later, a second one, one of another amount, or one naming an order the provider does
+        not hold is held whole for refund, never silently kept. A zap receipt alone credits nothing.
 
-        A payment is its payment hash (P3F-4, P3R1-MON-01): the same hash matched again — a wallet re-delivering a
-        notification, a lookup after a restart — returns the outcome it got the first time and changes nothing (no
-        message, no second held entry); a payment with another hash is another payment, even for the same zap
-        request. The hashes are kept on the entry (:attr:`Entry.paid_hash`, :attr:`HeldPayment.payment_hash`), so
-        this holds across a restart."""
+        A payment is its payment hash (P3F-4, P3F2-5): it is looked up among the provider's payment records
+        (:meth:`payment_of`) before the order is, so the same hash matched again returns the outcome it got the first
+        time and changes nothing (no message, nothing held twice) — after a restart, after it was refunded, and after
+        its order was forgotten; a payment with another hash is another payment, even for the same zap request."""
         try:
-            z = snp05.received(zr, s)
+            z, excess = snp05.received(zr, s)
         except SharenoteError:
             return [], PaymentOutcome.NONE
         es = [t for t in z.tags if len(t) >= 1 and t[0] == "e"]
         order_id = es[-1][1] if es and len(es[-1]) >= 2 else ""
         if len(es) != 1 or order_id == "":
             return [], PaymentOutcome.NONE
-        e = self._orders.get(order_id)
-        if e is None:
-            return [], PaymentOutcome.UNKNOWN
         ph = bytes(s.payment_hash)
-        if e.paid_hash == ph:
-            return [], PaymentOutcome.TAKEN
-        for h in e.held:
-            if h.payment_hash == ph:
-                return [], h.outcome
+        r = self._payments.get(ph)
+        if r is not None:
+            return [], r.outcome
+
+        def record(o: PaymentOutcome, held: int) -> None:
+            self._save_payment(PaymentRecord(ph, order_id, o, z.amount_msat, held, s.settled_at, zr.id,
+                                             now + HASH_KEEP))
 
         def hold(o: PaymentOutcome) -> tuple[list[Message], PaymentOutcome]:
-            assert e is not None
-            e.held.append(HeldPayment(o, z.amount_msat, s.settled_at, zr.id, ph))
-            self.store.save(e)
+            record(o, z.amount_msat + excess)
             return [], o
 
+        e = self._orders.get(order_id)
+        if e is None:
+            return hold(PaymentOutcome.UNKNOWN)
         if not self._quoted(e) or e.quote is None:
             return hold(PaymentOutcome.SECOND)
         if z.amount_msat != e.quote.amount_msat:
             return hold(PaymentOutcome.AMOUNT)
         if s.settled_at > e.quote.expiration:
             return hold(PaymentOutcome.LATE)
-        e.paid_hash = ph
+        record(PaymentOutcome.TAKEN, excess)
         return self.paid(order_id, s.settled_at, now), PaymentOutcome.TAKEN
 
-    def refunded(self, order_id: str) -> None:
-        """Clear the payments held on an order once its operator refunded them; the order may then be forgotten."""
-        e = self._orders.get(order_id)
-        if e is not None and e.held:
-            e.held = []
-            self.store.save(e)
+    def _save_payment(self, r: PaymentRecord) -> None:
+        self.store.save_payment(r)
+        self._payments[bytes(r.payment_hash)] = r
+
+    def refunded(self, payment_hash: bytes, now: int) -> None:
+        """Record, at ``now``, that the operator refunded the payment with ``payment_hash`` — one payment, never every
+        payment of an order (SNP-06 §Paying, step 6): a payment held after the operator listed the others stays held.
+        The record is kept (:data:`HASH_KEEP` from ``now``), so the same payment reported again is not held a second
+        time. Refunding a payment already refunded changes nothing; one the provider holds nothing for raises
+        :class:`NotHeld`."""
+        r = self._payments.get(bytes(payment_hash))
+        if r is not None and r.refunded:
+            return
+        if r is None or not r.held:
+            raise NotHeld("no payment held under this payment hash")
+        self._save_payment(replace(r, refunded=True, until=max(r.until, now + HASH_KEEP)))
+
+    def held(self) -> list[PaymentRecord]:
+        """The payments held for refund and not yet refunded, oldest settled first (then by hash): what the operator
+        refunds, each by its payment hash."""
+        return sorted((r for r in self._payments.values() if r.held), key=lambda r: (r.settled_at, bytes(r.payment_hash)))
+
+    def held_for(self, order_id: str) -> list[PaymentRecord]:
+        """The payments held for an order and not yet refunded (:meth:`held`, of that order)."""
+        return [r for r in self.held() if r.order == order_id]
+
+    def payment_of(self, payment_hash: bytes) -> Optional[PaymentRecord]:
+        """The provider's record of a payment hash, or None."""
+        return self._payments.get(bytes(payment_hash))
 
     def start(self, order_id: str, now: int) -> list[Message]:
         """A queued order starts being mined: ``mining``."""
@@ -1068,11 +1133,23 @@ class Provider:
     def forget(self, now: int) -> None:
         """Forget every order :meth:`Entry.forgettable` at ``now``: a refused one at its expiration or
         :data:`KEEP_REFUSED` after its refusal, whichever first; a taken one once its expiration has come and it
-        ended at least :data:`KEEP` ago. A resend of a forgotten order is checked again."""
-        for k, e in list(self._orders.items()):
-            if e.forgettable(now):
-                del self._orders[k]
+        ended at least :data:`KEEP` ago; never one with a payment held for it and not refunded. A resend of a forgotten
+        order is checked again. The payment records of a forgotten order are kept :data:`HASH_KEEP` longer (SNP-06
+        §Paying, step 6); a record whose order is gone, with nothing held unrefunded, is dropped once its ``until`` has
+        come."""
+        held = {r.order for r in self._payments.values() if r.held}
+        for k, e in sorted(self._orders.items(), key=lambda kv: kv[1].arrival):
+            if e.forgettable(now) and k not in held:
+                for r in list(self._payments.values()):
+                    if r.order == k and r.until < now + HASH_KEEP:
+                        self._save_payment(replace(r, until=now + HASH_KEEP))
                 self.store.delete(k)
+                del self._orders[k]
+        for h, r in list(self._payments.items()):
+            if r.order in self._orders or r.held or r.until > now:
+                continue
+            self.store.delete_payment(h)
+            del self._payments[h]
 
 
 # ------------------------------------------------------------------------------------------------ delivery

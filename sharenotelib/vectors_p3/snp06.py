@@ -52,8 +52,29 @@ def payment_script(c: Mapping[str, Any]) -> Obj:
     price = int(c["price"])
     order = _rumor(c["order"])
     prov.receive(order, c["now"], lambda d: price)
-    outcomes = []
+    outcomes: list[Any] = []
     for s in c["steps"]:
+        op = s.get("op") or ""
+        if op == "refund":
+            ph = s.get("payment_hash") or ""
+            h32 = bytes.fromhex(ph) if isinstance(ph, str) and is_hex64(ph.lower()) else bytes(32)
+            try:
+                prov.refunded(h32, s["now"])
+                res = "refunded"
+            except snp06.NotHeld:
+                res = "not-held"
+            outcomes.append([res, None])
+            continue
+        if op == "unpaid":
+            ms = prov.unpaid(order.id, s["now"])
+            outcomes.append(["unpaid", ms[0].state.value if ms and isinstance(ms[0], snp06.Status) else None])
+            continue
+        if op == "forget":
+            prov.forget(s["now"])
+            outcomes.append(["forget", prov.get(order.id) is not None])
+            continue
+        if op != "":
+            raise ValueError(f"payment step op {op!r}")
         zr = Event.from_dict(s["zap_request"])
         if s.get("description_hash") is not None:
             h = bytes.fromhex(s["description_hash"])
@@ -63,13 +84,17 @@ def payment_script(c: Mapping[str, Any]) -> Obj:
             except snp05.ZapError:
                 h = bytes(32)
         ph = s.get("payment_hash") or ""
-        settled = snp05.Settled(int(s["amount"]), s["settled_at"], h,
-                                bytes.fromhex(ph) if isinstance(ph, str) and is_hex64(ph.lower()) else b"")
+        amount = int(s["amount"])
+        received = int(s["received"]) if s.get("received") else amount
+        settled = snp05.Settled(amount, s["settled_at"], h,
+                                bytes.fromhex(ph) if isinstance(ph, str) and is_hex64(ph.lower()) else b"", received)
         msgs, o = prov.payment(zr, settled, s["now"])
         state = msgs[0].state.value if msgs and isinstance(msgs[0], snp06.Status) else None
         outcomes.append([o.value, state])
     e = prov.get(order.id)
-    return {"outcomes": outcomes, "held": len(e.held) if e else 0, "paid": bool(e and e.paid)}
+    held_msat = [[bytes(r.payment_hash).hex(), str(r.held_msat)] for r in prov.held()]
+    return {"outcomes": outcomes, "held": len(prov.held_for(order.id)), "held_msat": held_msat,
+            "paid": bool(e and e.paid)}
 
 
 def cost(c: Mapping[str, Any]) -> Obj:
