@@ -32,6 +32,7 @@ P3 = json.loads((HERE / "snp08.json").read_text())["cases"]
 RIG, OWNER, OWNER2 = 0x816, ALICE, BOB
 R, A, B, C, M = pk(RIG).hex(), pk(ALICE).hex(), pk(BOB).hex(), pk(CAROL).hex(), pk(MALLORY).hex()
 E, D = "e" * 64, "d" * 64
+OF, OF2 = "0f" * 32, "f0" * 32  # SNP-04 offer ids a balance names
 REG = registry()
 
 
@@ -39,7 +40,7 @@ REG = registry()
 
 
 def test_vector_file_size():
-    assert len(P3) == 171
+    assert len(P3) == 177
 
 
 @pytest.mark.parametrize("case", P3, ids=lambda c: f"{c['kind']}: {c['case']}")
@@ -100,11 +101,13 @@ def test_owner_and_guest_reports():
     assert (rp.state, rp.since, rp.work, rp.d, rp.queue, rp.count) == (RigState.MINING, NOW, Work.ASK, D, 1, 1)
     w = rp.workers[0]
     assert (w.since, w.shares, w.rejects, w.diff) == (1, Shares(3, 1, 0), (Reject("low-diff", 1),), ZBit(12))
-    g = Report.from_rumor(rumor(guest_tags(["balance", "lightning-msat", "", "10", "4", "6", "held"],
-                                           ["balance", "chain-sat", "dogecoin", "9", "0", "9", "held", "cap-reached"],
+    g = Report.from_rumor(rumor(guest_tags(["balance", OF, "lightning-msat", "", "10", "4", "6", "no-pay-address"],
+                                           ["balance", OF, "chain-sat", "dogecoin", "9", "0", "9", "below-min", "cap-reached"],
+                                           ["balance", OF2, "chain-sat", "dogecoin", "1", "1", "0"],
                                            ["found", "dogecoin", "1" * 64, "pending"])), Scope.GUEST)
-    assert g.balances == (Balance(Unit.LIGHTNING_MSAT, "", 10, 4, 6, (Flag.HELD,)),
-                          Balance(Unit.CHAIN_SAT, "dogecoin", 9, 0, 9, (Flag.HELD, Flag.CAP_REACHED)))
+    assert g.balances == (Balance(OF, Unit.LIGHTNING_MSAT, "", 10, 4, 6, (Flag.NO_PAY_ADDRESS,)),
+                          Balance(OF, Unit.CHAIN_SAT, "dogecoin", 9, 0, 9, (Flag.BELOW_MIN, Flag.CAP_REACHED)),
+                          Balance(OF2, Unit.CHAIN_SAT, "dogecoin", 1, 1, 0))  # one balance per (offer, unit, chain)
     assert g.found == (FoundBlock("dogecoin", "1" * 64, BlockState.PENDING),) and g.work is None and g.d is None
 
 
@@ -115,8 +118,8 @@ def test_owner_and_guest_reports():
     [t for t in owner_tags() if t[0] != "queue"],
     owner_tags(["d", D]),  # d twice
     [["work", "usual"] if t[0] == "work" else t for t in owner_tags()],  # d with no ask running
-    owner_tags(["balance", "lightning-msat", "", "1", "0", "1"]),  # balances are a guest's
-    owner_tags(["balance", "nope", "", "1", "0", "1"]),  # even of an unknown unit
+    owner_tags(["balance", OF, "lightning-msat", "", "1", "0", "1"]),  # balances are a guest's
+    owner_tags(["balance", OF, "nope", "", "1", "0", "1"]),  # even of an unknown unit
     owner_tags(["since", "w9", "1"]),  # per-worker tag naming an absent worker
     owner_tags(["shares", "w1", "1", "1"]),
     owner_tags(["diff", "w1", "12z00"], ["diff", "w1", "13z00"]),
@@ -137,12 +140,20 @@ def test_owner_report_attacks(tags):
 @pytest.mark.parametrize("tags", [
     guest_tags(["work", "usual"]), guest_tags(["d", D]), guest_tags(["queue", "0"]),
     guest_tags(["work", "nope"]),  # even an unknown work value: a guest's report has none
-    guest_tags(["balance", "lightning-msat", "flokicoin", "1", "0", "1"]),  # lightning names no chain
-    guest_tags(["balance", "chain-sat", "", "1", "0", "1"]),  # a chain unit names one
-    guest_tags(["balance", "chain-sat", "dogecoin", "10", "4", "5"]),  # unpaid is not earned - paid
-    guest_tags(["balance", "chain-sat", "dogecoin", "1", "0", "1", "held", "held"]),
-    guest_tags(["balance", "chain-sat", "dogecoin", "1", "0", "1"], ["balance", "chain-sat", "dogecoin", "2", "0", "2"]),
-    guest_tags(["balance", "chain-sat", "dogecoin", "01", "0", "1"]),
+    guest_tags(["balance", OF, "lightning-msat", "flokicoin", "1", "0", "1"]),  # lightning names no chain
+    guest_tags(["balance", OF, "chain-sat", "", "1", "0", "1"]),  # a chain unit names one
+    guest_tags(["balance", OF, "chain-sat", "dogecoin", "10", "4", "5"]),  # unpaid is not earned - paid
+    guest_tags(["balance", OF, "chain-sat", "dogecoin", "1", "0", "1", "below-min", "below-min"]),
+
+    guest_tags(["balance", OF, "chain-sat", "dogecoin", "1", "0", "1"], ["balance", OF, "chain-sat", "dogecoin", "2", "0", "2"]),
+    guest_tags(["balance", OF, "chain-sat", "dogecoin", "01", "0", "1"]),
+    # UX-05: the offer is an event id, whatever the unit (even one this reader does not know)
+    guest_tags(["balance", "chain-sat", "dogecoin", "1", "0", "1"]),  # the old layout, without the offer
+    guest_tags(["balance", OF.upper(), "chain-sat", "dogecoin", "1", "0", "1"]),
+    guest_tags(["balance", OF[:62], "chain-sat", "dogecoin", "1", "0", "1"]),
+    guest_tags(["balance", "", "lightning-msat", "", "1", "0", "1"]),
+    guest_tags(["balance", "x" * 64, "future-unit", "", "1", "0", "1"]),
+    guest_tags(["balance", OF, "chain-sat", "dogecoin", "1", "0"]),  # six elements after the name, not five
     guest_tags(workers=257),
 ])
 def test_guest_report_attacks(tags):
@@ -157,8 +168,8 @@ def test_guest_report_bound():
 
 def test_extension_rule():
     """Unknown tags, and known tags holding an unknown value, are skipped and kept; the rest is read."""
-    rp = Report.from_rumor(rumor(guest_tags(["future", "x"], ["balance", "lightning-sat", "", "1", "0", "1"],
-                                            ["balance", "chain-sat", "dogecoin", "1", "0", "1", "frozen"],
+    rp = Report.from_rumor(rumor(guest_tags(["future", "x"], ["balance", OF, "lightning-sat", "", "1", "0", "1"],
+                                            ["balance", OF, "chain-sat", "dogecoin", "1", "0", "1", "frozen"],
                                             ["found", "dogecoin", "2" * 64, "confirming"],
                                             ["reject", "w1", "Low_Diff", "1"])), Scope.GUEST)
     assert [t[0] for t in rp.skipped] == ["future", "balance", "balance", "found", "reject"]
@@ -228,12 +239,12 @@ def test_split_oversized_item_any_position(at):
 def test_rig_view_scopes():
     """Guest A sees none of guest B's workers, balances or blocks; an owner sees d only for its own ask."""
     view = RigView(RigState.MINING, NOW, Work.ASK, A, D, 2, workers(2, C) + workers(1, M) + (RigWorker("", Worker("cpu", "scrypt-aux", 7, NOW)),),
-                   {C: [Balance(Unit.LIGHTNING_MSAT, "", 10, 4, 6)], M: [Balance(Unit.CHAIN_SAT, "dogecoin", 9, 0, 9)]},
+                   {C: [Balance(OF, Unit.LIGHTNING_MSAT, "", 10, 4, 6)], M: [Balance(OF, Unit.CHAIN_SAT, "dogecoin", 9, 0, 9)]},
                    (RigFound(FoundBlock("dogecoin", "1" * 64, BlockState.PENDING), (C,)),
                     RigFound(FoundBlock("flokicoin", "2" * 64, BlockState.ACCEPTED), (M,))))
     c = view.report(E, C, Scope.GUEST)
     assert [w.name for w in c.workers] == [f"{C[:4]}/w0", f"{C[:4]}/w1"]
-    assert c.balances == (Balance(Unit.LIGHTNING_MSAT, "", 10, 4, 6),) and [f.chain for f in c.found] == ["dogecoin"]
+    assert c.balances == (Balance(OF, Unit.LIGHTNING_MSAT, "", 10, 4, 6),) and [f.chain for f in c.found] == ["dogecoin"]
     m = view.report(E, M, Scope.GUEST)
     assert [w.name for w in m.workers] == [f"{M[:4]}/w0"] and m.balances[0].chain == "dogecoin"
     stranger = view.report(E, pk(0x5).hex(), Scope.GUEST)
@@ -243,7 +254,7 @@ def test_rig_view_scopes():
     tags = view.report(E, C, Scope.GUEST).rumors(R, NOW)[0].tags
     assert not any(t[0] in ("work", "d", "queue") for t in tags)
     with pytest.raises(InvalidReport):
-        replace(view, balances={C: [Balance(Unit.CHAIN_SAT, "dogecoin", 5, 1, 1)]}).report(E, C, Scope.GUEST)
+        replace(view, balances={C: [Balance(OF, Unit.CHAIN_SAT, "dogecoin", 5, 1, 1)]}).report(E, C, Scope.GUEST)
 
 
 def test_check_refusals():
@@ -251,7 +262,7 @@ def test_check_refusals():
     base.check()
     for bad in (replace(base, e="E" * 64), replace(base, state=None), replace(base, work=None),
                 replace(base, d="x"), replace(base, work=Work.USUAL, d=D), replace(base, queue=-1),
-                replace(base, balances=(Balance(Unit.LIGHTNING_MSAT, "", 1, 0, 1),)),
+                replace(base, balances=(Balance(OF, Unit.LIGHTNING_MSAT, "", 1, 0, 1),)),
                 replace(base, rates=(("scrypt-aux", 1), ("scrypt-aux", 2))),
                 replace(base, workers=(Worker("a", "scrypt-aux", 1, 1), Worker("a", "scrypt-aux", 1, 1)), count=2),
                 replace(base, workers=(Worker("a", "scrypt-aux", 1, 2**53),), count=1),
@@ -260,6 +271,22 @@ def test_check_refusals():
                 replace(base, scope=Scope.GUEST), replace(base, scope="admin")):  # type: ignore[arg-type]
         with pytest.raises(InvalidReport):
             bad.check()
+
+
+def test_guest_balance_check():
+    """UX-05/13: a balance names its offer; one per (offer, unit, chain); flags no-pay-address, cap-reached,
+    below-min only, each once. A rig writing anything else is refused before it is sent."""
+    g = Report(Scope.GUEST, E, RigState.MINING, NOW)
+    ok = Balance(OF, Unit.CHAIN_SAT, "dogecoin", 3, 1, 2, (Flag.NO_PAY_ADDRESS, Flag.BELOW_MIN, Flag.CAP_REACHED))
+    replace(g, balances=(ok, replace(ok, offer=OF2), replace(ok, unit=Unit.CHAIN_MSAT))).check()
+    for bad in ((replace(ok, offer=OF.upper()),), (replace(ok, offer=""),), (replace(ok, offer=OF + "00"),),
+                (ok, replace(ok, earned=5, paid=3)),  # the same (offer, unit, chain) twice
+                (replace(ok, flags=("held",)),), (replace(ok, flags=(Flag.BELOW_MIN, Flag.BELOW_MIN)),)):
+        with pytest.raises(InvalidReport):
+            replace(g, balances=bad).check()  # type: ignore[arg-type]
+    rp = replace(g, balances=(ok,))
+    back = Report.from_rumor(rp.rumors(R, NOW)[0], Scope.GUEST)
+    assert back.balances == (ok,) and ok.tag()[:3] == ["balance", OF, "chain-sat"]
 
 
 # ------------------------------------------------------------------------------------------------ rig side
@@ -503,7 +530,7 @@ def test_report_round_trip_property(ws, scope, requester, max_bytes):
 
 _tag = st.lists(st.sampled_from(["e", "state", "work", "d", "queue", "rate", "workers", "worker", "since", "shares",
                                  "reject", "diff", "balance", "found", "part", "x", "mining", E, "1", "0", "", "mining",
-                                 "ask", "chain-sat", "lightning-msat", "dogecoin", "held", "scrypt-aux", "12z00",
+                                 "ask", "chain-sat", "lightning-msat", "dogecoin", "below-min", OF, "scrypt-aux", "12z00",
                                  "w1", str(2**53)]), max_size=7)
 
 

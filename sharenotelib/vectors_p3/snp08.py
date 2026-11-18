@@ -99,8 +99,8 @@ def report(c: Mapping[str, Any]) -> Obj:
         "state": rp.state.value if rp.state else None,
         "work": rp.work.value if rp.work else None,
         "workers": [w.name for w in rp.workers],
-        "balances": [[snp08.unit_name(b.unit), b.chain, str(b.earned), str(b.paid), str(b.unpaid), [f.value for f in b.flags]]
-                     for b in rp.balances],
+        "balances": [[b.offer, snp08.unit_name(b.unit), b.chain, str(b.earned), str(b.paid), str(b.unpaid),
+                      [f.value for f in b.flags]] for b in rp.balances],
         "found": [[f.chain, f.hash, f.state.value] for f in rp.found],
         "skipped": [t[0] for t in rp.skipped],
     }
@@ -144,10 +144,12 @@ def subscriptions(c: Mapping[str, Any]) -> Obj:
 
 
 def _balance(t: list) -> snp08.Balance:
-    unit = snp08.parse_unit_name(t[0])
-    if unit is None or len(t) < 5:
+    if len(t) < 6:
         raise SharenoteError(f"balance {t}")
-    return snp08.Balance(unit, t[1], int(t[2]), int(t[3]), int(t[4]), tuple(snp08.Flag(f) for f in t[5:]))
+    unit = snp08.parse_unit_name(t[1])
+    if unit is None:
+        raise SharenoteError(f"balance {t}")
+    return snp08.Balance(t[0], unit, t[2], int(t[3]), int(t[4]), int(t[5]), tuple(snp08.Flag(f) for f in t[6:]))
 
 
 def rig_view(d: Mapping[str, Any]) -> snp08.RigView:

@@ -525,3 +525,36 @@ def test_report_part_is_one_based():
             Report.from_rumor(giftwrap.rumor(B, 1730, base + [["part", *part]], "", NOW), Scope.OWNER)
     assert Report.from_rumor(giftwrap.rumor(B, 1730, base + [["part", "2", "2"]], "", NOW), Scope.OWNER).part == (2, 2)
 
+
+
+# ---- P3 R1 PAR-03: an ask created after 2^53 - 1 is refused created-at-range, naming its rumor
+
+
+def test_ask_created_after_the_bound_is_refused_created_at_range():
+    r = rig()
+    late = ask_rumor(g="scrypt-aux", at=2**53)
+    with pytest.raises(snp08.AskCreatedAtRange):
+        Ask.from_rumor(late)
+    assert issubclass(snp08.AskCreatedAtRange, InvalidAsk) and Reason.CREATED_AT_RANGE.valid_for(State.REFUSED)
+    out = r.receive(late, NOW)
+    assert states(out) == [("a", "refused", "created-at-range")] and out[0].e == late.id  # names the rumor
+    assert states(r.receive(late, NOW + 1)) == [("a", "refused", "created-at-range")]  # final: the same answer again
+    assert r.queue() == []
+
+
+def test_created_at_range_is_checked_before_any_tag():
+    # malformed tags too: the bound decides first, as in every SDK
+    out = rig().receive(ask_rumor(g="scrypt-aux", b="zz", priority="-1", at=2**53 + 7), NOW)
+    assert states(out) == [("a", "refused", "created-at-range")]
+
+
+def test_created_at_at_the_bound_is_read():
+    out = rig().receive(ask_rumor(g="scrypt-aux", at=2**53 - 1, expiration=str(2**53 - 1)), NOW)
+    assert states(out)[-1] == ("a", "running", None)
+
+
+def test_newer_version_past_the_bound_leaves_the_running_ask():
+    r = rig()
+    r.receive(ask_rumor(g="scrypt-aux"), NOW)
+    out = r.receive(ask_rumor(g="scrypt-aux", at=2**53), NOW + 1)
+    assert states(out) == [("a", "refused", "created-at-range")] and r.state(A, "a" * 64) is State.RUNNING

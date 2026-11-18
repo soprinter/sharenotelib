@@ -157,6 +157,7 @@ class Reason(str, Enum):
     AMBIGUOUS_ALGORITHM = "ambiguous-algorithm"
     IMMUTABLE = "immutable"
     INVALID_TAG = "invalid-tag"
+    CREATED_AT_RANGE = "created-at-range"  # refused: the ask's created_at is above 2^53 - 1
     QUEUE_FULL = "queue-full"
     OVER_LIMIT = "over-limit"
     UNAVAILABLE = "unavailable"
@@ -170,6 +171,11 @@ class Reason(str, Enum):
 
 class InvalidAsk(SharenoteError):
     """An ask whose tags break SNP-08 §The ask (refused ``invalid-tag``)."""
+
+
+class AskCreatedAtRange(InvalidAsk):
+    """An ask rumor whose ``created_at`` is above 2^53 − 1, refused before any tag is read (``created-at-range``,
+    naming its rumor)."""
 
 
 # ------------------------------------------------------------------------------------------------ rumors
@@ -245,7 +251,7 @@ class Ask:
         if r.kind != ASK_KIND:
             raise InvalidAsk("not kind 1728")
         if not created_at_in_range(r):
-            raise InvalidAsk(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
+            raise AskCreatedAtRange(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
         d = _single(r, "d", True)
         exp = _single(r, "expiration", True)
         b = _single(r, "b", True)
@@ -492,10 +498,14 @@ class Work(str, Enum):
 
 
 class Flag(str, Enum):
-    """Why some of a balance is not paid yet."""
+    """Why some of a balance is not paid yet (SNP-08 §Amounts)."""
 
-    HELD = "held"
+    #: The guest has no usable Pay announcement (SNP-05 §Zaps): its pay waits until it publishes one.
+    NO_PAY_ADDRESS = "no-pay-address"
+    #: The current period's cap is spent; notes until its end are not paid (SNP-04 §Per note).
     CAP_REACHED = "cap-reached"
+    #: Some unpaid amount is below the guest's Pay min (SNP-03) and carried to a later zap (SNP-05).
+    BELOW_MIN = "below-min"
 
 
 class BlockState(str, Enum):
@@ -572,9 +582,12 @@ class Worker:
 
 @dataclass(frozen=True)
 class Balance:
-    """A guest's pay in one (unit, chain): earned, paid and unpaid, and why some is not paid yet. ``chain`` is ``""``
-    for lightning-msat. Amounts of different (unit, chain) are never added (:meth:`amounts`)."""
+    """A guest's pay under one offer (``offer``, the SNP-04 offer's event id) in one (unit, chain): earned, paid and
+    unpaid over every period of that offer since the guest's identity first worked under it at this rig (SNP-08
+    §Amounts), and why some is not paid yet. ``chain`` is ``""`` for lightning-msat. Amounts of different (unit,
+    chain) are never added (:meth:`amounts`)."""
 
+    offer: str
     unit: Unit
     chain: str
     earned: int
@@ -590,6 +603,11 @@ class Balance:
         """The balance's (unit, chain)."""
         return (int(self.unit), self.chain)
 
+    @property
+    def key(self) -> tuple[str, int, str]:
+        """What a report holds one balance for: (offer, unit, chain)."""
+        return (self.offer, int(self.unit), self.chain)
+
     def amounts(self) -> tuple[Amount, Amount, Amount]:
         """Earned, paid and unpaid as sharenote.types.v1 amounts of the balance's unit and chain (go-sharenote
         ``Balance.Amounts``). Raises :class:`sharenotelib.types.AmountError` for a balance no Amount can hold."""
@@ -597,7 +615,7 @@ class Balance:
                 Amount(self.unit, self.chain, self.unpaid))
 
     def tag(self) -> list[str]:
-        return ["balance", unit_name(self.unit), self.chain, str(self.earned), str(self.paid), str(self.unpaid),
+        return ["balance", self.offer, unit_name(self.unit), self.chain, str(self.earned), str(self.paid), str(self.unpaid),
                 *(Flag(f).value for f in self.flags)]
 
 
@@ -636,6 +654,8 @@ def _check_balance(b: Balance) -> None:
     def bad(why: str) -> InvalidReport:
         return InvalidReport(f"malformed report: balance: {why}")
 
+    if not is_hex64(b.offer):
+        raise bad("the offer is an event id, 64 lowercase hex")
     if b.unit == Unit.LIGHTNING_MSAT:
         if b.chain != "":
             raise bad("lightning-msat names no chain")
@@ -657,24 +677,27 @@ def _check_balance(b: Balance) -> None:
 
 
 def _parse_balance(t: Sequence[str]) -> Optional[Balance]:
-    """``["balance", unit, chain, earned, paid, unpaid, flag…]``: None for a unit or flag this reader does not know
-    (the tag is skipped); raises :class:`InvalidReport` for a malformed tag of a known unit."""
-    if len(t) < 6:
-        raise InvalidReport("malformed report: balance: unit, chain, earned, paid, unpaid")
-    unit = parse_unit_name(t[1])
+    """``["balance", offer, unit, chain, earned, paid, unpaid, flag…]``: None for a unit or flag this reader does not
+    know (the tag is skipped); raises :class:`InvalidReport` for a malformed tag of a known unit, or a malformed offer
+    id whatever the unit."""
+    if len(t) < 7:
+        raise InvalidReport("malformed report: balance: offer, unit, chain, earned, paid, unpaid")
+    if not is_hex64(t[1]):
+        raise InvalidReport("malformed report: balance: the offer is an event id, 64 lowercase hex")
+    unit = parse_unit_name(t[2])
     if unit is None:
         return None
     flags = []
-    for f in t[6:]:
+    for f in t[7:]:
         if f not in _FLAGS:
             return None
         flags.append(Flag(f))
     amounts = []
-    for s in t[3:6]:
+    for s in t[4:7]:
         if not is_decimal(s):
             raise InvalidReport("malformed report: balance: amounts are numbers")
         amounts.append(int(s))
-    b = Balance(unit, t[2], amounts[0], amounts[1], amounts[2], tuple(flags))
+    b = Balance(t[1], unit, t[3], amounts[0], amounts[1], amounts[2], tuple(flags))
     _check_balance(b)
     return b
 
@@ -819,12 +842,12 @@ class Report:
             s = w.shares
             if s is not None and not all(_number(x) for x in (s.accepted, s.rejected, s.stale)):
                 raise bad("shares")
-        keys: set[tuple[int, str]] = set()
+        keys: set[tuple[str, int, str]] = set()
         for b in self.balances:
             _check_balance(b)
-            if b.tag_key in keys:
-                raise bad("two balances of one unit and chain")
-            keys.add(b.tag_key)
+            if b.key in keys:
+                raise bad("two balances of one offer, unit and chain")
+            keys.add(b.key)
         blocks: set[tuple[str, str]] = set()
         for f in self.found:
             k = (f.chain, f.hash)
@@ -873,7 +896,7 @@ class Report:
         worker_at: dict[str, int] = {}
         per_worker: list[tuple[str, ...]] = []
         balances: list[Balance] = []
-        balance_keys: set[tuple[int, str]] = set()
+        balance_keys: set[tuple[str, int, str]] = set()
         found: list[FoundBlock] = []
         blocks: set[tuple[str, str]] = set()
         part: Optional[tuple[int, int]] = None
@@ -939,9 +962,9 @@ class Report:
                 if b is None:
                     skipped.append(t)
                     continue
-                if b.tag_key in balance_keys:
-                    raise bad("two balances of one unit and chain")
-                balance_keys.add(b.tag_key)
+                if b.key in balance_keys:
+                    raise bad("two balances of one offer, unit and chain")
+                balance_keys.add(b.key)
                 balances.append(b)
             elif name == "found":
                 if len(t) < 4 or not valid_chain_id(t[1]) or not is_hex64(t[2]):
@@ -1414,6 +1437,8 @@ class Rig:
             return []  # an older version, or the same one again: ignored
         try:
             ask = Ask.from_rumor(r)
+        except AskCreatedAtRange:
+            return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.CREATED_AT_RANGE)
         except InvalidAsk:
             return self._refuse(r.pubkey, d, r.id, r.created_at, exp, held, Reason.INVALID_TAG)
         g = ask.g
