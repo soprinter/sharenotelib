@@ -1630,6 +1630,13 @@
        "number": 11,
        "oneof": null,
        "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "submission_digest",
+       "number": 12,
+       "oneof": null,
+       "type": "bytes"
       }
      ],
      "name": "sharenote.snp07.v1.ReceiptBody"
@@ -1662,11 +1669,11 @@
        "name": "template",
        "number": 4,
        "oneof": null,
-       "type": "sharenote.snp07.v1.TemplateParent"
+       "type": "sharenote.snp07.v1.CheckedTemplate"
       },
       {
        "label": "singular",
-       "name": "coinbase",
+       "name": "submission",
        "number": 5,
        "oneof": null,
        "type": "bytes"
@@ -1773,9 +1780,30 @@
        "number": 14,
        "oneof": null,
        "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "slot",
+       "number": 15,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "repeated",
+       "name": "aux_branch",
+       "number": 16,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "repeated",
+       "name": "aux",
+       "number": 17,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.AuxCommit"
       }
      ],
-     "name": "sharenote.snp07.v1.TemplateParent"
+     "name": "sharenote.snp07.v1.CheckedTemplate"
     },
     {
      "fields": [

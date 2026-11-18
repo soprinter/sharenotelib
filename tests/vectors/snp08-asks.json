@@ -1,5 +1,5 @@
 {
- "about": "Asks (kind 1728) and the statuses a rig sends (kind 1729): a scripted sequence of asks, time, mined work, an operator stop and forgetting; rigs with and without a queue bound and an expiration bound; asks at the edges of the priority and b rules; report requests (kind 1730) as a rig receives them at now. Ported from the snps SNP-08 vectors (ask side), their expected outcomes unchanged.",
+ "about": "Asks (kind 1728) and the statuses a rig sends (kind 1729): a scripted sequence of asks, time, mined work, an operator stop and forgetting; rigs with and without a queue bound and an expiration bound; asks at the edges of the priority and b rules; report requests (kind 1730) as a rig receives them at now. Ported from the snps SNP-08 vectors (ask side), their expected outcomes unchanged. ask_status: kind:1729 rumors as an owner's client reads them, each valid with the status read (d, e, state, g, z, queue, progress, rate, reason) or not valid; a status tag without its value is malformed.",
  "cases": [
   {
    "case": "ask script: two owners (ranks 2 and 1), max_queue 8",
@@ -4029,6 +4029,2124 @@
       "1731000000"
      ]
     ]
+   }
+  },
+  {
+   "case": "status: running: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "g": "scrypt-aux",
+     "state": "running",
+     "z": "12z00"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "c8d500763f7dd9855339013d382419ea07bdb4a894d2de0d42aee41bf2ed0f39",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: running without e: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "2068ef747b7e3c21bee5c409579f6697e0ee99a52bf3bcb4df4aebdea04ec32c",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: refused created-at-range without e: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "reason": "created-at-range",
+     "state": "refused"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "17481160a7d742fde600b7e2cdfdeda4d5c7e31cb8d5268c018e2b9ec8ec80f9",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "state",
+      "refused"
+     ],
+     [
+      "reason",
+      "created-at-range"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: refused created-at-range with e: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "9d7b8dc7db7c84124d4776250f65996e82cd9dc9de69a5691140c544af24bfa3",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "refused"
+     ],
+     [
+      "reason",
+      "created-at-range"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: refused created-at-range with an empty e: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "86a32c1a9b2ea9dbeccbe2a126425f8cad4028583b9d925b77f386969ace7e4f",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      ""
+     ],
+     [
+      "state",
+      "refused"
+     ],
+     [
+      "reason",
+      "created-at-range"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: refused queue-full without e: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "062e8161937829abecc2869e90c766ff7f47b198a94d70b3c81a30ac07de3c6c",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "state",
+      "refused"
+     ],
+     [
+      "reason",
+      "queue-full"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: refused queue-full: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "reason": "queue-full",
+     "state": "refused"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "445b41ee5f174eddf502cbfd19fb073ec5ff0094d2ad176edd35668194fca5b2",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "refused"
+     ],
+     [
+      "reason",
+      "queue-full"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: e in upper case: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "a5c3ea2d5614bec2577eae7efd9dc22d81946ab5d1b2f500bc823d3b52863ae0",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: d twice: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "e7016decb58f5125cc0c1d8bb3405a999df9c0463b25bd787aabe0119441555c",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: d empty: valid",
+   "expect": {
+    "status": {
+     "d": "",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "g": "scrypt-aux",
+     "state": "running",
+     "z": "12z00"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "ba82318835c3cfcbd68f75de121b2e8d329e45af0aae614034439cfc043a5e23",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      ""
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: state twice: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "167b2b6cb4721c0c60ead6e91e7b7a13e3441ad71ef4e56dd9077a61fac5d026",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "state",
+      "running"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: progress with notes only: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "47142acf819f66345ee4dab3ac7d96e0049c46e8b8d84c5111b9cbd665f5624f",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "progress",
+      "3"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: progress 0 notes: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "8ebf1b6b38aa16b86ba6c70ba65a2980f10ab7c69c43dfc3f708a5f08f5fbb91",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "progress",
+      "0",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: progress 2^53 notes: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "9fc5c29ab5827acebad7d5981e1f3329669259e94bd0f5390c997e63aeccde23",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "progress",
+      "9007199254740992",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: progress 2^53 - 1 notes: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "g": "scrypt-aux",
+     "progress": [
+      9007199254740991,
+      "12z00"
+     ],
+     "state": "running",
+     "z": "12z00"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "4d11f7578a526ab18c25b6944b1392736b784b9226a707dc30b09b86232c5ad9",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "progress",
+      "9007199254740991",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: progress 01 notes: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "8465e2a330d179a1aff654c00ef41fcdf570f61f4355882733f692dccf648565",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "progress",
+      "01",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: progress with a bad Z-bit: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "9a51276c01e0e5729833d762c5ab99536707e1f365e3e431b65e8e9af6be40fb",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "progress",
+      "3",
+      "12z100"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: progress with an extra element: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "g": "scrypt-aux",
+     "progress": [
+      3,
+      "12z00"
+     ],
+     "state": "running",
+     "z": "12z00"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "f78675cc9133f50e246276e5a7530d84bacab90fdd656f25be004973101d75bf",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "progress",
+      "3",
+      "12z00",
+      "x"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: rate 123: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "g": "scrypt-aux",
+     "rate": "123",
+     "state": "running",
+     "z": "12z00"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "2952a6ef5755cb7c25a2c20c5902f9e7c5cc9fea59a5822b25da301075b7a210",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "rate",
+      "123"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: rate 0: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "g": "scrypt-aux",
+     "rate": "0",
+     "state": "running",
+     "z": "12z00"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "29fd51870c5642f226290235a22984e028ba52f6e3a1bb17665bec3c69868e09",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "rate",
+      "0"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: rate 01: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "62cba774a414ab44d6cfca362a42f41da6bb17f24c9b813cf14a84fb6a0379b0",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "rate",
+      "01"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: rate of 60 digits: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "g": "scrypt-aux",
+     "rate": "999999999999999999999999999999999999999999999999999999999999",
+     "state": "running",
+     "z": "12z00"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "e2d7426175d310be471605609331c676166f8a19a33d5beda592561d55bdd172",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "rate",
+      "999999999999999999999999999999999999999999999999999999999999"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: rate while queued: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "a565a469542381d398c72ddb6f5f2afa1189bc684cb48be72a4e3593fe84682d",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "queued"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "queue",
+      "1"
+     ],
+     [
+      "rate",
+      "5"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: queue while running: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "b445fd01236bc38395032a63d74c5f7abccb06edcb700998abc3558d2694527e",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "queue",
+      "1"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: queued, queue 0: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "995d11de0c4b50adc9eb6374f0001589cba2df1c8dce1db06f191a56c70e1af1",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "queued"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "queue",
+      "0"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: queued, queue 2^53: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "ccdcd041d0df93666d790e93444eb0176659af2ce38608606ba91701a559fdd7",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "queued"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "queue",
+      "9007199254740992"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: queued without queue: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "eeeb018446a627f671d7b7309cdc901ecc517cc4f903ff120fd8d7a40574e6fb",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "queued"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: queued, queue 2^31: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "g": "scrypt-aux",
+     "queue": 2147483648,
+     "state": "queued",
+     "z": "12z00"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "f7c4c42eb1280385977a3fcdb1748e97f719e815f6ee807f8513300fb338c478",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "queued"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "queue",
+      "2147483648"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: g not an algorithm id (Scrypt): not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "49af3f36fa6cdf5107ee6fac20c54682c2630b1b3bbb8e8a09e38ec3937fa2ab",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "Scrypt"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: g empty: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "a0547c9af0bde7e5c6a317c252da5c27474b2df9baeadbb3cec86526311c108f",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      ""
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: z not a Z-bit: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "efd580883e00c6454d3d3e820a7c7280f6cf4d832588a9a083227a13746e3ab1",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z100"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: running without g: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "15f462ed11dd1e5fcb78b18dfd07dc59697a8dab5b82185ebdd042e071b4102c",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: done: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "state": "done"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "a4541c8af79947e0db757880df83f32e025012b3fcae25267c4904386dd22f94",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "done"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: done with progress: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "progress": [
+      2,
+      "13z00"
+     ],
+     "state": "done"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "fa9e6a5a291b1c7abf788b1e43cdfed02908a0c842d73bfbfb121aee1cd51d6d",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "progress",
+      "2",
+      "13z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: done with a reason: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "7a5916ec9ef606293973214e617b49686a4e6cb1b8b85cb32f1bb2a01d03250e",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "reason",
+      "queue-full"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: done with g and z: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "c2ff3b284f1999f102f32f0787ea40d8b5cefdd3915539160a9ab04022d5ba41",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: failed with a refusal's reason: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "a19abbcbae81afde8481da449fe3670991c6d07eb21a3b79a170ac1edb346ed2",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "failed"
+     ],
+     [
+      "reason",
+      "queue-full"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: failed stopped: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "reason": "stopped",
+     "state": "failed"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "84b5693c589729503d3802b128b848f6aa33a8ec5d451e0191c4b0d04fff104b",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "failed"
+     ],
+     [
+      "reason",
+      "stopped"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: an unknown state: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "2ab25041625882e0824d66bd47568d2c0923e6b7e96735864c231d128ac83b50",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "paused"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: an empty tag: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "g": "scrypt-aux",
+     "state": "running",
+     "z": "12z00"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "42fc2304105a3dfaf711bd225af16c3b7d9f43bd7882b96ad10229bc047e25c4",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     []
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: g repeated while done: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "e8ba2600e7c12131b0a12e7bfe0c7b94938711c76543fe81218a4aed5cd01f5f",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: an unknown tag: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "g": "scrypt-aux",
+     "state": "running",
+     "z": "12z00"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "c308767d85b637511516801f5a0e71fbad9753f6d2a69e231003ace2f7487247",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "x",
+      "1"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: rate without its value: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "2a266c9a79585c8844d49a1bebc42351e0fed9534bd6d628ccb20477a6fb0686",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "rate"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: e without its value: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "4b660490dacd6a856931f435e1521cb4579cc881cb35480bf5f0fc1533117723",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: d without its value: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "438f9b699c3382bb0fcdd3302d95c4582a8a6b8c1bc7323dc736acd1243bc765",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: state without its value: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "2160ed8fc23209dc8635c6f659e932d8de2a0a29ee6813deeb3ee5ef65b5fb75",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: queue without its value (queued): not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "1a2392d7ee184a60c37c23c4e9bb06a8445f37943e67660a7e8ece29c45ebb60",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "queued"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "queue"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: reason without its value (refused): not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "3fe340704fac04311cba20e15a7d82ff82c972b557dc02bd86d9ff8333d2c21c",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "refused"
+     ],
+     [
+      "reason"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: g without its value (done): not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "2ceacd114c180eaaa29fc74131042e97acf15f4d539379fdd319c62ff8f4d421",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "g"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: z without its value (done): not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "92c72cb63a9e799a029c4438e296e5b258e8a7f15669fc756d26656444f6cc56",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "z"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: progress without its Z-bit (done): not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "d84426d14e52035484ecff6a6120171d6ec05c289e459f520cb83c3d97a81948",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "progress",
+      "2"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: progress alone (done): not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "0fe7b42290def7212a4494997263bd9679250449c78fa7fba3429a85b46c6a6c",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "done"
+     ],
+     [
+      "progress"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: created_at 2^53: not valid",
+   "expect": {
+    "valid": false
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 9007199254740992,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "case": "status: created_at 2^53 - 1: valid",
+   "expect": {
+    "status": {
+     "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "e": "abababababababababababababababababababababababababababababababab",
+     "g": "scrypt-aux",
+     "state": "running",
+     "z": "12z00"
+    },
+    "valid": true
+   },
+   "kind": "ask_status",
+   "rumor": {
+    "id": "8e9fe3d7e26e4aeb7fde9353993484b4fba5d2795a429dc2f5d5540a4a08dbf0",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 9007199254740991,
+    "kind": 1729,
+    "tags": [
+     [
+      "d",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     ],
+     [
+      "e",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "state",
+      "running"
+     ],
+     [
+      "g",
+      "scrypt-aux"
+     ],
+     [
+      "z",
+      "12z00"
+     ]
+    ],
+    "content": "",
+    "sig": ""
    }
   }
  ],

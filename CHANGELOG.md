@@ -11,6 +11,36 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R3 fixes (go-sharenote p3/integration 77fae94, snps 04a8d98)
+
+- protos: `ReceiptBody.submission_digest` (12); `TemplateParent` → `CheckedTemplate` (+ `slot`, `aux_branch`,
+  `aux`); `BlockReport.coinbase` → `submission` (5). Regenerated; `tests/vectors` = snps `vectors/` byte for byte.
+- Strict reading (P3F3-4, P3F3-7): `_strictjson` refuses invalid UTF-8 (never U+FFFD; an unpaired surrogate escape
+  still reads as U+FFFD) and texts of more than 65 536 values (`MAX_VALUES`). `Event.from_json` is `read_event`;
+  `Event.from_dict` and `verify_event` refuse a key outside the seven, kind > 65535, a wrong type and a lone surrogate
+  (Python's non-UTF-8); `Event()` no longer rewrites strings to U+FFFD (the id serialization still never fails).
+- snp03: a host whose last label is numeric (digits, or `0x` + hex) must be a dotted quad (P3F3-5); `xn--` labels
+  LDH only.
+- snp04: `pool-username` (a `.` in row 4, or a base58check / bech32(m) coin address), checked before `rig-name`;
+  rig names lose `.` (P3F3-8).
+- snp06: `PaymentOutcome.NO_ORDER` (no `e`, an empty one or two: held whole, order ""), the hash looked up first;
+  `Provider.paid` is private (`_paid`, reached only through `payment`); payments indexed by order (`held_for`,
+  `forget`, LAT-02); `Customer.set_limit(0)` keeps 0 (every quote `over-own-limit`), None clears, negative raises
+  `NegativeLimit` (P3F3-3).
+- snp07: receipts bind the submission (`submission_digest` in the encoding and in `receipt_names`); `CheckedTemplate`
+  digests (`checked_template_of`, `CheckedTemplateError` = `checked-template`); `refusal_disproved` re-runs
+  `check_block` on the bound template and submission bytes after the signatures (the AuxPoW-only disproof and
+  `parent_passes` are gone); `withheld` backed only by pending/accepted with no reason at tip + 1; unknown claim
+  values listed in `VerifiedReport.unknown`, all unknown `ClaimVersionError` (`claim-version`); submission ≤ 64 KiB
+  as a cheap check; report codes `receipt-*` › `claim-version` › `report-claim` › `report`; every error a stable code
+  (`version-mask`, `aux-root-marker`, `extranonce-marker`, `bits-target`, `event-shape`, `key-quota`,
+  `nearly-full`, …); `parse_features` reads the first 32 raw elements; commitment and extra-nonce after the BIP34
+  push (`commit-place` / `extranonce-place`); credits keep hashes 400 d (`MAX_CAP_SECONDS`), hold an unmappable
+  payment's excess (unlisted), and refuse a price, carry or credit_seq outside 0 … 2^64 − 1 as `overflow` (MON-06).
+- snp08: `Status.from_rumor` refuses a valued tag without its value and a `progress` without both; `ask_status`.
+- vectors_cli: `event_hex`, `event_verify`, `ask_status`, report `why` / `unknown_claims`, the provider script's
+  `paid` step through `payment` (`script_payment`); byte-identical to go's CLI on all 23 parity files.
+
 ### P3 R2 fixes (go-sharenote p3/integration 0e1d8b8, snps fe5de96)
 
 - protos (EXT-03): the shared protos are generated under their canonical names into the `sharenote` namespace

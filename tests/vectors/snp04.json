@@ -2086,16 +2086,185 @@
    "kind": "username"
   },
   {
-   "case": "username: Rig_7.b/a1",
+   "case": "username: Rig_7b/a.1",
    "expect": {
     "error": null,
     "identity": "rig",
     "key": null,
-    "name": "Rig_7.b",
+    "name": "Rig_7b",
     "why": null,
-    "worker": "a1"
+    "worker": "a.1"
+   },
+   "input": "Rig_7b/a.1",
+   "kind": "username"
+  },
+  {
+   "case": "username: bob.rig1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "bob.rig1",
+   "kind": "username"
+  },
+  {
+   "case": "username: bob.rig1/asic1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "bob.rig1/asic1",
+   "kind": "username"
+  },
+  {
+   "case": "username: Rig_7.b/a1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
    },
    "input": "Rig_7.b/a1",
+   "kind": "username"
+  },
+  {
+   "case": "username: bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+   "kind": "username"
+  },
+  {
+   "case": "username: BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ",
+   "kind": "username"
+  },
+  {
+   "case": "username: bc1ptfd95kj6tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfdqy9gdxa",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "bc1ptfd95kj6tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfdqy9gdxa",
+   "kind": "username"
+  },
+  {
+   "case": "username: fc1qtfd95kj6tfd95kj6tfd95kj6tfd95kj6jfy7ur",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "fc1qtfd95kj6tfd95kj6tfd95kj6tfd95kj6jfy7ur",
+   "kind": "username"
+  },
+  {
+   "case": "username: 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+   "kind": "username"
+  },
+  {
+   "case": "username: DDNqbMaT94iJQrzok63y8a5wQ5Qh3KfJKP",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "DDNqbMaT94iJQrzok63y8a5wQ5Qh3KfJKP",
+   "kind": "username"
+  },
+  {
+   "case": "username: FE4rWu4tgy2gW2hEsBiZZCSsYbhQaRzfnB/s19",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "FE4rWu4tgy2gW2hEsBiZZCSsYbhQaRzfnB/s19",
+   "kind": "username"
+  },
+  {
+   "case": "username: bob.rig 1",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "pool-username",
+    "worker": null
+   },
+   "input": "bob.rig 1",
+   "kind": "username"
+  },
+  {
+   "case": "username: 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb",
+   "expect": {
+    "error": null,
+    "identity": "rig",
+    "key": null,
+    "name": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb",
+    "why": null,
+    "worker": ""
+   },
+   "input": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb",
+   "kind": "username"
+  },
+  {
+   "case": "username: bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdz",
+   "expect": {
+    "error": null,
+    "identity": "rig",
+    "key": null,
+    "name": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdz",
+    "why": null,
+    "worker": ""
+   },
+   "input": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdz",
    "kind": "username"
   },
   {

@@ -2480,15 +2480,11 @@
     "content": "",
     "sig": "9fa523658307fae57a74d47b089de330ce1dd5cf1d0aa9dd16e72f6602d6d04bf04313173d9ea1fa966f2c1c581a3ee1cbfb66e7f5710b355a38aba49d546cc2"
    },
-   "case": "payments: not counted — a forged request, no e, a wallet amount other than the request's; then any key's zap",
+   "case": "payments: not counted — a forged request, a wallet amount other than the request's; then any key's zap",
    "expect": {
     "held": 0,
     "held_msat": [],
     "outcomes": [
-     [
-      "none",
-      null
-     ],
      [
       "none",
       null
@@ -2583,37 +2579,9 @@
      }
     },
     {
-     "amount": "1000",
-     "now": 1731000005,
-     "payment_hash": "0303030303030303030303030303030303030303030303030303030303030303",
-     "settled_at": 1731000005,
-     "zap_request": {
-      "id": "97c44d0fcceccf2c29fcf2fc5e31529baa9e5cd77728ae4fdde135b94a6c9734",
-      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-      "created_at": 1731000010,
-      "kind": 9734,
-      "tags": [
-       [
-        "p",
-        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
-       ],
-       [
-        "amount",
-        "1000"
-       ],
-       [
-        "relays",
-        "wss://r.example"
-       ]
-      ],
-      "content": "",
-      "sig": "35db5b68df9fddf5873079698a08e39cb82b41bdf94a053bbd15564c598567f049cf96d36fa74c425af1aee1f9678852e3ec8293c9e7e95a7f87730b7402a5b8"
-     }
-    },
-    {
      "amount": "999",
      "now": 1731000005,
-     "payment_hash": "0404040404040404040404040404040404040404040404040404040404040404",
+     "payment_hash": "0303030303030303030303030303030303030303030303030303030303030303",
      "settled_at": 1731000005,
      "zap_request": {
       "id": "74f3d16db61b2beae452a3a4a8754f946f61323b8557db6ccfb932f05f431156",
@@ -2645,7 +2613,7 @@
     {
      "amount": "1000",
      "now": 1731000006,
-     "payment_hash": "0505050505050505050505050505050505050505050505050505050505050505",
+     "payment_hash": "0404040404040404040404040404040404040404040404040404040404040404",
      "settled_at": 1731000006,
      "zap_request": {
       "id": "4135d57531401489b1cd96abe04c7b3f8378705b5fbf31da0c78127d3eb97e72",
@@ -2672,6 +2640,253 @@
       ],
       "content": "",
       "sig": "79a43034f53e00243e668c55d395322b6204c7c840d1e8d871c1de6ce47b709e864b46ec1d0e7ca6a0abceefae759484a470188e044baac7fd6a49d4b541fcca"
+     }
+    }
+   ]
+  },
+  {
+   "announcement": {
+    "id": "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1730999900,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ],
+     [
+      "payment",
+      "zap",
+      "orders@prov.example.com",
+      "wss://r.example"
+     ]
+    ],
+    "content": "",
+    "sig": "9fa523658307fae57a74d47b089de330ce1dd5cf1d0aa9dd16e72f6602d6d04bf04313173d9ea1fa966f2c1c581a3ee1cbfb66e7f5710b355a38aba49d546cc2"
+   },
+   "case": "payments: naming no single order (no e, an empty e, two e): held whole, no-order",
+   "expect": {
+    "held": 0,
+    "held_msat": [
+     [
+      "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+      "1300"
+     ],
+     [
+      "f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2",
+      "1000"
+     ],
+     [
+      "f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3",
+      "1000"
+     ]
+    ],
+    "outcomes": [
+     [
+      "no-order",
+      null
+     ],
+     [
+      "no-order",
+      null
+     ],
+     [
+      "no-order",
+      null
+     ],
+     [
+      "no-order",
+      null
+     ]
+    ],
+    "paid": false
+   },
+   "kind": "payment_script",
+   "now": 1731000000,
+   "order": {
+    "id": "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731003600"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "price": "1000",
+   "steps": [
+    {
+     "amount": "1000",
+     "now": 1731000005,
+     "payment_hash": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+     "received": "1300",
+     "settled_at": 1731000005,
+     "zap_request": {
+      "id": "97c44d0fcceccf2c29fcf2fc5e31529baa9e5cd77728ae4fdde135b94a6c9734",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ]
+      ],
+      "content": "",
+      "sig": "35db5b68df9fddf5873079698a08e39cb82b41bdf94a053bbd15564c598567f049cf96d36fa74c425af1aee1f9678852e3ec8293c9e7e95a7f87730b7402a5b8"
+     }
+    },
+    {
+     "amount": "1000",
+     "now": 1731000005,
+     "payment_hash": "f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2",
+     "settled_at": 1731000005,
+     "zap_request": {
+      "id": "38888869dd53bfdd67d7d07a4a8d455a016bbc75a745817e7baa93d96ac00230",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ],
+       [
+        "e",
+        ""
+       ]
+      ],
+      "content": "",
+      "sig": "966f0be19ad099dd4e97518103fc1695274587862dbfd5c68c0f4350ab0158f188ec1187856fdddd723f82c16a5e5a45f9ddaa7e3a59b3a566d82411478f395b"
+     }
+    },
+    {
+     "amount": "1000",
+     "now": 1731000005,
+     "payment_hash": "f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3",
+     "settled_at": 1731000005,
+     "zap_request": {
+      "id": "abbd416bfd3d034238f4949857cde036870becff500f6d0d442a0c1775c52ba4",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ],
+       [
+        "e",
+        "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1"
+       ],
+       [
+        "e",
+        "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+       ]
+      ],
+      "content": "",
+      "sig": "58f6552be5e4d4a3a4634c9eff5740933ba9099be99b51a54b046a13af4864e47083136be04d16e69b878b1cb5d5df4df9b4a10abad0edf39135a82f64a0f70b"
+     }
+    },
+    {
+     "amount": "1000",
+     "now": 1731000006,
+     "payment_hash": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+     "settled_at": 1731000005,
+     "zap_request": {
+      "id": "97c44d0fcceccf2c29fcf2fc5e31529baa9e5cd77728ae4fdde135b94a6c9734",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ]
+      ],
+      "content": "",
+      "sig": "35db5b68df9fddf5873079698a08e39cb82b41bdf94a053bbd15564c598567f049cf96d36fa74c425af1aee1f9678852e3ec8293c9e7e95a7f87730b7402a5b8"
      }
     }
    ]
@@ -15764,7 +15979,18 @@
       }
      ],
      [],
-     [],
+     [
+      {
+       "e": "e072ac44922b4dacc37b7d2165dfad19c304e2022cbbda9ab68a785c07c907d7",
+       "kind": 1731,
+       "notes": [
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab000400000285",
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004000f447c",
+        "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000020abababababababababababababababababababababababababababababababab0004001e9640"
+       ],
+       "state": "done"
+      }
+     ],
      [],
      [
       {
@@ -15948,7 +16174,7 @@
      }
     },
     {
-     "case": "a second payment matched to O: nothing",
+     "case": "a second payment matched to O: held for refund, nothing sent",
      "input": {
       "kind": "paid",
       "now": 1731000007,
@@ -16583,7 +16809,7 @@
      }
     },
     {
-     "case": "a payment to P settled after its quote expired: nothing (it does not count)",
+     "case": "a payment to P settled after its quote expired: held for refund, nothing sent (it does not count)",
      "input": {
       "kind": "paid",
       "now": 1731000611,
@@ -16649,7 +16875,7 @@
      }
     },
     {
-     "case": "a payment to P settled in time but matched after P ended: nothing (failed is final)",
+     "case": "a payment to P settled in time but matched after P ended: held for refund, nothing sent (failed is final)",
      "input": {
       "kind": "paid",
       "now": 1731000614,
@@ -16892,14 +17118,14 @@
      }
     },
     {
-     "case": "30 days after O ended the provider forgets O and P, keeps F (ended later) and T (not ended)",
+     "case": "30 days after O ended the provider forgets neither O nor P (each has a payment held for refund), keeps F (ended later) and T (not ended)",
      "input": {
       "kind": "forget",
       "now": 1733592040
      }
     },
     {
-     "case": "O replayed: not held, expired, dropped",
+     "case": "O replayed: still held (a payment held for it is not refunded), its done status",
      "input": {
       "kind": "order",
       "now": 1733592040,
