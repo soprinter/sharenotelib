@@ -91,8 +91,6 @@ def test_marshal_matches_go_form():
         ('{"payment":[{"zap":{"relays":"x"}}]}', "protojson"),
         ('{"info":{"label":5}}', "protojson"),
         ('{"required_capabilities":[null]}', "protojson"),
-        ('{"extra":1}', "unknown field"),
-        ('{"requiredCapabilities":["x"]}', "unknown field"),  # lowerCamel is an unknown, at the top: invalid
         ('{"groups":[],"groups":[]}', "duplicate key"),
         ('{"groups":[{}]} x', "protojson"),
         ("NaN", "protojson"),
@@ -209,9 +207,9 @@ def test_unknown_aux_or_fee_case_not_offered_group_usable():
 def test_duplicate_group_id_neither_usable_and_top_capability():
     n = Nsp.from_event(raw(content_with(lambda d: groups(d).append(dict(groups(d)[1], id="scrypt-main")))))
     assert n.usable_groups() == ["other"]
-    n = Nsp.from_event(raw(content_with(lambda d: d.update(required_capabilities=["v2"]))))
+    n = Nsp.from_event(raw(content_with(lambda d: d.update(required_capabilities=["snp03.v2"]))))
     assert n.usable_groups() == []
-    r = snp03.Reader(snp03.default_reader().registry, ("v2",))
+    r = snp03.Reader(snp03.default_reader().registry, ("snp03.v2",))
     assert n.usable_groups(r) == ["scrypt-main", "other"]
 
 
@@ -249,10 +247,30 @@ def test_uint32_like_protojson(value, want):
         assert m.ppm == (0 if want == "absent" else want)
 
 
-def test_number_string_with_space_inside_is_read_as_go_does():
-    # Go's protojson reads the first number of a quoted number and ignores what follows a delimiter.
-    m, _ = T.strict_decode(T.parse_json('{"ppm":"12 34"}'), T.PpmFee)
-    assert m.ppm == 12
+@pytest.mark.parametrize(
+    "s", ["12 34", "5000,garbage", "5000]", "5000}", "5000/", "5000:", "5000\u0000", "5000\t", "\t5000", "5000\u00a0",
+          "5000\u2028", "5000x", "5000.", "5e", "5e+", "1 2", "[5000]", "\"5000\"", "5000 5000", "5000,", "-", "5000null",
+          "0x10", "+1", "01", "1.5", "true", "null", "{}", "5000\n"],
+)
+def test_number_string_with_junk_is_malformed(s):
+    # P3 R1 ATT-01: a quoted number is exactly one JSON number token — Go protojson refuses anything after it.
+    with pytest.raises(T.TermsError):
+        T.strict_decode(T.parse_json('{"ppm":"' + s + '"}'), T.PpmFee)
+
+
+@pytest.mark.parametrize("s, want", [("5000", 5000), ("1e3", 1000), ("1.5e1", 15), ("-0", 0), ("4294967295", 2**32 - 1),
+                                     ("0", 0), ("100e-2", 1), ("1E2", 100)])
+def test_number_string_one_token_read(s, want):
+    m, _ = T.strict_decode(T.parse_json('{"ppm":"' + s + '"}'), T.PpmFee)
+    assert m.ppm == want
+
+
+def test_number_string_with_junk_makes_only_that_group_malformed():
+    n = Nsp.from_event(raw(content_with(lambda d: groups(d)[1]["service"]["fees"][0]["ppm_fee"].update(ppm="5000,x"))))
+    assert n.usable_groups() == ["scrypt-main"]
+    with pytest.raises(snp03.UnusableError) as e:
+        n.usable("other")
+    assert e.value.code == snp03.WHY_MALFORMED
 
 
 @pytest.mark.parametrize(

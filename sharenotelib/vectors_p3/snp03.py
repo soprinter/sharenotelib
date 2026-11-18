@@ -16,12 +16,16 @@ def nsp(c: Mapping[str, Any]) -> dict[str, Any]:
     try:
         n = _nsp(c["event"])
     except snp03.AnnouncementError:
-        return {"valid": False, "usable": None}
-    return {"valid": True, "usable": n.usable_groups(snp03.default_reader())}
+        return {"valid": False, "usable": None, "unknowns": None}
+    return {"valid": True, "usable": n.usable_groups(snp03.default_reader()), "unknowns": [u.path for u in n.unknowns]}
 
 
 def auto_accept(c: Mapping[str, Any]) -> dict[str, Any]:
-    return {"auto_acceptable": snp03.auto_acceptable(_nsp(c["old"]), _nsp(c["new"]), c["group"], snp03.default_reader())}
+    try:
+        snp03.auto_accept(_nsp(c["old"]), _nsp(c["new"]), c["group"], snp03.default_reader())
+    except snp03.AskError as e:
+        return {"auto_acceptable": False, "reason": e.code}
+    return {"auto_acceptable": True, "reason": None}
 
 
 def group_id(c: Mapping[str, Any]) -> dict[str, Any]:
@@ -42,9 +46,9 @@ def nsp_group(c: Mapping[str, Any]) -> dict[str, Any]:
     n = _nsp(c["event"])
     try:
         u = n.usable(c["group"], snp03.default_reader())
-    except snp03.UnusableError:
-        return {"usable": False, "aux": None, "endpoints": None}
-    return {"usable": True, "aux": [a.id for a in u.aux], "endpoints": [e.url for e in u.endpoints]}
+    except snp03.UnusableError as e:
+        return {"usable": False, "reason": e.code, "aux": None, "endpoints": None}
+    return {"usable": True, "reason": None, "aux": [a.id for a in u.aux], "endpoints": [e.url for e in u.endpoints]}
 
 
 def provider_payment(c: Mapping[str, Any]) -> dict[str, Any]:

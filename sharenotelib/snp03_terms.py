@@ -554,7 +554,11 @@ def _uint(v: Any, bits: int) -> int:
         # Go trims Unicode white space; any change refuses the value.
         if s != v or len(v.strip(" \t\n\r\v\f\u0085                 　")) != len(v):
             raise TermsError("number string with surrounding space")
+        # Go protobuf reads the string with a JSON decoder and requires the number to be its only token: junk after
+        # it ("5000,x", "12 34", "5000]", "5000\x00") refuses the value (P3 R1 ATT-01).
         raw = _go_number_prefix(s)
+        if raw is not None and raw != s:
+            raise TermsError("number string with content after the number")
     else:
         raise TermsError("not a number")
     if raw is None:

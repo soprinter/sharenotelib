@@ -20,6 +20,7 @@ from . import snp03_terms as nt
 from .errors import SharenoteError
 from .nostr import CREATED_AT_RANGE, Event, created_at_in_range, is_hex64, sign_event, verify_event
 from .snp01 import Registry, ZBit
+from .types.errors import error_code as types_error_code
 
 __all__ = [
     "PROVIDER_KIND",
@@ -55,6 +56,10 @@ __all__ = [
     "default_reader",
     "Usable",
     "UnusableError",
+    "unusable_text",
+    "is_capability",
+    "MAX_CAPABILITIES",
+    "MAX_HOURLY_PRICE",
     "endpoint_usable",
     "newer",
     "sort_versions",
@@ -63,6 +68,7 @@ __all__ = [
     "check_group_id",
     "GroupIdTakenError",
     "AskError",
+    "ask_text",
     "auto_accept",
     "auto_acceptable",
     "is_decimal",
@@ -526,9 +532,10 @@ def _tag_sets(top: nt.Obj) -> tuple[list[str], list[str], list[str]]:
 @dataclass(frozen=True)
 class Nsp:
     """An NSP announcement (``kind:31725``, SNP-03 §NSP): one version of an NSP's terms, its content an
-    ``NspTerms`` in protojson read strictly by scope — an unknown inside ``NspTerms`` itself makes the version invalid;
-    one inside a group or a payment entry is kept (:attr:`NspGroup.unknowns`, :attr:`NspPayment.unknowns`) for
-    :func:`auto_accept` and never breaks the version. Parse with :meth:`from_event`; build with :func:`nsp_event`."""
+    ``NspTerms`` in protojson read strictly by scope — an unknown key at the top level of ``NspTerms`` is ignored and
+    kept for display (:attr:`unknowns`; a must-understand addition comes with a top-level required capability); one
+    inside a group or a payment entry is kept (:attr:`NspGroup.unknowns`, :attr:`NspPayment.unknowns`) for
+    :func:`auto_accept`. No unknown breaks the version. Parse with :meth:`from_event`; build with :func:`nsp_event`."""
 
     id: str
     pubkey: str
@@ -544,6 +551,9 @@ class Nsp:
     required_capabilities: tuple[str, ...]
     capabilities: tuple[str, ...]
     content: str
+    # The top-level keys of NspTerms this reader does not know, sorted by key: shown, never compared (SNP-03
+    # §Encoding).
+    unknowns: tuple[nt.Unknown, ...] = ()
 
     @property
     def meta(self) -> _Meta:
@@ -578,7 +588,7 @@ class Nsp:
     @classmethod
     def from_event(cls, ev: Event) -> "Nsp":
         """Validate a ``kind:31725`` event (SNP-03 §NSP): a valid signature, exactly one ``d``, at most one
-        expiration, content an NspTerms in protojson with no unknown at its top level and one or more groups, and c, g,
+        expiration, content an NspTerms in protojson (an unknown top-level key ignored, kept in :attr:`unknowns`) with one or more groups, and c, g,
         m tags each value once and equal, as sets, to the chains (parent and aux), algorithms and known pricing cases
         of the content's groups (m values this reader does not know are not compared). A rule broken inside one group
         does not fail the parse: that group is unusable (:meth:`usable`). Raises :class:`AnnouncementError`."""
@@ -591,8 +601,8 @@ class Nsp:
             raise AnnouncementError(f"content is NspTerms in protojson: {e}") from None
         _check(isinstance(top, nt.Obj), "content is NspTerms in protojson: not an object")
         assert isinstance(top, nt.Obj)
-        for k in top.keys:
-            _check(k in _TOP_KEYS, f"content is NspTerms in protojson: unknown field {k!r} in NspTerms")
+        unknowns = sorted((nt.Unknown(k, nt.canonical_json(top.vals[k])) for k in top.keys if k not in _TOP_KEYS),
+                          key=lambda u: u.path)
         try:
             lists = nt.Obj([(k, top.vals[k]) for k in ("required_capabilities", "capabilities") if k in top.vals])
             t, _ = nt.strict_decode(lists, nt.NspTerms)
@@ -635,7 +645,7 @@ class Nsp:
         )
         return cls(
             ev.id or "", ev.pubkey, d, ev.created_at, exp, tuple(tagged["c"]), tuple(tagged["g"]), tuple(tagged["m"]),
-            tuple(groups), tuple(payment), info, t.required_capabilities, t.capabilities, ev.content,
+            tuple(groups), tuple(payment), info, t.required_capabilities, t.capabilities, ev.content, tuple(unknowns),
         )
 
     # -- usable groups
@@ -655,8 +665,8 @@ class Nsp:
         not know, is never read as free or fee-less."""
         r = reader or default_reader()
 
-        def bad(why: str) -> UnusableError:
-            return UnusableError(id, why)
+        def bad(why: str, detail: str = "") -> UnusableError:
+            return UnusableError(id, why, detail)
 
         found = [g for g in self.groups if g.id == id]
         if not found:
@@ -672,7 +682,7 @@ class Nsp:
         for caps in (self.required_capabilities, pg.required_capabilities):
             missing = r.first_unknown(caps)
             if missing is not None:
-                raise bad(WHY_CAPABILITY + ": " + missing)
+                raise bad(WHY_CAPABILITY, missing)
         svc = pg.service
         if svc is None:
             raise bad(WHY_MODEL)
@@ -709,7 +719,7 @@ class Nsp:
                 try:
                     c.check_payout_script(f.ppm_fee.script)
                 except SharenoteError as e:
-                    raise bad(WHY_FEE_SCRIPT + ": " + str(e)) from None
+                    raise bad(WHY_FEE_SCRIPT, types_error_code(e)) from None
             if cid != pg.parent:
                 aux.append(c)
         price: Optional[types.Amount] = None
@@ -720,7 +730,10 @@ class Nsp:
                 price = types.parse_amount(pm.unit, pm.chain, pm.value)
             except SharenoteError:
                 raise bad(WHY_PRICE) from None
-            if price.unit != types.Unit.LIGHTNING_MSAT or price.is_zero() or h.min_hours == 0:
+            # Above 2^64 - 1 msat: unusable, as the credit arithmetic keeps a carry below the price in a uint64
+            # (SNP-07 §Crediting).
+            if (price.unit != types.Unit.LIGHTNING_MSAT or price.is_zero() or price.value > MAX_HOURLY_PRICE
+                    or h.min_hours == 0):
                 raise bad(WHY_PRICE)
             if self.zap() is None:
                 raise bad(WHY_PAYMENT)
@@ -789,8 +802,32 @@ class Reader:
     registry: "types.Registry"
     capabilities: tuple[str, ...] = ()
 
-    def first_unknown(self, caps: Iterable[str]) -> Optional[str]:
-        return next((c for c in caps if c not in self.capabilities), None)
+    def knows(self, capability: str) -> bool:
+        """Whether the reader knows ``capability``: a name outside the grammar (:func:`is_capability`) is unknown to
+        every reader."""
+        return is_capability(capability) and capability in self.capabilities
+
+    def first_unknown(self, caps: Sequence[str]) -> Optional[str]:
+        """The first capability of a required list the reader does not know, or None; a list of more than
+        :data:`MAX_CAPABILITIES` names is never known (SNP-03 §Capabilities)."""
+        if len(caps) > MAX_CAPABILITIES:
+            return f"{len(caps)} names, more than {MAX_CAPABILITIES}"
+        return next((c for c in caps if not self.knows(c)), None)
+
+
+#: The most names a capability list holds (SNP-03 §Capabilities).
+MAX_CAPABILITIES = 32
+
+_CAPABILITY = re.compile(r"snp[0-9]{2}\.[a-z][a-z0-9-]{0,31}")
+
+#: The largest usable hourly price, in Lightning msat (SNP-03 §Usable groups).
+MAX_HOURLY_PRICE = 2**64 - 1
+
+
+def is_capability(s: object) -> bool:
+    """Whether ``s`` is a capability name: ``snp<NN>.<feature>``, the feature a lowercase letter then up to 31 of
+    ``a-z 0-9 -`` (SNP-03 §Capabilities). Case-sensitive; nothing is trimmed."""
+    return isinstance(s, str) and _CAPABILITY.fullmatch(s) is not None
 
 
 def default_reader() -> Reader:
@@ -799,32 +836,68 @@ def default_reader() -> Reader:
 
 
 class UnusableError(SharenoteError):
-    """A group a reader does not use (SNP-03 §Usable groups): ``group`` and the ``reason`` (a ``WHY_*`` value)."""
+    """A group a reader does not use (SNP-03 §Usable groups): ``group``, ``code`` — the stable reason code of the rule
+    that made it so (a ``WHY_*`` value, the spec's table) — and ``detail``, what it names (a capability, a types error
+    code). ``reason`` is the code too."""
 
-    def __init__(self, group: str, reason: str) -> None:
-        super().__init__(f"group {group!r} unusable: {reason}")
+    def __init__(self, group: str, code: str, detail: str = "") -> None:
+        msg = f"group {group!r} unusable: {code} ({unusable_text(code)})"
+        if detail:
+            msg += ": " + detail
+        super().__init__(msg)
         self.group = group
-        self.reason = reason
+        self.code = code
+        self.reason = code
+        self.detail = detail
 
 
-WHY_ABSENT = "no such group"
+# Why a group is unusable: the stable reason codes of SNP-03 §Usable groups, in the order Usable checks them.
+# WHY_GROUP_ID_TAKEN is check_group_id's.
+WHY_ABSENT = "absent"
+WHY_ID_REPEATED = "id-repeated"
 WHY_MALFORMED = "malformed"
-WHY_ID = "id is not 1 to 64 bytes of [a-z0-9._-]"
-WHY_ID_REPEATED = "id repeated within the announcement"
-WHY_MODEL = "model unset"
-WHY_PRICING = "pricing unset"
-WHY_PARENT_FEE = "parent fee unset"
-WHY_FEE_ENTRIES = "a ChainFee missing, repeated or for a chain outside the group"
-WHY_PPM = "ppm outside 1 to 1000000"
-WHY_FEE_SCRIPT = "fee script not accepted"
-WHY_PARENT = "parent not in the registry"
-WHY_ALGORITHM = "algorithm is not the registry's for parent"
-WHY_AUX = "aux chain repeated or the parent"
-WHY_PAYMENT = "hourly without a known payment method that pays the price's unit"
-WHY_PRICE = "price is not a positive Lightning msat amount, or min_hours is 0"
-WHY_CAPABILITY = "a required capability is unknown"
-WHY_NO_ENDPOINT = "no usable endpoint"
-WHY_ANNOUNCEMENT_ID = "id taken by another address of the announcer"
+WHY_ID = "id"
+WHY_CAPABILITY = "capability"
+WHY_MODEL = "model"
+WHY_PRICING = "pricing"
+WHY_PARENT = "parent"
+WHY_ALGORITHM = "algorithm"
+WHY_AUX = "aux"
+WHY_FEE_ENTRIES = "fee-entries"
+WHY_PARENT_FEE = "parent-fee"
+WHY_PPM = "ppm"
+WHY_FEE_SCRIPT = "fee-script"
+WHY_PRICE = "price"
+WHY_PAYMENT = "payment"
+WHY_NO_ENDPOINT = "no-endpoint"
+WHY_GROUP_ID_TAKEN = "group-id-taken"
+
+_UNUSABLE_TEXT = {
+    WHY_ABSENT: "no such group",
+    WHY_ID_REPEATED: "id repeated within the announcement",
+    WHY_MALFORMED: "malformed",
+    WHY_ID: "id is not 1 to 64 bytes of [a-z0-9._-]",
+    WHY_CAPABILITY: "a required capability is unknown",
+    WHY_MODEL: "model unset",
+    WHY_PRICING: "pricing unset",
+    WHY_PARENT: "parent not in the registry, or without the parent role",
+    WHY_ALGORITHM: "algorithm is not the registry's for parent",
+    WHY_AUX: "aux chain repeated or the parent",
+    WHY_FEE_ENTRIES: "a ChainFee missing, repeated or for a chain outside the group",
+    WHY_PARENT_FEE: "parent fee unset",
+    WHY_PPM: "ppm outside 1 to 1000000",
+    WHY_FEE_SCRIPT: "fee script not accepted",
+    WHY_PRICE: "price is not a Lightning msat amount from 1 to 2^64 - 1, or min_hours is 0",
+    WHY_PAYMENT: "hourly without a known payment method that pays the price's unit",
+    WHY_NO_ENDPOINT: "no usable endpoint",
+    WHY_GROUP_ID_TAKEN: "id taken by another address of the announcer",
+}
+
+
+def unusable_text(code: str) -> str:
+    """The English sentence for an unusable reason code (``""`` for a code this SDK does not define): a UI keys its
+    own translations by the code."""
+    return _UNUSABLE_TEXT.get(code, "")
 
 
 @dataclass(frozen=True)
@@ -873,8 +946,12 @@ def group_newest(versions: Iterable[Nsp], id: str) -> Optional[Nsp]:
     return best
 
 
-class GroupIdTakenError(SharenoteError):
-    """A version reusing a group id another address of its announcer holds (``group-id-taken``)."""
+class GroupIdTakenError(UnusableError):
+    """A version reusing a group id another address of its announcer holds: an :class:`UnusableError` of code
+    ``group-id-taken``."""
+
+    def __init__(self, group: str, detail: str = "") -> None:
+        super().__init__(group, WHY_GROUP_ID_TAKEN, detail)
 
 
 def group_holder(versions: Iterable[Nsp], pubkey: str, id: str) -> Optional[str]:
@@ -892,34 +969,59 @@ def check_group_id(v: Nsp, versions: Iterable[Nsp], id: str) -> None:
     among ``versions`` (:func:`group_holder`): ``v`` is then not valid for that group."""
     holder = group_holder([*versions, v], v.pubkey, id)
     if holder is not None and holder != v.address:
-        raise GroupIdTakenError(f"group id {id!r} is held by {holder} (group-id-taken)")
+        raise GroupIdTakenError(id, "held by " + holder)
 
 
 # -- auto-accept
 
 
 class AskError(SharenoteError):
-    """Why a new version is not auto-acceptable for a client's group: the user is asked (SNP-03 §Auto-accept)."""
+    """Why a new version is not auto-acceptable for a client's group: the user is asked (SNP-03 §Auto-accept).
+    ``code`` is the stable reason code of the first condition that fails (an ``ASK_*`` value); ``reason`` is the code
+    too."""
 
-    def __init__(self, group: str, reason: str) -> None:
-        super().__init__(f"new terms for group {group!r} need the user's acceptance: {reason}")
+    def __init__(self, group: str, code: str) -> None:
+        super().__init__(f"new terms for group {group!r} need the user's acceptance: {code} ({ask_text(code)})")
         self.group = group
-        self.reason = reason
+        self.code = code
+        self.reason = code
 
 
-ASK_REMOVED = "group removed"
-ASK_UNUSABLE = "group unusable in the new version"
-ASK_UNKNOWN = "an unknown in the compared scope"
-ASK_HIGHER_FEE = "a fee raised or added"
-ASK_PRICING = "pricing case changed"
-ASK_PRICE_UNIT = "price in another unit or chain"
-ASK_HIGHER_PRICE = "price or min_hours raised"
-ASK_CHANGED = "id, parent, algorithm or aux set changed"
-ASK_SCRIPT = "a fee script changed"
-ASK_ENDPOINTS = "endpoints changed (url, priority or required capabilities)"
-ASK_CAPABILITIES = "required capabilities changed"
-ASK_PAYMENT = "payment methods changed"
-ASK_OLD_UNUSABLE = "the accepted version's group is not usable"
+# Why auto_accept asks: the stable reason codes of SNP-03 §Auto-accept, in the order auto_accept checks them.
+ASK_OLD_UNUSABLE = "old-unusable"
+ASK_REMOVED = "removed"
+ASK_UNKNOWN = "unknown"
+ASK_UNUSABLE = "unusable"
+ASK_HIGHER_FEE = "higher-fee"
+ASK_PRICING = "pricing"
+ASK_PRICE_UNIT = "price-unit"
+ASK_HIGHER_PRICE = "higher-price"
+ASK_CHANGED = "changed"
+ASK_SCRIPT = "script"
+ASK_ENDPOINTS = "endpoints"
+ASK_CAPABILITIES = "capabilities"
+ASK_PAYMENT = "payment"
+
+_ASK_TEXT = {
+    ASK_OLD_UNUSABLE: "the accepted version's group is not usable",
+    ASK_REMOVED: "group removed",
+    ASK_UNKNOWN: "an unknown in the compared scope",
+    ASK_UNUSABLE: "group unusable in the new version",
+    ASK_HIGHER_FEE: "a fee raised or added",
+    ASK_PRICING: "pricing case changed",
+    ASK_PRICE_UNIT: "price in another unit or chain",
+    ASK_HIGHER_PRICE: "price or min_hours raised",
+    ASK_CHANGED: "id, parent, algorithm or aux set changed",
+    ASK_SCRIPT: "a fee script changed",
+    ASK_ENDPOINTS: "endpoints changed (url, priority or required capabilities)",
+    ASK_CAPABILITIES: "required capabilities changed",
+    ASK_PAYMENT: "payment methods changed",
+}
+
+
+def ask_text(code: str) -> str:
+    """The English sentence for an auto-accept reason code (``""`` for a code this SDK does not define)."""
+    return _ASK_TEXT.get(code, "")
 
 
 def _ppm_of(f: Optional[nt.ChainFee]) -> int:
@@ -1088,8 +1190,8 @@ class Pay:
         """What a payer does with a payment of ``amount`` in ``unit`` (SNP-03 §Pay): ``min`` is compared only in the
         same unit, or between ``sat`` and ``msat`` (1 sat = 1000 msat); a ``min`` in any other unit is
         :attr:`Due.NONE` — the payer does not pay by this announcement. Units are compared exactly (``SAT`` is not
-        ``sat``). A negative amount is no payment: :attr:`Due.NONE`."""
-        if amount < 0:
+        ``sat``). A zero or negative amount is nothing to pay: :attr:`Due.NONE` (a zap's amount is positive)."""
+        if amount <= 0:
             return Due.NONE
         if self.min is None:
             return Due.PAY

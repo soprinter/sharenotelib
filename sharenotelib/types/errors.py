@@ -26,6 +26,8 @@ __all__ = [
     "HeaderSizeError",
     "BlockHashFuncError",
     "SlotsCollideError",
+    "ERROR_CODES",
+    "error_code",
 ]
 
 
@@ -142,3 +144,20 @@ class SlotsCollideError(TypesError):
             msg = (f"snp02: chain ids 0x{a:X} and 0x{b:X} share their lowest {max_height} bits: no aux tree up to "
                    f"height {max_height} gives them separate slots")
         super().__init__(msg)
+
+
+#: The stable error codes of sharenote.types.v1 (SNP-03 §Shared types, Error codes): what :func:`error_code` returns,
+#: the names types.json gives, and the ``why`` an ``address-invalid`` refusal carries (SNP-07 §Refusals).
+ERROR_CODES = (
+    "marker_payload", "address_type", "address", "payout_script", "amount_mixed", "amount_range", "amount", "chain_id",
+    "unknown_chain", "group_role", "parent_gate", "group_duplicate", "group_network", "group_algorithm",
+    "chain_id_alias", "aux_separation",
+)
+
+
+def error_code(err: "BaseException | None") -> str:
+    """The stable code of an error this package raised (``""`` for None or an error it did not raise, or one without a
+    stable code): a UI keys its message by it."""
+    if isinstance(err, TypesError) and err.name in ERROR_CODES:
+        return err.name
+    return ""
