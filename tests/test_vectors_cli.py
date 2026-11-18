@@ -98,7 +98,9 @@ def test_p3_files(got, name):
 def test_output_is_canonical(path):
     out = cli(path)
     assert out.endswith("\n") and out.count("\n") == 1
-    assert out == json.dumps(json.loads(out), sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+    plain = json.dumps(json.loads(out), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    # U+2028 and U+2029 escaped as Go's encoder writes them (only inside strings)
+    assert out == plain.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + "\n"
     assert out == vectors_cli.canonical(vectors_cli.run(path))  # deterministic
 
 
@@ -192,6 +194,8 @@ def test_extra_kinds(tmp_path):
         {"case": "od-late", "kind": "order_decision", "rumor": order, "announcement": ann, "now": NOW + 600},
         {"case": "oq", "kind": "order_quote", "quote": quote, "order": order, "announcement": ann, "now": NOW, "network": "lnbc",
          "margin": 60, "paid_before": False},
+        {"case": "oq-limit", "kind": "order_quote", "quote": quote, "order": order, "announcement": ann, "now": NOW,
+         "network": "lnbc", "margin": 60, "paid_before": False, "max_msat": "100000000"},
         {"case": "os", "kind": "order_status", "rumor": order_status},
         {"case": "rig", "kind": "rig", "rig": {"algorithms": ["scrypt-aux"], "default_z": "12z00", "max_queue": 1, "owners": {a: 1}},
          "steps": [{"case": "ask", "input": {"kind": "ask", "now": 1000, "rumor": ask}}, {"case": "p", "input": {"kind": "progress", "now": 1001}}]},
@@ -230,7 +234,8 @@ def test_extra_kinds(tmp_path):
     assert out["s"]["valid"] is False  # g on a done status
     assert (out["od"]["action"], out["od"]["reason"]) == ("quote", None)  # unpriced: a quote is due
     assert (out["od-late"]["action"], out["od-late"]["reason"]) == ("drop", None)  # received at its expiration
-    assert (out["oq"]["pay"], out["oq"]["reason"]) == (True, None)  # unpriced: any positive amount
+    assert (out["oq"]["pay"], out["oq"]["reason"]) == (False, "unpriced")  # unpriced, no limit: never auto-paid
+    assert (out["oq-limit"]["pay"], out["oq-limit"]["reason"]) == (True, None)  # unpriced, within the limit
     assert out["os"]["valid"] is True
     assert [s["statuses"][-1]["state"] for s in out["rig"]["steps"]] == ["running", "running"]
     assert "progress" not in out["rig"]["steps"][1]["statuses"][0]
