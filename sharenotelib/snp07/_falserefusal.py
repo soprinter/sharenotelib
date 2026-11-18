@@ -10,15 +10,14 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-from typing import Mapping, Optional
+from typing import Mapping, Optional, Sequence
 
-from google.protobuf.message import DecodeError
 
 from .. import types
 from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._adjust import canonical, has_unknown
-from ._block import (MAX_SUBMISSION, REASON_AUX_ROOT_MISMATCH, ChainBlock, check_block, check_submission_size,
-                     submission_digest_of)
+from ._block import (MAX_SUBMISSION, REASON_AUX_ROOT_MISMATCH, ChainBlock, SubmissionFormError, _parse_submission,
+                     check_block, check_submission_size, submission_bytes, submission_digest_of)
 from ._errors import AdjustBodyError, Snp07Error
 from ._refusal import CLASS_FAULT, CODES, RefusalReaction, reaction_of
 from ._template import MAX_AUX_ENTRIES, MAX_EXTRANONCE, MIN_EXTRANONCE, AuxCommit, AuxTree, Template, _branch
@@ -31,6 +30,8 @@ __all__ = [
     "template_digest",
     "template_digest_of",
     "refusal_disproved",
+    "rerun",
+    "disproves",
     "own_check",
     "false_refusal",
     "submit_reaction_of",
@@ -120,37 +121,51 @@ def refusal_disproved(rep: pb.BlockReport, c: pb.ChainResult, alg: str,
                       registry: Optional[types.Registry] = None) -> bool:
     """Whether a block report disproves the refusal its receipt signed for chain ``c`` (SNP-07 §Block report,
     P3F3-1): the report carries the template and the submission bytes; SHA-256 of the submission is the receipt's
-    ``submission_digest`` and the template's digest its ``template_digest``; the submission parses, names the
+    ``submission_digest`` and the template's digest its ``template_digest``; the submission is the canonical protobuf
+    of the BlockSubmission it decodes to (:func:`read_submission`, P3F4-1: one parse for every reader), names the
     receipt's template_id and group, its token hashes to the receipt's token_digest and its header is the report's
     parent header; and the NSP's check (:func:`check_block`, steps 3–4) re-run on them, under the group's algorithm
     ``alg``, gives no refusal and clears ``c`` at the receipt's block hash and height with no reason. The digests are
     hashes: a reader calls this after the signatures; the submission is at most MAX_SUBMISSION bytes (a cheap check
-    of :func:`verify_block_report`)."""
+    of :func:`verify_block_report`). A reader judging several claims of one report re-runs once (:func:`rerun`)."""
+    chains = rerun(rep, alg, registry)
+    return chains is not None and disproves(chains, c)
+
+
+def rerun(rep: pb.BlockReport, alg: str, registry: Optional[types.Registry] = None) -> Optional[tuple[ChainBlock, ...]]:
+    """The NSP's block check re-run on a report's evidence, once per report (P3R4-LAT-03; go-sharenote ``Rerun``):
+    every chain the submission's header clears, each with its block hash, height and reason, when the template and
+    the submission are the ones the receipt binds and the check gives no refusal; None otherwise (no evidence, other
+    bytes, a non-canonical submission, a template without a digest, or a refusal the re-run reproduces)."""
     raw = bytes(rep.submission)
     b = rep.receipt.body
     if not raw or len(raw) > MAX_SUBMISSION or not rep.HasField("template"):
-        return False
+        return None
     if submission_digest_of(raw) != b.submission_digest:
-        return False
+        return None
     try:
         if template_digest(rep.template) != b.template_digest:
-            return False
+            return None
         t = _template_of_checked(rep.template)
     except CheckedTemplateError:
-        return False
-    m = pb.BlockSubmission()
-    try:
-        m.ParseFromString(raw)
-    except (DecodeError, ValueError):
-        return False
+        return None
+    m = _parse_submission(raw)  # the canonical bytes only (P3F4-1)
+    if m is None:
+        return None
     if (m.template_id != b.template_id or m.group != b.group
             or hashlib.sha256(m.token).digest() != b.token_digest or m.header != rep.parent.header):
-        return False
+        return None
     t = dataclasses.replace(t, id=bytes(m.template_id), token=bytes(m.token), announcement=m.announcement)
     bc, ref = check_block(t, alg, m, registry)
     if ref is not None:
-        return False
-    for x in bc.chains:
+        return None
+    return bc.chains
+
+
+def disproves(chains: Sequence[ChainBlock], c: pb.ChainResult) -> bool:
+    """Whether a re-run's chains (:func:`rerun`) disprove the refusal signed for ``c``: ``c`` cleared at the receipt's
+    block hash and height, with no reason."""
+    for x in chains:
         if x.chain == c.chain:
             return x.reason == "" and x.block == c.block and x.height == c.height
     return False
@@ -161,8 +176,13 @@ def own_check(t: Template, alg: str, m: pb.BlockSubmission,
     """The client's own run of the NSP's check (SNP-07 §Blocks steps 1, 3 and 4) on the submission ``m`` it sends for
     template ``t``: every chain the header clears, each with its block hash, height and aux reason, and the refusal
     code an honest NSP answers (``""`` none). With :func:`template_digest_of` and the digest of the bytes sent
-    (:func:`submission_digest_of`) it fills a ``Submitted``."""
-    r = check_submission_size(m.ByteSize())
+    (:func:`submission_digest_of`) it fills a ``Submitted``. The size is that of its canonical protobuf
+    (:func:`submission_bytes`); a message with an unknown field has none and is block-malformed (P3F4-1)."""
+    try:
+        raw = submission_bytes(m)
+    except SubmissionFormError:
+        return (), CODES.BLOCK_MALFORMED
+    r = check_submission_size(len(raw))
     if r is not None:
         return (), r.code
     bc, ref = check_block(t, alg, m, registry)

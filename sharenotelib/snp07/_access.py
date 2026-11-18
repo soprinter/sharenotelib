@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
 
 from sharenote.snp07.v1 import snp07_pb2 as pb
-from ._errors import (AccessZapError, CreditOverflowError, DuplicateError, PaymentHorizonError, ReceivedError,
+from ._errors import (AccessZapError, CapRangeError, CreditOverflowError, DuplicateError, PaymentHorizonError, ReceivedError,
                       Snp07Error, UnmappableError)
 
 __all__ = [
@@ -264,19 +264,35 @@ _CREATE, _EXTEND, _REPLACE, _SET_NEXT = range(4)
 _U64 = (1 << 64) - 1
 
 
+def _stored_in_range(acc: Account) -> bool:
+    """Every stored time and amount :func:`credit` reads is a uint64 (P3R4-MON-03: go holds them as uint64)."""
+    vals: list[object] = [*acc.grace_used.values()]
+    vals += [x for z in acc.zaps for x in (z.settled_at, z.seconds)]
+    vals += [r.settled_at for r in acc.payments]
+    if acc.ent is not None:
+        vals.append(acc.ent.paid_until)
+        if acc.ent.next is not None:
+            vals.append(acc.ent.next.from_)
+    return all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= _U64 for x in vals)
+
+
 def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> CreditOutcome:
     """The crediting rule of SNP-07 §Crediting for one payment for (key, group) at ``now`` under the cap. A pure
     function: ``acc`` is not modified. A payment that names no hourly version of the group is held whole
     (unmappable, never sent) with ``error`` set to an :class:`UnmappableError`.
 
-    A payment is taken once, by payment hash (P3F2-5): a hash the account holds is :class:`DuplicateError`, a payment
-    settled a cap or more before ``now`` is :class:`PaymentHorizonError`, each with the account unchanged. The account
-    keeps each hash until MAX_CAP_SECONDS (400 d, or ``cap_seconds`` when larger) after its settled_at — a fixed
-    horizon, so a cap raised later never reopens a replay (P3F3-6). Received msat above the zap request's amount is
+    A cap outside MIN_CAP_SECONDS … MAX_CAP_SECONDS (31 to 400 days) is :class:`CapRangeError` (P3F4S7-4). A payment
+    is taken once, by payment hash (P3F2-5): a hash the account holds is :class:`DuplicateError`, whatever its age
+    (P3F4-4), then a payment settled a cap or more before ``now`` is :class:`PaymentHorizonError`, each with the
+    account unchanged (the refusals in the order cap-range, received, duplicate, payment-horizon). The account keeps
+    each hash until MAX_CAP_SECONDS (400 d) after its settled_at — a fixed horizon, so a cap raised later never
+    reopens a replay (P3F3-6). Received msat above the zap request's amount is
     the ``excess``, held for refund (overpaid) whatever the payment's fate — unmappable and whole holds included;
     below it, :class:`ReceivedError`. On :class:`UnmappableError` the returned account holds the new hash and MUST be
     stored. Every amount and time, the version's price and the account's carry and credit_seq included, is a uint64:
-    one outside 0 … 2^64 − 1 (a negative one included) is :class:`CreditOverflowError` (P3F2-6, MON-03, P3R3-MON-06).
+    one outside 0 … 2^64 − 1 (a negative one included) is :class:`CreditOverflowError` (P3F2-6, MON-03, P3R3-MON-06)
+    — the stored state the rule reads too: every grace_used value, each zap's seconds and settled_at, each payment's
+    settled_at, the entitlement's paid_until and its next's from (P3R4-MON-03).
 
     0. A passed next is folded first.
     1. Version: among the group's versions newer than e and not auto-acceptable from it, one effective earlier than
@@ -304,20 +320,25 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
         return refuse(CreditOverflowError("a time or amount of the credit passes 2^64 - 1"))
 
     if any(not 0 <= x <= _U64 for x in (p.msat, p.received_msat, p.settled_at, now, cap_seconds, acc.carry,
-                                        acc.credit_seq)):
+                                        acc.credit_seq)) or not _stored_in_range(acc):
         return overflow()
+    if not MIN_CAP_SECONDS <= cap_seconds <= MAX_CAP_SECONDS:
+        # P3R4-MON-02, P3F4S7-4: an unknown cap credits nothing, and a larger one would outlive the hashes kept
+        return refuse(CapRangeError("the credit cap is outside 31 to 400 days"))
     received = p.received_msat or p.msat
     if received < p.msat:
         return refuse(ReceivedError("the wallet received less than the zap request's amount"))
-    if p.settled_at + cap_seconds <= _U64 and p.settled_at + cap_seconds <= now:
-        return refuse(PaymentHorizonError("the payment settled before the account's payment-hash horizon"))
+    # A hash the account holds first, whatever its age (P3F4-4): a re-delivery past the horizon is a duplicate, never
+    # a payment left for a manual credit, which would pay it twice.
     if any(r.hash == bytes(p.hash) for r in acc.payments):
         return refuse(DuplicateError("a payment of this hash was already credited or held"))
+    if p.settled_at + cap_seconds <= _U64 and p.settled_at + cap_seconds <= now:
+        return refuse(PaymentHorizonError("the payment settled before the account's payment-hash horizon"))
     e = book.find(p.version)
     if e is not None and e.hourly and not 0 <= e.price_msat <= _U64:  # MON-03/06: a price no uint64 holds
         return overflow()
     acc = copy.deepcopy(acc)
-    keep = max(MAX_CAP_SECONDS, cap_seconds)  # the hash memory's fixed horizon (P3F3-6), never the current cap
+    keep = MAX_CAP_SECONDS  # the hash memory's fixed horizon (P3F3-6), never the current cap (cap ≤ MAX_CAP_SECONDS)
     acc.payments = [r for r in acc.payments if not (r.settled_at + keep <= _U64 and r.settled_at + keep <= now)]
     acc.payments.append(PaymentRecord(bytes(p.hash), p.settled_at))
     if acc.ent is not None:

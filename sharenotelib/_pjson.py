@@ -8,7 +8,8 @@ lacks — a key, an enum value — is handed to the caller's policy, then the re
 from __future__ import annotations
 
 import base64
-from typing import Any, Callable, Optional
+import re
+from typing import Any, Callable, Mapping, Optional
 
 from google.protobuf import json_format
 from google.protobuf.descriptor import FieldDescriptor
@@ -16,7 +17,11 @@ from google.protobuf.message import Message
 
 from . import _strictjson as sj
 
-__all__ = ["ContentError", "parse", "check_scalar", "decode"]
+__all__ = ["ContentError", "Limits", "parse", "check_scalar", "decode"]
+
+Limits = Mapping[str, int]
+"""Bounds on list fields, by the field's full name (``package.Message.field``): a list with more entries is refused
+before any entry is read (P3F4-8; go-sharenote ``pjson.Limits``)."""
 
 
 class ContentError(ValueError):
@@ -29,11 +34,15 @@ def parse(raw: "str | bytes") -> Any:
         v = sj.parse(raw)
     except sj.StrictJSONError as e:
         raise ContentError(str(e)) from None
-    if not sj.all_integers(v):
+    text = raw if isinstance(raw, str) else bytes(raw).decode("utf-8")
+    # json's grammar makes every number without a fraction or exponent an integer literal but -0: a text with neither
+    # anywhere (strings included) needs no walk.
+    if _NOT_INT.search(text) is not None and not sj.all_integers(v):
         raise ContentError("a number that is not an integer literal")
     return v
 
 
+_NOT_INT = re.compile(r"[0-9][.eE]|-0")
 _INT64 = (FieldDescriptor.TYPE_INT64, FieldDescriptor.TYPE_SINT64, FieldDescriptor.TYPE_SFIXED64)
 _UINT64 = (FieldDescriptor.TYPE_UINT64, FieldDescriptor.TYPE_FIXED64)
 _INT32 = (FieldDescriptor.TYPE_INT32, FieldDescriptor.TYPE_SINT32, FieldDescriptor.TYPE_SFIXED32)
@@ -72,7 +81,7 @@ def _join(path: str, k: str) -> str:
     return k if path == "" else path + "." + k
 
 
-def _prune(v: Any, md: Any, path: str, unknown: Unknown) -> Any:
+def _prune(v: Any, md: Any, path: str, unknown: Unknown, limits: Limits) -> Any:
     if not isinstance(v, sj.Obj):
         if v is None:
             return None
@@ -86,32 +95,35 @@ def _prune(v: Any, md: Any, path: str, unknown: Unknown) -> Any:
             if err is not None:
                 raise err
             continue
-        keep, kept = _field(v.vals[k], fd, p, unknown)
+        keep, kept = _field(v.vals[k], fd, p, unknown, limits)
         if keep:
             out[k] = kept
     return out
 
 
-def _field(v: Any, fd: FieldDescriptor, path: str, unknown: Unknown) -> tuple[bool, Any]:
+def _field(v: Any, fd: FieldDescriptor, path: str, unknown: Unknown, limits: Limits) -> tuple[bool, Any]:
     if v is None:
         return False, None
     if fd.message_type is not None and fd.message_type.GetOptions().map_entry:
         raise ContentError(f"map field {path}")
     if not fd.is_repeated:
-        return _one(v, fd, path, unknown)
+        return _one(v, fd, path, unknown, limits)
     if not isinstance(v, list):
         raise ContentError(f"{path} is not a list")
+    limit = limits.get(fd.full_name)
+    if limit is not None and len(v) > limit:
+        raise ContentError(f"{path} holds {len(v)} entries, at most {limit}")
     out = []
     for i, e in enumerate(v):
-        keep, kept = _one(e, fd, f"{path}[{i}]", unknown)
+        keep, kept = _one(e, fd, f"{path}[{i}]", unknown, limits)
         if keep:
             out.append(kept)
     return True, out
 
 
-def _one(v: Any, fd: FieldDescriptor, path: str, unknown: Unknown) -> tuple[bool, Any]:
+def _one(v: Any, fd: FieldDescriptor, path: str, unknown: Unknown, limits: Limits) -> tuple[bool, Any]:
     if fd.type in (FieldDescriptor.TYPE_MESSAGE, FieldDescriptor.TYPE_GROUP):
-        return True, _prune(v, fd.message_type, path, unknown)
+        return True, _prune(v, fd.message_type, path, unknown, limits)
     if fd.type == FieldDescriptor.TYPE_ENUM:
         if not isinstance(v, str):
             raise ContentError(f"{path} is not an enum value name")
@@ -127,12 +139,13 @@ def _one(v: Any, fd: FieldDescriptor, path: str, unknown: Unknown) -> tuple[bool
     return True, int(v.raw) if isinstance(v, sj.Num) else v
 
 
-def decode(raw: "str | bytes", m: Message, unknown: Unknown) -> None:
+def decode(raw: "str | bytes", m: Message, unknown: Unknown, limits: Optional[Limits] = None) -> None:
     """Read ``raw`` into ``m``: :func:`parse`, then every key, enum value and scalar checked against ``m``'s
-    descriptor (:func:`check_scalar`), what the descriptor lacks handed to ``unknown``, then protobuf's json_format
-    over what is left. Raises :class:`ContentError` (or what ``unknown`` returns)."""
+    descriptor (:func:`check_scalar`), what the descriptor lacks handed to ``unknown``, every list held to ``limits``
+    before any of its entries is read, then protobuf's json_format over what is left. Raises :class:`ContentError`
+    (or what ``unknown`` returns)."""
     v = parse(raw)
-    pruned = _prune(v, m.DESCRIPTOR, "", unknown)
+    pruned = _prune(v, m.DESCRIPTOR, "", unknown, limits or {})
     if pruned is None:  # a null content: no message (go's protojson refuses it too)
         raise ContentError("the content is null")
     try:

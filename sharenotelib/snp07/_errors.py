@@ -32,7 +32,7 @@ __all__ = [
     "ReportClaimError", "ClaimVersionError",
     # access
     "AdjustBodyError", "AdjustEventError", "AdjustSignerError", "AdjustDeltaError", "AccessZapError", "UnmappableError", "CreditOverflowError",
-    "DuplicateError", "PaymentHorizonError", "ReceivedError",
+    "DuplicateError", "PaymentHorizonError", "ReceivedError", "CapRangeError",
     "NotRefusalError",
 ]
 
@@ -81,7 +81,7 @@ StreamChainsError = _e("StreamChainsError", "stream-chains", "a stream wrote Aux
                        DeliveryError)
 FeaturesError = _e("FeaturesError", "features",
                     "Template.features not a subset of the requested features on the stream's first Full", DeliveryError)
-DeltaParentError = _e("DeltaParentError", "other", "a delta changes only aux commits, the tree and omitted chains")
+DeltaParentError = _e("DeltaParentError", "delta-parent", "a delta changes only aux commits, the tree and omitted chains")
 
 # Client check failures.
 NoTargetError = _e("NoTargetError", "no-target", "bits encode no target above zero")
@@ -147,7 +147,7 @@ class GroupCheckError(Snp07Error):
 
 # Job.
 VersionMaskError = _e("VersionMaskError", "version-mask", "version differs from the template's outside version_mask")
-TimeRollError = _e("TimeRollError", "other", "header time outside the template's rolling range (time to time + 600 s)")
+TimeRollError = _e("TimeRollError", "time-roll", "header time outside the template's rolling range (time to time + 600 s)")
 AuxRootMarkerError = _e("AuxRootMarkerError", "aux-root-marker", "the aux root puts a second FA BE 6D 6D in the coinbase")
 ExtranonceMarkerError = _e("ExtranonceMarkerError", "extranonce-marker", "the extra-nonce puts a second FA BE 6D 6D in the coinbase")
 BitsTargetError = _e("BitsTargetError", "bits-target", "bits encode no target a Z-bit's target can reach")
@@ -190,6 +190,8 @@ DuplicateError = _e("DuplicateError", "duplicate", "a payment of this hash was a
 PaymentHorizonError = _e("PaymentHorizonError", "payment-horizon",
                          "the payment settled before the account's payment-hash horizon")
 ReceivedError = _e("ReceivedError", "received", "the wallet received less than the zap request's amount")
+CapRangeError = _e("CapRangeError", "cap-range",
+                    "the credit cap is outside 31 to 400 days (MIN_CAP_SECONDS to MAX_CAP_SECONDS)")
 UnmappableError = _e("UnmappableError", "unmappable", "the payment names no hourly version of the group")
 NotRefusalError = _e("NotRefusalError", "other", "not an SNP-07 refusal")
 

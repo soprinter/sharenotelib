@@ -4,6 +4,7 @@ and the server side that hashes exactly
 the bytes it received (:class:`Verifier`)."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import heapq
 import math
@@ -13,13 +14,18 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Mapping, Optional, Sequence
 
-from ..nostr import HTTP_AUTH_KIND, Event, HttpAuthError, authorization_header, decode_auth_event, sign_event, verify_event
+from ..nostr import (HTTP_AUTH_KIND, Event, EventError, HttpAuthError, authorization_header, read_event, sign_event,
+                     verify_event)
 from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._errors import Snp07Error
 from ._refusal import CODES, Refusal, parse_feature_list, parse_features
 from ._template import MAX_TEMPLATE_MESSAGE
 
 __all__ = [
+    "AUTH_SCHEME",
+    "MAX_AUTH_HEADER",
+    "AuthHeaderError",
+    "read_auth_header",
     "METADATA_AUTH",
     "METADATA_FEATURES",
     "REPLAY_MEMORY",
@@ -232,6 +238,41 @@ def _lower_hex64(s: str) -> bool:
     return len(s) == 64 and all(c in "0123456789abcdef" for c in s)
 
 
+AUTH_SCHEME = "Nostr "
+"""The scheme of an authorization value (NIP-98), case-sensitive."""
+MAX_AUTH_HEADER = 16 << 10
+"""The longest authorization value an SNP reader takes, scheme included (nmilat ``nip98.MaxHeader``)."""
+
+
+class AuthHeaderError(HttpAuthError):
+    """An authorization value no SNP reader takes (go-sharenote ``snp07.ErrAuthHeader``): the call is auth-invalid,
+    why bad-sig."""
+
+
+def read_auth_header(v: str) -> Event:
+    """Read a call's authorization value the one way every SDK reads it (SNP-01 §Reading JSON, P3F4-5; go-sharenote
+    ``snp07.ReadAuthHeader``), in order: ``"Nostr "`` (case-sensitive); the whole at most MAX_AUTH_HEADER; the rest
+    canonical padded standard base64 (no line break, no other alphabet, no non-zero padding bits); its bytes read as an
+    event text by :func:`~sharenotelib.nostr.read_event` (strict UTF-8, each key once and spelled exactly, the value
+    budget) — never by a lenient decoder that folds key case, keeps the last of two keys or reads an invalid byte as
+    U+FFFD. Anything else raises :class:`AuthHeaderError`."""
+    if not isinstance(v, str) or not v.startswith(AUTH_SCHEME) or len(v) == len(AUTH_SCHEME):
+        raise AuthHeaderError("not a Nostr authorization value")
+    if len(v.encode("utf-8", "surrogatepass")) > MAX_AUTH_HEADER:
+        raise AuthHeaderError(f"authorization value past {MAX_AUTH_HEADER} bytes")
+    enc = v[len(AUTH_SCHEME):]
+    try:
+        raw = base64.b64decode(enc.encode("ascii"), validate=True)
+    except (ValueError, UnicodeEncodeError):
+        raise AuthHeaderError("not canonical padded standard base64") from None
+    if base64.b64encode(raw).decode("ascii") != enc:
+        raise AuthHeaderError("not canonical padded standard base64")
+    try:
+        return read_event(raw)
+    except EventError as e:
+        raise AuthHeaderError(f"not an event text: {e}") from None
+
+
 @dataclass
 class AuthCheck:
     """The NSP's view of the auth of calls to one endpoint: its url exactly as announced, its last start (an event
@@ -319,7 +360,7 @@ MAX_SUBMISSION — a larger request is refused by gRPC before any byte of it is 
 @dataclass
 class Client:
     """Calls an NSP endpoint's Templates service over a ``grpc.Channel``, signing every call over the exact bytes it
-    sends (deterministic encoding); features go in snp-features on every call but WorkStream (which signs them)."""
+    sends (deterministic encoding; a submission its canonical protobuf, :func:`submission_bytes`); features go in snp-features on every call but WorkStream (which signs them)."""
 
     channel: Any
     sk: "int | bytes"
@@ -334,7 +375,12 @@ class Client:
             self.offset = d
 
     def _prepare(self, method: str, req: Any) -> tuple[bytes, list[tuple[str, str]]]:
-        b = req.SerializeToString(deterministic=True)
+        if isinstance(req, pb.BlockSubmission):
+            from ._block import submission_bytes
+
+            b = submission_bytes(req)  # the canonical protobuf an NSP takes (P3F4-1)
+        else:
+            b = req.SerializeToString(deterministic=True)
         with self._lock:
             now = self.clock() + self.offset
         ev = auth_event(self.sk, self.endpoint_url, method, b, int(now))
@@ -413,8 +459,8 @@ class Verifier:
         vals = md.get(METADATA_AUTH, [])
         if len(vals) == 1:
             try:
-                ev = decode_auth_event(vals[0])
-            except HttpAuthError:
+                ev = read_auth_header(vals[0])  # strict, never a lenient NIP-98 parser (P3F4-5)
+            except AuthHeaderError:
                 ev = None
         claimed = ev.pubkey if ev is not None else None
         return CallAuth(claimed, features, lambda: self.check.verify(ev, method, raw))
@@ -434,16 +480,21 @@ class Verifier:
 
             def prepare(raw: bytes, context: Any) -> tuple[Any, CallAuth]:
                 if method == f"/{SERVICE}/SubmitBlock":
-                    from ._block import check_submission_size
+                    from ._block import read_submission
 
-                    big = check_submission_size(len(raw))
-                    if big is not None:  # a server run with a larger limit still refuses it by its size
-                        big.abort(context)
-                req = req_t()
-                try:
-                    req.ParseFromString(raw)
-                except Exception:
-                    context.abort(grpc.StatusCode.INVALID_ARGUMENT, "request does not decode")
+                    # Step 1: a server run with a larger limit still refuses the submission by its size, and bytes
+                    # that are not the canonical BlockSubmission — no parse at all included — are refused unsigned,
+                    # block-malformed, before the proof of work (P3F4-1, P3F4S7-2): never a transport error.
+                    sub, refused = read_submission(raw)
+                    if refused is not None:
+                        refused.abort(context)
+                    req = sub
+                else:
+                    req = req_t()
+                    try:
+                        req.ParseFromString(raw)
+                    except Exception:
+                        context.abort(grpc.StatusCode.INVALID_ARGUMENT, "request does not decode")
                 auth = verifier.call_auth(context.invocation_metadata(), method, raw, req)
                 if method not in verifier.deferred:
                     _, r = auth.verify()

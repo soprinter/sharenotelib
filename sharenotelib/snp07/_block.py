@@ -43,6 +43,10 @@ __all__ = [
     "check_submission_size",
     "check_block",
     "submission_digest",
+    "submission_bytes",
+    "SubmissionFormError",
+    "read_submission",
+    "is_canonical_submission",
 ]
 
 MAX_SUBMISSION = 64 << 10
@@ -245,5 +249,62 @@ def submission_digest_of(received: bytes) -> bytes:
 
 
 def submission_digest(m: pb.BlockSubmission) -> bytes:
-    """SHA-256 of a submission's deterministic encoding: with the block id, the key an NSP dedupes submissions by."""
-    return hashlib.sha256(m.SerializeToString(deterministic=True)).digest()
+    """SHA-256 of a submission's canonical protobuf (:func:`submission_bytes`) — the bytes :class:`Client` sends — for
+    a client that holds the message, not the bytes."""
+    return hashlib.sha256(submission_bytes(m)).digest()
+
+
+class SubmissionFormError(Snp07Error):
+    """A submission whose bytes are not the canonical protobuf of the BlockSubmission they decode to (P3F4-1): the
+    NSP refuses it block-malformed at step 1 (a refusal code, not an error code: go-sharenote ``ErrSubmissionForm``
+    has none)."""
+
+
+def submission_bytes(m: pb.BlockSubmission) -> bytes:
+    """The one encoding of a submission an NSP takes (SNP-07 §Blocks step 1, P3F4-1): its canonical protobuf
+    (:func:`canonical`). A message carrying an unknown field has none (:class:`SubmissionFormError`)."""
+    from ._adjust import canonical
+    from ._errors import AdjustBodyError
+
+    try:
+        return canonical(m)
+    except AdjustBodyError:
+        raise SubmissionFormError("a submission with an unknown field has no canonical bytes") from None
+
+
+def is_canonical_submission(m: pb.BlockSubmission, raw: bytes) -> bool:
+    """Whether ``raw``, the bytes ``m`` was decoded from, are ``m``'s canonical protobuf (step 1): what a server that
+    already decoded the request checks, without parsing it again."""
+    try:
+        return submission_bytes(m) == bytes(raw)
+    except SubmissionFormError:
+        return False
+
+
+def read_submission(raw: bytes) -> tuple[Optional[pb.BlockSubmission], Optional[Refusal]]:
+    """Step 1 of the NSP's block check on the bytes as received — the protobuf message inside the gRPC frame,
+    uncompressed, binary codec (SNP-07 §Blocks, P3F4-1; go-sharenote ``ReadSubmission``): at most MAX_SUBMISSION
+    bytes, a BlockSubmission, and byte for byte that message's canonical protobuf — every field once and in number
+    order, minimal varints, no default value written, no unknown field or group at any depth. Anything else is
+    block-malformed, before the proof of work, so never signed: each submission has exactly one parse, the one every
+    reader of a report re-runs. Python's parser alone reads some non-canonical bytes (an overlong varint, a field
+    written twice) that Go's and JS's refuse (P3R4-ATT-01/04); the byte comparison refuses them all alike."""
+    big = check_submission_size(len(raw))
+    if big is not None:
+        return None, big
+    m = _parse_submission(raw)
+    if m is None:
+        return None, Refusal(CODES.BLOCK_MALFORMED, "submission is not a canonical BlockSubmission")
+    return m, None
+
+
+def _parse_submission(raw: bytes) -> Optional[pb.BlockSubmission]:
+    """``raw`` as a BlockSubmission when it is that message's canonical protobuf, else None."""
+    from google.protobuf.message import DecodeError
+
+    m = pb.BlockSubmission()
+    try:
+        m.ParseFromString(bytes(raw))
+    except (DecodeError, ValueError, RecursionError):
+        return None
+    return m if is_canonical_submission(m, raw) else None

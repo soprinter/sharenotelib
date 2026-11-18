@@ -322,11 +322,19 @@ def _unknown_bytes(n: int) -> bytes:
 
 
 def _auth(i: Mapping[str, Any]) -> Obj:
-    ev = _event(i["event"])
+    ev: Optional[Event]
+    if i.get("header"):
+        try:  # the authorization value as sent (P3F4-5): a header no SNP reader takes is no event, bad-sig
+            ev = snp07.read_auth_header(i["header"])
+        except snp07.AuthHeaderError:
+            ev = None
+    else:
+        ev = _event(i["event"])
+    pub = ev.pubkey if ev is not None else ""
     now = i["now"]
     guard = snp07.ReplayGuard()
     for sid in i["seen"] or ():
-        guard.use(ev.pubkey, sid, now + snp07.REPLAY_MEMORY, now)  # pre-recorded under the event's pubkey
+        guard.use(pub, sid, now + snp07.REPLAY_MEMORY, now)  # pre-recorded under the event's pubkey
     a = snp07.AuthCheck(i["endpoint"], started=i["started"], replay=guard, now=lambda: now)
     req = _h(i["request"])
     key, r = a.verify(ev, i["method"], req)
@@ -335,15 +343,9 @@ def _auth(i: Mapping[str, Any]) -> Obj:
 
 
 def _block_check(i: Mapping[str, Any]) -> Obj:
-    b = _h(i["submission"])
-    r = snp07.check_submission_size(len(b))
-    if r is not None:
-        return {"code": r.code, "signable": False, "chains": []}
-    m = pb.BlockSubmission()
-    try:
-        m.ParseFromString(b)
-    except (DecodeError, ValueError):
-        return {"code": snp07.CODES.BLOCK_MALFORMED, "signable": False, "chains": []}
+    m, r = snp07.read_submission(_h(i["submission"]))  # step 1: size, then the canonical bytes (P3F4-1)
+    if r is not None or m is None:
+        return {"code": r.code if r else snp07.CODES.BLOCK_MALFORMED, "signable": False, "chains": []}
     bc, ref = snp07.check_block(template_from_json(i["template"]), ALGORITHM, m)
     return {"code": ref.code if ref else None, "signable": ref.signable if ref else False,
             "chains": [{"chain": c.chain, "block": c.block.hex(), "height": c.height, "reason": c.reason or None}
@@ -378,6 +380,14 @@ def _receipt(i: Mapping[str, Any]) -> Obj:
     return o
 
 
+def _state_name(n: int) -> str:
+    """An enum value's name, or its number in decimal when the descriptor lacks it (Go's enum String)."""
+    try:
+        return pb.State.Name(n)
+    except ValueError:
+        return str(n)
+
+
 def _report_outcome(ev: Any, versions: list[snp07.AnnouncedVersion]) -> tuple[Obj, Optional[snp07.VerifiedReport]]:
     o: Obj = {"valid": False, "why": None, "claim_backed": True, "claims": None, "unknown_claims": None,
               "receipt_digest": None, "author_is_submitter": None, "unknown_version": False}
@@ -394,7 +404,9 @@ def _report_outcome(ev: Any, versions: list[snp07.AnnouncedVersion]) -> tuple[Ob
     def cl(cs: tuple[snp07.ReportClaim, ...]) -> list[Obj]:
         return [{"chain": c.chain, "block": c.block.hex(), "claim": c.claim} for c in cs]
 
-    o.update(valid=True, claims=cl(r.claims), unknown_claims=cl(r.unknown), receipt_digest=r.receipt_digest.hex(),
+    claims = [{"chain": c.chain, "block": c.block.hex(), "claim": c.claim, "state": _state_name(c.state),
+               "delivered": c.delivered, "counts": c.counts} for c in r.claims]
+    o.update(valid=True, claims=claims, unknown_claims=cl(r.unknown), receipt_digest=r.receipt_digest.hex(),
              author_is_submitter=r.author_is_submitter)
     return o, r
 
@@ -408,7 +420,8 @@ def _report(i: Mapping[str, Any]) -> Obj:
     for e in i["events"]:
         _, r = _report_outcome(e, versions)
         counted.append(counter.add(r) if r is not None else 0)
-    return {"counted": counted, "against": counter.against(_h(i["against"]))}
+    an = _h(i["against"])
+    return {"counted": counted, "against": counter.against(an), "not_landed": counter.not_landed(an)}
 
 
 def _u(s: str) -> int:
