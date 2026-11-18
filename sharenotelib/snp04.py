@@ -22,7 +22,7 @@ from typing import Any, Iterable, Mapping, Optional, Sequence, Union
 
 from . import secp256k1, snp01, snp02
 from .errors import SharenoteError
-from .nostr import Event, created_at_in_range, is_hex64, sign_event, verify_event
+from .nostr import Event, created_at_in_range, is_hex64, scalar_text, sign_event, verify_event
 from .snp01 import Note, Outcome, Recipient, Registry, Tally, ZBit
 from .snp03 import MAX_RELAYS, is_relay_url
 
@@ -52,6 +52,9 @@ __all__ = [
     "CODE_BAD_OPTION",
     "CODE_RIG_AUTH",
     "CODE_NIP05_UNRESOLVED",
+    "CODE_INTERNAL",
+    "WHY_NOT_CRITICAL",
+    "WHITE_SPACE",
     "WHY_WORKER",
     "WHY_LENGTH",
     "WHY_FORBIDDEN_CHAR",
@@ -66,6 +69,7 @@ __all__ = [
     "STRATUM_UNAUTHORIZED",
     "MAX_RIG_NAME",
     "RigAuthError",
+    "RigNotCriticalError",
     "Nip05UnresolvedError",
     "authorize_error",
     "check_rig",
@@ -698,12 +702,17 @@ CODE_BAD_USERNAME = "bad-username"
 CODE_BAD_OPTION = "bad-option"
 CODE_RIG_AUTH = "rig-auth"  # a rig name without the server's rig secret, or with another
 CODE_NIP05_UNRESOLVED = "nip05-unresolved"  # a NIP-05 name that does not resolve to a key when the guest connects
+#: A refusal the server cannot name: its own failure, never the guest's username (P3R2-UX-L07).
+CODE_INTERNAL = "internal"
+#: rig-auth's why for the rig secret written without "!" (``rig=<secret>``): the guest fixes the "!", not the secret
+#: (P3R2-UX-L02).
+WHY_NOT_CRITICAL = "not-critical"
 
 # Why a username is refused: the ``why`` of bad-username (SNP-04 §Username), checked in this order.
 WHY_WORKER = "worker"  # the part after "/" is not 1 to 64 of A-Z a-z 0-9 . _ -, or a second "/"
 WHY_LENGTH = "length"  # <identity> empty or longer than 320 bytes
+WHY_WHITESPACE = "whitespace"  # <identity> starts or ends with White_Space (a paste: a trailing newline too)
 WHY_FORBIDDEN_CHAR = "forbidden-char"  # invalid UTF-8, a control or a bidirectional-formatting character
-WHY_WHITESPACE = "whitespace"  # <identity> starts or ends with white space (a paste)
 WHY_KEY = "key"  # looks like a key (npub1… in any case, or 64 hex in any case) but is not row 1
 WHY_NIP05_DOMAIN = "nip05-domain"  # row 2 with a domain that is not a DNS name
 WHY_SCHEME = "scheme"  # a scheme other than ln:, or a ":" outside a scheme (LN: included)
@@ -750,6 +759,11 @@ class RigAuthError(SharenoteError):
     code = CODE_RIG_AUTH
 
 
+class RigNotCriticalError(RigAuthError):
+    """The rig secret written without ``!`` (``rig=<secret>``): ``rig-auth: not-critical``; the value is never
+    compared, so the answer tells nothing of the secret."""
+
+
 class Nip05UnresolvedError(SharenoteError):
     """A NIP-05 name the server could not resolve to a key when the guest connected: ``nip05-unresolved``."""
 
@@ -761,23 +775,35 @@ def authorize_error(err: Optional[BaseException]) -> Optional[list[Any]]:
     "<code>: <why>", None]``; None for None."""
     if err is None:
         return None
-    msg = CODE_BAD_USERNAME
+    msg = CODE_INTERNAL  # an error this module does not name is the server's, never a bad username (P3R2-UX-L07)
     if isinstance(err, BadUsername):
-        msg += ": " + err.why
+        msg = CODE_BAD_USERNAME + ": " + err.why
+    elif isinstance(err, RigNotCriticalError):
+        msg = CODE_RIG_AUTH + ": " + WHY_NOT_CRITICAL
     elif isinstance(err, (BadOption, RigAuthError, Nip05UnresolvedError)):
         msg = err.code
     return [STRATUM_UNAUTHORIZED, msg, None]
 
 
 def check_rig(opts: Iterable["Option"], secret: str) -> None:
-    """Check a rig-name connection's options against the server's rig secret (non-empty): exactly the option ``rig``,
-    critical, equal to ``secret`` in constant time; else raise :class:`RigAuthError`."""
+    """Check a rig-name connection's options against the server's rig secret (non-empty): the first critical option
+    ``rig`` equal to ``secret`` in constant time; else raise :class:`RigAuthError` — :class:`RigNotCriticalError` when
+    the only rig options are written without ``!`` (whatever their value: the secret is never compared there)."""
     if not secret:
         raise RigAuthError(CODE_RIG_AUTH)
     want = secret.encode("utf-8", "surrogatepass")
+    plain = False
     for o in opts:
-        if o.key == OPTION_RIG and o.critical and hmac.compare_digest(o.value.encode("utf-8", "surrogatepass"), want):
+        if o.key != OPTION_RIG:
+            continue
+        if not o.critical:
+            plain = True
+            continue
+        if hmac.compare_digest(o.value.encode("utf-8", "surrogatepass"), want):
             return
+        raise RigAuthError(CODE_RIG_AUTH)
+    if plain:
+        raise RigNotCriticalError(f"{CODE_RIG_AUTH}: {WHY_NOT_CRITICAL}")
     raise RigAuthError(CODE_RIG_AUTH)
 
 
@@ -912,15 +938,17 @@ def parse_username(s: object) -> Username:
     decoded)."""
     if not isinstance(s, str):
         raise BadUsername(WHY_FORBIDDEN_CHAR)
+    s = scalar_text(s)  # PAR-03: a lone surrogate is read as U+FFFD, as every SDK reads text (SNP-01)
     ident, slash, worker = s.partition("/")
     if slash and ("/" in worker or _WORKER.fullmatch(worker) is None):
         raise BadUsername(WHY_WORKER)
     if not ident or len(ident.encode("utf-8", "surrogatepass")) > MAX_IDENTITY:
         raise BadUsername(WHY_LENGTH)
+    # P3R2-UX-L01: leading or trailing White_Space (a pasted newline or tab included) before forbidden-char.
+    if ident[0] in WHITE_SPACE or ident[-1] in WHITE_SPACE:
+        raise BadUsername(WHY_WHITESPACE)
     if _utf8_len(ident) is None or _forbidden(ident):
         raise BadUsername(WHY_FORBIDDEN_CHAR)
-    if ident[0] in _GO_SPACE or ident[-1] in _GO_SPACE:
-        raise BadUsername(WHY_WHITESPACE)
     key = _parse_key(ident)
     if key is not None:
         return Username(IdentityKind.KEY, key=key, worker=worker)
@@ -948,9 +976,9 @@ def parse_username(s: object) -> Username:
     return Username(IdentityKind.RIG, name=ident, worker=worker)
 
 
-#: Go's unicode.IsSpace (the controls among them are refused earlier as forbidden-char).
-_GO_SPACE = frozenset("\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
-                      "\u2028\u2029\u202f\u205f\u3000")
+#: Unicode White_Space (PropList.txt), explicitly: never ``str.isspace``, which also takes U+001C–U+001F.
+WHITE_SPACE = frozenset("\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009"
+                        "\u200a\u2028\u2029\u202f\u205f\u3000")
 _HEX64 = re.compile(r"[0-9a-fA-F]{64}")
 
 
@@ -1005,10 +1033,9 @@ class AnswerCheck(str, Enum):
     BINDING_TARGET = "binding is the target id"
     BINDING_EVENT = "binding is an event of a via kind"
     ZBIT = "target at most the z target"
-    EVENT_SIGNED = "event id and signature verify"
+    EVENT_SIGNED = "event signed by the note's identity"  # id and signature valid, pubkey the note's identity
     EVENT_KIND = "event kind in via"
     EVENT_TARGET = "event references the target"
-    EVENT_IDENTITY = "event signed by the note's identity"
 
 
 @dataclass(frozen=True)
@@ -1057,14 +1084,13 @@ def answer(offer: Offer, note: Verifiable, event: Optional[Event] = None, regist
         return Answer(AnswerCheck.ZBIT, out)
     if offer.via:
         assert event is not None
-        if not verify_event(event):
+        # SNP-04 §Events of a via kind, in go-sharenote's order: signed by the identity, a via kind, the e tag
+        if not verify_event(event) or event.pubkey != rec.identity.hex():
             return Answer(AnswerCheck.EVENT_SIGNED, out)
         if event.kind not in offer.via:
             return Answer(AnswerCheck.EVENT_KIND, out)
         if not any(len(t) >= 2 and t[0] == "e" and t[1] == offer.target for t in event.tags):
             return Answer(AnswerCheck.EVENT_TARGET, out)
-        if event.pubkey != rec.identity.hex():
-            return Answer(AnswerCheck.EVENT_IDENTITY, out)
     return Answer(None, out)
 
 

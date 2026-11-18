@@ -1,10 +1,11 @@
 """P3 vector kinds of SNP-04 (see the package docstring): offer, period_of, part_amounts, ln_guest, username,
-options."""
+options, rig_auth, answer, contributions."""
 from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
 from .. import snp04
+from ..errors import SharenoteError
 from ..nostr import Event
 from ..snp01 import ZBit
 
@@ -75,6 +76,19 @@ def _options(c: Mapping[str, Any]) -> Obj:
     return {"error": None, "options": [[o.key, o.value, o.critical] for o in opts]}
 
 
+def _rig_auth(c: Mapping[str, Any]) -> Obj:
+    """A rig-name connection on a server that takes rig names (it knows the option rig) with rig secret rig_secret:
+    the mining.authorize error message, or null when it connects (P3R2-UX-L02)."""
+    err: Any = None
+    try:
+        opts = snp04.parse_options(c["password"], (snp04.OPTION_RIG,))
+        snp04.check_rig(opts, c["rig_secret"])
+    except SharenoteError as e:
+        err = e
+    a = snp04.authorize_error(err)
+    return {"error": a[1] if a else None}
+
+
 def _answer(c: Mapping[str, Any]) -> Obj:
     o = snp04.Offer.from_event(Event.from_dict(c["offer"]))
     ev = Event.from_dict(c["via_event"]) if c.get("via_event") else None
@@ -100,6 +114,7 @@ KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "ln_guest": _ln_guest,
     "username": _username,
     "options": _options,
+    "rig_auth": _rig_auth,
     "answer": _answer,
     "contributions": _contributions,
 }

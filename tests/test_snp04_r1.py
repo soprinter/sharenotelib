@@ -32,8 +32,8 @@ def why(s: object) -> str:
 @pytest.mark.parametrize("s, want", [
     ("alice@example.com/a/b", "worker"), ("rig/", "worker"), ("rig/" + "w" * 65, "worker"), ("rig/w x", "worker"),
     ("rig/é", "worker"), ("", "length"), ("/w", "length"), ("a" * 321, "length"), ("é" * 161, "length"),
-    ("rig\x00", "forbidden-char"), ("rig‮7", "forbidden-char"), ("rig\ud800", "forbidden-char"),
-    ("rig\x85", "forbidden-char"), ("\trig", "forbidden-char"), ("rig⁦", "forbidden-char"),
+    ("rig\x00", "forbidden-char"), ("rig‮7", "forbidden-char"), ("rig\ud800", "rig-name"),
+    ("rig\x85", "whitespace"), ("\trig", "whitespace"), ("rig⁦", "forbidden-char"),
     (" rig", "whitespace"), ("rig ", "whitespace"), ("rig ", "whitespace"), ("　rig", "whitespace"),
     ("rig ", "whitespace"), ("rig ", "whitespace"),
     ("npub1", "key"), ("NPUB1abc", "key"), ("nPuB1x@example.com", "key"), (KEYHEX.upper(), "key"), ("0" * 64, "key"),
@@ -62,7 +62,7 @@ def test_the_why_codes():
 def test_the_first_rule_broken_wins():
     assert why(" npub1x/a/b") == "worker"  # the worker before anything in the identity
     assert why("a" * 321 + "\x00") == "length"  # the length before a forbidden character
-    assert why(" rig\x00") == "forbidden-char"  # a forbidden character before white space
+    assert why(" rig\x00") == "whitespace"  # white space before a forbidden character (P3R2-UX-L01)
     assert why(" " + KEYHEX) == "whitespace"  # a pasted key: white space, never a rig named " a64d…"
 
 
@@ -131,7 +131,7 @@ def test_rig_option_parsed_only_when_known():
 @pytest.mark.parametrize("pw, secret, ok", [
     ("!rig=s3cret", "s3cret", True), ("x,!rig=s3cret", "s3cret", True), ("rig=s3cret", "s3cret", False),
     ("!rig=s3cre", "s3cret", False), ("!rig=s3cret ", "s3cret", False), ("!rig=S3CRET", "s3cret", False),
-    ("!rig=", "", False), ("x", "s3cret", False), ("!rig=s3cret", "", False), ("!rig=a,!rig=s3cret", "s3cret", True),
+    ("!rig=", "", False), ("x", "s3cret", False), ("!rig=s3cret", "", False), ("!rig=a,!rig=s3cret", "s3cret", False),
     ("!rig=s3cret\x00", "s3cret", False), ("!rig=é", "é", False),
 ])
 def test_check_rig(pw, secret, ok):
@@ -149,7 +149,7 @@ def test_authorize_error():
     assert snp04.authorize_error(snp04.BadOption("x")) == [24, "bad-option", None]
     assert snp04.authorize_error(snp04.RigAuthError("x")) == [24, "rig-auth", None]
     assert snp04.authorize_error(snp04.Nip05UnresolvedError("x")) == [24, "nip05-unresolved", None]
-    assert snp04.authorize_error(ValueError("x")) == [24, "bad-username", None]
+    assert snp04.authorize_error(ValueError("x")) == [24, "internal", None]
 
 
 # ------------------------------------------------------------------------------------------------ pot units
