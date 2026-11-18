@@ -25,7 +25,7 @@ from sharenotelib import _strictjson as sj
 from sharenotelib import giftwrap as gw
 from sharenotelib import nostr, secp256k1, snp03, snp04, snp05, snp07
 from sharenotelib.snp07 import pb
-from test_snp05 import ISSUER_PK, OFF, PAYEE, R, LnLedger, Ledger, Payout, check_payout, judged, ledger_for, payout
+from test_snp05 import ISSUER_PK, OFF, PAYEE, R, LnLedger, Ledger, Payout, check_payout, judged, ledger_for, paid, payout
 from test_snp07_access import CAP, U64, V1, book, pay, ver
 from test_snp07_access import NOW as ANOW
 from test_snp07_receipts import CLIENT, KEYS, URL, _report, server  # noqa: F401  (server: a fixture)
@@ -310,16 +310,16 @@ def test_range_all_or_none():
     assert po == Payout((), (snp05.TagRefusal(0, snp05.TAG_AMOUNT),))
     # one period of the range already paid: nothing settles
     po = check_payout(payout([["settles", R[0], "300", R[2]]]), ledger_for(3, paid={1}))
-    assert po == Payout((), (snp05.TagRefusal(0, snp05.TAG_PAID),))
+    assert po == Payout((), (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),))
 
 
 def test_ln_paid_msat_each_tag_once():
     ps = [snp05.LnPeriod(OFF, 1731000000, 1731003600, 1200), snp05.LnPeriod(OFF, 1731003600, 1731007200, 800)]
     owed = {(p.offer, p.start): (p.end, p.msat) for p in ps}
     z = dataclasses.replace(snp05.ln_guest_zap("alice@ln.example", "ab" * 32, ps, ["wss://r.example"], 1), signer=ISSUER_PK)
-    [v] = snp05.judge_ln_payouts([z], "alice@ln.example", LnLedger(owed))
+    [v] = snp05.judge_ln_payouts([paid(z)], "alice@ln.example", LnLedger(owed))
     assert v.paid_msat == 2000
-    [v] = snp05.judge_ln_payouts([dataclasses.replace(z, signer=PAYEE)], "alice@ln.example", LnLedger(owed))
+    [v] = snp05.judge_ln_payouts([paid(dataclasses.replace(z, signer=PAYEE))], "alice@ln.example", LnLedger(owed))
     assert v.paid_msat == 0 and v.err is not None
 
 
@@ -513,9 +513,9 @@ YES, NO, UNKNOWN = snp07.Landed.YES, snp07.Landed.NO, snp07.Landed.UNKNOWN
     ("withheld", pb.STATE_PENDING, False, True, UNKNOWN, S.UNVERIFIED),
     ("withheld", pb.STATE_PENDING, False, True, YES, S.LANDED),
     ("withheld", pb.STATE_PENDING, False, False, NO, S.UNCONFIRMED),     # no later receipt still pending
-    ("withheld", pb.STATE_PENDING, True, True, NO, S.NOT_LANDED),        # said delivered: shown, never counted
-    ("withheld", pb.STATE_ACCEPTED, False, True, NO, S.NOT_LANDED),      # accepted: a lost race reads the same
-    ("late", pb.STATE_ACCEPTED, True, True, NO, S.NOT_LANDED),           # P3F5-2: late is judged like withheld
+    ("withheld", pb.STATE_PENDING, True, True, NO, S.HANDED_ON),        # said delivered: shown, never counted
+    ("withheld", pb.STATE_ACCEPTED, False, True, NO, S.HANDED_ON),      # accepted: a lost race reads the same
+    ("late", pb.STATE_ACCEPTED, True, True, NO, S.HANDED_ON),           # P3F5-2: late is judged like withheld
     ("late", pb.STATE_PENDING, False, True, NO, S.ACCUSATION),
     ("late", pb.STATE_PENDING, False, False, UNKNOWN, S.UNCONFIRMED),
     ("false-refusal", pb.STATE_REJECTED, False, False, YES, S.ACCUSATION),  # its evidence is the re-run
@@ -534,7 +534,7 @@ def test_verified_claims_carry_the_answer():
     assert all(c.standing(lambda ch, blk: NO) is S.UNCONFIRMED for c in r.claims)  # no later receipt
     r = snp07.verify_block_report(_report("withheld"), KEYS)
     j = snp07.judge([r], lambda ch, blk: NO)
-    assert j.against(r.announcer) == 0 and j.count(r.announcer, S.NOT_LANDED) == len(r.claims)
+    assert j.against(r.announcer) == 0 and j.count(r.announcer, S.HANDED_ON) == len(r.claims)
 
 
 def _vr(announcer: bytes, claims) -> snp07.VerifiedReport:
@@ -564,7 +564,7 @@ def test_judge_order_independent(rnd):
         rs = reports[:]
         rnd.shuffle(rs)
         j = snp07.judge(rs, view)
-        got = (j, j.against(a), j.count(a, S.NOT_LANDED), j.against(b), j.count(b, S.NOT_LANDED))
+        got = (j, j.against(a), j.count(a, S.HANDED_ON), j.against(b), j.count(b, S.HANDED_ON))
         assert want is None or got == want
         want = got
     assert want is not None and want[1:] == (1, 3, 1, 0)

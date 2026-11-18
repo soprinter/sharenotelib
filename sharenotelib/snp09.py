@@ -128,7 +128,8 @@ class Price:
 class Terms:
     """The service fields, identical in every price, defaults resolved: ``size`` 256 unless sent, ``keyed`` false,
     ``session`` None for one call. Numbers are at most :data:`MAX_NUMBER`, ``session`` at most
-    :data:`MAX_SESSION`. The header carries ``size`` exactly when it is not 256."""
+    :data:`MAX_SESSION`; never ``keyed`` together with a ``session`` (P3F7-3). The header carries ``size`` exactly when
+    it is not 256."""
 
     epoch: int
     until: int
@@ -149,6 +150,11 @@ class Terms:
             raise PriceError("size is at least 256")
         if self.session is not None and not 1 <= self.session <= MAX_SESSION:
             raise PriceError("session is at least 1 second and below 2^32 (absent: one call)")
+        if self.keyed and self.session is not None:
+            # P3F7-3 (go-sharenote snp09.ErrPriceKeyedSession): a session token is a bearer credential that would serve
+            # calls without the caller proof keyed exists for, so the price is not usable — in the header and MCP
+            # readers, and in a service's configuration (never charged, whatever token a call presents).
+            raise PriceError("keyed and session together: no usable price")
         if self.until < 0:
             raise PriceError("numbers are non-negative")
         if max(self.until, self.period, self.max, self.size) > MAX_NUMBER:
@@ -359,8 +365,9 @@ def caller_auth(
     sk: "int | bytes", origin: str, target: str, method: str, records: Sequence[bytes], created_at: int, body: Optional[bytes] = None
 ) -> str:
     """``Sharenote-Auth``: the padded base64 of a NIP-98 event (no scheme) signed by the notes' identity, with
-    ``u`` = origin + request target, ``method``, ``["sharenote", <digest>]`` and ``payload`` when there is a body."""
-    ev = http_auth_event(sk, origin + target, method, created_at, payload=body, extra_tags=[["sharenote", notes_digest(records)]])
+    ``u`` = origin + request target, ``method``, ``["sharenote", <digest>]`` and ``payload`` when there is a body (a
+    body of 0 bytes is none, P3F7-11)."""
+    ev = http_auth_event(sk, origin + target, method, created_at, payload=_body_of(body), extra_tags=[["sharenote", notes_digest(records)]])
     return authorization_header(ev, scheme=False)
 
 
@@ -398,11 +405,17 @@ def read_auth(value: str) -> Event:
         raise AuthReadError(f"Sharenote-Auth not read: {e}") from None
 
 
+def _body_of(body: Optional[bytes]) -> Optional[bytes]:
+    """The request body as SNP-09 §Caller proof reads it (P3F7-11; go-sharenote ``snp09.bodyOf``): a body of 0 bytes
+    is no body — a service whose framework gives ``b""`` for every request and a caller that sends none agree."""
+    return body if body else None
+
+
 def _caller_tags(ev: Event, body: Optional[bytes]) -> bool:
     """The caller proof's tag shapes (SNP-09 §Caller proof, P3F6-1; go-sharenote ``snp09.callerTags``), checked before
     the NIP-98 checks: exactly one ``u`` and exactly one ``method`` tag, at most one ``payload`` tag — exactly one
     when there is a body —, each of exactly two elements, the payload the lowercase hex SHA-256 of the body (of the
-    empty body when there is none). Every tag with one of these names counts, whatever its length: no reader takes the
+    empty body when there is none; a body of 0 bytes is none, P3F7-11). Every tag with one of these names counts, whatever its length: no reader takes the
     first of two, skips a short one or folds the payload's case."""
     u = [t for t in ev.tags if t and t[0] == "u"]
     method = [t for t in ev.tags if t and t[0] == "method"]
@@ -424,14 +437,15 @@ def check_caller(call: Call, origin: str, identity: str, records: Sequence[bytes
         ev = read_auth(call.auth)
     except HttpAuthError:
         return False
-    if not _caller_tags(ev, call.body):
+    body = _body_of(call.body)
+    if not _caller_tags(ev, body):
         return False
     try:
-        check_http_auth(ev, origin + call.target, call.method, call.now, payload=call.body, window=window, pubkey=identity)
+        check_http_auth(ev, origin + call.target, call.method, call.now, payload=body, window=window, pubkey=identity)
     except HttpAuthError:
         return False
-    sn = ev.all("sharenote")  # exactly one (SNP-09 §Caller proof)
-    return len(sn) == 1 and len(sn[0]) >= 1 and sn[0][0] == notes_digest(records)
+    sn = ev.all("sharenote")  # exactly one, of exactly two elements (SNP-09 §Caller proof, P3R7-PAR-06)
+    return len(sn) == 1 and len(sn[0]) == 1 and sn[0][0] == notes_digest(records)
 
 
 # ------------------------------------------------------------------------------------------------ spent-set, epochs, sessions

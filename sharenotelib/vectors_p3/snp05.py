@@ -52,6 +52,14 @@ def _zap_request(c: Mapping[str, Any]) -> Obj:
     return {"valid": True, "error": None}
 
 
+def _lnurl_callback(c: Mapping[str, Any]) -> Obj:
+    try:
+        snp05.check_callback(c["callback"])
+    except snp05.ZapError:
+        return {"usable": False}
+    return {"usable": True}
+
+
 def _check_invoice(c: Mapping[str, Any]) -> Obj:
     s, i = c["server"], c["invoice"]
     # The LNURL-pay server and the invoice are harness inputs, not SDK inputs: their numbers must be canonical decimals
@@ -128,11 +136,13 @@ class _Ledger:
         return sum(_int(v) for k, v in (self.c["period_owed"] or {}).items() if s.from_ <= int(k) <= s.to)
 
 
-def _zaps(c: Mapping[str, Any]) -> list[snp05.ZapRequest]:
-    """A judge_payouts / judge_ln_payouts case's zaps (P3F6-4), in the order the file lists them (the order a reader
-    met them, which the judgement ignores)."""
-    return [snp05.ZapRequest("", _int(z["amount"]), tags=tuple(tuple(t) for t in z["tags"] or []),
-                             created_at=z["created_at"], signer=str(z.get("signer") or ""), id=str(z.get("id") or ""))
+def _zaps(c: Mapping[str, Any]) -> list[snp05.PaidZap]:
+    """A judge_payouts / judge_ln_payouts case's payments (P3F6-4, P3F7-4), in the order the file lists them (the
+    order a reader met them, which the judgement ignores): each zap request with its zap receipt's id and created_at."""
+    return [snp05.PaidZap(snp05.ZapRequest("", _int(z["amount"]), tags=tuple(tuple(t) for t in z["tags"] or []),
+                                           created_at=z["created_at"], signer=str(z.get("signer") or ""),
+                                           id=str(z.get("id") or "")),
+                          str(z.get("receipt_id") or ""), int(z.get("receipt_created_at") or 0))
             for z in c["zaps"] or []]
 
 
@@ -140,7 +150,7 @@ def _judge_payouts(c: Mapping[str, Any]) -> Obj:
     out = []
     total = 0
     for v in snp05.judge_payouts(_zaps(c), _Ledger(c)):
-        e: dict[str, Any] = {"id": v.zap.id, "ok": v.ok, "spans": None, "refused": None, "paid_msat": str(v.paid_msat)}
+        e: dict[str, Any] = {"id": v.paid.zap.id, "receipt_id": v.paid.receipt_id, "ok": v.ok, "spans": None, "refused": None, "paid_msat": str(v.paid_msat)}
         if v.ok:
             e["spans"] = [[s.pot, s.from_, s.to] for s in v.spans]
             e["refused"] = _refused(v.refused)
@@ -200,7 +210,7 @@ def _judge_ln_payouts(c: Mapping[str, Any]) -> Obj:
     out = []
     total = 0
     for v in snp05.judge_ln_payouts(_zaps(c), c["guest"], _LnLedger(c)):
-        e: dict[str, Any] = {"id": v.zap.id, "ok": v.ok, "periods": None, "refused": None, "paid_msat": str(v.paid_msat)}
+        e: dict[str, Any] = {"id": v.paid.zap.id, "receipt_id": v.paid.receipt_id, "ok": v.ok, "periods": None, "refused": None, "paid_msat": str(v.paid_msat)}
         if v.ok:
             e["periods"] = [[p.offer, p.start, p.end, str(p.msat)] for p in v.periods]
             e["refused"] = _refused(v.refused)
@@ -212,6 +222,7 @@ def _judge_ln_payouts(c: Mapping[str, Any]) -> Obj:
 KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "canonical": _canonical,
     "zap_request": _zap_request,
+    "lnurl_callback": _lnurl_callback,
     "check_invoice": _check_invoice,
     "part": _part,
     "audit_period": _audit_period,

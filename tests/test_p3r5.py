@@ -501,9 +501,9 @@ def test_later_receipt_makes_withheld_count():
         return b
     r1 = _verify(_report("withheld", delivered=False, later=delivered_later))
     assert {c.standing(NOT_LANDED) for c in r1.claims} == {snp07.Standing.UNCONFIRMED}
-    # P3F5-2: late over a said-delivered answer is not-landed, never counted
+    # P3F5-2: late over a said-delivered answer is handed-on, never counted
     r2 = _verify(_report("late", delivered=True, later=later_by()))
-    assert {c.standing(NOT_LANDED) for c in r2.claims} == {snp07.Standing.NOT_LANDED}
+    assert {c.standing(NOT_LANDED) for c in r2.claims} == {snp07.Standing.HANDED_ON}
 
 
 @pytest.mark.parametrize("label, later, why", [
@@ -580,7 +580,7 @@ def test_will_count():
     j = snp07.will_count(_report("withheld", delivered=False), KEYS, view=NOT_LANDED)  # no later receipt
     assert j.against(j[0].announcer) == 0 and all(b.text == snp07.TEXT_UNCONFIRMED for b in j)
     j = snp07.will_count(_report("late"), KEYS)  # said delivered: not landed, whatever the view
-    assert all(b.standing is snp07.Standing.NOT_LANDED and b.text == snp07.TEXT_SAID_DELIVERED for b in j)
+    assert all(b.standing is snp07.Standing.HANDED_ON and b.text == snp07.TEXT_SAID_DELIVERED for b in j)
     with pytest.raises(snp07.ReportClaimError):  # a false-refusal on a chain not refused
         snp07.will_count(_report("false-refusal"), KEYS)
 

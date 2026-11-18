@@ -95,10 +95,10 @@ def test_public_addr(ip, public):
     assert snp03.public_addr(ip) is public
 
 
-def test_public_addr_needs_an_ip():
-    for bad in ("localhost", "0x7f.1", "127.1", "1.2.3.04", ""):
-        with pytest.raises(ValueError):
-            snp03.public_addr(bad)
+def test_public_addr_refuses_what_is_not_an_ip():
+    """P3R7-PAR-04: text that is not an IP address is refused, never raised on."""
+    for bad in ("localhost", "0x7f.1", "127.1", "1.2.3.04", "", "::1::", "[::1]", "1.2.3.4 "):
+        assert snp03.public_addr(bad) is False
 
 
 def _lnurl(url: str) -> str:
@@ -154,12 +154,13 @@ def test_lightning_method_closed_to_its_two_forms():
 
 
 def _z(tags, at, zid, signer=ISSUER_PK, payee_tag=PAYEE):
+    """A payment of a payout zap whose receipt is created at ``at`` with id ``zid`` (P3F7-4: the payment order)."""
     z = payout(tags, payee=payee_tag, signer=signer)
-    return dataclasses.replace(z, created_at=at, id=zid)
+    return snp05.PaidZap(dataclasses.replace(z, created_at=0, id=zid), zid, at)
 
 
 def _shape(vs):
-    return [(v.zap.id, v.ok, v.spans, v.refused, v.paid_msat) for v in vs]
+    return [(v.paid.receipt_id, v.ok, v.spans, v.refused, v.paid_msat) for v in vs]
 
 
 def test_zap_request_id_set_by_the_parser():
@@ -170,29 +171,30 @@ def test_zap_request_id_set_by_the_parser():
 
 
 def test_judging_order_ignores_arrival():
-    """A crash retry met before the zap it retries gives the same verdicts: the earlier zap request settles, the
-    retry's tag is paid (P3F6-4)."""
+    """A crash retry met before the payment it retries gives the same verdicts: the first payment settles, the later
+    one's tag is already-paid (P3F6-4, P3F7-4)."""
     led = ledger_for(3)
     first = _z([["settles", R[0], "100"]], 10, "%064x" % 2)
     retry = _z([["settles", R[0], "100"], ["settles", R[1], "100"]], 20, "%064x" % 1)
     a = snp05.judge_payouts([first, retry], led)
     b = snp05.judge_payouts([retry, first], led)
     assert _shape(a) == _shape(b)
-    assert [v.zap.id for v in a] == [first.id, retry.id]
-    assert a[1].refused == (snp05.TagRefusal(0, snp05.TAG_PAID),) and a[1].paid_msat == 100
+    assert [v.paid for v in a] == [first, retry]
+    assert a[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),) and a[1].paid_msat == 100
     assert sum(v.paid_msat for v in a) == 200
 
 
-def test_tie_breaks_on_the_id_then_one_request_paid_twice():
+def test_tie_breaks_on_the_receipt_id_then_one_receipt_held_twice():
     led = ledger_for(2)
     lo = _z([["settles", R[0], "100"]], 5, "%064x" % 1)
     hi = _z([["settles", R[0], "100"]], 5, "%064x" % 2)
     for order in ([lo, hi], [hi, lo]):
         v = snp05.judge_payouts(order, led)
-        assert [x.zap.id for x in v] == [lo.id, hi.id] and v[1].refused == (snp05.TagRefusal(0, snp05.TAG_PAID),)
-    # one zap request paid twice (equal keys): identical verdict shapes whichever is first
+        assert [x.paid for x in v] == [lo, hi] and v[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),)
+    # one receipt held twice (equal keys): the second copy adds nothing
     same = snp05.judge_payouts([lo, lo], led)
-    assert same[0].ok and same[0].spans and same[1].refused == (snp05.TagRefusal(0, snp05.TAG_PAID),)
+    assert same[0].ok and same[0].spans and same[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),)
+    assert sum(v.paid_msat for v in same) == 100
 
 
 def test_stranger_zap_blocks_nothing_in_any_order():
@@ -200,9 +202,9 @@ def test_stranger_zap_blocks_nothing_in_any_order():
     gift = _z([["settles", R[0], "1"]], 1, "%064x" % 1, signer=pk(BOB).hex())
     good = _z([["settles", R[0], "100"]], 2, "%064x" % 2)
     for order in ([gift, good], [good, gift]):
-        v = {x.zap.id: x for x in snp05.judge_payouts(order, led)}
-        assert isinstance(v[gift.id].err, snp05.PayoutSignerError) and v[gift.id].paid_msat == 0
-        assert v[good.id].spans == (snp05.Span("of", False, 0, 0),)
+        v = {x.paid.receipt_id: x for x in snp05.judge_payouts(order, led)}
+        assert isinstance(v[gift.receipt_id].err, snp05.PayoutSignerError) and v[gift.receipt_id].paid_msat == 0
+        assert v[good.receipt_id].spans == (snp05.Span("of", False, 0, 0),)
 
 
 def test_single_through_a_non_final_part_names_nothing():
@@ -244,14 +246,14 @@ def test_ln_judging_order_free():
 
     def zap(ps, at, zid):
         tags = [["payee", "ln:alice@ln.example"]] + [p.tag() for p in ps]
-        return snp05.ZapRequest("ab" * 32, sum(p.msat for p in ps), tags=tuple(map(tuple, tags)), signer=ISSUER_PK,
-                                created_at=at, id=zid)
+        return snp05.PaidZap(snp05.ZapRequest("ab" * 32, sum(p.msat for p in ps), tags=tuple(map(tuple, tags)),
+                                              signer=ISSUER_PK, id=zid), zid, at)
 
     a, b = zap([p0], 1, "a"), zap([p0, p1], 2, "b")
     x = snp05.judge_ln_payouts([a, b], "alice@ln.example", LnLedger(owed))
     y = snp05.judge_ln_payouts([b, a], "alice@ln.example", LnLedger(owed))
-    assert [(v.zap.id, v.periods, v.refused, v.paid_msat) for v in x] == [(v.zap.id, v.periods, v.refused, v.paid_msat) for v in y]
-    assert x[1].refused == (snp05.TagRefusal(0, snp05.TAG_PAID),) and sum(v.paid_msat for v in x) == 2000
+    assert [(v.paid, v.periods, v.refused, v.paid_msat) for v in x] == [(v.paid, v.periods, v.refused, v.paid_msat) for v in y]
+    assert x[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),) and sum(v.paid_msat for v in x) == 2000
 
 
 @settings(max_examples=60, deadline=None)
@@ -435,12 +437,11 @@ def _later_from(field, value):
     return _report("withheld", receipt=first, delivered=False, later=snp07.sign_receipt(lb, sk, aux=bytes(32)))
 
 
-@pytest.mark.parametrize("field, value", [("instance_id", "nspd-2"), ("receipt_pubkey", None)])
-def test_later_receipt_from_the_same_server(field, value):
-    """P3R6-AUD-01: a later receipt of another server instance or key does not show the block still held: the
-    report is not valid (why report), before any key is looked up."""
+def test_later_receipt_from_the_same_server():
+    """P3R6-AUD-01, P3F7-7: a later receipt under another key does not show the block still held: the report is not
+    valid (why report), before any key is looked up. instance_id is never matched (see test_p3r7)."""
     with pytest.raises(snp07.ReportError) as e:
-        snp07.verify_block_report(_later_from(field, value), KEYS)
+        snp07.verify_block_report(_later_from("receipt_pubkey", None), KEYS)
     assert e.value.name == "report"
     assert snp07.verify_block_report(_later_from("journal_seq", 43), KEYS).claims[0].still_held
 

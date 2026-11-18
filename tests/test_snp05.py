@@ -687,7 +687,7 @@ class Payout(NamedTuple):
 
 
 def _earlier(led):
-    """The issuer zaps that settled ``led.paid_p`` before (one single tag each, created_at 0): through the period's
+    """The issuer zaps that settled ``led.paid_p`` before (one single tag each, their receipts created at 0): through the period's
     final part, a final alias added when the ledger holds none."""
     out = []
     for p in sorted(led.paid_p):
@@ -701,13 +701,19 @@ def _earlier(led):
     return out
 
 
+def paid(z, at=0, rid=None):
+    """``z`` as one payment (P3F7-4): its zap receipt created at ``at``, with id ``rid`` (by default the request's id,
+    or 64 zeros)."""
+    return snp05.PaidZap(z, rid if rid is not None else (z.id or "0" * 64), at)
+
+
 def judged(z, led):
-    """``z``'s verdict from :func:`snp05.judge_payouts` over the earlier zaps of ``led.paid_p`` and ``z`` (created_at 1,
-    so judged last whatever order the list has; the list is given reversed)."""
-    z = dataclasses.replace(z, created_at=1)
-    before = _earlier(led)
-    for v in snp05.judge_payouts([z, *reversed(before)], led):
-        if v.zap is z:
+    """``z``'s verdict from :func:`snp05.judge_payouts` over the earlier zaps of ``led.paid_p`` and ``z`` (its receipt
+    created at 1, the earlier ones' at 0, so judged last whatever order the list has; the list is given reversed)."""
+    pz = paid(z, 1)
+    before = [paid(b) for b in _earlier(led)]
+    for v in snp05.judge_payouts([pz, *reversed(before)], led):
+        if v.paid is pz:
             return v
     raise AssertionError("no verdict for the zap")
 
@@ -741,7 +747,7 @@ def test_check_payout():
     z = payout([s.tag() for s in snp05.plan_settles(owed)[0]])
     assert check_payout(z, ledger_for(72)) == Payout((snp05.Span("of", False, 0, 71),))
     # any period of the range settled already: the range tag is paid, settles nothing
-    assert check_payout(z, ledger_for(72, paid={30})) == Payout((), _refused((0, snp05.TAG_PAID)))
+    assert check_payout(z, ledger_for(72, paid={30})) == Payout((), _refused((0, snp05.TAG_ALREADY_PAID)))
     # the range's msat off by one: amount
     assert check_payout(payout([["settles", R[0], "201", R[1]]]), ledger_for(2)).refused == _refused(
         (0, snp05.TAG_AMOUNT))
@@ -785,7 +791,7 @@ def test_payout_tag_level_attacks():
     assert check_payout(payout([["settles", R[1], "100"]]), led).spans == (snp05.Span("of", False, 1, 1),)
     # the crash retry: period 0 again (even at another amount) is paid, never amount; period 2 is new and settles
     retry = check_payout(payout([["settles", R[0], "150"], ["settles", R[2], "100"]]), led)
-    assert retry == Payout((snp05.Span("of", False, 2, 2),), _refused((0, snp05.TAG_PAID)))
+    assert retry == Payout((snp05.Span("of", False, 2, 2),), _refused((0, snp05.TAG_ALREADY_PAID)))
     # an unknown receipt beside a good tag
     po = check_payout(payout([["settles", "%064x" % 77, "5"], ["settles", R[2], "100"]]), led)
     assert po == Payout((snp05.Span("of", False, 2, 2),), _refused((0, snp05.TAG_UNKNOWN)))
@@ -894,7 +900,7 @@ def test_check_payout_receipt_ids_resolve_to_periods():
     with pytest.raises(snp05.SettlesError):  # one period named by two singles: zap level
         check_payout(payout([["settles", R[0], "100"], ["settles", alias, "100"]]), led)
     led.paid_p = {0}
-    assert check_payout(payout([["settles", alias, "100"]]), led).refused == _refused((0, snp05.TAG_PAID))
+    assert check_payout(payout([["settles", alias, "100"]]), led).refused == _refused((0, snp05.TAG_ALREADY_PAID))
 
 
 def test_plan_settles_contiguous_runs():
@@ -974,15 +980,16 @@ class LnPayout(NamedTuple):
 
 
 def ln_judged(z, guest, led):
-    """``z``'s verdict from :func:`snp05.judge_ln_payouts` after the zaps that paid ``led.paid_p`` (created_at 0)."""
-    z = dataclasses.replace(z, created_at=1)
+    """``z``'s verdict from :func:`snp05.judge_ln_payouts` after the zaps that paid ``led.paid_p`` (their receipts
+    created at 0, ``z``'s at 1)."""
+    pz = paid(z, 1)
     before = []
     for offer, start in sorted(led.paid_p):
         end, m = led.owed(offer, start)
         before.append(dataclasses.replace(_ln_zap([snp05.LnPeriod(offer, start, end, m)], guest=guest),
                                           signer=led.issuer(), id="%064x" % start))
-    for v in snp05.judge_ln_payouts([z, *reversed(before)], guest, led):
-        if v.zap is z:
+    for v in snp05.judge_ln_payouts([pz, *reversed([paid(b) for b in before])], guest, led):
+        if v.paid is pz:
             return v
     raise AssertionError("no verdict for the zap")
 
@@ -1005,13 +1012,13 @@ def test_ln_guest_payout():
     assert check_ln(z, "alice@ln.example", LnLedger(owed)) == LnPayout(tuple(ps))
     # a period paid before (a retry after a crash): that tag is paid, the other period settles (P3F5-4)
     lp = check_ln(z, "alice@ln.example", LnLedger(owed, paid={(OFF, 1731003600)}))
-    assert lp == LnPayout((ps[0],), (snp05.TagRefusal(1, snp05.TAG_PAID),))
+    assert lp == LnPayout((ps[0],), (snp05.TagRefusal(1, snp05.TAG_ALREADY_PAID),))
     assert ln_judged(z, "alice@ln.example", LnLedger(owed, paid={(OFF, 1731003600)})).paid_msat == 1200
     # paid before and at another amount: paid, never amount
     short = dataclasses.replace(ps[1], msat=1)
     z2 = dataclasses.replace(_ln_zap([short]), signer=ISSUER_PK)
     assert check_ln(z2, "alice@ln.example", LnLedger(owed, paid={(OFF, 1731003600)})).refused == (
-        snp05.TagRefusal(0, snp05.TAG_PAID),)
+        snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),)
     # a short period repaid later at its full amount
     assert check_ln(z2, "alice@ln.example", LnLedger(owed)).refused == (
         snp05.TagRefusal(0, snp05.TAG_AMOUNT),)

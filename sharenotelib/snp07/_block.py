@@ -214,9 +214,10 @@ def check_block(t: Template, alg: str, m: pb.BlockSubmission,
     """The NSP's block check (steps 3–4, B-5) of a submission ``m`` for the template ``t`` it holds, under the group's
     SNP-02 algorithm ``alg``, after the size check and the template lookup. A pure function:
 
-    - header 80 bytes and zchain_leaf 32 (else block-malformed, before the proof of work, not signable); token,
+    - step 2's part on ``t`` first, in the spec's order (:meth:`Template.admits`, P3F6-5, P3R7-COR-06): token,
       announcement and id ``t``'s (else template-unknown), and aux at most ``t``'s AuxCommits (else block-malformed,
-      not signable) — step 2's part on ``t`` (:meth:`Template.admits`, P3F6-5);
+      not signable); then step 3's sizes: header 80 bytes and zchain_leaf 32 (else block-malformed, before the proof
+      of work, not signable);
     - proof of work against ``t``'s chains: the header's bits ``t``'s, and no target cleared ⇒ target-not-met;
     - then (signable refusals) version within version_mask, time within the rolling range, prev_block ``t``'s, coinbase
       and branch reaching the merkle root (block-malformed); the branch ``t``'s and the coinbase ``t``'s byte for byte
@@ -226,11 +227,11 @@ def check_block(t: Template, alg: str, m: pb.BlockSubmission,
     """
     reg = registry or types.default()
     empty = BlockCheck(b"", ())
-    if len(m.header) != HEADER_SIZE or len(m.zchain_leaf) != 32:
-        return empty, Refusal(CODES.BLOCK_MALFORMED, "header or zchain_leaf of the wrong size")
     r = t._admitted(m.template_id, m.token, m.announcement.encode(), len(m.aux))
     if r is not None:
         return empty, r
+    if len(m.header) != HEADER_SIZE or len(m.zchain_leaf) != 32:
+        return empty, Refusal(CODES.BLOCK_MALFORMED, "header or zchain_leaf of the wrong size")
     hdr = bytes(m.header)
     if header_bits(hdr) != t.bits:
         return empty, Refusal(CODES.TARGET_NOT_MET, "the header's bits are not the template's")

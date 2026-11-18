@@ -51,8 +51,8 @@ _REPORT_LIMITS = {
 
 LATER_RECEIPT_GAP = 5000
 """How much later, in ms, a report's ``later_receipt`` must have been received than its receipt (SNP-07 §Block report,
-P3F5-3): the resubmit rule's 5 s, after which the server that held the block (the same ``instance_id`` and
-``receipt_pubkey``, P3F6-3) has delivered it."""
+P3F5-3): the resubmit rule's 5 s, after which the server that held the block (the same ``receipt_pubkey``, P3F7-7) has
+delivered it."""
 
 
 class Landed(IntEnum):
@@ -73,24 +73,28 @@ class Standing(str, Enum):
     every other standing is shown beside the report, never counted."""
 
     ACCUSATION = "accusation"
-    NOT_LANDED = "not-landed"
+    # withheld or late over an accepted answer or a pending one the NSP said it delivered: the receipt shows the block
+    # handed on to the node, and an honest NSP's block lost in a race reads the same (P3F5-2, P3F7-9). It says nothing
+    # of whether the block landed: the reader's view may not know yet.
+    HANDED_ON = "handed-on"
     UNCONFIRMED = "unconfirmed"
     UNVERIFIED = "unverified"
     LANDED = "landed"
 
 
-# The display texts of the standings: SNP-07 §Block report's one standing-text table (P3F6-3), the only texts a reader
-# shows for a claim — the vectors carry them, so every SDK shows the same words (go-sharenote Text*).
+# The display texts of the standings: SNP-07 §Block report's one standing-text table (P3F6-3), the reference English
+# wording of each standing — the vectors carry them (go-sharenote Text*). The standing is what readers must agree on; a
+# reader may show a faithful translation of its text (P3R7-EXT-04). Each states only what the receipt proves (P3F7-9).
 TEXT_FALSE_REFUSAL = "refused a valid block"  # accusation, false-refusal
 TEXT_WITHHELD = "received it and never sent it"  # accusation, withheld
 TEXT_LATE = "sent it too late"  # accusation, late
 TEXT_LANDED = "the block is in the main chain"  # landed
-TEXT_ACCEPTED = "accepted, did not land"  # not-landed over an accepted answer
-TEXT_SAID_DELIVERED = "said delivered, did not land"  # not-landed over a pending answer said delivered
+TEXT_ACCEPTED = "its node accepted the block"  # handed-on over an accepted answer
+TEXT_SAID_DELIVERED = "said it delivered the block"  # handed-on over a pending answer said delivered
 TEXT_UNCONFIRMED = "pending once, not confirmed by a second receipt"  # unconfirmed
 TEXT_UNVERIFIED = "not yet seen out of the main chain"  # unverified
 
-_RANK = {Standing.LANDED: 1, Standing.NOT_LANDED: 2, Standing.UNCONFIRMED: 3, Standing.UNVERIFIED: 4,
+_RANK = {Standing.LANDED: 1, Standing.HANDED_ON: 2, Standing.UNCONFIRMED: 3, Standing.UNVERIFIED: 4,
          Standing.ACCUSATION: 5}
 
 
@@ -113,7 +117,7 @@ class ReportClaim:
         """Judge a valid known claim under the reader's main-chain view (SNP-07 §Block report, Counting; P3F5-2,
         P3F5-3, P3F5S7-1; go-sharenote ``ReportClaim.Standing``). A false-refusal is an accusation: its evidence is the
         re-run, not the chain. A withheld or late claim is, in this order: landed when the view holds the block;
-        not-landed unless the receipt answered pending and not delivered; unconfirmed unless the later receipt still
+        handed-on unless the receipt answered pending and not delivered; unconfirmed unless the later receipt still
         answers so; unverified while the view cannot tell; else an accusation."""
         if self.claim == CLAIM_FALSE_REFUSAL:
             return Standing.ACCUSATION
@@ -121,7 +125,7 @@ class ReportClaim:
         if landed == Landed.YES:
             return Standing.LANDED
         if self.state != pb.STATE_PENDING or self.delivered:
-            return Standing.NOT_LANDED
+            return Standing.HANDED_ON
         if not self.still_held:
             return Standing.UNCONFIRMED
         if landed == Landed.UNKNOWN:
@@ -130,7 +134,7 @@ class ReportClaim:
 
     def text(self, view: Optional[ChainView] = None) -> str:
         """The claim's one display text under ``view`` (SNP-07 §Block report, the standing-text table; P3F6-3;
-        go-sharenote ``ReportClaim.Text``): by the claim for an accusation, by the answer for not-landed."""
+        go-sharenote ``ReportClaim.Text``): by the claim for an accusation, by the answer for handed-on."""
         return _standing_text(self, self.standing(view))
 
 
@@ -141,7 +145,7 @@ def _standing_text(c: ReportClaim, st: Standing) -> str:
         return TEXT_LATE if c.claim == CLAIM_LATE else TEXT_WITHHELD
     if st == Standing.LANDED:
         return TEXT_LANDED
-    if st == Standing.NOT_LANDED:
+    if st == Standing.HANDED_ON:
         return TEXT_ACCEPTED if c.state == pb.STATE_ACCEPTED else TEXT_SAID_DELIVERED
     if st == Standing.UNCONFIRMED:
         return TEXT_UNCONFIRMED
@@ -150,11 +154,12 @@ def _standing_text(c: ReportClaim, st: Standing) -> str:
 
 def _later_of(first: pb.ReceiptBody, later: pb.ReceiptBody) -> bool:
     """Whether ``later`` is the same server's receipt of the same submission as ``first``, received at least
-    LATER_RECEIPT_GAP later (SNP-07 §Block report, P3F5-3, P3F6-3, P3R6-AUD-01): the same ``instance_id`` and
-    ``receipt_pubkey`` — the server that held the block, a joined duplicate or its stored verdict, never another
-    endpoint that got the block fresh or another clock — and the same announcer, group, submitter, template and
-    submission digests. A cheap check, made before any key lookup."""
-    return (first.instance_id == later.instance_id and first.receipt_pubkey == later.receipt_pubkey
+    LATER_RECEIPT_GAP later (SNP-07 §Block report, P3F5-3, P3F7-7, P3R6-AUD-01): the same ``receipt_pubkey`` — the
+    key of the endpoint called, which a client checks on every receipt (:attr:`Submitted.receipt_pubkey`), so another
+    endpoint's receipt never counts — and the same announcer, group, submitter, template and submission digests.
+    ``instance_id`` is opaque and the server's to write: it is not matched, so a server writing a new one per answer
+    cannot escape an accusation. A cheap check, made before any key lookup."""
+    return (first.receipt_pubkey == later.receipt_pubkey
             and first.announcer == later.announcer and first.group == later.group and first.submitter == later.submitter
             and first.template_digest == later.template_digest and first.submission_digest == later.submission_digest
             and later.received_at >= first.received_at and later.received_at - first.received_at >= LATER_RECEIPT_GAP)
@@ -248,7 +253,7 @@ def new_block_report_of(rep: pb.BlockReport, claims: Mapping[str, str], created_
     """:func:`new_block_report` over a whole BlockReport content: with ``template`` (:func:`checked_template_of`) and
     ``submission`` (the bytes the client sent, which the receipt's ``submission_digest`` hashes) set for a
     false-refusal claim, and ``later_receipt`` — the receipt of the same submission resubmitted at least 5 s after
-    receipt, from the same server (instance_id, receipt_pubkey, P3F6-3) — for a withheld or late claim to count
+    receipt, from the same server (receipt_pubkey, P3F7-7) — for a withheld or late claim to count
     (P3F5-3; judge the signed report with :func:`will_count` before publishing it, P3F6-3)."""
     if not claims:
         raise ReportError("no claim")
@@ -299,7 +304,7 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
     * every claim's chain a chain of the receipt before any claim's backing is judged (P3F4S7-6);
     * the receipt's answer backing each known claim (withheld and late alike only on a pending or accepted answer
       with no reason at tip_height + 1, P3F6-3; false-refusal only on a refused chain) — :class:`ReportClaimError`
-      otherwise; ``later_receipt``, if set, the same server's receipt (instance_id, receipt_pubkey) of the same
+      otherwise; ``later_receipt``, if set, the same server's receipt (receipt_pubkey, P3F7-7) of the same
       submission received at least LATER_RECEIPT_GAP later (same announcer, group, submitter, template and submission
       digests, P3F5S7-2, P3F6-3); the
       receipt and ``later_receipt`` valid (:func:`verify_receipt`; a bad one gives its own code, e.g.

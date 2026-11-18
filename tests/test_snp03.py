@@ -205,14 +205,12 @@ PAY = [["d", GEN], ["pay", "lightning", "alice@ln.example"]]
     [
         (PAY[1:], "exactly one d"),
         ([["d", "bitcoin"]] + PAY[1:], "genesis id or lightning"),
-        (PAY[:1], "at least 1 pay"),
-        (PAY[:1] + [["pay", "lightning"]], "needs 2"),
-        (PAY[:1] + [["pay", "", "x"]], "method is not empty"),
+        (PAY[:1], "no pay tag"),
+        (PAY[:1] + [["pay", "lightning"]], "lightning destination"),
         (PAY[:1] + [["pay", "lightning", "nostr+walletconnect://abc?relay=wss://r&secret=1"]], "secret"),
         (PAY[:1] + [["pay", "lightning", "x?Secret=1"]], "secret"),
         (PAY[:1] + [["pay", "onchain", "NOSTR+WalletConnect:abc"]], "secret"),  # a secret under any method
         (PAY[:1] + [["pay", "paypal", "x?a=1&secret=2"]], "secret"),
-        (PAY[:1] + [["pay", "onchain", ""]], "destination is not empty"),
         (PAY + [["min", "1", "sat"], ["min", "2", "sat"]], "at most one min"),
         (PAY + [["min", "1"]], "min is a decimal"),
         (PAY + [["min", "1.5", "sat"]], "min is a decimal"),

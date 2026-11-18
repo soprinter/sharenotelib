@@ -201,8 +201,12 @@ class Submitted:
     raw block hash, height and reason, and the refusal code it gives (``""`` none) — and when it sent the call and got
     the answer, unix ms on the NSP's clock (local time + the endpoint's clock offset). ``submission_digest`` is SHA-256
     of the bytes the client sent (:func:`submission_digest_of`; :func:`submission_digest` for a client that sends the
-    deterministic encoding): the client keeps those bytes, a block report's false-refusal claim carries them."""
+    deterministic encoding): the client keeps those bytes, a block report's false-refusal claim carries them.
+    ``receipt_pubkey`` is the receipt_pubkey the version lists for the endpoint called (SNP-03
+    ``Endpoint.receipt_pubkey``, P3F7-7): a receipt signed with any other key — another endpoint's of the same version
+    included — counts as missing."""
 
+    receipt_pubkey: bytes
     submitter: bytes
     announcer: bytes
     group: str
@@ -217,7 +221,8 @@ class Submitted:
 
 
 def receipt_names(r: pb.SubmitReceipt, s: Submitted) -> None:
-    """Check that a receipt counts for a submission: its submitter is the client key that sent it, announcer and group
+    """Check that a receipt counts for a submission: its receipt_pubkey is the called endpoint's (P3F7-7, checked
+    first), its submitter is the client key that sent it, announcer and group
     are the submission's, template_id, template_digest, token_digest and submission_digest match it, its chains are exactly the chains
     the header clears, each with its block hash and the template's height for that chain, a tip_height of at least
     that height − 1, and received_at lies in [sent_at − 2 s, answered_at + 2 s]. A receipt for another submission
@@ -228,7 +233,7 @@ def receipt_names(r: pb.SubmitReceipt, s: Submitted) -> None:
     :class:`FalseRefusalError`: the receipt names the submission and is evidence (it backs a false-refusal claim), but
     the submission is unanswered (the resubmit rule)."""
     b = r.body
-    if (b.submitter != s.submitter or b.announcer != s.announcer or b.group != s.group
+    if (b.receipt_pubkey != bytes(s.receipt_pubkey) or b.submitter != s.submitter or b.announcer != s.announcer or b.group != s.group
             or b.template_id != s.template_id or b.template_digest != bytes(s.template_digest)
             or b.submission_digest != bytes(s.submission_digest)
             or b.token_digest != hashlib.sha256(s.token).digest() or len(b.chains) != len(s.blocks)):

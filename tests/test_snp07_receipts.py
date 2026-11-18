@@ -40,7 +40,7 @@ def body(**kw) -> pb.ReceiptBody:
 KEYS = [snp07.AnnouncedVersion(ANNOUNCER, F.GROUP, "aa" * 32, 1_800_000_000, (secp256k1.xonly_public_key(RK),),
                                (F.GROUP,))]
 # the client's own check reproduces the aux refusal: not a false refusal
-SUBMITTED = snp07.Submitted(secp256k1.xonly_public_key(CLIENT), ANNOUNCER, F.GROUP, b"tpl-0001", TD, SD,
+SUBMITTED = snp07.Submitted(secp256k1.xonly_public_key(RK), secp256k1.xonly_public_key(CLIENT), ANNOUNCER, F.GROUP, b"tpl-0001", TD, SD,
                             b"token-0001-mac",
                             (snp07.ChainBlock(F.PARENT, b"\x01" * 32, 120),
                              snp07.ChainBlock(F.AUX, b"\x02" * 32, 300, "aux-root-mismatch")), "",
@@ -429,7 +429,12 @@ def test_auth_tag_tricks():
         (mk(good + [("method", "POST")]), "shape"),  # method twice
         (mk(good + [("u",)]), "shape"),  # a u without a value counts
         (mk([("u",), *good[1:]]), "shape"),
-        (mk(good + [("payload", "00" * 32)]), "payload-mismatch"),
+        (mk(good + [("payload", "00" * 32)]), "shape"),  # payload twice (P3R7-COR-05)
+        (mk(good + [good[2]]), "shape"),  # payload twice, the same value
+        (mk(good + [("payload",)]), "shape"),  # a payload without a value
+        (mk([*good[:2], (*good[2], "x")]), "shape"),  # a payload of three elements
+        (mk([(*good[0], "x"), *good[1:]]), "shape"),  # a u of three elements
+        (mk([good[0], (*good[1], "x"), good[2]]), "shape"),  # a method of three elements
         (mk(good[:2]), "payload-mismatch"),
         (mk(good[1:]), "shape"),  # no u
         (mk([good[0], good[2]]), "shape"),  # no method
@@ -442,7 +447,7 @@ def test_auth_tag_tricks():
         _, r = check().verify(ev, WS, req)
         assert r.metadata["why"] == why
     upper = mk([good[0], good[1], ("payload", hashlib.sha256(req).hexdigest().upper())])
-    assert check().verify(upper, WS, req)[1] is None  # payload compared case-insensitively, as nmilat
+    assert check().verify(upper, WS, req)[1].metadata["why"] == "payload-mismatch"  # byte for byte (P3R7-ATT-04)
     ev = mk(good)
     shouting = nostr.Event(ev.pubkey.upper(), ev.created_at, ev.kind, ev.tags, ev.content, ev.id, ev.sig)
     assert check().verify(shouting, WS, req)[1].metadata["why"] == "bad-sig"

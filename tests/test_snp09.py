@@ -150,10 +150,10 @@ def test_price_header_rejects(value):
 
 
 def test_price_header_http_list_rules():
-    lines = [" g = sha256d ; z=12z00;epoch=7;until=10;period=3600;max=16;size=2048;keyed=1;session=60;x-unknown=1 ",
-             "g=sha256d-aux;size=2048;z=11z00;max=16;epoch=7;until=10;period=3600;keyed=1;session=60"]
+    lines = [" g = sha256d ; z=12z00;epoch=7;until=10;period=3600;max=16;size=2048;session=60;x-unknown=1 ",
+             "g=sha256d-aux;size=2048;z=11z00;max=16;epoch=7;until=10;period=3600;session=60"]
     h = PriceHeader.parse(lines)
-    assert [p.g for p in h.prices] == ["sha256d", "sha256d-aux"] and h.terms.keyed and h.terms.session == 60 and h.terms.size == 2048
+    assert [p.g for p in h.prices] == ["sha256d", "sha256d-aux"] and not h.terms.keyed and h.terms.session == 60 and h.terms.size == 2048
     assert PriceHeader.parse(h.format()) == h and h.price("sha256d-aux").z == ZBit(11) and h.price("scrypt") is None
     assert PriceHeader.parse(",," + V["price_header"] + ",").prices == (Price("sha256d", ZBit(12)),)
     assert h.terms.record_size == 2048 and Terms(1, 1, 1, 16).record_size == 256
@@ -546,7 +546,7 @@ def test_mcp_error_and_parse():
     origin, back, e = snp09.parse_mcp_payment_required(json.dumps(err))
     assert (origin, back, e) == (ORIGIN, h, None)
     assert snp09.parse_mcp_payment_required(json.dumps(err).encode()) == (ORIGIN, h, None)
-    keyed = PriceHeader(h.prices, Terms(7, 1, 3600, 16, 512, True, 60))
+    keyed = PriceHeader(h.prices, Terms(7, 1, 3600, 16, 512, True))
     err2 = snp09.mcp_payment_required(ORIGIN, keyed, Refusal.SPENT)
     assert err2["data"]["error"] == "spent" and err2["data"]["prices"][0]["size"] == 512
     assert "keyed" not in err2["data"]["prices"][0] and "session" not in err2["data"]["prices"][0]

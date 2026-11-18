@@ -8,12 +8,15 @@ tells whether a client still lists one against the deletions it holds.
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import re
+import socket
+import urllib.request
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Collection, Iterable, Optional, Sequence, TypeVar, Union
+from typing import Any, Collection, Iterable, Optional, Sequence, TypeVar, Union
 from urllib.parse import urlsplit
 
 from . import _hostrule, secp256k1, snp02, types
@@ -74,7 +77,12 @@ __all__ = [
     "auto_acceptable",
     "is_decimal",
     "is_secret_destination",
+    "MAX_PAY_DESTINATION",
     "public_addr",
+    "NotPublicError",
+    "PayerRedirectError",
+    "MAX_PAYER_REDIRECTS",
+    "payer_opener",
     "is_lightning_destination",
     "decode_lnurl",
     "MAX_LNURL",
@@ -173,39 +181,36 @@ def is_genesis_id(s: object) -> bool:
 def is_secret_destination(s: object) -> bool:
     """A destination that carries a secret, in any form (SNP-03 §Pay; go-sharenote ``snp03.isSecret``): one starting
     with a Nostr Wallet Connect URI scheme (``nostr+walletconnect:``), or containing ``secret=`` anywhere, in any case —
-    also once its ``%HH`` escapes are decoded, repeatedly (P3R6-ATT-04, P3F6O-7: a server decodes ``%73ecret=`` and
-    ``%2573ecret=`` as ``secret=``). It MUST NOT be announced."""
+    also once its ``%HH`` escapes are decoded (P3R6-ATT-04: a server decodes ``%73ecret=`` as ``secret=``). The escapes
+    are decoded **once** (P3F7-1): a destination still holding a ``%HH`` escape after that (a double escape such as
+    ``%2573``) is never a real destination and counts as one carrying a secret. It MUST NOT be announced. A reader
+    bounds the text first (:data:`MAX_PAY_DESTINATION`); the check itself is linear."""
     if not isinstance(s, str):
         return False
-    for d in (s, _percent_decoded(s.encode("utf-8", "surrogatepass")).decode("utf-8", "replace")):
+    dec, escaped = _percent_decoded_once(s.encode("utf-8", "surrogatepass"))
+    if escaped:
+        return True
+    for d in (s, dec.decode("utf-8", "replace")):
         low = d.lower()
         if low.startswith("nostr+walletconnect:") or "secret=" in low:
             return True
     return False
 
 
-_HEX = b"0123456789abcdefABCDEF"
+#: The longest element a pay tag carries after its method, under any method (SNP-03 §Pay, P3F7-1; go-sharenote
+#: ``snp03.MaxPayDestination``), in bytes: the LNURL bound. It is checked before the secret rule.
+MAX_PAY_DESTINATION = 2048
+
+_ESCAPE = re.compile(rb"%([0-9A-Fa-f]{2})")
 
 
-def _percent_decoded(b: bytes) -> bytes:
-    """``b`` with every ``%HH`` escape replaced by its byte, repeatedly until none is left (go-sharenote
-    ``snp03.percentDecoded``); anything else is kept."""
-    while b"%" in b:
-        out = bytearray()
-        changed = False
-        i = 0
-        while i < len(b):
-            if b[i] == 0x25 and i + 2 < len(b) and b[i + 1] in _HEX and b[i + 2] in _HEX:
-                out.append(int(b[i + 1:i + 3], 16))
-                i += 3
-                changed = True
-                continue
-            out.append(b[i])
-            i += 1
-        if not changed:
-            break
-        b = bytes(out)
-    return b
+def _percent_decoded_once(b: bytes) -> tuple[bytes, bool]:
+    """``b`` with every ``%HH`` escape replaced by its byte, in one pass, anything else kept (go-sharenote
+    ``snp03.percentDecodedOnce``); and whether the result still holds a ``%HH`` escape."""
+    if b"%" not in b:
+        return b, False
+    dec = _ESCAPE.sub(lambda m: bytes([int(m.group(1), 16)]), b)
+    return dec, _ESCAPE.search(dec) is not None
 
 
 def _nets(*cidrs: str) -> tuple:
@@ -241,9 +246,13 @@ def public_addr(ip: Union[str, ipaddress.IPv4Address, ipaddress.IPv6Address]) ->
 
     The check belongs on the address a name resolved to, at the time of dialling (after DNS resolution), so a public
     name resolving to an internal address — at once or after the grammar was checked — is never reached: a payer's
-    LNURL and Lightning-address lookups MUST dial only addresses this allows. Raises ``ValueError`` on text that is
-    not an IP address."""
-    a = ipaddress.ip_address(ip.split("%", 1)[0] if isinstance(ip, str) else ip)
+    LNURL and Lightning-address lookups, the LNURL-pay ``callback`` and every redirect MUST dial only addresses this
+    allows (:func:`payer_opener` dials through it). Text that is not an IP address is refused, never raised on
+    (P3R7-PAR-04)."""
+    try:
+        a = ipaddress.ip_address(ip.split("%", 1)[0] if isinstance(ip, str) else ip)
+    except ValueError:
+        return False
     if isinstance(a, ipaddress.IPv6Address):
         if a.scope_id is not None:
             a = ipaddress.IPv6Address(a.packed)
@@ -254,6 +263,101 @@ def public_addr(ip: Union[str, ipaddress.IPv4Address, ipaddress.IPv6Address]) ->
         else:
             return not any(a in n for n in _V6_NOT_PUBLIC)
     return not any(a in n for n in _V4_NOT_PUBLIC)
+
+
+class NotPublicError(OSError):
+    """A dial a payer refuses (go-sharenote ``snp03.ErrNotPublic``): the address a name resolved to is not one
+    :func:`public_addr` allows, or the connection would go through a proxy."""
+
+
+class PayerRedirectError(SharenoteError):
+    """A redirect a payer does not follow (go-sharenote ``snp03.ErrPayerRedirect``): to another scheme than https, or
+    past :data:`MAX_PAYER_REDIRECTS`."""
+
+
+#: The most redirects a payer follows on one connection of a payout.
+MAX_PAYER_REDIRECTS = 5
+
+
+def _dial_public(address: tuple[str, int], timeout: object = socket._GLOBAL_DEFAULT_TIMEOUT,  # type: ignore[attr-defined]
+                 source_address: Optional[tuple[str, int]] = None, **_: object) -> socket.socket:
+    """``socket.create_connection`` for a payer (go-sharenote ``snp03.DialControl``): it resolves the name once and
+    connects only to the resolved addresses :func:`public_addr` allows, checking the very address it connects to — so
+    DNS rebinding cannot turn a checked name into an internal address. Raises :class:`NotPublicError` when no
+    public address is left."""
+    host, port = address
+    err: Optional[OSError] = None
+    for family, kind, proto, _canon, sa in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM):
+        ip = str(sa[0])
+        if not public_addr(ip):
+            err = NotPublicError(f"{host} resolves to {ip}: a payer dials only public addresses")
+            continue
+        sock = socket.socket(family, kind, proto)
+        try:
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:  # type: ignore[attr-defined]
+                sock.settimeout(timeout)  # type: ignore[arg-type]
+            if source_address is not None:
+                sock.bind(source_address)
+            sock.connect(sa)
+            return sock
+        except OSError as e:
+            sock.close()
+            err = e
+    raise err if err is not None else NotPublicError(f"{host} resolves to no address")
+
+
+class _PayerConnection(http.client.HTTPSConnection):
+    """An HTTPS connection that dials through :func:`_dial_public` and never through a proxy."""
+
+    def __init__(self, host: str, *args: Any, **kwargs: Any) -> None:
+        super().__init__(host, *args, **kwargs)
+        self._create_connection = _dial_public  # type: ignore[assignment]
+
+    def set_tunnel(self, *args: object, **kwargs: object) -> None:
+        raise NotPublicError("a payer never dials through a proxy")
+
+
+class _PayerHTTPS(urllib.request.HTTPSHandler):
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_PayerConnection, req, context=self._context)  # type: ignore[attr-defined,arg-type]
+
+
+class _PayerRedirect(urllib.request.HTTPRedirectHandler):
+    """go-sharenote ``snp03.CheckPayerRedirect``: a redirect is followed only to an https URL, at most
+    :data:`MAX_PAYER_REDIRECTS` times; the address it leads to is checked at dialling like every other."""
+
+    max_redirections = MAX_PAYER_REDIRECTS
+    max_repeats = MAX_PAYER_REDIRECTS
+
+    def redirect_request(self, req: urllib.request.Request, fp: object, code: int, msg: str, headers: object,
+                         newurl: str) -> Optional[urllib.request.Request]:
+        if urlsplit(newurl).scheme.lower() != "https" or len(getattr(req, "redirect_dict", {})) >= MAX_PAYER_REDIRECTS:
+            raise PayerRedirectError("a payer follows a redirect only to https, at most 5 times")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)  # type: ignore[arg-type]
+
+
+class _PayerOpener(urllib.request.OpenerDirector):
+    def __init__(self, timeout: float) -> None:
+        super().__init__()
+        self.timeout = timeout
+        for h in (urllib.request.UnknownHandler(), urllib.request.HTTPDefaultErrorHandler(), _PayerRedirect(),
+                  urllib.request.HTTPErrorProcessor(), _PayerHTTPS()):
+            self.add_handler(h)
+
+    def open(self, fullurl: "str | urllib.request.Request", data: Any = None, timeout: Optional[float] = None) -> Any:
+        return super().open(fullurl, data, self.timeout if timeout is None else timeout)
+
+
+def payer_opener(timeout: float) -> urllib.request.OpenerDirector:
+    """The dial guard a payer makes every connection of a payout with (SNP-03 §Pay, SNP-05 §Zaps, P3F7-2;
+    go-sharenote ``snp03.PayerClient``): the destination's lookup (the LNURL or Lightning-address URL), the LNURL-pay
+    callback and every redirect. It speaks https only, dials only public addresses, checked on the address actually
+    connected to after resolution (:func:`public_addr`), never through a proxy (no proxy handler: ``HTTPS_PROXY`` and
+    the like are ignored, a proxy would dial for it), and follows a redirect only to https, at most
+    :data:`MAX_PAYER_REDIRECTS` times. A connection it refuses fails (``urllib.error.URLError`` with a
+    :class:`NotPublicError` reason, or :class:`PayerRedirectError`), and the payout is held. ``timeout`` (seconds)
+    bounds each connection."""
+    return _PayerOpener(timeout)
 
 
 def _is_algorithm_id(s: object) -> bool:
@@ -1277,10 +1381,16 @@ class Destination:
     def __post_init__(self) -> None:
         _check(isinstance(self.method, str) and self.method != "", "pay method is not empty")
         _check(isinstance(self.destination, str) and self.destination != "", "pay destination is not empty")
-        # whatever the method: an announcement is public
-        _check(not is_secret_destination(self.destination), "a destination carrying a secret must not be announced")
+        # whatever the method: bounded first, then no secret (an announcement is public)
+        _check_pay_element(self.destination)
         _check(self.method != LIGHTNING or is_lightning_destination(self.destination),
                "a lightning destination is a Lightning address or an https LNURL under the host rule")
+
+
+def _check_pay_element(e: str) -> None:
+    _check(len(e.encode("utf-8", "surrogatepass")) <= MAX_PAY_DESTINATION,
+           f"a pay tag element is at most {MAX_PAY_DESTINATION} bytes")
+    _check(not is_secret_destination(e), "a destination carrying a secret must not be announced")
 
 
 class Due(str, Enum):
@@ -1311,7 +1421,6 @@ class Pay:
         object.__setattr__(self, "destinations", tuple(self.destinations))
         object.__setattr__(self, "relays", tuple(self.relays))
         _check(self.d == LIGHTNING or is_genesis_id(self.d), "d is a chain genesis id or lightning")
-        _check(len(self.destinations) >= 1, "at least one pay tag")
         if self.min is not None:
             _check(isinstance(self.min[0], int) and self.min[0] >= 0 and bool(self.min[1]), "min is an amount and a unit")
         check_relays(self.relays)
@@ -1353,18 +1462,36 @@ class Pay:
         return _expired(self.expiration, now)
 
     def to_event(self, sk: "int | bytes", created_at: int) -> Event:
+        _check(len(self.destinations) >= 1, "no pay tag")
         return sign_event(sk, PAY_KIND, self.tags(), self.content, created_at)
 
     @classmethod
     def from_event(cls, ev: Event) -> "Pay":
+        """Parse a pay announcement (go-sharenote ``snp03.ParsePay``). Every element of a pay tag after its method is
+        at most :data:`MAX_PAY_DESTINATION` bytes and carries no secret, under any method, checked first (P3F7-1,
+        P3F7O-5). A ``lightning`` tag names a lightning destination; a tag of another method is skipped whatever its
+        shape (P3R7-EXT-01, P3F7O-6: kept when it has a method and a destination). "No pay tag" counts tags, so an
+        announcement of another method only is valid and pays nothing."""
         _signed(ev, PAY_KIND)
         d = _one(ev, "d")[0]
-        dests = tuple(Destination(p[0], p[1]) for p in _values(ev, "pay", 2, at_least=1))
+        pays = ev.all("pay")
+        dests: list[Destination] = []
+        for v in pays:
+            for e in v[1:]:
+                _check_pay_element(e)
+            if len(v) < 1 or v[0] != LIGHTNING:
+                if len(v) >= 2 and v[0] != "" and v[1] != "":
+                    dests.append(Destination(v[0], v[1]))
+                continue
+            _check(len(v) >= 2 and is_lightning_destination(v[1]),
+                   "a lightning destination is a Lightning address or an https LNURL under the host rule")
+            dests.append(Destination(v[0], v[1]))
+        _check(len(pays) >= 1, "no pay tag")
         mn = _at_most_one(ev, "min")
         if mn is not None:
             _check(len(mn) >= 2 and is_decimal(mn[0]), "min is a decimal amount and a unit")
         relays = tuple(r[0] for r in _values(ev, "relay", 1))
-        return cls(d, dests, (int(mn[0]), mn[1]) if mn else None, relays, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
+        return cls(d, tuple(dests), (int(mn[0]), mn[1]) if mn else None, relays, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
 
     @property
     def address(self) -> str:

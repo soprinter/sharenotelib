@@ -292,8 +292,9 @@ class AuthCheck:
     def verify(self, ev: Optional[Event], full_method: str, received: bytes) -> tuple[Optional[str], Optional[Refusal]]:
         """Check one call's auth event over the exact request bytes received: the client key, or auth-invalid (why:
         header for None — no authorization value, or one :func:`read_auth_header` does not read (P3F5-8, P3F5S7-5) —
-        shape for a readable event of another kind or without exactly one u and one method tag, each with a value
-        (P3F6-6), then clock-skew, payload-mismatch, bad-sig, url, method) or auth-replayed — each with server_time in
+        shape for a readable event of another kind, without exactly one u and one method tag, or with more than one
+        payload tag, each of exactly two elements (P3F6-6, P3R7-COR-05), then clock-skew, payload-mismatch (the payload
+        compared byte for byte with the lowercase hex hash, P3R7-ATT-04), bad-sig, url, method) or auth-replayed — each with server_time in
         unix ms. bad-sig is kept for an id or signature that fails."""
         now = self.now()
         if ev is None:  # no authorization value, or one read_auth_header does not read
@@ -310,8 +311,8 @@ class AuthCheck:
             return None, self._refusal(CODES.AUTH_INVALID, WHY_CLOCK_SKEW, now)
         url = call_url(self.endpoint_url, full_method)
         payloads: list[str] = []
-        for t in ev.tags:  # _auth_shape: exactly one u and one method, each with a value
-            if len(t) < 2:
+        for t in ev.tags:  # _auth_shape: exactly one u and one method, at most one payload, each of two elements
+            if len(t) != 2:
                 continue
             if t[0] == "u":
                 if t[1] != url:
@@ -322,7 +323,7 @@ class AuthCheck:
             elif t[0] == "payload":
                 payloads.append(t[1])
         want = payload_hash(bytes(received))
-        if not payloads or any(p.lower() != want for p in payloads):
+        if payloads != [want]:  # byte for byte: an upper-case spelling of the hash is another payload
             return None, self._refusal(CODES.AUTH_INVALID, WHY_PAYLOAD_MISMATCH, now)
         if self.replay is not None:
             # Recorded only once every other check passed: a forged event never takes a place (ReplayGuard).
@@ -341,23 +342,20 @@ class AuthCheck:
 
 
 def _auth_shape(ev: Event) -> bool:
-    """Whether a readable event has the shape of a call's NIP-98 event (SNP-07 §Auth, P3F6-6; go-sharenote
-    ``snp07.authShape``): kind 27235 and exactly one ``u`` and exactly one ``method`` tag, each with a value. A
-    repeated tag is refused, never read first-wins, so every reader checks the one u and method the signer wrote."""
+    """Whether a readable event has the shape of a call's NIP-98 event (SNP-07 §Auth, P3F6-6, P3R7-COR-05 — the one
+    NIP-98 tag rule SNP-09's caller proof states too; go-sharenote ``snp07.authShape``): kind 27235, exactly one ``u``
+    and exactly one ``method`` tag and at most one ``payload`` tag, each of exactly two elements. A repeated tag is
+    refused, never read first-wins, so every reader checks the one u, method and payload the signer wrote."""
     if ev.kind != HTTP_AUTH_KIND:
         return False
-    u = m = 0
+    n = {"u": 0, "method": 0, "payload": 0}
     for t in ev.tags:
-        if not t:
+        if not t or t[0] not in n:
             continue
-        if t[0] in ("u", "method"):
-            if len(t) < 2:
-                return False
-            if t[0] == "u":
-                u += 1
-            else:
-                m += 1
-    return u == 1 and m == 1
+        if len(t) != 2:
+            return False
+        n[t[0]] += 1
+    return n["u"] == 1 and n["method"] == 1 and n["payload"] <= 1
 
 
 def clock_offset(server_time_ms: int, local: float, rtt: float) -> float:

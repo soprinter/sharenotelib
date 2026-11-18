@@ -390,7 +390,7 @@ def _err(f: Callable[[], Any]) -> Optional[str]:
 def _receipt(i: Mapping[str, Any]) -> Obj:
     r = _receipt_from_json(i["receipt"])
     s = i["submitted"]
-    sub = snp07.Submitted(_fixed32(s["submitter"]), _fixed32(s["announcer"]), s["group"], _h(s["template_id"]),
+    sub = snp07.Submitted(_fixed32(s["receipt_pubkey"]), _fixed32(s["submitter"]), _fixed32(s["announcer"]), s["group"], _h(s["template_id"]),
                           _fixed32(s.get("template_digest") or ""), _fixed32(s.get("submission_digest") or ""),
                           _h(s["token"]),
                           tuple(snp07.ChainBlock(b["chain"], _fixed32(b["block"]), b.get("height") or 0,
@@ -468,7 +468,7 @@ def _report(i: Mapping[str, Any]) -> Obj:
                "receipt_digest": b.receipt_digest.hex(), "standing": b.standing.value, "text": b.text} for b in j]
     an = _h(i["against"])
     S = snp07.Standing
-    return {"valid": valid, "blocks": blocks, "against": j.against(an), "not_landed": j.count(an, S.NOT_LANDED),
+    return {"valid": valid, "blocks": blocks, "against": j.against(an), "handed_on": j.count(an, S.HANDED_ON),
             "unconfirmed": j.count(an, S.UNCONFIRMED), "unverified": j.count(an, S.UNVERIFIED),
             "landed": j.count(an, S.LANDED)}
 
