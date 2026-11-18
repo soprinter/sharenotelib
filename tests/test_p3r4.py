@@ -25,7 +25,7 @@ from sharenotelib import _strictjson as sj
 from sharenotelib import giftwrap as gw
 from sharenotelib import nostr, secp256k1, snp03, snp04, snp05, snp07
 from sharenotelib.snp07 import pb
-from test_snp05 import ISSUER_PK, OFF, PAYEE, R, LnLedger, Ledger, Payout, check_payout, judged, ledger_for, paid, payout
+from test_snp05 import OF, ISSUER_PK, OFF, PAYEE, R, LnLedger, Ledger, Payout, check_payout, judged, ledger_for, paid, payout
 from test_snp07_access import CAP, U64, V1, book, pay, ver
 from test_snp07_access import NOW as ANOW
 from test_snp07_receipts import CLIENT, KEYS, URL, _report, server  # noqa: F401  (server: a fixture)
@@ -295,11 +295,11 @@ def test_paid_msat_counts_a_range_once():
     """P3F4-7: <paid> adds a range tag's msat once, never once per period it covers; a refused payout adds 0."""
     led = ledger_for(3)
     v = judged(payout([["settles", R[0], "300", R[2]]]), led)
-    assert v.spans == (snp05.Span("of", False, 0, 2),) and v.paid_msat == 300
+    assert v.spans == (snp05.Span(OF, False, 0, 2),) and v.paid_msat == 300
     assert judged(payout([["settles", R[0], "100"], ["settles", R[1], "200", R[2]]]), led).paid_msat == 300
     assert judged(payout([["settles", R[0], "300", R[2]]], signer=PAYEE), led).paid_msat == 0  # refused whole
     assert judged(payout([["settles", R[0], "200", R[2]]]), led).paid_msat == 0  # its one tag refused
-    pot = Ledger({R[0]: snp05.ReceiptRef("of", True)}, {}, pot_owed=5)
+    pot = Ledger({R[0]: snp05.ReceiptRef(OF, True)}, {}, pot_owed=5)
     assert judged(payout([["settles", R[0], "5"]]), pot).paid_msat == 5
 
 

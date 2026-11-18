@@ -17,7 +17,7 @@ import snp07fx as F
 from sharenotelib import _hostrule as hr
 from sharenotelib import nostr, secp256k1, snp03, snp05, snp07, snp09
 from sharenotelib.snp07 import pb
-from test_snp05 import ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, paid_zap, payout
+from test_snp05 import OF, ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, paid_zap, payout
 from test_snp07_receipts import (CLIENT, KEYS, NOT_LANDED, RK, SUBMITTED, URL, WS, _report, body, check, later_by,
                                  signed)
 from test_snp07_receipts import NOW as RNOW
@@ -253,8 +253,8 @@ def test_property_callback_visible_ascii_https_only(s):
 # ------------------------------------------------------------------------------------------------ SNP-05 payment order (P3F7-4/5/8)
 
 
-def _paid(tags, at, rid, signer=ISSUER_PK, req_at=0, zid=None):
-    z = dataclasses.replace(payout(tags, signer=signer), created_at=req_at, id=zid or rid)
+def _paid(tags, at, rid, signer=ISSUER_PK, req_at=0, zid=None, offer=OF):
+    z = dataclasses.replace(payout(tags, signer=signer, offer=offer), created_at=req_at, id=zid or rid)
     return paid_zap(z, rid, at)
 
 
@@ -275,7 +275,7 @@ def test_a_failed_request_paid_after_its_retry():
     retry = _paid([["settles", R[0], "100"], ["settles", R[1], "100"]], 10, "%064x" % 2, req_at=2)
     v = _all_orders([late, retry], led)
     assert [x.paid for x in v] == [retry, late]
-    assert v[0].spans == (snp05.Span("of", False, 0, 0), snp05.Span("of", False, 1, 1)) and v[0].refused == ()
+    assert v[0].spans == (snp05.Span(OF, False, 0, 0), snp05.Span(OF, False, 1, 1)) and v[0].refused == ()
     assert v[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),) and v[1].paid_msat == 0
     assert sum(x.paid_msat for x in v) == 200
 
@@ -284,7 +284,7 @@ def test_never_paid_request_retry_alone():
     led = ledger_for(3)
     retry = _paid([["settles", R[0], "300", R[2]]], 10, "%064x" % 2, req_at=2)
     [v] = snp05.judge_payouts([retry], led)
-    assert v.spans == (snp05.Span("of", False, 0, 2),) and v.paid_msat == 300
+    assert v.spans == (snp05.Span(OF, False, 0, 2),) and v.paid_msat == 300
 
 
 def test_one_request_paid_twice_is_two_payments():
@@ -317,19 +317,20 @@ def test_refused_range_repaid_later():
     good = _paid([["settles", R[0], "300", R[2]]], 2, "%064x" % 2)
     v = _all_orders([bad, good], led)
     assert v[0].refused == (snp05.TagRefusal(0, snp05.TAG_AMOUNT),) and v[0].paid_msat == 0
-    assert v[1].spans == (snp05.Span("of", False, 0, 2),) and v[1].paid_msat == 300
+    assert v[1].spans == (snp05.Span(OF, False, 0, 2),) and v[1].paid_msat == 300
 
 
 def test_period_0_of_two_offers_both_settle():
     """Paid-ness is keyed by (offer, period): period 0 of one offer never blocks period 0 of another."""
-    ra, rb = "%064x" % 0xA0, "%064x" % 0xB0
-    led = Ledger({ra: snp05.ReceiptRef("oa", False, 0, True), rb: snp05.ReceiptRef("ob", False, 0, True)}, {0: 100})
-    v = _all_orders([_paid([["settles", ra, "100"]], 1, "%064x" % 1), _paid([["settles", rb, "100"]], 2, "%064x" % 2)],
-                    led)
-    assert [x.spans for x in v] == [(snp05.Span("oa", False, 0, 0),), (snp05.Span("ob", False, 0, 0),)]
+    ra, rb, oa, ob = "%064x" % 0xA0, "%064x" % 0xB0, "%064x" % 0xF0A, "%064x" % 0xF0B
+    led = Ledger({ra: snp05.ReceiptRef(oa, False, 0, True), rb: snp05.ReceiptRef(ob, False, 0, True)}, {0: 100})
+    v = _all_orders([_paid([["settles", ra, "100"]], 1, "%064x" % 1, offer=oa),
+                     _paid([["settles", rb, "100"]], 2, "%064x" % 2, offer=ob)], led)
+    assert [x.spans for x in v] == [(snp05.Span(oa, False, 0, 0),), (snp05.Span(ob, False, 0, 0),)]
     pa, pb_ = "%064x" % 0xA1, "%064x" % 0xB1  # the pots of two offers likewise
-    led = Ledger({pa: snp05.ReceiptRef("oa", True), pb_: snp05.ReceiptRef("ob", True)}, {}, pot_owed=7)
-    v = _all_orders([_paid([["settles", pa, "7"]], 1, "%064x" % 1), _paid([["settles", pb_, "7"]], 2, "%064x" % 2)], led)
+    led = Ledger({pa: snp05.ReceiptRef(oa, True), pb_: snp05.ReceiptRef(ob, True)}, {}, pot_owed=7)
+    v = _all_orders([_paid([["settles", pa, "7"]], 1, "%064x" % 1, offer=oa),
+                     _paid([["settles", pb_, "7"]], 2, "%064x" % 2, offer=ob)], led)
     assert all(x.paid_msat == 7 for x in v)
 
 
@@ -340,16 +341,16 @@ def test_range_end_through_a_non_final_part_a_single_names(end_at):
     led = ledger_for(3)
     nf = "%064x" % 0x77
     p = 0 if end_at == "first" else 2
-    led.refs[nf] = snp05.ReceiptRef("of", False, p, False)
+    led.refs[nf] = snp05.ReceiptRef(OF, False, p, False)
     rng = ["settles", nf, "300", R[2]] if end_at == "first" else ["settles", R[0], "300", nf]
     [v] = snp05.judge_payouts([_paid([["settles", R[p], "100"], rng], 1, "%064x" % 1)], led)
-    assert v.ok and v.spans == (snp05.Span("of", False, p, p),)
+    assert v.ok and v.spans == (snp05.Span(OF, False, p, p),)
     assert v.refused == (snp05.TagRefusal(1, snp05.TAG_NOT_FINAL),)
 
 
 def test_range_from_the_pot_to_a_receipt_not_held():
     pot = "%064x" % 0xA1
-    led = Ledger({pot: snp05.ReceiptRef("of", True)}, {}, pot_owed=5)
+    led = Ledger({pot: snp05.ReceiptRef(OF, True)}, {}, pot_owed=5)
     [v] = snp05.judge_payouts([_paid([["settles", pot, "5", "%064x" % 0x41]], 1, "%064x" % 1)], led)
     assert v.ok and v.refused == (snp05.TagRefusal(0, snp05.TAG_UNKNOWN),) and v.paid_msat == 0
 
@@ -360,7 +361,7 @@ def test_ln_payment_order():
     p0 = snp05.LnPeriod(off, 0, 3600, 1200)
 
     def zap(at, rid, req_at):
-        tags = (("payee", "ln:alice@ln.example"), tuple(p0.tag()))
+        tags = (("payee", "ln:alice@ln.example"), ("e", off), tuple(p0.tag()))
         return paid_zap(snp05.ZapRequest("ab" * 32, 1200, tags=tags, signer=ISSUER_PK, created_at=req_at, id=rid), rid, at)
 
     late, retry = zap(20, "%064x" % 1, 1), zap(10, "%064x" % 2, 2)
@@ -387,21 +388,21 @@ def test_property_settled_bisect_equals_a_scan(adds, queries):
     judging adds them)."""
     s, kept = snp05._Settled(), []
     for frm, n in adds:
-        sp = snp05.Span("of", False, frm, frm + n)
+        sp = snp05.Span(OF, False, frm, frm + n)
         free = not any(sp.from_ <= x.to and x.from_ <= sp.to for x in kept)
         assert s.has(sp) is not free
         if free:
             s.add(sp)
             kept.append(sp)
     for frm, n in queries:
-        sp = snp05.Span("of", False, frm, frm + n)
+        sp = snp05.Span(OF, False, frm, frm + n)
         assert s.has(sp) is any(sp.from_ <= x.to and x.from_ <= sp.to for x in kept)
         assert not s.has(snp05.Span("other", False, frm, frm + n))
 
 
 class _FastLedger:
     def __init__(self, n):
-        self.refs = {R10K[i]: snp05.ReceiptRef("of", False, i, True) for i in range(n)}
+        self.refs = {R10K[i]: snp05.ReceiptRef(OF, False, i, True) for i in range(n)}
 
     def server_key(self, key):
         return True

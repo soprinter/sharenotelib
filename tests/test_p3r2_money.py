@@ -9,7 +9,7 @@ from sharenotelib import snp05, snp06
 from sharenotelib.snp06 import HASH_KEEP, NotHeld, PaymentOutcome, Provider
 
 from conftest import ALICE, BOB, ISSUER, NOW, pk
-from test_snp05 import D, R, Ledger, LnLedger, LnPayout, Payout, check_ln, check_payout, ledger_for, payout, plan
+from test_snp05 import OF, D, R, Ledger, LnLedger, LnPayout, Payout, check_ln, check_payout, ledger_for, payout, plan
 from test_snp06 import P, SERVICES, _quoted, _settled, _zap
 
 ISSUER_PK = pk(ISSUER).hex()
@@ -31,7 +31,7 @@ def test_stranger_gift_blocks_nothing():
     led = ledger_for(2)
     with pytest.raises(snp05.PayoutSignerError):
         check_payout(payout([["settles", R[0], "1"]], signer=STRANGER), led)
-    assert check_payout(payout([["settles", R[0], "100"]]), led).spans == (snp05.Span("of", False, 0, 0),)
+    assert check_payout(payout([["settles", R[0], "100"]]), led).spans == (snp05.Span(OF, False, 0, 0),)
 
 
 def test_zero_msat_single_and_range_ends_refused():
@@ -43,7 +43,7 @@ def test_zero_msat_single_and_range_ends_refused():
         (), (snp05.TagRefusal(0, snp05.TAG_RANGE_END),))
     assert check_payout(payout([["settles", R[0], "100", R[1]]]), led).refused == (
         snp05.TagRefusal(0, snp05.TAG_RANGE_END),)
-    assert check_payout(payout([["settles", R[0], "200", R[2]]]), led).spans == (snp05.Span("of", False, 0, 2),)
+    assert check_payout(payout([["settles", R[0], "200", R[2]]]), led).spans == (snp05.Span(OF, False, 0, 2),)
 
 
 def test_range_last_must_be_later():
@@ -75,7 +75,7 @@ OWED = {(OFF, 0): (3600, 1200), (OFF, 3600): (7200, 800)}
 
 
 def _ln(periods, signer=ISSUER_PK):
-    tags = [["payee", "ln:alice@ln.example"]] + [p.tag() for p in periods]
+    tags = [["payee", "ln:alice@ln.example"], ["e", periods[0].offer]] + [p.tag() for p in periods]
     return snp05.ZapRequest("ab" * 32, sum(p.msat for p in periods), tags=tuple(map(tuple, tags)), signer=signer)
 
 

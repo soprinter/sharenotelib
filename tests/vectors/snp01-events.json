@@ -1263,6 +1263,48 @@
     "valid": false
    },
    "kind": "event_verify"
+  },
+  {
+   "case": "event object: sig in upper case (still a valid BIP-340 signature)",
+   "event_object": {
+    "content": "fee 0%",
+    "created_at": 1731000000,
+    "id": "0ebcb1a723b24f77f90309929207440e7cb2b25ae9c6d061e8e249d4e429ff75",
+    "kind": 1,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "sig": "278B3000908C9479C9127F14FBD8B8D2218A9873C9964086F65EE01D6EE0E088EE9009FBBCC97F4F095584B1DBF8386173FFB88999223EBCDE81D7FE4C15C3B0",
+    "tags": [
+     [
+      "t",
+      "terms"
+     ]
+    ]
+   },
+   "expect": {
+    "valid": false
+   },
+   "kind": "event_verify"
+  },
+  {
+   "case": "event object: id in upper case",
+   "event_object": {
+    "content": "fee 0%",
+    "created_at": 1731000000,
+    "id": "0EBCB1A723B24F77F90309929207440E7CB2B25AE9C6D061E8E249D4E429FF75",
+    "kind": 1,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "sig": "278b3000908c9479c9127f14fbd8b8d2218a9873c9964086f65ee01d6ee0e088ee9009fbbcc97f4f095584b1dbf8386173ffb88999223ebcde81d7fe4c15c3b0",
+    "tags": [
+     [
+      "t",
+      "terms"
+     ]
+    ]
+   },
+   "expect": {
+    "valid": false
+   },
+   "kind": "event_verify"
   }
  ],
  "snp": "SNP-01 (P3)"

@@ -15,7 +15,7 @@ import snp07fx as F
 from sharenotelib import _hostrule as hr
 from sharenotelib import nostr, secp256k1, snp03, snp05, snp07, snp09
 from sharenotelib.snp07 import pb
-from test_snp05 import ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, paid_zap, payout
+from test_snp05 import OF, ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, paid_zap, payout
 from test_snp07_receipts import NOW as RNOW
 from test_snp07_receipts import (CLIENT, KEYS, NOT_LANDED, RK, URL, WS, _report, body, check, later_by)
 
@@ -204,25 +204,25 @@ def test_stranger_zap_blocks_nothing_in_any_order():
     for order in ([gift, good], [good, gift]):
         v = {x.paid.receipt_id: x for x in snp05.judge_payouts(order, led)}
         assert isinstance(v[gift.receipt_id].err, snp05.PayoutSignerError) and v[gift.receipt_id].paid_msat == 0
-        assert v[good.receipt_id].spans == (snp05.Span("of", False, 0, 0),)
+        assert v[good.receipt_id].spans == (snp05.Span(OF, False, 0, 0),)
 
 
 def test_single_through_a_non_final_part_names_nothing():
     """P3F6O-3 (COR-03, MON-03): a single through a part that is not final is refused not-final; it never counts as
     naming its period twice and is never cut out of a range."""
     led = ledger_for(3)
-    led.refs["%064x" % 77] = snp05.ReceiptRef("of", False, 1, False)  # a non-final part of period 1
+    led.refs["%064x" % 77] = snp05.ReceiptRef(OF, False, 1, False)  # a non-final part of period 1
     [v] = snp05.judge_payouts([_z([["settles", R[1], "100"], ["settles", "%064x" % 77, "5"]], 1, "a")], led)
-    assert v.ok and v.spans == (snp05.Span("of", False, 1, 1),) and v.refused == (snp05.TagRefusal(1, snp05.TAG_NOT_FINAL),)
+    assert v.ok and v.spans == (snp05.Span(OF, False, 1, 1),) and v.refused == (snp05.TagRefusal(1, snp05.TAG_NOT_FINAL),)
     [v] = snp05.judge_payouts([_z([["settles", R[0], "300", R[2]], ["settles", "%064x" % 77, "5"]], 1, "a")], led)
-    assert v.ok and v.spans == (snp05.Span("of", False, 0, 2),) and v.refused == (snp05.TagRefusal(1, snp05.TAG_NOT_FINAL),)
+    assert v.ok and v.spans == (snp05.Span(OF, False, 0, 2),) and v.refused == (snp05.TagRefusal(1, snp05.TAG_NOT_FINAL),)
 
 
 def test_range_end_also_named_by_a_single_is_zap_level():
     """P3R6-AUD-03: a range end whose period a single names (through its final part) makes the whole zap invalid."""
     led = ledger_for(4)
     alias = "%064x" % 99
-    led.refs[alias] = snp05.ReceiptRef("of", False, 3, True)  # another id of period 3's final part
+    led.refs[alias] = snp05.ReceiptRef(OF, False, 3, True)  # another id of period 3's final part
     for tags in ([["settles", R[0], "300", R[2]], ["settles", R[0], "100"]],
                  [["settles", R[1], "200", R[3]], ["settles", alias, "100"]]):
         [v] = snp05.judge_payouts([_z(tags, 1, "a")], led)
@@ -234,7 +234,7 @@ def test_not_final_before_range_end():
     led = Ledger(ledger_for(4).refs, {0: 100, 1: 100, 2: 100, 3: 0}, not_final={2})
     [v] = snp05.judge_payouts([_z([["settles", R[0], "200", R[3]]], 1, "a")], led)
     assert v.refused == (snp05.TagRefusal(0, snp05.TAG_NOT_FINAL),)
-    led = Ledger({R[0]: snp05.ReceiptRef("of", False, 0, False), R[1]: snp05.ReceiptRef("of", False, 1, True)}, {1: 5})
+    led = Ledger({R[0]: snp05.ReceiptRef(OF, False, 0, False), R[1]: snp05.ReceiptRef(OF, False, 1, True)}, {1: 5})
     [v] = snp05.judge_payouts([_z([["settles", R[0], "5", R[1]]], 1, "a")], led)
     assert v.refused == (snp05.TagRefusal(0, snp05.TAG_NOT_FINAL),)
 
@@ -245,7 +245,7 @@ def test_ln_judging_order_free():
     p0, p1 = snp05.LnPeriod(off, 0, 3600, 1200), snp05.LnPeriod(off, 3600, 7200, 800)
 
     def zap(ps, at, zid):
-        tags = [["payee", "ln:alice@ln.example"]] + [p.tag() for p in ps]
+        tags = [["payee", "ln:alice@ln.example"], ["e", off]] + [p.tag() for p in ps]
         return paid_zap(snp05.ZapRequest("ab" * 32, sum(p.msat for p in ps), tags=tuple(map(tuple, tags)),
                                               signer=ISSUER_PK, id=zid), zid, at)
 

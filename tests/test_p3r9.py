@@ -1,7 +1,8 @@
-"""P3 R9 (P3F9-1…8, P3F9P-1…12): zap receipts read in full (read_zap_receipt, a port of go-sharenote's reader on
-nmilat nip57 and nip57/bolt11), signed by a payee's LNURL server key the ledger holds; a stranger's zap request never
-takes a payout's payment hash; the payer refuses another p and a reused hash; the planner takes every amount from the
-ledger and nothing owed is no error; one url, one receipt key. Attack tests, Python-specific ones marked."""
+"""P3 R9 (P3F9-1…8, P3F9P-1…12): zap receipts read (read_zap_receipt), signed by a payee's LNURL server key the
+ledger holds; a stranger's zap request never takes a payout's payment hash; the payer refuses a reused hash; the
+planner takes every amount from the ledger and nothing owed is no error; one url, one receipt key. Attack tests,
+Python-specific ones marked. R10 (test_p3r10) replaced the BOLT 11 decoder and the lnurl rule by SNP-05's bolt11
+grammar and no lnurl, made sig lowercase and p the payee: the tests of the deleted rules are gone."""
 from __future__ import annotations
 
 import base64
@@ -11,16 +12,14 @@ import json
 import time
 
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
 
 import bolt11fx as B
-from sharenotelib import _bolt11, secp256k1, snp03, snp05
+from sharenotelib import secp256k1, snp03, snp05
 from sharenotelib.errors import SharenoteError
 from sharenotelib.nostr import Event, event_id, sign_event
 from test_p3r8 import H, _due, _nsp, _sent
 from test_snp03_nsp import groups
-from test_snp05 import ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, paid_zap, payout
+from test_snp05 import OF, ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, paid_zap, payout
 
 from conftest import ALICE, BOB, CAROL, ISSUER, NOW, pk
 
@@ -35,7 +34,7 @@ RELAYS = ("wss://r.example",)
 # ------------------------------------------------------------------------------------------------ helpers
 
 
-def request(amount=100_000, tags=(("payee", PAYEE), ("settles", R[0], "100000")), sk=ISSUER, p=SERVER, extra=()):
+def request(amount=100_000, tags=(("payee", PAYEE), ("e", OF), ("settles", R[0], "100000")), sk=ISSUER, p=SERVER, extra=()):
     """A payout zap request signed by ``sk`` (the issuer by default) paying ``amount`` msat to server key ``p``."""
     z = snp05.ZapRequest(p, amount, RELAYS, tuple(tags) + tuple(extra), NOW, "")
     return sign_event(sk, 9734, z.event_tags(), "", NOW)
@@ -81,9 +80,9 @@ def test_the_servers_receipt_reads_into_a_paid_zap():
     assert pz.zap.id == req.id and pz.zap.signer == ISSUER_PK and pz.zap.payee == SERVER and pz.zap.amount_msat == 100_000
     assert pz.payment_hash == "11" * 32 and pz.receipt_id == ev.id and pz.receipt_pubkey == SERVER
     assert pz.receipt_created_at == NOW + 5
-    assert pz.zap.tags == (("payee", PAYEE), ("settles", R[0], "100000"))
+    assert pz.zap.tags == (("payee", PAYEE), ("e", OF), ("settles", R[0], "100000"))
     # it judges as the payout it is
-    led = Ledger({R[0]: snp05.ReceiptRef("of", False, 0, True)}, {0: 100_000})
+    led = Ledger({R[0]: snp05.ReceiptRef(OF, False, 0, True)}, {0: 100_000})
     [v] = snp05.judge_payouts([pz], led)
     assert v.ok and v.paid_msat == 100_000
 
@@ -126,8 +125,8 @@ def test_signature_and_id():
     assert not reads(dataclasses.replace(ev, sig=None))
     assert not reads(dataclasses.replace(ev, id=ev.id.upper()))  # go-sharenote: id and pubkey lowercase
     assert not reads(dataclasses.replace(ev, content="x"))  # the id no longer its hash
-    # nmilat Event.Verify decodes the signature as hex of either case: an upper-case sig verifies (parity with Go)
-    assert reads(dataclasses.replace(ev, sig=ev.sig.upper()))
+    # P3F10-3: sig is 128 lowercase hex, as SNP-01 writes it (anyone could re-case a relayed copy)
+    assert not reads(dataclasses.replace(ev, sig=ev.sig.upper()))
 
 
 def _raw_receipt(at):
@@ -149,7 +148,7 @@ def test_receipt_created_at_python_specific(at, ok):
         ev = _raw_receipt(at)
     assert reads(ev) is ok
     if ok:
-        led = Ledger({R[0]: snp05.ReceiptRef("of", False, 0, True)}, {0: 100_000})
+        led = Ledger({R[0]: snp05.ReceiptRef(OF, False, 0, True)}, {0: 100_000})
         [v] = snp05.judge_payouts([snp05.read_zap_receipt(ev)], led)
         assert v.err.reason == snp05.RECEIPT_CREATED_AT
 
@@ -186,145 +185,35 @@ def test_description_request_rules():
     assert not reads(receipt(forged, json.dumps(forged.to_dict(), separators=(",", ":"))))
     assert not reads(receipt(request(amount=0, tags=(("payee", PAYEE),)), amount=1000))
     assert not reads(receipt(request(extra=(("nonce", "1", "0"),))))  # P3F9P-3 on the request
-    # NIP-57's strict reading: at most one e and one P, each 64 hex (either case)
-    assert reads(receipt(request(extra=(("e", "AB" * 32),))))
-    assert reads(receipt(request(extra=(("P", "ab" * 32),))))
+    # NIP-57's strict reading: at most one e and one P, each 64 hex (either case); a request without the payout's e
+    NO_E = (("payee", PAYEE), ("settles", R[0], "100000"))
+    assert reads(receipt(request(tags=NO_E, extra=(("e", "AB" * 32),))))
+    assert reads(receipt(request(tags=NO_E, extra=(("P", "ab" * 32),))))
     for extra in ((("e", "ab" * 32), ("e", "cd" * 32)), (("P", "ab" * 32), ("P", "ab" * 32)), (("e", "ab" * 31),),
                   (("P", "zz" * 32),)):
-        assert not reads(receipt(request(extra=extra))), extra
-    assert reads(receipt(request(extra=(("e",),))))  # a tag of one element is skipped, as nmilat skips it
+        assert not reads(receipt(request(tags=NO_E, extra=extra))), extra
+    assert reads(receipt(request(tags=NO_E, extra=(("e",),))))  # a tag of one element is skipped, as nmilat skips it
 
 
-def _lnurl(url: str) -> str:
-    return B.bech32("lnurl", B.to_words(url.encode()))
-
-
-@pytest.mark.parametrize("value, ok", [
-    (_lnurl("https://ln.example/lnurlp/alice"), True),
-    (_lnurl("https://ln.example/lnurlp/alice").upper(), True),
-    ("  " + _lnurl("https://ln.example/p") + "\n", True),  # Go's TrimSpace
-    (_lnurl("HTTPS://ln.example/p"), True),  # Go's url parser lowers the scheme
-    (_lnurl("http://abc.onion/p"), True),
-    (_lnurl("http://abc.onion:80/p"), True),
-    (_lnurl("http://ln.example/p"), False),
-    (_lnurl("ftp://ln.example/p"), False),
-    (_lnurl("//ln.example/p"), False),
-    (_lnurl("https://ln.example/%zz"), False),
-    (_lnurl("https://ln.ex ample/p"), False),
-    (_lnurl("https://ln.example:x/p"), False),
-    (_lnurl("https://ln.example/p\x01"), False),
-    ("alice@ln.example", False),  # a Lightning address is no LNURL under the strict reading
-    (_lnurl("https://ln.example/p")[:-1] + "q", False),  # checksum
-    (B.bech32("lnurx", B.to_words(b"https://ln.example/p")), False),
-])
-def test_lnurl_tag(value, ok):
-    """NIP-57's strict lnurl rule (nmilat utils.DecodeLNURL), whenever the request carries an lnurl tag."""
-    assert reads(receipt(request(extra=(("lnurl", value),)))) is ok
-
-
-def test_request_amount_int64_python_specific():
-    """P3F9P-11: a request amount above 2^63 − 1 is not read (Python ints are unbounded; nmilat's are int64)."""
-    ok = request(amount=2**63 - 1, tags=(("payee", PAYEE), ("settles", R[0], str(2**63 - 1))))
-    big = request(amount=2**63, tags=(("payee", PAYEE), ("settles", R[0], str(2**63))))
-    assert snp05._nip57_request_ok(ok) and not snp05._nip57_request_ok(big)
-    assert not reads(receipt(big, amount=10**11))
+def test_request_amount_past_the_bolt11_cap_python_specific():
+    """A request amount above 2^63 − 1 never reads (Python ints are unbounded): its bolt11's amount, at most
+    MAX_ZAP_MSAT, cannot equal it (P3F10-2 replaces the int64 rule of P3F9P-11)."""
+    big = request(amount=2**63, tags=(("payee", PAYEE), ("e", OF), ("settles", R[0], str(2**63))))
+    assert not reads(receipt(big, amount=snp05.MAX_ZAP_MSAT))
 
 
 def test_binding_hash_amount_and_p():
     req = request()
     desc = desc_of(req)
     other = desc_of(request(amount=100_000, tags=(("payee", PAYEE), ("settles", R[1], "100000"))))
-    assert not reads(receipt(req, inv=B.invoice("lnbc1u", description_hash=hashlib.sha256(other.encode()).digest())))
-    assert not reads(receipt(req, inv=B.invoice("lnbc1u", description_hash=hashlib.sha256(desc.encode() + b" ").digest())))
+    # P3F10-2: h is not read — an invoice hashing another request, other bytes, or carrying d and no h still reads
+    assert reads(receipt(req, inv=B.invoice("lnbc1u", description_hash=hashlib.sha256(other.encode()).digest())))
+    assert reads(receipt(req, inv=B.invoice("lnbc1u", description_hash=hashlib.sha256(desc.encode() + b" ").digest())))
+    assert reads(receipt(req, inv=B.invoice("lnbc1u", description_hash=None, extra=[B.field("d", B.to_words(desc.encode()[:50]))])))
     assert not reads(receipt(req, amount=99_999))  # one msat short
     assert not reads(receipt(req, amount=100_001))
-    # an invoice with a d field and no h: no description hash, not read
-    assert not reads(receipt(req, inv=B.invoice("lnbc1u", description_hash=None, extra=[B.field("d", B.to_words(desc.encode()[:50]))])))
     # an invoice with no amount
     assert not reads(receipt(req, inv=B.invoice("lnbc", description_hash=hashlib.sha256(desc.encode()).digest())))
-
-
-# ------------------------------------------------------------------------------------------------ BOLT 11 (P3F9P-4)
-
-
-def dec(**kw):
-    return _bolt11.decode(B.invoice(**kw))
-
-
-def test_bolt11_reads_and_any_feature_bit():
-    inv = dec()
-    assert inv is not None and inv.amount_msat == 100_000 and inv.payment_hash == "11" * 32 and inv.description_hash == "22" * 32
-    for bits in ([1 << 4], [1, 0, 0, 0, 0, 0, 0], [21, 2, 0]):  # even (required) bits a reader cannot know
-        assert dec(extra=[B.field("9", bits)]) is not None
-    s = B.invoice()
-    assert _bolt11.decode(s.upper()) is not None  # one case
-
-
-@pytest.mark.parametrize("kw", [
-    dict(extra=[B.field("p", B.to_words(b"\x44" * 32))]),  # two p
-    dict(extra=[B.field("s", B.to_words(b"\x44" * 32))]),  # two s
-    dict(extra=[B.field("h", B.to_words(b"\x44" * 32))]),  # two h
-    dict(extra=[B.field("d", B.to_words(b"memo"))]),  # d and h
-    dict(fields=[B.field("s", B.to_words(b"\x33" * 32)), B.field("h", B.to_words(b"\x22" * 32))]),  # no p
-    dict(fields=[B.field("p", B.to_words(b"\x11" * 32)), B.field("h", B.to_words(b"\x22" * 32))]),  # no s
-    dict(description_hash=None),  # neither d nor h
-    dict(fields=[B.field("p", B.to_words(b"\x11" * 31)), B.field("s", B.to_words(b"\x33" * 32)), B.field("h", B.to_words(b"\x22" * 32))]),
-    dict(extra=[B.field("x", [0, 1])]),  # x not minimal
-    dict(extra=[B.field("x", [1]), B.field("x", [2])]),
-    dict(extra=[B.field("x", B.uint_words(9223372037))]),  # past a Go duration
-    dict(extra=[B.field("x", [16] + [0] * 12)]),  # past 64 bits
-    dict(extra=[B.field("c", [0, 9])]),
-    dict(extra=[B.field("9", [0, 1])]),  # 9 not minimal
-    dict(extra=[B.field("9", [1]), B.field("9", [2])]),
-    dict(extra=[B.field("d", B.to_words(b"\xff\xfe"))]),  # d not UTF-8 (and beside h)
-    dict(extra=[B.field("r", B.to_words(b"\x01" * 50))]),  # not whole route hops
-    dict(extra=[B.field("f", [])]),  # an empty f
-    dict(extra=[B.field("f", [0, 31])]),  # a known version's program not regrouping
-    dict(extra=[B.field("m", [31])]),
-    dict(hrp="lnbc01u"),  # a leading zero
-    dict(hrp="lnbc1x"),  # no multiplier
-    dict(hrp="lnbc15p"),  # not a whole msat
-    dict(hrp="lnbc9223372036854775810p"),  # a whole msat in an int64, its pico digits not (nmilat nip57's reading)
-    dict(hrp="lnbc922337203685477581n"),  # past an int64 of msat
-    dict(hrp="ln1u"),  # no currency
-    dict(hrp="xnbc1u"),
-    dict(high_s=True, payee_n=B.compressed(B.SK)),  # high S with an n field
-    dict(payee_n=B.compressed(B.SK + 1)),  # n not the signer
-    dict(payee_n=b"\x04" + b"\x01" * 32),  # n not a compressed key
-    dict(sig=b"\x00" * 64 + b"\x00"),  # r = s = 0
-    dict(sig=b"\x01" * 64 + b"\x04"),  # recovery id past 3
-])
-def test_bolt11_refusals(kw):
-    assert dec(**kw) is None
-
-
-def test_bolt11_bounds_accepted():
-    assert dec(hrp="lnbc9223372036854775800p") is not None  # pico digits at most 2^63 − 1
-    assert dec(extra=[B.field("x", B.uint_words(9223372036))]) is not None  # the longest Go duration in seconds
-    assert dec(extra=[B.field("c", [15] + [31] * 12)]) is not None  # 64 bits
-    assert dec(extra=[B.field("x", [])]) is not None  # an empty x is 0, minimal
-    assert dec(extra=[B.field("f", [19, 1])]) is not None  # an unknown fallback version is skipped
-    assert dec(extra=[B.field("r", B.to_words(b"\x02" * 51))]) is not None
-
-
-def test_bolt11_signature_forms():
-    assert dec(high_s=True) is not None  # no n: any S recovers
-    assert dec(payee_n=B.compressed(B.SK)) is not None  # n verifies in low S
-    s = B.invoice()
-    assert _bolt11.decode(s[:-1] + ("q" if s[-1] != "q" else "p")) is None  # checksum
-    assert _bolt11.decode("lightning:" + s) is None  # nmilat nip57's reader takes no prefix
-    assert _bolt11.decode(" " + s) is None
-    assert _bolt11.decode(s[:10] + s[10:].upper()) is None  # mixed case
-    assert _bolt11.decode(B.invoice(extra=[B.field("m", [1] * 1023)] * 6)) is None  # past 7089 characters
-    trunc = B.invoice(extra=[[B.CHARSET.index("m"), 0]])  # a field header cut short
-    assert _bolt11.decode(trunc) is None
-
-
-@settings(max_examples=60, deadline=None)
-@given(st.binary(min_size=32, max_size=32), st.integers(1, 2**40), st.booleans())
-def test_bolt11_round_trip_property(ph, msat, high_s):
-    inv = _bolt11.decode(B.invoice(B.amount_hrp(msat), payment_hash=ph, high_s=high_s))
-    assert inv is not None and inv.amount_msat == msat and inv.payment_hash == ph.hex()
 
 
 # ------------------------------------------------------------------------------------------------ server keys, order (P3F9P-1, P3F9P-6)
@@ -361,8 +250,8 @@ def test_ln_strangers_request_never_takes_the_hash():
 
 
 def test_receipt_signer_is_a_ledger_server_key():
-    """P3F9-1: the receipt counts only signed by a key the ledger's server_key names that is also the request's p —
-    the p alone is the zap signer's choice."""
+    """P3F9-1, P3F10-4: the receipt counts only signed by a key the ledger's server_key names — never by p, the zap
+    signer's choice."""
     z = payout([["settles", R[0], "100"]])
     pz = paid_zap(z, "%064x" % 1, 1, payment_hash=H[0])
     for keys, reason in (((), snp05.RECEIPT_SIGNER), (("ee" * 32,), snp05.RECEIPT_SIGNER), ((PAYEE,), None)):
@@ -395,7 +284,7 @@ def test_read_then_judge_end_to_end():
     """A reader's <paid>: only receipts read_zap_receipt accepts, by a key of the payee's server."""
     good = snp05.read_zap_receipt(receipt())
     stranger = snp05.read_zap_receipt(receipt(sk=STRANGER_SK))  # a well-formed receipt by another key
-    led = Ledger({R[0]: snp05.ReceiptRef("of", False, 0, True)}, {0: 100_000}, server_keys=(SERVER,))
+    led = Ledger({R[0]: snp05.ReceiptRef(OF, False, 0, True)}, {0: 100_000}, server_keys=(SERVER,))
     v = snp05.judge_payouts([stranger, good], led)
     assert [x.err.reason if x.err else None for x in v] == [None, snp05.RECEIPT_SIGNER] or \
         [x.err.reason if x.err else None for x in v] == [snp05.RECEIPT_SIGNER, None]
@@ -430,10 +319,6 @@ def test_check_invoice_p_and_reused_hash():
         with pytest.raises(snp05.ZapError) as e:
             snp05.check_invoice(ev, srv, inv, "lnbc", tried)
         assert e.value.reason == reason
-    # p not the server's key: refused right after allowsNostr, before any invoice check (even a wrong amount)
-    with pytest.raises(snp05.ZapError) as e:
-        snp05.check_invoice(ev, snp05.LnurlPay(1000, 10**11, True, "ab" * 32), snp05.Invoice(1, b"", "", ""), "lnbc", None)
-    assert e.value.reason == snp05.ZapError.SERVER_KEY
     with pytest.raises(snp05.ZapError) as e:
         snp05.check_invoice(ev, snp05.LnurlPay(1000, 10**11, False, "ab" * 32), _inv(ev), "lnbc", None)
     assert e.value.reason == snp05.ZapError.SERVER_NOSTR
@@ -477,7 +362,7 @@ def test_due_not_ascending_and_a_pot_owing_nothing():
     for due in ([snp05.Due(R[1], 1), snp05.Due(R[0], 0)], [snp05.Due(R[0], 0), snp05.Due(R[0], 0)]):
         with pytest.raises(snp05.SettlesError, match="ascending"):
             snp05.plan_settles(due, [], led)
-    pot = Ledger({R[0]: snp05.ReceiptRef("of", True)}, {}, pot_owed=0)
+    pot = Ledger({R[0]: snp05.ReceiptRef(OF, True)}, {}, pot_owed=0)
     with pytest.raises(snp05.SettlesError, match="pot"):
         snp05.plan_settles([snp05.Due(R[0], 0)], [], pot)
     pot.pot_owed = 7
@@ -534,7 +419,7 @@ def test_plan_settles_20k_payments_scale():
 
     class Big:
         def __init__(self):
-            self.refs = {rids[i]: snp05.ReceiptRef("of", False, i, True) for i in range(n + 1)}
+            self.refs = {rids[i]: snp05.ReceiptRef(OF, False, i, True) for i in range(n + 1)}
 
         def issuer(self):
             return ISSUER_PK
@@ -554,7 +439,7 @@ def test_plan_settles_20k_payments_scale():
         def owed(self, s):
             return 0 if s.pot else 100 * (s.to - s.from_ + 1)
 
-    sent = [snp05.Sent(snp05.ZapRequest(PAYEE, 100, tags=(("payee", PAYEE), ("settles", rids[i], "100")), signer=ISSUER_PK),
+    sent = [snp05.Sent(snp05.ZapRequest(PAYEE, 100, tags=(("payee", PAYEE), ("e", OF), ("settles", rids[i], "100")), signer=ISSUER_PK),
                        "%064x" % (0x900000 + i), snp05.SentState.SETTLED, i) for i in range(n)]
     due = [snp05.Due(rids[i], i) for i in range(n + 1)]
     t0 = time.perf_counter()

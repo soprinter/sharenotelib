@@ -11,6 +11,40 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R10 fixes (go-sharenote p3/integration 04c2cb3, snps 2d2d7f9)
+
+- Vectors: `tests/vectors` = snps `vectors/` 2d2d7f9 byte for byte (snp05: new kind `bolt11` 38, `zap_receipt` 62,
+  `judge_payouts` 107 with hex offers and the `e` tag, `judge_ln_payouts` 27, `plan_settles` 38; snp01-events
+  `event_verify` 19). The parity CLI reads the `bolt11` kind and is byte-identical to the Go CLI on all 23 files and
+  `extra.json`; `scripts/parity/fuzz-receipts.sh` gives go = js = py.
+- **New** SNP-05 `read_bolt11(s) -> Bolt11 | None`, `Bolt11(amount_msat, payment_hash)`, `MAX_BOLT11`, `MAX_ZAP_MSAT`
+  (P3F10-2, P3F10R-2): the minimal reader of SNP-05's grammar — lowercase bech32 (never bech32m), at most 7089
+  characters, hrp `ln` + `[a-z]+` + an optional amount (leading zeros allowed, multiplier m/u/n/p, p digits ending
+  in 0, at most ⌊(2^63 − 1) / 10⌋ msat), tagged fields ending exactly at the 104-character signature, exactly one `p`
+  of 52 characters with its last 4 bits 0. Nothing else (signature, `h`, `x`, feature bits) is read.
+- **Removed** (deletion, P3F10-1/2): the private BOLT 11 decoder `sharenotelib._bolt11` (ECDSA, recovery, per-field
+  rules) and the Go-URL emulation of the `lnurl` tag (`_nip57_lnurl`, `_go_request_uri`, `_go_onion_host`,
+  `_go_valid_escapes`, `_GO_SPACE`).
+- **Breaking** `read_zap_receipt`: the bolt11 read by `read_bolt11` (it must carry an amount, the request's); the
+  invoice's `h` is no longer compared (P3F10-2); a zap request with any `lnurl` tag is `receipt-invalid` (P3F10-1);
+  the receipt's `sig` is 128 lowercase hex and the description is read by the strict `read_event`, so a re-cased
+  request `sig` does not read either (P3F10-3).
+- **Breaking** `p` is the payee (P3F10-4): `ZapError.SERVER_KEY` and the payer's `p` check in `check_invoice` are
+  removed; `receipt-signer` judges the signer against `Ledger.server_key` only, never the request's `p`.
+- **Breaking** the `e` tag (P3F10-5, P3F10R-3): a payout (`settles` and `ln:`) needs exactly one
+  `["e", <64 lowercase hex>]` naming the offer (elements after the value ignored), else `PayoutOfferError` (a
+  `SettlesError`) and it settles nothing; a held receipt or `ln:` period of another offer refuses the zap; the issuer's
+  books (`plan_settles`, `plan_ln_periods`) treat a pending or settled zap without it as naming nothing.
+  `ln_guest_zap` writes the `e`; **new** `payout_zap(payee, offer, settles, relays, created_at)` (twin of Go
+  `snp05.PayoutZap`: `p` = payee, `payee`, `e`, then the settles tags).
+- `Ledger.server_key` / `LnLedger.server_key` document that a reader keeps every key it ever learned (P3F10-7).
+- `judge_payouts`' settled set is a chunked sorted list (`_SpanSet`, blocks of 512, P3F10-6); a newest-first
+  doubling test (40k → 80k, best of 3, at most ×3.2).
+- Tests: `tests/test_p3r10.py` (grammar table + property + mutation tests, Python-specific non-ASCII digit and
+  non-`str` cases, lnurl, sig case, strict description, `e` rule, builders, the span set against a plain list);
+  `tests/bolt11fx.py` shrunk to an unsigned writer (bech32 or bech32m); the R9 tests of the deleted decoder and URL
+  rules removed.
+
 ### P3 R9 fixes (go-sharenote p3/integration 5e0cbc9, snps 49f2d38)
 
 - Vectors: `tests/vectors` = snps `vectors/` 49f2d38 byte for byte (snp05 new `zap_receipt` 20, `check_invoice` 12,

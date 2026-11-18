@@ -23,7 +23,7 @@ from sharenotelib import snp03, snp05, snp07
 from sharenotelib.nostr import MAX_CREATED_AT
 from sharenotelib.snp03 import Nsp
 from test_snp03_nsp import content_with, groups, raw
-from test_snp05 import ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, paid_zap, payout
+from test_snp05 import OF, ISSUER_PK, PAYEE, R, Ledger, LnLedger, ledger_for, paid_zap, payout
 from test_snp07_p3r1 import check_err
 
 from conftest import BOB, NOW, pk
@@ -67,7 +67,7 @@ def test_att01_a_payee_reordering_receipts_never_gets_a_range_paid_twice():
     assert tags == [["settles", R[0], "100"], ["settles", R[6], "100"], ["settles", R[7], "100"]] and rest == []
     # the readers' view, with Z1's receipt back-dated before Z2's: Z1 settles 3, Z2 is refused already-paid
     v = snp05.judge_payouts([paid_zap(payout(z2), "%064x" % 2, 10), paid_zap(payout(z1), "%064x" % 1, 5)], led)
-    assert v[0].spans == (snp05.Span("of", False, 3, 3),)
+    assert v[0].spans == (snp05.Span(OF, False, 3, 3),)
     assert v[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),)
     # the issuer, whose wallet shows Z2 settled first, sees the same refusal as a gift: 1..5 stay out of the plan
     sent = [_sent(z2, H[2], at=1), _sent(z1, H[1], at=2)]
@@ -84,7 +84,7 @@ def test_reopen_rule_order_free_refusals_owe_again(reason, tags, reopens):
     """P3F8-1: a tag refused for an order-free reason names nothing paid: its periods are owed again in full, while
     the zap's good tags stay paid."""
     led = ledger_for(4)
-    led.refs[R[60]] = snp05.ReceiptRef("of", False, 2, False)
+    led.refs[R[60]] = snp05.ReceiptRef(OF, False, 2, False)
     due = _due(4)
     if len(tags) == 2:  # period 2 has no final part: never due, and the range over it is refused not-final
         led.not_final, due = {2}, [d for d in due if d.period != 2]
@@ -125,7 +125,7 @@ def test_pending_names_every_held_receipt_and_a_range_end_to_end():
     """P3F8P-4: a pending single names its receipt even through a part that is not final; a pending range names both
     ends and every period between; a pending zap that settles nothing names nothing."""
     led = ledger_for(10)
-    led.refs[R[60]] = snp05.ReceiptRef("of", False, 7, False)  # a non-final part of period 7
+    led.refs[R[60]] = snp05.ReceiptRef(OF, False, 7, False)  # a non-final part of period 7
     pend = snp05.SentState.PENDING
     sent = [_sent([["settles", R[60], "100"]], H[0], pend), _sent([["settles", R[1], "300", R[3]]], H[1], pend),
             snp05.Sent(dataclasses.replace(payout([["settles", R[5], "100"]]), signer=pk(BOB).hex()), H[2], pend),
