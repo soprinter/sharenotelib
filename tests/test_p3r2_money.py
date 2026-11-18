@@ -9,7 +9,7 @@ from sharenotelib import snp05, snp06
 from sharenotelib.snp06 import HASH_KEEP, NotHeld, PaymentOutcome, Provider
 
 from conftest import ALICE, BOB, ISSUER, NOW, pk
-from test_snp05 import R, Ledger, LnLedger, LnPayout, Payout, check_ln, check_payout, ledger_for, payout, plan
+from test_snp05 import D, R, Ledger, LnLedger, LnPayout, Payout, check_ln, check_payout, ledger_for, payout, plan
 from test_snp06 import P, SERVICES, _quoted, _settled, _zap
 
 ISSUER_PK = pk(ISSUER).hex()
@@ -52,21 +52,20 @@ def test_range_last_must_be_later():
 
 
 def test_plan_never_names_zero_alone_and_never_leaves_it():
-    owed = [snp05.Due(R[i], i, 0 if i % 3 == 1 else 100) for i in range(40)]
+    owed = [D(R[i], i, 0 if i % 3 == 1 else 100) for i in range(40)]
     tags, rest = plan(owed)
     zero = {owed[i].receipt for i in range(40) if owed[i].msat == 0}
     assert all(t.first not in zero and (not t.is_range or t.last not in zero) for t in tags)
-    assert all(d.msat > 0 for d in rest)
-    with pytest.raises(snp05.SettlesError):
-        plan([snp05.Due(R[0], 0, -1)])
-    with pytest.raises(snp05.SettlesError):
-        plan([snp05.Due(R[0], 0, 0)])
+    assert all(owed[d.period].msat > 0 for d in rest)
+    with pytest.raises(snp05.SettlesError):  # a ledger amount below 0: not the ledger's due list
+        plan([D(R[0], 0, -1)])
+    assert plan([D(R[0], 0, 0)]) == ([], [])  # owing nothing: no tag, no error (P3F9-5)
 
 
 def test_plan_isolated_periods_never_stall_the_run():
     # 24 isolated periods before a long run: the run still folds (P3F2M-5), the isolated ones wait their turn
-    iso = [snp05.Due(R[i], 2 * i, 100) for i in range(24)]
-    run = [snp05.Due("%064x" % (500 + i), 100 + i, 100) for i in range(30)]
+    iso = [D(R[i], 2 * i, 100) for i in range(24)]
+    run = [D("%064x" % (500 + i), 100 + i, 100) for i in range(30)]
     tags, rest = plan(iso + run)
     assert tags[0] == snp05.Settles(run[0].receipt, 3000, run[-1].receipt) and len(tags) == 24
     assert [d.period for d in rest] == [2 * 23]

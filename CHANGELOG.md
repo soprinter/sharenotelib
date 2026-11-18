@@ -11,6 +11,43 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R9 fixes (go-sharenote p3/integration 5e0cbc9, snps 49f2d38)
+
+- Vectors: `tests/vectors` = snps `vectors/` 49f2d38 byte for byte (snp05 new `zap_receipt` 20, `check_invoice` 12,
+  `plan_settles` 36, `judge_payouts` 99, `judge_ln_payouts` 24, `plan_ln_periods` 9; snp03-nsp `nsp` 81). The parity
+  CLI is byte-identical to the Go CLI on all 23 files and `extra.json`.
+- **New** SNP-05 `read_zap_receipt(ev) -> PaidZap` (P3F9-1, P3F9P-2…5, P3F9P-11): the full NIP-57 read of a
+  kind:9735, ported from go-sharenote `ReadZapReceipt` and the nmilat readers it is built on (`nip57.ValidateZapReceipt`
+  / `ParseZapReceipt`, `nip57/bolt11.DecodeWith` with every feature bit accepted; private `sharenotelib._bolt11`):
+  valid id and signature (created_at any uint64), exactly one `p` / `bolt11` / `description`, no `nonce` on the
+  receipt or its request, the description the request's canonical serialization byte for byte, NIP-57's strict
+  request reading (lnurl, `e`, `P`, an int64 amount), the BOLT 11 invoice read in full (checksum, ≤ 7089 characters,
+  node signature verified against `n` in low S or recovered, one `p` and `s`, `d` xor `h`, minimal `x`/`c`/`9`), its
+  description hash the description's SHA-256, its amount the request's, the receipt's `p` the request's. Every
+  failure is `ReceiptError(RECEIPT_INVALID)`. `ZAP_RECEIPT_KIND`.
+- **Breaking** SNP-05 receipt rule (P3F9-1, P3F9P-1, P3F9P-6): `Ledger` and `LnLedger` gain `server_key(key) -> bool`
+  (a set: the payee's LNURL-pay server keys, an address change keeps the old ones). `receipt-signer` now also refuses a
+  signer the ledger does not name; a zap request the issuer did not sign is refused (`PayoutSignerError`, verdict
+  `receipt` null) **before** `receipt-duplicate`, so a stranger's request never takes a payout's payment hash
+  (P3R9-PAR-01).
+- **Breaking** SNP-05 payer (P3F9-2, P3F9P-7): `check_invoice(zr, server, inv, network, tried)` — `tried` a predicate
+  over payment hashes (None: none); `Invoice.payment_hash` (required). New reasons `ZapError.SERVER_KEY` (the request's
+  `p` is not the server's nostrPubkey; right after allowsNostr) and `ZapError.INVOICE_PAYMENT_HASH` (missing, not 64
+  lowercase hex, or already paid or tried; last).
+- **Breaking** SNP-05 planner (P3F9-4, P3F9-5, P3F9P-8…10, P3R9-COR-03; PREFER DELETION): `Due.msat` is deleted —
+  every amount comes from `Ledger.owed`; nothing owed returns `([], [])` (the "nothing owed" error is gone, also in
+  `plan_ln_periods`); `plan_settles` refuses due periods not ascending, a ledger amount that is not a non-negative int
+  and a pot owing 0 msat (`SettlesError`); a tag refused `already-paid` is a gift only at the msat its periods owe,
+  else they reopen. `SentError` is now a sibling of `SettlesError` (P3R9-UX-L03), not a subclass. `SentState` docs:
+  a pay error or timeout stays `PENDING`; `FAILED` is final only when the wallet reports the hash failed with nothing
+  in flight (P3F9-3); a `settled_at` of 0 is a real time.
+- **Breaking** SNP-03 (P3R9-AUD-04, P3F9-8): `receipt-key-shared` also refuses one url with two 32-byte receipt keys
+  (the url → key map), over the groups that decode only.
+- Tests: `tests/test_p3r9.py` (99 cases: every receipt refusal incl. Python-specific created_at / bool / dict input /
+  int64 amount, BOLT 11 refusals and bounds, a 2 500-receipt Go-vs-Py fuzz found one host-escape gap, fixed; the
+  stranger hash-steal in both orders, server keys, the payer, the planner, a 20 000-payment `plan_settles` scale test,
+  one url one key); `tests/bolt11fx.py` (a BOLT 11 writer for them).
+
 ### P3 R8 fixes (go-sharenote p3/integration 2c5f3ce, snps b069b70)
 
 - Vectors: `tests/vectors` = snps `vectors/` b069b70 byte for byte (snp03-nsp `nsp` 79 / `nsp_group` 120 /

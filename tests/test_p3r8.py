@@ -39,8 +39,9 @@ def _tags(plan):
     return [t.tag() for t in plan[0]], [d.period for d in plan[1]]
 
 
-def _due(n, msat=100):
-    return [snp05.Due(R[i], i, msat) for i in range(n)]
+def _due(n):
+    """Periods 0…n−1 due; what each pays is the ledger's (P3F9-4)."""
+    return [snp05.Due(R[i], i) for i in range(n)]
 
 
 # ------------------------------------------------------------------------------------------------ issuer books (P3F8-1)
@@ -117,8 +118,7 @@ def test_p3f8_3_a_request_paid_twice_with_a_retry_between():
     assert [x.paid_msat for x in v] == [0, 100, 0]
     sent = [_sent([["settles", R[0], "90"]], H[1], at=1), _sent([["settles", R[0], "100"]], H[2], at=2),
             _sent([["settles", R[0], "90"]], H[3], at=3)]
-    with pytest.raises(snp05.SettlesError, match="nothing owed"):
-        snp05.plan_settles(_due(1), sent, led)
+    assert snp05.plan_settles(_due(1), sent, led) == ([], [])  # nothing owed: no tag, no error (P3F9-5)
 
 
 def test_pending_names_every_held_receipt_and_a_range_end_to_end():
@@ -147,7 +147,7 @@ def test_pending_names_every_held_receipt_and_a_range_end_to_end():
 def test_err_sent_books_that_are_not_a_wallets(sent):
     with pytest.raises(snp05.SentError):
         snp05.plan_settles(_due(2), sent, ledger_for(2))
-    assert issubclass(snp05.SentError, snp05.SettlesError)
+    assert not issubclass(snp05.SentError, snp05.SettlesError)  # siblings (P3R9-UX-L03)
 
 
 def test_a_pending_or_failed_settle_time_is_not_read():
@@ -161,7 +161,7 @@ def test_err_settles_due_not_held_final_or_two_offers():
     with pytest.raises(snp05.SettlesError):
         snp05.plan_settles(_due(3), [], led)  # period 2's receipt not final
     with pytest.raises(snp05.SettlesError):
-        snp05.plan_settles([snp05.Due(R[0], 1, 100)], [], led)  # at another period
+        snp05.plan_settles([snp05.Due(R[0], 1)], [], led)  # at another period
     led = ledger_for(2)
     led.refs[R[1]] = snp05.ReceiptRef("of2", False, 1, True)
     with pytest.raises(snp05.SettlesError, match="two offers"):
@@ -174,8 +174,7 @@ def test_wallet_order_not_receipt_order_nor_list_order():
     x = _sent([["settles", R[0], "100"], ["settles", R[1], "100"]], H[5], at=7)
     y = _sent([["settles", R[0], "100"]], H[4], at=7)  # lower hash on the tie: judged first
     for sent in ([x, y], [y, x]):
-        with pytest.raises(snp05.SettlesError, match="nothing owed"):
-            snp05.plan_settles(_due(2), sent, led)
+        assert snp05.plan_settles(_due(2), sent, led) == ([], [])
 
 
 @settings(max_examples=150, deadline=None)
@@ -260,7 +259,6 @@ def test_ln_one_msat_short_owed_again_pending_held_failed_nothing():
     lambda d: [dataclasses.replace(d[0], msat=0)] + d[1:],
     lambda d: [d[1], d[0]] + d[2:],
     lambda d: [d[0], d[0]],
-    lambda d: [],
 ])
 def test_ln_plan_refuses_a_due_list_not_the_ledgers(bad):
     owed, due = _ln(3)
@@ -349,7 +347,7 @@ def test_one_receipt_key_at_two_urls_no_group_usable():
     with pytest.raises(snp03.UnusableError) as e:
         n.usable("scrypt-main")
     assert e.value.code == snp03.WHY_RECEIPT_KEY_SHARED and n.usable_groups() == []
-    assert snp03.unusable_text(snp03.WHY_RECEIPT_KEY_SHARED) == "the version lists one receipt key at two endpoint urls"
+    assert snp03.unusable_text(snp03.WHY_RECEIPT_KEY_SHARED) == "the version lists one receipt key at two endpoint urls, or two at one url"
 
 
 def test_a_skipped_endpoint_is_compared_too():
@@ -357,10 +355,8 @@ def test_a_skipped_endpoint_is_compared_too():
     assert n.usable_groups() == []
 
 
-def test_one_url_with_one_key_in_two_groups_or_two_keys_is_one_server():
+def test_one_url_with_one_key_in_two_groups_is_one_server():
     assert _nsp(lambda d: None).usable_groups() == ["scrypt-main", "other"]
-    n = _nsp(lambda d: groups(d)[1]["endpoints"][0].update(receipt_pubkey=K(3)))
-    assert n.usable_groups() == ["scrypt-main", "other"]
 
 
 def test_keys_not_32_bytes_are_not_compared():

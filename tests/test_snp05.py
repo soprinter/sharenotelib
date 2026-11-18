@@ -535,26 +535,27 @@ def test_zap_relays():
             snp05.zap_relays(p, q)
 
 
-SERVER = snp05.LnurlPay(1000, 10**11, True, "ab" * 32)
+SERVER = snp05.LnurlPay(1000, 10**11, True, PAYEE)  # P3F9-2: the zap request's p is the server's nostrPubkey
+INV_HASH = "cd" * 32  # the invoice's payment hash
 
 
-def invoice_for(ev, amount=21000, network="lnbc", h=None):
-    return snp05.Invoice(amount, snp05.description_hash(ev) if h is None else h, network)
+def invoice_for(ev, amount=21000, network="lnbc", h=None, payment_hash=INV_HASH):
+    return snp05.Invoice(amount, snp05.description_hash(ev) if h is None else h, network, payment_hash)
 
 
 def test_check_invoice_and_received():
     ev = zap()
-    snp05.check_invoice(ev, SERVER, invoice_for(ev), "lnbc")
+    snp05.check_invoice(ev, SERVER, invoice_for(ev), "lnbc", None)
     cases = [
         (SERVER, invoice_for(ev, 21001), snp05.ZapError.INVOICE_AMOUNT),
         (SERVER, invoice_for(ev, 20999), snp05.ZapError.INVOICE_AMOUNT),
         (SERVER, invoice_for(ev, None), snp05.ZapError.INVOICE_AMOUNT),
         (SERVER, invoice_for(ev, 21000.0), snp05.ZapError.INVOICE_AMOUNT),  # float: never equal
         (SERVER, invoice_for(ev, True), snp05.ZapError.INVOICE_AMOUNT),
-        (snp05.LnurlPay(21001, 10**11, True, "ab" * 32), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
-        (snp05.LnurlPay(1000, 20999, True, "ab" * 32), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
-        (snp05.LnurlPay(1000.0, 10**11, True, "ab" * 32), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
-        (snp05.LnurlPay(None, None, True, "ab" * 32), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
+        (snp05.LnurlPay(21001, 10**11, True, PAYEE), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
+        (snp05.LnurlPay(1000, 20999, True, PAYEE), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
+        (snp05.LnurlPay(1000.0, 10**11, True, PAYEE), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
+        (snp05.LnurlPay(None, None, True, PAYEE), invoice_for(ev), snp05.ZapError.INVOICE_RANGE),
         (SERVER, invoice_for(ev, h=b"\0" * 32), snp05.ZapError.INVOICE_HASH),
         (SERVER, invoice_for(ev, h=snp05.description_hash(ev).hex()), snp05.ZapError.INVOICE_HASH),  # str, not bytes
         (SERVER, invoice_for(ev, network="lntb"), snp05.ZapError.INVOICE_NETWORK),
@@ -563,15 +564,16 @@ def test_check_invoice_and_received():
         (snp05.LnurlPay(1000, 10**11, "true", "ab" * 32), invoice_for(ev), snp05.ZapError.SERVER_NOSTR),
         (snp05.LnurlPay(1000, 10**11, 1, "ab" * 32), invoice_for(ev), snp05.ZapError.SERVER_NOSTR),
         (snp05.LnurlPay(1000, 10**11, True, "AB" * 32), invoice_for(ev), snp05.ZapError.SERVER_NOSTR),
+        (snp05.LnurlPay(1000, 10**11, True, "ab" * 32), invoice_for(ev), snp05.ZapError.SERVER_KEY),
     ]
     for srv, inv, reason in cases:
         with pytest.raises(snp05.ZapError) as e:
-            snp05.check_invoice(ev, srv, inv, "lnbc")
+            snp05.check_invoice(ev, srv, inv, "lnbc", None)
         assert e.value.reason == reason, (srv, inv)
     # a request re-serialized by a relay (another hash) is never paid
-    other = snp05.Invoice(21000, hashlib.sha256(json.dumps(ev.to_dict()).encode()).digest(), "lnbc")
+    other = snp05.Invoice(21000, hashlib.sha256(json.dumps(ev.to_dict()).encode()).digest(), "lnbc", INV_HASH)
     with pytest.raises(snp05.ZapError):
-        snp05.check_invoice(ev, SERVER, other, "lnbc")
+        snp05.check_invoice(ev, SERVER, other, "lnbc", None)
     # received: only the payee's own wallet's settled amount and hash
     h = snp05.description_hash(ev)
     z, excess = snp05.received(ev, snp05.Settled(21000, NOW, h, PH, 21000))
@@ -619,14 +621,34 @@ def snp03_pay(sk, dests):
 R = ["%064x" % (i + 1) for i in range(80)]
 
 
+class D(NamedTuple):
+    """A due period as the tests write it: its final part, its index and what the ledger owes for it (P3F9-4: the
+    planner takes the msat from the ledger, never from the due list)."""
+
+    receipt: str
+    period: int
+    msat: int
+
+    def due(self):
+        return snp05.Due(self.receipt, self.period)
+
+
+SERVER_KEYS = frozenset({PAYEE, "ab" * 32})  # the payee's (and the ln: guest's) LNURL-pay server keys (P3F9-1)
+
+
 class _DueLedger:
-    """The ledger of a plan over ``owed`` alone: each due receipt the final part of its period, of one offer."""
+    """The ledger of a plan over ``owed`` alone: each due receipt the final part of its period, of one offer, owing
+    its msat."""
 
     def __init__(self, owed):
         self.refs = {d.receipt: snp05.ReceiptRef("of", False, d.period, True) for d in owed}
+        self.msat = {d.period: d.msat for d in owed}
 
     def issuer(self):
         return ISSUER_PK
+
+    def server_key(self, key):
+        return key in SERVER_KEYS
 
     def payee(self):
         return PAYEE
@@ -638,24 +660,24 @@ class _DueLedger:
         return True
 
     def owed(self, s):
-        return 0
+        return sum(m for p, m in self.msat.items() if s.from_ <= p <= s.to)
 
 
 def plan(owed, sent=()):
-    """:func:`snp05.plan_settles` over ``owed`` with the issuer's wallet payments ``sent`` (none by default)."""
-    return snp05.plan_settles(owed, list(sent), _DueLedger(owed))
+    """:func:`snp05.plan_settles` over ``owed`` (:class:`D`) with the issuer's wallet payments ``sent`` (none by
+    default)."""
+    return snp05.plan_settles([d.due() for d in owed], list(sent), _DueLedger(owed))
 
 
 def test_plan_settles_72_hourly():
     # P3F2M-5: the run with the most periods owed folds whole: 72 contiguous periods are one range tag
-    owed = [snp05.Due(R[i], i, 100) for i in range(72)]
+    owed = [D(R[i], i, 100) for i in range(72)]
     tags, rest = plan(owed)
     assert tags == [snp05.Settles(R[0], 72 * 100, R[71])] and rest == []
     assert plan(owed[:24]) == ([snp05.Settles(R[i], 100) for i in range(24)], [])
+    assert plan([]) == ([], [])  # nothing owed is no error (P3F9-5)
     with pytest.raises(snp05.SettlesError):
-        plan([])
-    with pytest.raises(snp05.SettlesError):
-        plan([snp05.Due(R[0], 2, 1), snp05.Due(R[1], 2, 1)])
+        plan([D(R[0], 2, 1), D(R[1], 2, 1)])
 
 
 @pytest.mark.parametrize(
@@ -686,12 +708,15 @@ class Ledger:
     """A payout judgement's ledger (receipts, owed msat). It holds no payments (P3F6-4): ``paid`` lists the periods an
     earlier issuer zap settled, which :func:`check_payout` turns into those zaps, judged first."""
 
-    def __init__(self, refs, owed, pot_owed=0, paid=(), payee=PAYEE, not_final=(), issuer=ISSUER_PK):
+    def __init__(self, refs, owed, pot_owed=0, paid=(), payee=PAYEE, not_final=(), issuer=ISSUER_PK, server_keys=SERVER_KEYS):
         self.refs, self.owed_p, self.pot_owed, self.paid_p = refs, owed, pot_owed, set(paid)
-        self.payee_id, self.not_final, self.issuer_id = payee, set(not_final), issuer
+        self.payee_id, self.not_final, self.issuer_id, self.server_keys = payee, set(not_final), issuer, set(server_keys)
 
     def issuer(self):
         return self.issuer_id
+
+    def server_key(self, key):
+        return key in self.server_keys
 
     def payee(self):
         return self.payee_id
@@ -779,7 +804,7 @@ def _refused(*pairs):
 def test_check_payout():
     """The two levels (P3F5-4, P3F5O-2): a zap-level fault refuses the whole zap (SettlesError); a tag-level one
     refuses that tag alone (Payout.refused) and the others settle."""
-    owed = [snp05.Due(R[i], i, 100) for i in range(72)]
+    owed = [D(R[i], i, 100) for i in range(72)]
     z = payout([s.tag() for s in plan(owed)[0]])
     assert check_payout(z, ledger_for(72)) == Payout((snp05.Span("of", False, 0, 71),))
     # any period of the range settled already: the range tag is paid, settles nothing
@@ -850,10 +875,9 @@ def test_property_plan_settles_round_trips(msats, gap):
     passes check_payout against the ledger it came from, and pays every period owed something exactly once or leaves
     it for a later zap; a 0-msat period is never a single tag, a range end, or left over (P3F2M-5/6)."""
     periods = [i * (gap + 1) for i in range(len(msats))]
-    owed = [snp05.Due(R[i], p, m) for i, (p, m) in enumerate(zip(periods, msats))]
+    owed = [D(R[i], p, m) for i, (p, m) in enumerate(zip(periods, msats))]
     if not any(msats):
-        with pytest.raises(snp05.SettlesError):
-            plan(owed)
+        assert plan(owed) == ([], [])  # nothing owed something: no tag, no error (P3F9-5)
         return
     plan_, rest = plan(owed)
     tags = [s.tag() for s in plan_]
@@ -861,7 +885,7 @@ def test_property_plan_settles_round_trips(msats, gap):
     by_receipt = {d.receipt: d for d in owed}
     for t in plan_:
         assert by_receipt[t.first].msat > 0 and (not t.is_range or by_receipt[t.last].msat > 0)
-    assert all(d.msat > 0 for d in rest)
+    assert all(by_receipt[d.receipt].msat > 0 for d in rest)
     led = Ledger({R[i]: snp05.ReceiptRef("of", False, p, True) for i, p in enumerate(periods)}, dict(zip(periods, msats)))
     po = check_payout(payout(tags), led)
     assert po.refused == ()
@@ -945,15 +969,15 @@ def test_plan_settles_contiguous_runs():
     left for a later zap."""
     # 30 periods with a gap after the first 5: the longer run 10..34 folds, the first five follow one each
     periods = list(range(5)) + list(range(10, 35))
-    owed = [snp05.Due(R[i], p, 100) for i, p in enumerate(periods)]
+    owed = [D(R[i], p, 100) for i, p in enumerate(periods)]
     tags, rest = plan(owed)
     assert tags[0] == snp05.Settles(R[5], 2500, R[29]) and tags[1:] == [snp05.Settles(R[i], 100) for i in range(5)]
     assert rest == []
     # a tie: the oldest run folds
-    tie = [snp05.Due(R[i], p, 100) for i, p in enumerate(list(range(13)) + list(range(20, 33)))]
+    tie = [D(R[i], p, 100) for i, p in enumerate(list(range(13)) + list(range(20, 33)))]
     assert plan(tie)[0][0] == snp05.Settles(R[0], 1300, R[12])
     # no run of two at the start (0, 2, 4, …): no range at all, the 24 oldest one each
-    sparse = [snp05.Due(R[i], 2 * i, 100) for i in range(30)]
+    sparse = [D(R[i], 2 * i, 100) for i in range(30)]
     tags, rest = plan(sparse)
     assert all(not t.is_range for t in tags) and len(tags) == 24 and [d.period for d in rest] == [2 * i for i in range(24, 30)]
     # boundary: 24 owed is one tag each, 25 contiguous folds the two oldest
@@ -1000,11 +1024,14 @@ class LnLedger:
     """An ln: payout judgement's ledger: the issuer's periods owed. ``paid`` lists the (offer, start) an earlier issuer
     zap paid, which :func:`check_ln` turns into those zaps, judged first (P3F6-4)."""
 
-    def __init__(self, owed, paid=(), issuer=ISSUER_PK):
-        self.owed_p, self.paid_p, self.issuer_id = owed, set(paid), issuer
+    def __init__(self, owed, paid=(), issuer=ISSUER_PK, server_keys=SERVER_KEYS):
+        self.owed_p, self.paid_p, self.issuer_id, self.server_keys = owed, set(paid), issuer, set(server_keys)
 
     def issuer(self):
         return self.issuer_id
+
+    def server_key(self, key):
+        return key in self.server_keys
 
     def owed(self, offer, start):
         return self.owed_p.get((offer, start))

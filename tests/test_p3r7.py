@@ -403,6 +403,9 @@ class _FastLedger:
     def __init__(self, n):
         self.refs = {R10K[i]: snp05.ReceiptRef("of", False, i, True) for i in range(n)}
 
+    def server_key(self, key):
+        return True
+
     def issuer(self):
         return ISSUER_PK
 

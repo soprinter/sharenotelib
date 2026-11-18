@@ -401,6 +401,16 @@ def test_versions_and_group_ids():
 # ------------------------------------------------------------------------------------------------ auto-accept
 
 
+def _rotate_key(d, key):
+    """Give the first endpoint's url a new receipt key wherever the version lists it, and that endpoint weight 9."""
+    url = groups(d)[0]["endpoints"][0]["url"]
+    groups(d)[0]["endpoints"][0]["weight"] = 9
+    for g in groups(d):
+        for e in g.get("endpoints", []):
+            if e["url"] == url:
+                e["receipt_pubkey"] = key
+
+
 def _with(mut) -> Nsp:
     return Nsp.from_event(raw(content_with(mut), at=NOW + 100))
 
@@ -420,7 +430,8 @@ def _with(mut) -> Nsp:
         # endpoint 1, whose key no other endpoint lists (P3F8-5)
         (lambda d: groups(d)[0]["endpoints"][1].update(url="https://nsp3.example.com"), False, snp03.ASK_ENDPOINTS),
         (lambda d: groups(d)[0]["endpoints"][0].update(priority=5), False, snp03.ASK_ENDPOINTS),
-        (lambda d: groups(d)[0]["endpoints"][0].update(weight=9, receipt_pubkey="AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="), True, None),
+        # a key rotation at one url, in every group listing it (P3R9-AUD-04: a url has one key)
+        (lambda d: _rotate_key(d, "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="), True, None),
         (lambda d: groups(d)[0]["endpoints"].reverse(), True, None),
         (lambda d: groups(d)[0].update(label="x", capabilities=["y"]), True, None),
         (lambda d: groups(d)[0].update(newfield=1), False, snp03.ASK_UNKNOWN),
