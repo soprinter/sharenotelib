@@ -8,6 +8,7 @@ Every outcome is computed by the SDK's public API from the file's inputs; no exp
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import pathlib
 import re
@@ -373,12 +374,26 @@ def _quote_out(check: Callable[[], Any]) -> Obj:
         return {"pay": False, "reason": e.reason.value}
 
 
+def script_payment(p: snp06.Provider, order: str, settled_at: int, now: int) -> list[snp06.Message]:
+    """A provider script's ``paid`` step (go-sharenote ``scriptPayment``): the provider's wallet confirms, at ``now``,
+    a new payment (its hash SHA-256 of ``<order>/<settled_at>/<now>``) settled at ``settled_at``, of the order's
+    quoted amount (1 msat when it has none), whose zap request — signed by key 0x5c41 — names the order in one ``e``.
+    It goes through :meth:`snp06.Provider.payment`, the only way an order becomes paid (P3R3-MON-03); a payment that
+    takes no order is held, which sends nothing."""
+    e = p.get(order)
+    amount = e.quote.amount_msat if e is not None and e.quote is not None else 1
+    zr = snp05.ZapRequest(p.pubkey, amount, ("wss://r.example",), (("e", order),), settled_at).sign(0x5C41)
+    s = snp05.Settled(amount, settled_at, snp05.description_hash(zr),
+                      hashlib.sha256(f"{order}/{settled_at}/{now}".encode()).digest(), amount)
+    return p.payment(zr, s, now)[0]
+
+
 def _provider_step(p: snp06.Provider, i: Mapping[str, Any]) -> list:
     kind, now = i["kind"], i["now"]
     if kind == "order":
         got = p.receive(_rumor(i["rumor"]), now, lambda d: int(i["amount"]))
     elif kind == "paid":
-        got = p.paid(i["order"], i["settled_at"], now)
+        got = script_payment(p, i["order"], i["settled_at"], now)
     elif kind == "start":
         got = p.start(i["order"], now)
     elif kind == "mined":

@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import ipaddress
 import re
@@ -64,6 +65,7 @@ __all__ = [
     "WHY_SCHEME",
     "WHY_NIP05_LOCAL",
     "WHY_LN_ADDRESS",
+    "WHY_POOL_USERNAME",
     "WHY_RIG_NAME",
     "OPTION_RIG",
     "STRATUM_UNAUTHORIZED",
@@ -718,7 +720,11 @@ WHY_NIP05_DOMAIN = "nip05-domain"  # row 2 with a domain that is not a DNS name
 WHY_SCHEME = "scheme"  # a scheme other than ln:, or a ":" outside a scheme (LN: included)
 WHY_NIP05_LOCAL = "nip05-local"  # an "@" whose local part is not ASCII a-z 0-9 - _ . (lowercased)
 WHY_LN_ADDRESS = "ln-address"  # ln: not followed by a Lightning address
-WHY_RIG_NAME = "rig-name"  # row 4 not 1 to 64 of A-Z a-z 0-9 . _ -
+# A username of a pool, not of Sharenote — a <user>.<worker> (row 4 with a "."), or a coin address (base58check of 25
+# bytes, or bech32/bech32m with a valid checksum): the miner is pointed to its npub, NIP-05 name or ln: address
+# (P3F3-8), never to a rig secret it has never heard of.
+WHY_POOL_USERNAME = "pool-username"
+WHY_RIG_NAME = "rig-name"  # row 4 not 1 to 64 of A-Z a-z 0-9 _ -
 
 #: The option key carrying the server's rig secret, written critical (``!rig=<secret>``).
 OPTION_RIG = "rig"
@@ -933,7 +939,8 @@ def parse_username(s: object) -> Username:
     matched in the spec's order: an npub or 64 lowercase hex that is a valid x-only key; anything else that looks like
     a key (npub1… or 64 hex, in any case) is refused (key); ``<local>@<domain>`` whose local part, lowercased, is of
     a-z 0-9 - _ . — always a NIP-05 name; a scheme ``^[a-z][a-z0-9-]{0,15}:`` — ``ln:<name>@<domain>`` is a Lightning
-    address, ASCII-lowercased; any other scheme is refused; else a rig name of 1 to 64 of A-Z a-z 0-9 . _ -. Raises
+    address, ASCII-lowercased; any other scheme is refused; a pool's username — ``<user>.<worker>``, or a coin address
+    — is refused (pool-username); else a rig name of 1 to 64 of A-Z a-z 0-9 _ -. Raises
     :class:`BadUsername` naming the first rule broken (``WHY_*``; also for a value that is not a ``str``: bytes are not
     decoded)."""
     if not isinstance(s, str):
@@ -971,9 +978,63 @@ def parse_username(s: object) -> Username:
         raise BadUsername(WHY_SCHEME)
     if "@" in ident:
         raise BadUsername(WHY_NIP05_LOCAL)
-    if _WORKER.fullmatch(ident) is None:  # 1 to 64 (MAX_RIG_NAME) of A-Z a-z 0-9 . _ -
+    if _looks_like_pool_username(ident):
+        raise BadUsername(WHY_POOL_USERNAME)
+    if _RIG_NAME.fullmatch(ident) is None:  # 1 to 64 (MAX_RIG_NAME) of A-Z a-z 0-9 _ -
         raise BadUsername(WHY_RIG_NAME)
     return Username(IdentityKind.RIG, name=ident, worker=worker)
+
+
+_RIG_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def _looks_like_pool_username(s: str) -> bool:
+    """An ``<identity>`` a pool miner would type (SNP-04 §Username, pool-username): a ``<user>.<worker>`` — any ``.``
+    in what would be a rig name —, or a coin address of any chain: base58check decoding to 25 bytes (a version byte,
+    20 bytes and a valid 4-byte checksum), or bech32 / bech32m with a valid checksum (BIP173, BIP350; any
+    human-readable part). The checksums make a rig name that matches by chance practically impossible."""
+    return "." in s or _is_base58_address(s) or _is_bech32(s)
+
+
+def _is_base58_address(s: str) -> bool:
+    """25 to 35 base58 characters decoding to exactly 25 bytes whose last 4 are the first 4 of the SHA-256d of the
+    first 21."""
+    if not 25 <= len(s) <= 35:
+        return False
+    n = 0
+    for c in s:
+        d = _BASE58.find(c)
+        if d < 0:
+            return False
+        n = n * 58 + d
+    zeros = len(s) - len(s.lstrip("1"))
+    b = bytes(zeros) + (n.to_bytes((n.bit_length() + 7) // 8, "big") if n else b"")
+    if len(b) != 25:
+        return False
+    return hashlib.sha256(hashlib.sha256(b[:21]).digest()).digest()[:4] == b[21:]
+
+
+def _is_bech32(s: str) -> bool:
+    """At most 90 characters, not mixed case, a human-readable part of 1 or more characters 33–126 before the last
+    ``1``, at least 6 data characters of the bech32 alphabet after it, and a bech32 or bech32m checksum."""
+    if len(s) > 90 or not s.isascii() or (s.lower() != s and s.upper() != s):
+        return False
+    s = s.lower()
+    pos = s.rfind("1")
+    if pos < 1 or len(s) - pos - 1 < 6:
+        return False
+    hrp = [ord(c) for c in s[:pos]]
+    if any(not 33 <= c <= 126 for c in hrp):
+        return False
+    values = [c >> 5 for c in hrp] + [0] + [c & 31 for c in hrp]
+    for c in s[pos + 1:]:
+        d = _BECH32.find(c)
+        if d < 0:
+            return False
+        values.append(d)
+    chk = _bech32_polymod(values)
+    return chk == 1 or chk == 0x2BC830A3
 
 
 #: Unicode White_Space (PropList.txt), explicitly: never ``str.isspace``, which also takes U+001C–U+001F.

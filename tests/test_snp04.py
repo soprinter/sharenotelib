@@ -461,7 +461,7 @@ KEYHEX = "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
         ("rig-7", "rig", "rig-7", ""),
         ("ALICE@Example.COM", "nip05", "alice@example.com", ""),  # A-Z lowered (PY-1)
         ("ln:Alice@Example.COM/w", "ln", "alice@example.com", "w"),  # ln: ASCII-lowered (P3 R1)
-        ("Rig_7.b", "rig", "Rig_7.b", ""),  # a rig name is kept as written
+        ("Rig_7b", "rig", "Rig_7b", ""),  # a rig name is kept as written
         ("r" * 64, "rig", "r" * 64, ""),
     ],
 )

@@ -29,6 +29,7 @@ from sharenotelib.snp06 import (
 )
 
 from conftest import ALICE, BOB, MALLORY, NOW, PROVIDER, legacy, pk, vector
+from sharenotelib.vectors_cli import script_payment
 
 V = legacy("snp06.json")
 # The frozen pre-P3 file's quotes, provider and customer scripts predate SNP-06's zap payment (they carry invoices):
@@ -114,7 +115,7 @@ def test_vector_provider_script(restart):
             if kind == "order":
                 got = p.receive(rumor(i["rumor"]), now, lambda d: int(i["amount"]))
             elif kind == "paid":
-                got = p.paid(i["order"], i["settled_at"], now)
+                got = script_payment(p, i["order"], i["settled_at"], now)
             elif kind == "start":
                 got = p.start(i["order"], now)
             elif kind == "mined":
@@ -364,7 +365,8 @@ def test_provider_stop_and_bounds():
     assert p.stop(oid, Reason.BUSY, NOW) == []  # only stopped or unavailable
     assert [m.reason for m in p.stop(oid, Reason.UNAVAILABLE, NOW)] == [Reason.UNAVAILABLE]
     assert p.stop(oid, Reason.STOPPED, NOW) == [] and p.get(oid).state is State.FAILED
-    assert p.paid("ff" * 32, NOW, NOW) == p.unpaid("ff" * 32, NOW) == p.start("ff" * 32, NOW) == p.mined("ff" * 32, b"x", NOW) == []
+    assert not hasattr(p, "paid")  # P3R3-MON-03: payment() is the only way an order becomes paid
+    assert script_payment(p, "ff" * 32, NOW, NOW) == p.unpaid("ff" * 32, NOW) == p.start("ff" * 32, NOW) == p.mined("ff" * 32, b"x", NOW) == []
     for bad in (dict(pubkey="ab"), dict(quote_ttl=-1), dict(quote_ttl=0), dict(max_open=-1)):
         with pytest.raises(ValueError):
             Provider(**{"pubkey": P, "services": SERVICES, **bad})
@@ -475,8 +477,20 @@ def test_customer_set_limit():
     with pytest.raises(QuoteRejected) as e:
         c.quote(q, NOW)
     assert e.value.reason is QuoteReason.OVER_OWN_LIMIT
+    # P3F3-3 (P3R3-COR-01): 0 is a limit no quote meets, never "no limit"
     c.set_limit(0)
+    assert c.limit == 0
+    with pytest.raises(QuoteRejected) as e:
+        c.quote(q, NOW)
+    assert e.value.reason is QuoteReason.OVER_OWN_LIMIT and c.phase is snp06.Phase.PLACED
+    with pytest.raises(snp06.NegativeLimit):
+        c.set_limit(-1)
+    assert c.limit == 0  # unchanged
+    c.set_limit(None)
     assert c.limit is None
+    with pytest.raises(QuoteRejected) as e:
+        c.quote(q, NOW)
+    assert e.value.reason is QuoteReason.UNPRICED
     c.set_limit(5000)
     assert c.quote(q, NOW).amount_msat == 5000
 
@@ -525,7 +539,7 @@ def test_customer_end_to_end_with_provider():
     assert c.quote(back, NOW).amount_msat == 1000 and c.phase is Phase.QUOTED
     c.paid()
     assert c.phase is Phase.PAID
-    msgs = p.paid(o.id, NOW + 1, NOW + 1) + p.start(o.id, NOW + 2)
+    msgs = script_payment(p, o.id, NOW + 1, NOW + 1) + p.start(o.id, NOW + 2)
     notes = [mine(ALICE, 3, b"\xcd", start=i << 16) for i in range(2)]
     for n in notes:
         msgs += p.mined(o.id, n, NOW + 3)
@@ -806,10 +820,8 @@ def test_payment_not_counted():
         (zr, _settled(zr, 1000, received=999)),  # less received than the invoice
         (zr, _settled(zr, 999)),  # the wallet settled another amount than the request's
         (zr, _settled(zr, None)),  # an invoice without an amount
-        (_zap(o, e=False), _settled(_zap(o, e=False), 1000)),  # no e
+        (_zap(o, e=False, sk=1), _settled(_zap(o, e=False), 1000)),  # a forged no-e zap stays none (P3F3M-2)
     ]
-    two = _zap(o, extra=(("e", "ff" * 32),))
-    cases.append((two, _settled(two, 1000)))  # two e tags
     for zr_, s in cases:
         assert p.payment(zr_, s, NOW + 2) == ([], snp06.PaymentOutcome.NONE)
     assert not p.get(o.id).paid and p.held() == []  # nothing counted, nothing recorded
@@ -884,3 +896,46 @@ def test_property_payment_conservation(amount, dt, replays):
     taken = sum(x is snp06.PaymentOutcome.TAKEN for x in outs)
     assert taken <= 1 and taken + len(p.held_for(o.id)) == len(outs)
     assert p.get(o.id).paid is (amount == 1000 and dt <= 600)
+
+
+@pytest.mark.parametrize("extra, e", [((), False), ((("e", ""),), False), ((("e", "ff" * 32),), True),
+                                      ((("e",),), True)])
+def test_payment_naming_no_single_order_is_held_no_order(extra, e):
+    """Attack (P3F3M-2, P3R3-MON-04): a received zap naming no single order — no e, an empty e, two e (one without a
+    value included) — is money that arrived: held whole for refund as no-order (order ""), never dropped as none."""
+    p, o, q, _ = _quoted()
+    zr = _zap(o, extra=extra, e=e)
+    s = _settled(zr, 1000, received=1300)
+    assert p.payment(zr, s, NOW + 2) == ([], snp06.PaymentOutcome.NO_ORDER)
+    [r] = p.held_for("")
+    assert (r.order, r.outcome, r.held_msat) == ("", snp06.PaymentOutcome.NO_ORDER, 1300)
+    assert not p.get(o.id).paid and p.held() == [r] and p.held_for(o.id) == []
+    # the same hash again changes nothing (looked up before the e check)
+    assert p.payment(zr, s, NOW + 3) == ([], snp06.PaymentOutcome.NO_ORDER) and len(p.held()) == 1
+    p.refunded(r.payment_hash, NOW + 4)
+    assert p.held_for("") == [] and p.payment(zr, s, NOW + 5) == ([], snp06.PaymentOutcome.NO_ORDER)
+
+
+def test_forget_uses_the_order_index_and_keeps_held_orders():
+    """LAT-02: forget walks only a forgotten order's records; an order with a payment held is never forgotten, and a
+    restart rebuilds the index from the store."""
+    p, o, q, store = _quoted()
+    zr = _zap(o)
+    taken = _settled(zr, 1000)
+    assert p.payment(zr, taken, NOW + 2)[1] is snp06.PaymentOutcome.TAKEN
+    second = _settled(zr, 1000)
+    assert p.payment(zr, second, NOW + 3)[1] is snp06.PaymentOutcome.SECOND
+    p.stop(o.id, Reason.STOPPED, NOW + 4)
+    far = NOW + 400 * 86400
+    p.forget(far)
+    assert p.get(o.id) is not None  # a payment held for it: never forgotten
+    again = Provider(P, SERVICES, store=store)
+    assert [r.payment_hash for r in again.held_for(o.id)] == [second.payment_hash]
+    again.refunded(second.payment_hash, far)
+    again.forget(far + 1)
+    assert again.get(o.id) is None and again.held_for(o.id) == []
+    # the records outlive the order HASH_KEEP: the same payments again change nothing
+    assert again.payment(zr, taken, far + 2) == ([], snp06.PaymentOutcome.TAKEN)
+    assert again.payment(zr, second, far + 2) == ([], snp06.PaymentOutcome.SECOND) and again.held() == []
+    again.forget(far + 2 + snp06.HASH_KEEP + 1)
+    assert again.payment_of(taken.payment_hash) is None and again._by_order == {}

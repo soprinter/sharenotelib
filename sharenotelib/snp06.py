@@ -61,6 +61,7 @@ __all__ = [
     "PaymentRecord",
     "HASH_KEEP",
     "NotHeld",
+    "NegativeLimit",
     "Status",
     "InvalidStatus",
     "StatusMergeError",
@@ -404,7 +405,7 @@ class QuoteReason(str, Enum):
     UNIT = "unit"  # priced in a unit other than sat or msat
     OVER_CAP = "over-cap"  # more than the announced cap
     UNPRICED = "unpriced"  # the terms price nothing and the customer set no limit: ask the user
-    OVER_OWN_LIMIT = "over-own-limit"  # more than the customer's own limit (0: any amount): ask the user
+    OVER_OWN_LIMIT = "over-own-limit"  # more than the customer's own limit (0: every quote is): ask the user
 
 
 class QuoteRejected(SharenoteError):
@@ -515,12 +516,18 @@ def order_zap(q: Quote, to: PayTo, payer_relays: Iterable[str], created_at: int)
 class PaymentOutcome(str, Enum):
     """What a received payment does to the provider's order book (:meth:`Provider.payment`)."""
 
-    NONE = "none"  # not a payment the provider counts: nothing changes and nothing is recorded
+    # not a payment the provider received (snp05.received fails: a forged or invalid zap request, an invoice amount
+    # or description hash that does not match, no payment hash, less received than the invoice): nothing changes and
+    # nothing is recorded
+    NONE = "none"
     TAKEN = "taken"  # the quote is paid (settled at or before its expiration) and the order queued; an excess held
     LATE = "late"  # settled after the quote's expiration: held for refund, the order not taken
     SECOND = "second"  # for an order already paid, ended or never quoted: held for refund
     AMOUNT = "amount"  # an amount other than the quote's: held for refund
     UNKNOWN = "unknown"  # naming an order the provider does not hold: held for refund, whole
+    # received, but its zap request names no single order — no e tag, an empty one, or more than one: held whole for
+    # refund, its record's order "" (P3R3-MON-04, P3F3-6)
+    NO_ORDER = "no-order"
 
 
 #: How long a provider keeps a payment hash after its last change, and after forgetting its order: the order
@@ -536,7 +543,7 @@ class PaymentRecord:
     and the order being forgotten, so the same payment reported again changes nothing, even once it was refunded or
     its order forgotten.
 
-    ``order`` is the order the zap request named in its one ``e`` tag; ``amount_msat`` the zap request's amount;
+    ``order`` is the order the zap request named in its one ``e`` tag (``""`` for :attr:`PaymentOutcome.NO_ORDER`); ``amount_msat`` the zap request's amount;
     ``held_msat`` what is held for refund — everything received for a payment that took no order, the excess above
     the quote for one that took it (0: nothing held); ``refunded`` whether the operator refunded it; ``zap_request``
     the zap request's event id; ``until`` the earliest time the record may be forgotten once its order is gone and
@@ -560,6 +567,10 @@ class PaymentRecord:
 
 class NotHeld(SharenoteError):
     """A refund of a payment hash the provider holds nothing for (:meth:`Provider.refunded`)."""
+
+
+class NegativeLimit(SharenoteError, ValueError):
+    """A customer limit below 0 (:meth:`Customer.set_limit`): refused, never read as "no limit" (P3R3-COR-01)."""
 
 
 # ------------------------------------------------------------------------------------------------ statuses
@@ -917,7 +928,11 @@ class Provider:
         self.quote_ttl = quote_ttl
         self.store: ProviderStore = MemoryProviderStore() if store is None else store
         self._orders: dict[str, Entry] = {e.id: e for e in self.store.load()}
-        self._payments: dict[bytes, PaymentRecord] = {bytes(r.payment_hash): r for r in self.store.load_payments()}
+        self._payments: dict[bytes, PaymentRecord] = {}
+        # payment hashes by the order their zap request named (LAT-02: forget touches only a forgotten order's records)
+        self._by_order: dict[str, set[bytes]] = {}
+        for r in self.store.load_payments():
+            self._index(r)
         self._arrivals = max((e.arrival for e in self._orders.values()), default=0)
 
     # -- views
@@ -1012,43 +1027,41 @@ class Provider:
         self._add(e)
         return [e.quote]
 
-    def paid(self, order_id: str, settled_at: int, now: int) -> list[Message]:
-        """A payment matched, at ``now``, to the order's quote (a received zap naming it, :meth:`payment`), settled at
-        ``settled_at``: one
-        settled at or before the quote's expiration makes the order ``queued``, even when ``now`` is past it (a
-        restart, a lookup in flight). A payment settled later, or for an order not quoted, already paid or ended,
-        changes nothing (SNP-06 §Paying, step 3)."""
-        e = self._orders.get(order_id)
-        if e is None or not self._quoted(e) or e.quote is None or settled_at > e.quote.expiration:
-            return []
+    def _paid(self, order_id: str, now: int) -> list[Message]:
+        """Queue, at ``now``, the order a payment just took (:meth:`payment`, after its record is saved). Not public:
+        an order queued without its payment's record would hold that payment, matched later, as a second one
+        (P3R3-MON-03)."""
+        e = self._orders[order_id]
         e.paid, e.state = True, State.QUEUED
         self.store.save(e)
         return [self._status(e, now)]
 
     def payment(self, zr: Event, s: "snp05.Settled", now: int) -> tuple[list[Message], PaymentOutcome]:
         """Apply, at ``now``, a payment the provider's own wallet confirmed settled (``s``) for zap request ``zr``
-        (SNP-06 §Paying, steps 3, 5 and 6): it counts only when :func:`snp05.received` holds and the request names one
-        order in exactly one ``e`` tag. A payment with the quote's amount settled at or before the quote's expiration
+        (SNP-06 §Paying, steps 3, 5 and 6): it counts only when :func:`snp05.received` holds. A payment whose request
+        names one order in exactly one ``e`` tag, with the quote's amount, settled at or before the quote's expiration
         takes the order — even when matched after it — and queues it; anything received above the quote is held for
-        refund. A payment settled later, a second one, one of another amount, or one naming an order the provider does
-        not hold is held whole for refund, never silently kept. A zap receipt alone credits nothing.
+        refund. A payment settled later, a second one, one of another amount, one naming an order the provider does not
+        hold, and one naming no single order (no ``e``, an empty one, or two: :attr:`PaymentOutcome.NO_ORDER`) is held
+        whole for refund, never silently kept. A zap receipt alone credits nothing.
 
         A payment is its payment hash (P3F-4, P3F2-5): it is looked up among the provider's payment records
-        (:meth:`payment_of`) before the order is, so the same hash matched again returns the outcome it got the first
-        time and changes nothing (no message, nothing held twice) — after a restart, after it was refunded, and after
-        its order was forgotten; a payment with another hash is another payment, even for the same zap request."""
+        (:meth:`payment_of`) before anything else of it, so the same hash matched again returns the outcome it got the
+        first time and changes nothing (no message, nothing held twice) — after a restart, after it was refunded, and
+        after its order was forgotten; a payment with another hash is another payment, even for the same zap request.
+        This is the only way an order becomes paid (P3R3-MON-03)."""
         try:
             z, excess = snp05.received(zr, s)
         except SharenoteError:
-            return [], PaymentOutcome.NONE
-        es = [t for t in z.tags if len(t) >= 1 and t[0] == "e"]
-        order_id = es[-1][1] if es and len(es[-1]) >= 2 else ""
-        if len(es) != 1 or order_id == "":
             return [], PaymentOutcome.NONE
         ph = bytes(s.payment_hash)
         r = self._payments.get(ph)
         if r is not None:
             return [], r.outcome
+        es = [t for t in z.tags if len(t) >= 1 and t[0] == "e"]
+        order_id = next((t[1] for t in reversed(es) if len(t) >= 2), "")
+        if len(es) != 1 or order_id == "":
+            order_id = ""
 
         def record(o: PaymentOutcome, held: int) -> None:
             self._save_payment(PaymentRecord(ph, order_id, o, z.amount_msat, held, s.settled_at, zr.id,
@@ -1058,6 +1071,8 @@ class Provider:
             record(o, z.amount_msat + excess)
             return [], o
 
+        if order_id == "":
+            return hold(PaymentOutcome.NO_ORDER)
         e = self._orders.get(order_id)
         if e is None:
             return hold(PaymentOutcome.UNKNOWN)
@@ -1068,11 +1083,30 @@ class Provider:
         if s.settled_at > e.quote.expiration:
             return hold(PaymentOutcome.LATE)
         record(PaymentOutcome.TAKEN, excess)
-        return self.paid(order_id, s.settled_at, now), PaymentOutcome.TAKEN
+        return self._paid(order_id, now), PaymentOutcome.TAKEN
 
     def _save_payment(self, r: PaymentRecord) -> None:
         self.store.save_payment(r)
-        self._payments[bytes(r.payment_hash)] = r
+        self._index(r)
+
+    def _index(self, r: PaymentRecord) -> None:
+        """Put ``r`` in the payment records and the per-order index. A record's order never changes."""
+        h = bytes(r.payment_hash)
+        self._payments[h] = r
+        self._by_order.setdefault(r.order, set()).add(h)
+
+    def _unindex(self, r: PaymentRecord) -> None:
+        h = bytes(r.payment_hash)
+        self._payments.pop(h, None)
+        hs = self._by_order.get(r.order)
+        if hs is not None:
+            hs.discard(h)
+            if not hs:
+                del self._by_order[r.order]
+
+    def _held_for(self, order_id: str) -> bool:
+        """Whether an order has a payment held and not refunded."""
+        return any(self._payments[h].held for h in self._by_order.get(order_id, ()))
 
     def refunded(self, payment_hash: bytes, now: int) -> None:
         """Record, at ``now``, that the operator refunded the payment with ``payment_hash`` — one payment, never every
@@ -1093,8 +1127,10 @@ class Provider:
         return sorted((r for r in self._payments.values() if r.held), key=lambda r: (r.settled_at, bytes(r.payment_hash)))
 
     def held_for(self, order_id: str) -> list[PaymentRecord]:
-        """The payments held for an order and not yet refunded (:meth:`held`, of that order)."""
-        return [r for r in self.held() if r.order == order_id]
+        """The payments held for an order and not yet refunded (:meth:`held`, of that order; ``""`` the payments
+        naming no single order), oldest settled first."""
+        rs = (self._payments[h] for h in self._by_order.get(order_id, ()))
+        return sorted((r for r in rs if r.held), key=lambda r: (r.settled_at, bytes(r.payment_hash)))
 
     def payment_of(self, payment_hash: bytes) -> Optional[PaymentRecord]:
         """The provider's record of a payment hash, or None."""
@@ -1137,19 +1173,20 @@ class Provider:
         order is checked again. The payment records of a forgotten order are kept :data:`HASH_KEEP` longer (SNP-06
         §Paying, step 6); a record whose order is gone, with nothing held unrefunded, is dropped once its ``until`` has
         come."""
-        held = {r.order for r in self._payments.values() if r.held}
         for k, e in sorted(self._orders.items(), key=lambda kv: kv[1].arrival):
-            if e.forgettable(now) and k not in held:
-                for r in list(self._payments.values()):
-                    if r.order == k and r.until < now + HASH_KEEP:
-                        self._save_payment(replace(r, until=now + HASH_KEEP))
-                self.store.delete(k)
-                del self._orders[k]
+            if not e.forgettable(now) or self._held_for(k):
+                continue
+            for h in list(self._by_order.get(k, ())):
+                r = self._payments[h]
+                if r.until < now + HASH_KEEP:
+                    self._save_payment(replace(r, until=now + HASH_KEEP))
+            self.store.delete(k)
+            del self._orders[k]
         for h, r in list(self._payments.items()):
             if r.order in self._orders or r.held or r.until > now:
                 continue
             self.store.delete_payment(h)
-            del self._payments[h]
+            self._unindex(r)
 
 
 # ------------------------------------------------------------------------------------------------ delivery
@@ -1378,10 +1415,14 @@ class Customer:
     def set_limit(self, max_msat: Optional[int]) -> None:
         """Set the most the customer pays for this order's quote, in msat, before it orders (:func:`check_quote`'s
         ``max_msat``): required to pay a provider whose terms price nothing, never above the announced cap otherwise.
-        None or 0 clears it."""
+        None clears it (no limit set); 0 is a limit no quote meets — every quote is refused ``over-own-limit`` and
+        nothing is paid automatically (SNP-06 §Paying, step 2; P3F3-3). A negative limit raises
+        :class:`NegativeLimit`, the limit unchanged."""
         if max_msat is not None and (not isinstance(max_msat, int) or isinstance(max_msat, bool)):
             raise TypeError("max_msat is an int of msat")
-        self.limit = max_msat if max_msat is not None and max_msat > 0 else None
+        if max_msat is not None and max_msat < 0:
+            raise NegativeLimit("a negative auto-pay limit")
+        self.limit = max_msat
 
     def _set(self, phase: Phase, reason: Optional[Reason] = None) -> None:
         self.phase, self.reason = phase, reason

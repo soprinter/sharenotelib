@@ -76,7 +76,7 @@ def test_non_text_refused():
 
 
 @pytest.mark.parametrize("s, kind, name", [
-    ("Rig_7.b", "rig", "Rig_7.b"), ("r" * 64, "rig", "r" * 64), ("0" * 63, "rig", "0" * 63), ("-", "rig", "-"),
+    ("Rig_7b", "rig", "Rig_7b"), ("r" * 64, "rig", "r" * 64), ("0" * 63, "rig", "0" * 63), ("-", "rig", "-"),
     ("ln:Alice+Tips@Example.COM", "ln", "alice+tips@example.com"), ("K@EXAMPLE.COM", "nip05", "k@example.com"),
     ("npub", "rig", "npub"), (KEYHEX[:-1] + "G", "rig", KEYHEX[:-1] + "G"),  # 64, not all hex
     ("Kelvin", "rig", "Kelvin"),
@@ -98,7 +98,7 @@ def test_ln_lowered_ascii_only():
 
 
 @settings(max_examples=300, deadline=None)
-@given(st.text(alphabet="ABCXYZabcxyz019._-", min_size=1, max_size=64))
+@given(st.text(alphabet="ABCXYZabcxyz019_-", min_size=1, max_size=64))
 def test_property_ascii_rig_names_accepted_as_written(s):
     if s.lower().startswith("npub1") or (len(s) == 64 and all(c in "0123456789abcdefABCDEF" for c in s)):
         return
@@ -113,7 +113,7 @@ def test_property_never_raises_anything_but_bad_username(s):
         u = snp04.parse_username(s)
     except BadUsername as e:
         assert e.why in ("worker", "length", "forbidden-char", "whitespace", "key", "nip05-domain", "scheme",
-                         "nip05-local", "ln-address", "rig-name")
+                         "nip05-local", "ln-address", "pool-username", "rig-name")
         return
     if u.kind is snp04.IdentityKind.RIG:
         assert u.name is not None and u.name.isascii() and 1 <= len(u.name) <= 64
