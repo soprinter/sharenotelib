@@ -57,8 +57,8 @@ def parent_parts(height: int, outs: bytes) -> tuple[bytes, bytes, bytes]:
 class Options:
     ppm_parent: int = 10_000
     ppm_aux: int = 0
-    parent_value: int = 5_000_000_000
-    aux_value: int = 1_000_000_000_000
+    parent_value: int = 100_000_000_000  # flokicoin-regtest at 120: 1000 coins, the subsidy floor of check 4
+    aux_value: int = 12_500_000_000_000  # dogecoin-regtest at 300: 125 000 coins
     no_aux: bool = False
     parent_shift: bool = False
     merkle_nonce: int = 7

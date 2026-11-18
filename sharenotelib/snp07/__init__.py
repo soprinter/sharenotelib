@@ -7,14 +7,19 @@
   (:func:`submission`);
 * the NSP's block check, separate from the note check (:func:`check_block`, B-5);
 * submission receipts — canonical encoding, BIP-340 signing and validity (:func:`receipt_bytes`,
-  :func:`sign_receipt`, :func:`verify_receipt`, :func:`receipt_names`) — and the kind:1736 block report
-  (:func:`new_block_report`, :func:`verify_block_report`);
+  :class:`ReceiptSigner`, :func:`verify_receipt` with the newest-version key rule, :func:`receipt_names` with the
+  client's window) — and the kind:1736 block report with its claims per chain and AuxPoW proofs
+  (:func:`new_block_report`, :meth:`Job.aux_pow`, :func:`verify_block_report`, :class:`ReportCounter`);
 * access as pure functions: the order-fit rule (:func:`order_fit`), crediting (:func:`credit`), the fold of next,
   adjustments (:func:`adjustment_bytes`, :func:`verify_adjustment`, :func:`check_adjustment`) and the incremental
   billing state digest (:class:`StateDigest`), on the canonical protobuf (:func:`canonical`);
-* refusal codes and classes (:class:`Refusal`, :func:`class_of`, :func:`downgrade`), the negotiation reactions,
-  and NIP-98 call authentication over the exact request bytes (:class:`Client`, :class:`Verifier`,
-  :class:`AuthCheck`).
+* refusal codes, classes and per-method reactions (:class:`Refusal`, :func:`class_of`, :func:`reaction_of`,
+  :func:`downgrade`), the negotiation reactions, and NIP-98 call authentication over the exact request bytes with a
+  per-key replay quota (:class:`Client`, :class:`Verifier`, :class:`AuthCheck`, :class:`ReplayGuard`).
+
+Every input from a peer is bounded before it is decoded or hashed: templates (MAX_TEMPLATE_MESSAGE via
+CHANNEL_OPTIONS, MAX_AUX_ENTRIES, MAX_OMITTED, MAX_FEATURES, 255 chains per stream), the tip memory (KNOWN_BLOCKS),
+submissions (MAX_SUBMISSION, SERVER_OPTIONS), the replay memory per key and block reports (MAX_REPORT_CONTENT).
 
 The messages are ``sharenotelib.snp07.snp07_pb2`` (generated from ``snp07.proto``, a copy of go-sharenote's);
 the gRPC stubs ``snp07_pb2_grpc`` need the ``grpc`` extra. Regenerate with ``python scripts/gen_protos.py``.

@@ -175,7 +175,7 @@ ANN, OP = secp256k1.xonly_public_key(ANN_SK).hex(), secp256k1.xonly_public_key(O
 
 def adj_body(**kw):
     b = pb.AdjustmentBody(adjust_id="adj-1", key=b"\x01" * 32, group=F.GROUP, credit_seq=65541, reason="decrease",
-                          created_at=NOW)
+                          created_at=NOW, previous_paid_until=NOW + 2000, seconds=-1000)
     b.prepaid.announcement = V1
     b.prepaid.paid_until = NOW + 1000
     for k, v in kw.items():
@@ -225,7 +225,7 @@ def test_adjustment_non_canonical_bodies():
     canon = snp07.adjustment_bytes(b)
     swapped = pb.AdjustmentBody(credit_seq=b.credit_seq).SerializeToString() + pb.AdjustmentBody(
         adjust_id=b.adjust_id, key=b.key, group=b.group, prepaid=b.prepaid, reason=b.reason,
-        created_at=b.created_at).SerializeToString()
+        created_at=b.created_at, previous_paid_until=b.previous_paid_until, seconds=b.seconds).SerializeToString()
     assert pb.AdjustmentBody.FromString(swapped) == b and swapped != canon
     for raw in (swapped, canon + b"\xa0\x06\x01"):
         assert adj_err(lambda: snp07.verify_adjustment(adj_event(raw), raw, ANN, [OP])) == "adjust-body"

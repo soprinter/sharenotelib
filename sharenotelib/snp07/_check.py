@@ -22,6 +22,7 @@ from ._errors import (
     FeeScriptError,
     FeeTermsError,
     GroupCheckError,
+    HeightError,
     MarkerEdgeError,
     MarkerError,
     MaskError,
@@ -30,12 +31,15 @@ from ._errors import (
     NoTargetError,
     ParentChainError,
     PayeeError,
+    ScriptSigError,
     SlotError,
     Snp07Error,
     StaleError,
     TreeSizeError,
+    UnderClaimedError,
     ValueOverflowError,
     VersionError,
+    ZeroOutputError,
 )
 from ._template import COMMITMENT_SIZE, MAX_AUX_TREE_HEIGHT, AuxCommit, AuxTree, Template, header_bits, header_merkle_root, header_prev_block
 
@@ -44,6 +48,11 @@ __all__ = [
     "ChainFee",
     "VersionTerms",
     "TipView",
+    "TipHeights",
+    "OutputRule",
+    "MAX_COINBASE_FREE",
+    "WITNESS_COMMITMENT_PREFIX",
+    "is_witness_commitment",
     "Terms",
     "check",
     "check_of",
@@ -82,6 +91,32 @@ class TipView(Protocol):
     def mineable(self, chain: str, prev: bytes) -> bool: ...
 
 
+class TipHeights(Protocol):
+    """The part of a :class:`TipView` that knows heights (:class:`TipTracker`): the height a template whose prev_block
+    for ``chain`` is ``prev`` must carry — the viewed tip's height + 1 — or None when the view cannot tell. A tip view
+    that has ``next_height`` makes check 7 compare the template's heights, which the subsidy floor of check 4 reads."""
+
+    def next_height(self, chain: str, prev: bytes) -> Optional[int]: ...
+
+
+MAX_COINBASE_FREE = 16
+"""How many bytes the NSP may add to the parent coinbase's first input script besides the height push, the commitment
+and the extra-nonce (SNP-07 client check 1): too few to commit to another chain's block."""
+
+
+def _height_push_len(script: bytes) -> int:
+    """The length of a script's first push when it can be a BIP34 height (OP_0, OP_1…OP_16, or a push of 1 to 8
+    bytes): the bytes check 1 does not count as the NSP's own. 0 for any other first opcode."""
+    if not script:
+        return 0
+    op = script[0]
+    if op == 0x00 or 0x51 <= op <= 0x60:
+        return 1
+    if 0x01 <= op <= 0x08 and len(script) > op:
+        return 1 + op
+    return 0
+
+
 @dataclass(frozen=True)
 class Terms:
     """What a client checks every template of a stream against.
@@ -115,10 +150,35 @@ def fee_of(v: int, ppm: int) -> int:
     return v * ppm // PPM
 
 
-def check_outputs(outs: Sequence[TxOut], payout: bytes, fee: ChainFee, parent: bool) -> None:
-    """SNP-07 §Outputs: with V the outputs' sum and f = fee_of(V, ppm), the first pays ``payout`` V − f′, the second
-    pays the fee script f′ only when f′ > 0, every later one is worth zero; f′ = f, or on the parent f − 1 as well.
+@dataclass(frozen=True)
+class OutputRule:
+    """What one coinbase's outputs are checked against (SNP-07 §Outputs): the client's payout script, the version's
+    fee for the chain, whether it is the parent (the one-unit shift allowed), whether the chain has segwit (one
+    zero-value witness commitment allowed) and the floor of V — the chain's block subsidy at the template's height
+    when the registry computes it there, else 0."""
+
+    payout: bytes
+    fee: ChainFee
+    parent: bool = False
+    segwit: bool = False
+    floor: int = 0
+
+
+WITNESS_COMMITMENT_PREFIX = bytes.fromhex("6a24aa21a9ed")
+"""Opens a segwit coinbase's witness commitment script (BIP141): OP_RETURN, a 36-byte push, the tag aa21a9ed."""
+
+
+def is_witness_commitment(script: bytes) -> bool:
+    """Whether ``script`` is a witness commitment: WITNESS_COMMITMENT_PREFIX and a 32-byte hash."""
+    return len(script) == 38 and script.startswith(WITNESS_COMMITMENT_PREFIX)
+
+
+def check_outputs(outs: Sequence[TxOut], r: OutputRule) -> None:
+    """SNP-07 §Outputs: with V the outputs' sum (at least ``r.floor``) and f = fee_of(V, ppm), the first pays
+    ``r.payout`` V − f′, the second pays the fee script f′ only when f′ > 0, and after them comes at most one more
+    output, worth zero: the witness commitment, on a segwit chain only; f′ = f, or on the parent f − 1 as well.
     Raises a :class:`Snp07Error`."""
+    fee, payout, parent = r.fee, r.payout, r.parent
     if fee.ppm > PPM:
         raise FeeTermsError("fee above 10^6 ppm")
     if not outs:
@@ -128,6 +188,8 @@ def check_outputs(outs: Sequence[TxOut], payout: bytes, fee: ChainFee, parent: b
         v += o.value
         if v > _U64:
             raise ValueOverflowError("a coinbase's output values sum past 2^64 - 1")
+    if v < r.floor:
+        raise UnderClaimedError("a coinbase's value is below the chain's block subsidy at its height")
     f = fee_of(v, fee.ppm)
     fp, rest = 0, 1
     if len(outs) > 1 and outs[1].value > 0:
@@ -141,6 +203,9 @@ def check_outputs(outs: Sequence[TxOut], payout: bytes, fee: ChainFee, parent: b
     for o in outs[rest:]:
         if o.value != 0:
             raise ExtraOutputError("a coinbase has a non-zero output beyond the client's and the fee")
+    extra = outs[rest:]
+    if len(extra) > 1 or (len(extra) == 1 and (not r.segwit or not is_witness_commitment(extra[0].script))):
+        raise ZeroOutputError("a zero-value output other than one witness commitment on a segwit chain")
 
 
 def _siblings(leaves: list[bytes], idx: int) -> tuple[bytes, ...]:
@@ -214,6 +279,10 @@ def check(t: Template, terms: Terms) -> VersionTerms:
         raise _fail(1, CommitPlaceError("the commitment is not inside the first input's script"))
     if extra_at < start or extra_at + t.extranonce_size > end:
         raise _fail(1, ExtranoncePlaceError("the extra-nonce is not inside the first input's script"))
+    fs = parsed.first_script
+    if len(fs) - _height_push_len(fs) - COMMITMENT_SIZE - t.extranonce_size > MAX_COINBASE_FREE:
+        raise _fail(1, ScriptSigError("the parent coinbase's first input script carries more than 16 bytes besides "
+                                      "the height push, the commitment and the extra-nonce"))
     aux_outs = []
     for a in t.aux:
         try:
@@ -273,13 +342,23 @@ def check(t: Template, terms: Terms) -> VersionTerms:
         fees.append(f)
 
     # 4. Outputs.
+    def rule(c: str, height: int, payout: bytes, fee: ChainFee, parent: bool) -> OutputRule:
+        segwit, floor = False, 0
+        rc = reg.lookup(c)
+        if rc is not None:
+            segwit = rc.addresses.segwit
+            sat, ok = rc.subsidy(height)
+            if ok:
+                floor = sat
+        return OutputRule(payout, fee, parent, segwit, floor)
+
     try:
-        check_outputs(parsed.outputs, payout, parent_fee, True)
+        check_outputs(parsed.outputs, rule(t.chain, t.height, payout, parent_fee, True))
     except Snp07Error as e:
         raise _fail(4, e) from None
     for a, outs, f in zip(t.aux, aux_outs, fees):
         try:
-            check_outputs(outs, terms.payouts[a.chain], f, False)
+            check_outputs(outs, rule(a.chain, a.height, terms.payouts[a.chain], f, False))
         except Snp07Error as e:
             raise _fail(4, e) from None
 
@@ -298,11 +377,21 @@ def check(t: Template, terms: Terms) -> VersionTerms:
     if t.version_mask & ~g.version_mask:
         raise _fail(6, MaskError("version_mask sets a bit the registry does not allow for every chain of the group"))
 
-    # 7. Tip.
-    if terms.tips is not None:
-        if not terms.tips.mineable(t.chain, t.prev_block):
-            raise _fail(7, StaleError(f"a stale prev_block: {t.chain}"))
+    # 7. Tip, and the height on the viewed tip.
+    tips = terms.tips
+    if tips is not None:
+        next_height = getattr(tips, "next_height", None)
+
+        def tip_check(c: str, prev: bytes, height: int) -> None:
+            assert tips is not None
+            if not tips.mineable(c, prev):
+                raise _fail(7, StaleError(f"a stale prev_block: {c}"))
+            if next_height is not None:
+                want = next_height(c, prev)
+                if want is not None and want != height:
+                    raise _fail(7, HeightError(f"a height is not the viewed tip's height + 1: {c}"))
+
+        tip_check(t.chain, t.prev_block, t.height)
         for a in t.aux:
-            if not terms.tips.mineable(a.chain, header_prev_block(a.header)):
-                raise _fail(7, StaleError(f"a stale prev_block: {a.chain}"))
+            tip_check(a.chain, header_prev_block(a.header), a.height)
     return v

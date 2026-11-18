@@ -24,7 +24,9 @@ from ._errors import (
     NoTreeError,
     PrevBlockError,
     TimeRollError,
+    StreamChainsError,
     TokenError,
+    TooManyError,
     UnknownBaseError,
     UnknownCaseError,
     UnknownRefError,
@@ -37,6 +39,10 @@ __all__ = [
     "MAX_TOKEN",
     "MAX_TIME_ROLL",
     "MAX_AUX_TREE_HEIGHT",
+    "MAX_AUX_ENTRIES",
+    "MAX_OMITTED",
+    "MAX_FEATURES",
+    "MAX_TEMPLATE_MESSAGE",
     "HEADER_SIZE",
     "COMMITMENT_SIZE",
     "OMITTED_CODES",
@@ -63,6 +69,13 @@ MAX_TOKEN = 64
 MAX_TIME_ROLL = 600
 """How far past the template's time a header's time may roll, in seconds."""
 MAX_AUX_TREE_HEIGHT = types.MAX_AUX_HEIGHT
+MAX_AUX_ENTRIES = (1 << MAX_AUX_TREE_HEIGHT) - 1
+"""Bounds a Full's aux entries, a delta's upsert + removed and a stream's chains: the 2^8 slots of the largest tree
+less the z-chain's."""
+MAX_OMITTED = MAX_AUX_ENTRIES
+MAX_FEATURES = 32
+MAX_TEMPLATE_MESSAGE = 1 << 20
+"""The largest Template message a client takes, in bytes: its gRPC receive limit (:class:`Client`)."""
 HEADER_SIZE = 80
 COMMITMENT_SIZE = 44
 
@@ -319,10 +332,26 @@ class Stream:
         _check_id_token(m)
         case = m.WhichOneof("body")
         if case == "full":
-            return self._full(m, m.full)
+            f = m.full
+            if len(f.aux) > MAX_AUX_ENTRIES or len(f.omitted) > MAX_OMITTED or len(f.features) > MAX_FEATURES:
+                raise TooManyError("a Full carries more aux entries, omitted chains or features than SNP-07 allows")
+            return self._full(m, f)
         if case == "aux_delta":
-            return self._delta(m, m.aux_delta)
+            d = m.aux_delta
+            if len(d.upsert) + len(d.removed) > MAX_AUX_ENTRIES or len(d.omitted) > MAX_OMITTED:
+                raise TooManyError("an AuxDelta carries more entries or omitted chains than SNP-07 allows")
+            return self._delta(m, d)
         raise UnknownCaseError("a Template.body case this reader does not know")
+
+    def _remember(self, written: Sequence[AuxCommit]) -> None:
+        """Record the AuxCommits a message wrote, the stream holding at most MAX_AUX_ENTRIES chains."""
+        if self._aux is None:
+            self._aux = {}
+        n = len(self._aux) + len({a.chain for a in written if a.chain not in self._aux})
+        if n > MAX_AUX_ENTRIES:
+            raise StreamChainsError("a stream wrote AuxCommits for more than 255 chains")
+        for a in written:
+            self._aux[a.chain] = a
 
     def _full(self, m: pb.Template, f: pb.Full) -> Template:
         first = self._aux is None
@@ -334,13 +363,14 @@ class Stream:
         cb_branch = _branch(f.coinbase_branch)
         tree = _tree(f.tree, f.HasField("tree"))
         omitted = _omitted(f.omitted)
-        written: dict[str, AuxCommit] = {}
+        written: list[AuxCommit] = []
+        seen: set[str] = set()
         aux: list[AuxCommit] = []
         for e in f.aux:
             kind = e.WhichOneof("entry")
             if kind == "commit":
                 a = AuxCommit.from_proto(e.commit)
-                written[a.chain] = a
+                written.append(a)
             elif kind == "ref":
                 if first:
                     raise FirstNotFullError("a stream's first template is not a Full with every AuxCommit in full")
@@ -351,8 +381,9 @@ class Stream:
                 a = got
             else:
                 raise UnknownCaseError("an AuxEntry case this reader does not know")
-            if any(x.chain == a.chain for x in aux):
+            if a.chain in seen:
                 raise AuxDuplicateError(f"a chain is listed twice in the template's aux entries: {a.chain}")
+            seen.add(a.chain)
             aux.append(a)
         t = Template(
             id=m.id, token=m.token, announcement=f.announcement, chain=c, handle=f.handle, height=f.height,
@@ -361,9 +392,7 @@ class Stream:
             coinbase_tail=f.coinbase_tail, extranonce_size=f.extranonce_size, coinbase_branch=cb_branch, tree=tree,
             aux=tuple(aux), omitted=omitted, features=tuple(f.features),
         )
-        if self._aux is None:
-            self._aux = {}
-        self._aux.update(written)
+        self._remember(written)
         return t
 
     def _delta(self, m: pb.Template, d: pb.AuxDelta) -> Template:
@@ -374,30 +403,27 @@ class Stream:
             raise UnknownBaseError("AuxDelta.base_id is not the template last written on the stream")
         tree = _tree(d.tree, d.HasField("tree"))
         omitted = _omitted(d.omitted)
-        aux = list(last.aux)
+        base = last.aux
+        in_base = {a.chain for a in base}
         removed: set[str] = set()
         for r in d.removed:
-            i = next((k for k, a in enumerate(aux) if a.chain == r), -1)
-            if i < 0 or r in removed:
+            if r not in in_base or r in removed:
                 raise DeltaChainError(f"AuxDelta removes a chain the base template lacks: {r!r}")
             removed.add(r)
-            del aux[i]
-        upserted: list[AuxCommit] = []
+        upserted: dict[str, AuxCommit] = {}
         for u in d.upsert:
             a = AuxCommit.from_proto(u)
             if a.chain in removed:
                 raise DeltaChainError(f"AuxDelta upserts and removes {a.chain}")
-            if any(x.chain == a.chain for x in upserted):
+            if a.chain in upserted:
                 raise AuxDuplicateError(f"a chain is listed twice in the delta's upserts: {a.chain}")
-            upserted.append(a)
-            i = next((k for k, x in enumerate(aux) if x.chain == a.chain), -1)
-            if i >= 0:
-                aux[i] = a
-            else:
-                aux.append(a)
+            upserted[a.chain] = a
+        # The base's chains in order, each replaced by its upsert or dropped when removed, then the new chains in the
+        # delta's order: linear over sets and dicts, whatever the counts.
+        aux = [upserted.get(a.chain, a) for a in base if a.chain not in removed]
+        aux += [a for c, a in upserted.items() if c not in in_base]
         t = dataclasses.replace(last, id=m.id, token=m.token, clean=False, tree=tree, omitted=omitted, aux=tuple(aux))
-        for a in upserted:
-            self._aux[a.chain] = a
+        self._remember(list(upserted.values()))
         return t
 
 

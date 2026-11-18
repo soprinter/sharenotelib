@@ -3,13 +3,15 @@ and binding; the Z-bit a client that chooses its own may mine at; and what each 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
-from .. import secp256k1
+from .. import secp256k1, types
 from ..snp01 import Note, Record, ZBit, sha256d
 from ..snp02 import AUX_ALGORITHMS, MARKER, Commitment, Proof, bits_to_target, branch_root, parent_hash
 from ..snp02 import verify as verify_merged
-from ._errors import AuxRootMarkerError, BitsTargetError, ExtranonceMarkerError, VersionMaskError
-from ._template import COMMITMENT_SIZE, Template, new_header
+from ._errors import (AuxChainError, AuxRootMarkerError, BitsTargetError, ExtranonceMarkerError, TreeSizeError,
+                      VersionMaskError)
+from ._template import COMMITMENT_SIZE, MAX_AUX_TREE_HEIGHT, Template, new_header
 
 __all__ = [
     "Job",
@@ -128,6 +130,31 @@ class Job:
         """The merged note for a header, verified (SNP-01 checks 1–5). Raises when it is no note (its header may still
         be a block: submit it)."""
         return verify_merged(self.note(coinbase, header)).note
+
+    def aux_pow(self, chain: str, coinbase: bytes, header: bytes, registry: "Optional[types.Registry]" = None) -> bytes:
+        """The AuxPoW proof of aux chain ``chain`` for a block found on this job — the coinbase sent and the parent
+        header — in the merge scheme's encoding (:class:`sharenotelib.snp08.AuxPoW`): what a block report carries for
+        each aux chain of its receipt. Raises :class:`AuxChainError` / :class:`TreeSizeError`."""
+        from ..snp08 import AuxPoW
+        from ._check import _siblings
+
+        reg = registry or types.default()
+        t = self.template
+        a = t.aux_of(chain)
+        if a is None:
+            raise AuxChainError(f"no AuxCommit for {chain}")
+        h = len(t.tree.aux_branch)
+        if h > MAX_AUX_TREE_HEIGHT or t.tree.slot >= 1 << h:
+            raise TreeSizeError("tree_size is not 2^len(aux_branch), or above 2^8")
+        leaves = [bytes(32)] * (1 << h)
+        for x in t.aux:
+            c = reg.lookup(x.chain)
+            if c is None or x.slot >= len(leaves):
+                raise AuxChainError(f"an AuxCommit the registry cannot place: {x.chain}")
+            leaves[x.slot] = c.block_hash(x.header)
+        leaves[t.tree.slot] = self.zchain_hash
+        return AuxPoW(bytes(coinbase), sha256d(header), t.coinbase_branch, 0, _siblings(leaves, a.slot), a.slot,
+                      bytes(header)).encode()
 
     def pow(self, header: bytes) -> bytes:
         """The header's proof of work H under the record's algorithm, big-endian."""

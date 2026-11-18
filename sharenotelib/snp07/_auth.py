@@ -1,5 +1,6 @@
 """SNP-07 §Auth: NIP-98 on every call over the exact request bytes — the client's signed call (:class:`Client`), the
-NSP's check (:class:`AuthCheck`) with its replay memory (:class:`SeenIDs`), and the server side that hashes exactly
+NSP's check (:class:`AuthCheck`) with its replay memory and per-key quota (:class:`ReplayGuard` over :class:`SeenIDs`),
+and the server side that hashes exactly
 the bytes it received (:class:`Verifier`)."""
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from typing import Any, Callable, Iterator, Mapping, Optional, Sequence
 from ..nostr import HTTP_AUTH_KIND, Event, HttpAuthError, authorization_header, decode_auth_event, sign_event, verify_event
 from . import snp07_pb2 as pb
 from ._refusal import CODES, Refusal, parse_features
+from ._template import MAX_TEMPLATE_MESSAGE
 
 __all__ = [
     "METADATA_AUTH",
@@ -31,6 +33,12 @@ __all__ = [
     "SeenIDs",
     "ReplayedError",
     "ReplayCacheFullError",
+    "KeyQuotaError",
+    "DEFAULT_PER_KEY_IDS",
+    "DEFAULT_PRIORITY_RESERVE",
+    "ReplayGuard",
+    "CHANNEL_OPTIONS",
+    "SERVER_OPTIONS",
     "AuthCheck",
     "clock_offset",
     "CallAuth",
@@ -120,6 +128,75 @@ class SeenIDs:
             return len(self._ids)
 
 
+class KeyQuotaError(Exception):
+    """A key past its quota of live auth ids, or a non-priority key when the memory is nearly full: that key alone is
+    refused (rate-limited), every other key keeps authenticating."""
+
+
+DEFAULT_PER_KEY_IDS = 64
+"""The live auth ids a key may hold."""
+DEFAULT_PRIORITY_RESERVE = 1 << 16
+"""Once the memory is within this many ids of its capacity, only priority keys (a session, an entitlement or a block
+in flight) take a new one."""
+
+
+class ReplayGuard:
+    """The NSP's memory of accepted auth event ids: a :class:`SeenIDs` with a per-key quota in front of it, so no set of
+    keys can fill it and lock every other client out. :meth:`use` is called only for an event whose every other check
+    passed, so a forged event never takes a place. Thread-safe.
+
+    A replay of an id a key holds is found in that key's own set first and never counts against its quota. Expired
+    ids leave a key's set when the key is next seen; keys with no live id are dropped a few at a time on every use."""
+
+    def __init__(self, capacity: int = 0, priority: Optional[Callable[[str], bool]] = None, per_key: int = 0,
+                 reserve: int = 0) -> None:
+        self.capacity = capacity if capacity > 0 else _DEFAULT_SEEN_MAX
+        self.seen = SeenIDs(self.capacity)
+        self.per_key = per_key if per_key > 0 else DEFAULT_PER_KEY_IDS
+        self.reserve = min(reserve if reserve > 0 else DEFAULT_PRIORITY_RESERVE, self.capacity // 2)
+        self.priority = priority
+        self._keys: dict[str, dict[str, float]] = {}
+        self._lock = threading.Lock()
+
+    def use(self, key: str, id: str, forget_at: float, now: float) -> None:
+        """Spend ``id`` of ``key`` until ``forget_at``: :class:`ReplayedError` for an id seen and not yet forgotten,
+        :class:`KeyQuotaError` for a key past its quota (or a non-priority key in a nearly full memory),
+        :class:`ReplayCacheFullError` when the global memory is full."""
+        with self._lock:
+            ids = self._keys.get(key)
+            if ids is not None:
+                for i in [i for i, until in ids.items() if not now < until]:
+                    del ids[i]
+                until = ids.get(id)
+                if until is not None and now < until:
+                    raise ReplayedError(id)
+            if ids is not None and len(ids) >= self.per_key:
+                raise KeyQuotaError(key)
+            if len(self.seen) >= self.capacity - self.reserve and (self.priority is None or not self.priority(key)):
+                raise KeyQuotaError(key)
+            self.seen.use(id, forget_at, now)
+            if ids is None:
+                ids = self._keys[key] = {}
+            ids[id] = forget_at
+            self._prune(key, now)
+
+    def _prune(self, skip: str, now: float) -> None:
+        n = 0
+        for k in list(self._keys):
+            if n == 2:
+                return
+            if k == skip:
+                continue
+            n += 1
+            if not any(now < until for until in self._keys[k].values()):
+                del self._keys[k]
+
+    def keys(self) -> int:
+        """The number of keys with ids held (for metrics and tests)."""
+        with self._lock:
+            return len(self._keys)
+
+
 def _lower_hex64(s: str) -> bool:
     return len(s) == 64 and all(c in "0123456789abcdef" for c in s)
 
@@ -127,12 +204,12 @@ def _lower_hex64(s: str) -> bool:
 @dataclass
 class AuthCheck:
     """The NSP's view of the auth of calls to one endpoint: its url exactly as announced, its last start (an event
-    created before it is auth-replayed; None: no start check), the accepted ids (None: no replay check, tests only)
-    and a clock (unix seconds)."""
+    created before it is auth-replayed; None: no start check), the accepted ids with a quota per key (None: no replay
+    check, tests only) and a clock (unix seconds)."""
 
     endpoint_url: str
     started: Optional[int] = None
-    seen: Optional[SeenIDs] = None
+    replay: Optional[ReplayGuard] = None
     now: Callable[[], float] = _time.time
 
     def _refusal(self, code: str, why: str, now: float) -> Refusal:
@@ -176,13 +253,17 @@ class AuthCheck:
         want = payload_hash(bytes(received))
         if not payloads or any(p.lower() != want for p in payloads):
             return None, self._refusal(CODES.AUTH_INVALID, WHY_PAYLOAD_MISMATCH, now)
-        if self.seen is not None:
+        if self.replay is not None:
+            # Recorded only once every other check passed: a forged event never takes a place, and the per-key quota
+            # runs before the global memory.
             try:
-                self.seen.use(ev.id, ev.created_at + AUTH_WINDOW + 1, now)
+                self.replay.use(ev.pubkey, ev.id, now + REPLAY_MEMORY, now)
             except ReplayedError:
                 return None, self._refusal(CODES.AUTH_REPLAYED, "", now)
             except ReplayCacheFullError:
                 return None, Refusal(CODES.RATE_LIMITED, "auth replay cache full", {"retry_after": "1"})
+            except KeyQuotaError:
+                return None, Refusal(CODES.RATE_LIMITED, "this key's auth quota is used up", {"retry_after": "1"})
         return ev.pubkey, None
 
 
@@ -193,6 +274,13 @@ def clock_offset(server_time_ms: int, local: float, rtt: float) -> float:
 
 
 # ------------------------------------------------------------------------------------------------ gRPC wiring
+
+CHANNEL_OPTIONS: tuple[tuple[str, int], ...] = (("grpc.max_receive_message_length", MAX_TEMPLATE_MESSAGE),)
+"""The options of a client's channel to an NSP: a receive limit of MAX_TEMPLATE_MESSAGE, so no answer past it is
+decoded (SNP-07 client check 1)."""
+SERVER_OPTIONS: tuple[tuple[str, int], ...] = (("grpc.max_receive_message_length", 64 << 10),)
+"""The options of an NSP's server: every Templates request is small, so the transport's receive limit is
+MAX_SUBMISSION — a larger request is refused by gRPC before any byte of it is parsed."""
 
 
 @dataclass
@@ -312,6 +400,12 @@ class Verifier:
             fn = getattr(servicer, snake(method.rsplit("/", 1)[1]))
 
             def prepare(raw: bytes, context: Any) -> tuple[Any, CallAuth]:
+                if method == f"/{SERVICE}/SubmitBlock":
+                    from ._block import check_submission_size
+
+                    big = check_submission_size(len(raw))
+                    if big is not None:  # a server run with a larger limit still refuses it by its size
+                        big.abort(context)
                 req = req_t()
                 try:
                     req.ParseFromString(raw)

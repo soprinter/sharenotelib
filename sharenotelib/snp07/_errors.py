@@ -12,22 +12,24 @@ __all__ = [
     "err_name",
     # shape (client check 1, decoding)
     "IdError", "TokenError", "PrevBlockError", "BranchHashError", "BranchLengthError", "ExtranonceSizeError",
-    "AuxHeaderError", "NoTreeError", "ChainNameError", "AuxDuplicateError",
+    "AuxHeaderError", "NoTreeError", "ChainNameError", "AuxDuplicateError", "TooManyError",
     # delivery
     "DeliveryError", "UnknownCaseError", "UnknownBaseError", "UnknownRefError", "FirstNotFullError", "DeltaChainError",
-    "DeltaParentError",
+    "DeltaParentError", "StreamChainsError",
     # client checks
     "NoTargetError", "CoinbaseParseError", "CommitPlaceError", "ExtranoncePlaceError", "MarkerError", "MarkerEdgeError",
     "TreeSizeError", "SlotError", "AuxSlotError", "AuxBranchError", "VersionError", "ParentChainError", "AuxChainError",
     "FeeTermsError", "NoPayoutError", "ValueOverflowError", "NoOutputsError", "PayeeError", "FeeError",
     "FeeScriptError", "ExtraOutputError", "AuxSchemeError", "AuxMerkleError", "MaskError", "StaleError", "GroupCheckError",
+    "HeightError", "UnderClaimedError", "ZeroOutputError", "ScriptSigError",
     # job
     "VersionMaskError", "TimeRollError", "AuxRootMarkerError", "ExtranonceMarkerError", "BitsTargetError",
     "EventShapeError",
     # receipts, reports
-    "ReceiptShapeError", "ReceiptSigError", "ReceiptKeyError", "ReceiptOtherError", "ReportError",
+    "ReceiptShapeError", "ReceiptSigError", "ReceiptKeyError", "ReceiptOtherError", "ReceiptTimeError", "ReportError",
+    "ReportClaimError",
     # access
-    "AdjustBodyError", "AdjustEventError", "AdjustSignerError", "AccessZapError", "UnmappableError", "CreditOverflowError",
+    "AdjustBodyError", "AdjustEventError", "AdjustSignerError", "AdjustDeltaError", "AccessZapError", "UnmappableError", "CreditOverflowError",
     "NotRefusalError",
 ]
 
@@ -53,6 +55,8 @@ AuxHeaderError = _e("AuxHeaderError", "aux-header", "an aux header is not 80 byt
 NoTreeError = _e("NoTreeError", "no-tree", "the template has no aux tree")
 ChainNameError = _e("ChainNameError", "chain-name", "a chain is not a ChainId")
 AuxDuplicateError = _e("AuxDuplicateError", "aux-duplicate", "a chain is listed twice in the template's aux entries")
+TooManyError = _e("TooManyError", "too-many",
+                  "a template carries more aux entries, omitted chains or features than SNP-07 allows")
 
 
 class DeliveryError(Snp07Error):
@@ -70,6 +74,8 @@ FirstNotFullError = _e("FirstNotFullError", "first-not-full",
                        "a stream's first template is not a Full with every AuxCommit in full", DeliveryError)
 DeltaChainError = _e("DeltaChainError", "delta-chain",
                      "AuxDelta removes a chain the base template lacks, or upserts and removes one chain", DeliveryError)
+StreamChainsError = _e("StreamChainsError", "stream-chains", "a stream wrote AuxCommits for more than 255 chains",
+                       DeliveryError)
 DeltaParentError = _e("DeltaParentError", "other", "a delta changes only aux commits, the tree and omitted chains")
 
 # Client check failures.
@@ -105,6 +111,14 @@ AuxMerkleError = _e("AuxMerkleError", "aux-merkle",
 MaskError = _e("MaskError", "mask", "version_mask sets a bit the registry does not allow for every chain of the group")
 StaleError = _e("StaleError", "stale",
                 "a prev_block is a block the client knows to be older than, or a sibling of, its viewed tip")
+HeightError = _e("HeightError", "height", "a height is not the viewed tip's height + 1")
+UnderClaimedError = _e("UnderClaimedError", "under-claimed",
+                       "a coinbase's value is below the chain's block subsidy at its height")
+ZeroOutputError = _e("ZeroOutputError", "zero-output",
+                     "a zero-value output other than one witness commitment on a segwit chain")
+ScriptSigError = _e("ScriptSigError", "script-sig",
+                    "the parent coinbase's first input script carries more than 16 bytes besides the height push, the "
+                    "commitment and the extra-nonce")
 
 
 class GroupCheckError(Snp07Error):
@@ -130,12 +144,16 @@ EventShapeError = _e("EventShapeError", "other", "a ChainEvent's block or prev_b
 
 # Receipts and reports.
 ReceiptShapeError = _e("ReceiptShapeError", "receipt-shape",
-                       "receipt body has no canonical encoding (a field of the wrong size, or a chain twice)")
+                       "receipt body has no canonical encoding (a field of the wrong size, a chain twice, or an unknown "
+                       "field)")
 ReceiptSigError = _e("ReceiptSigError", "receipt-sig", "receipt signature does not verify under receipt_pubkey")
 ReceiptKeyError = _e("ReceiptKeyError", "receipt-key",
-                     "no version of the announcer created at or before received_at lists receipt_pubkey")
+                     "the announcer's newest version at received_at (of any service) does not list receipt_pubkey")
 ReceiptOtherError = _e("ReceiptOtherError", "receipt-other", "the receipt names another submission")
+ReceiptTimeError = _e("ReceiptTimeError", "receipt-time",
+                      "the receipt's received_at lies outside the client's send-to-answer window")
 ReportError = _e("ReportError", "report", "block report not valid")
+ReportClaimError = _e("ReportClaimError", "report", "the receipt does not back the claim", ReportError)
 
 # Access.
 AdjustBodyError = _e("AdjustBodyError", "adjust-body",
@@ -144,6 +162,9 @@ AdjustBodyError = _e("AdjustBodyError", "adjust-body",
 AdjustEventError = _e("AdjustEventError", "adjust-event", "adjustment event not a valid kind:27235 over the body")
 AdjustSignerError = _e("AdjustSignerError", "adjust-signer",
                        "adjustment signed by a key that is neither an operator key nor the announcer")
+AdjustDeltaError = _e("AdjustDeltaError", "adjust-body",
+                      "adjustment body's seconds is not paid_until - previous_paid_until, or its sign does not fit its "
+                      "reason", AdjustBodyError)
 AccessZapError = _e("AccessZapError", "access-zap",
                     "an access zap request has exactly one p (the announcer), e and group")
 CreditOverflowError = _e("CreditOverflowError", "overflow", "a time or amount of the credit passes 2^64 - 1")

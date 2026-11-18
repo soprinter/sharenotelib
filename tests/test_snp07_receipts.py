@@ -34,9 +34,9 @@ def body(**kw) -> pb.ReceiptBody:
     return b
 
 
-KEYS = [snp07.AnnouncedKey(ANNOUNCER, 1_800_000_000, secp256k1.xonly_public_key(RK))]
-SUBMITTED = snp07.Submitted(secp256k1.xonly_public_key(CLIENT), b"tpl-0001", b"token-0001-mac",
-                            ((F.PARENT, b"\x01" * 32), (F.AUX, b"\x02" * 32)))
+KEYS = [snp07.AnnouncedVersion(ANNOUNCER, F.GROUP, "aa" * 32, 1_800_000_000, (secp256k1.xonly_public_key(RK),))]
+SUBMITTED = snp07.Submitted(secp256k1.xonly_public_key(CLIENT), ANNOUNCER, F.GROUP, b"tpl-0001", b"token-0001-mac",
+                            ((F.PARENT, b"\x01" * 32), (F.AUX, b"\x02" * 32)), 1_800_000_000_400, 1_800_000_000_600)
 
 
 def signed(b=None) -> pb.SubmitReceipt:
@@ -107,10 +107,11 @@ def test_receipt_key_listing_boundaries():
     r = signed()
     rp = secp256k1.xonly_public_key(RK)
     at = 1_800_000_000  # received_at 1_800_000_000_500 ms: a version created that second is valid
-    assert err(lambda: snp07.verify_receipt(r, [snp07.AnnouncedKey(ANNOUNCER, at, rp)])) is None
-    assert err(lambda: snp07.verify_receipt(r, [snp07.AnnouncedKey(ANNOUNCER, at + 1, rp)])) == "receipt-key"
+    V = snp07.AnnouncedVersion
+    assert err(lambda: snp07.verify_receipt(r, [V(ANNOUNCER, F.GROUP, "aa" * 32, at, (rp,))])) is None
+    assert err(lambda: snp07.verify_receipt(r, [V(ANNOUNCER, F.GROUP, "aa" * 32, at + 1, (rp,))])) == "receipt-key"
     other = secp256k1.xonly_public_key(F.key("other announcer"))
-    assert err(lambda: snp07.verify_receipt(r, [snp07.AnnouncedKey(other, at, rp)])) == "receipt-key"
+    assert err(lambda: snp07.verify_receipt(r, [V(other, F.GROUP, "aa" * 32, at, (rp,))])) == "receipt-key"
     assert err(lambda: snp07.verify_receipt(r, [])) == "receipt-key"
 
 
@@ -144,20 +145,25 @@ def test_property_canonical_encoding_is_order_free(order):
 # ------------------------------------------------------------------------------------------------ block report
 
 
-def _report(claim="withheld", receipt=None, parent=None, aux=None, mutate=None, signer=F.MINER):
-    """A block report over a receipt naming a real mined block (parent + aux)."""
+def _report(claim="withheld", receipt=None, parent=None, aux=None, mutate=None, signer=F.MINER, claims=None):
+    """A block report over a receipt naming a real mined block (parent + aux), the aux header with its AuxPoW."""
     fx = F.new()
     blk = F.mine(fx)
     _, cl = snp07.cleared(fx.template, F.ALGORITHM, blk.header)
     b = body()
     del b.chains[:]
     for c in cl:
-        b.chains.append(pb.ChainResult(chain=c.chain, block=c.block, height=c.height, state=pb.STATE_PENDING))
+        b.chains.append(pb.ChainResult(chain=c.chain, block=c.block, height=c.height, state=pb.STATE_PENDING,
+                                       delivered=True, tip_height=c.height - 1))
     r = receipt or signed(b)
     parent = parent or pb.ChainHeader(chain=F.PARENT, header=blk.header)
-    aux = aux if aux is not None else [pb.ChainHeader(chain=F.AUX, header=fx.template.aux[0].header)]
+    if aux is None:
+        auxpow = blk.job.aux_pow(F.AUX, blk.coinbase, blk.header)
+        aux = [pb.ChainHeader(chain=F.AUX, header=fx.template.aux[0].header, auxpow=auxpow)]
     pub = secp256k1.xonly_public_key(signer).hex()
-    ev = snp07.new_block_report(r, parent, aux, claim, 1_800_000_100, pub)
+    if claims is None:
+        claims = {c.chain: claim for c in r.body.chains}
+    ev = snp07.new_block_report(r, parent, aux, claims, 1_800_000_100, pub)
     tags, content = [list(t) for t in ev.tags], ev.content
     if mutate:
         tags, content = mutate(tags, content)
@@ -166,9 +172,12 @@ def _report(claim="withheld", receipt=None, parent=None, aux=None, mutate=None, 
 
 def report_err(ev):
     try:
-        return snp07.verify_block_report(ev, KEYS)
+        r = snp07.verify_block_report(ev, KEYS)
     except snp07.ReportError:
         return None
+    claims = {c.claim for c in r.claims}
+    assert len(claims) == 1
+    return claims.pop()
 
 
 def test_block_report_valid_claims():
@@ -185,7 +194,10 @@ def test_block_report_content_is_compact_protojson():
 
 
 @pytest.mark.parametrize("mutate", [
-    lambda t, c: (t + [["claim", "late"]], c),  # two claims
+    lambda t, c: (t + [["claim", F.AUX, "late"]], c),  # two claims on one chain
+    lambda t, c: (t + [["claim", "pepecoin-regtest", "late"]], c),  # a claim on a chain not in the receipt
+    lambda t, c: ([["claim", x[1]] if x[0] == "claim" else x for x in t], c),  # a v0 claim tag, no chain
+    lambda t, c: ([x for x in t if x[0] != "claim"], c),  # no claim
     lambda t, c: ([x for x in t if x[0] != "x" or x[1] != F.AUX], c),  # an x tag missing
     lambda t, c: ([["p", "00" * 32] if x[0] == "p" else x for x in t], c),  # p not the announcer
     lambda t, c: (t + [["x", F.AUX, "00" * 32]], c),  # an x tag twice
@@ -203,6 +215,7 @@ def test_block_report_headers():
     bad_aux = bytearray(fx.template.aux[0].header)
     bad_aux[0] ^= 1
     assert report_err(_report(aux=[pb.ChainHeader(chain=F.AUX, header=bytes(bad_aux))])) is None
+    assert report_err(_report(aux=[pb.ChainHeader(chain=F.AUX, header=fx.template.aux[0].header)])) is None  # no AuxPoW
     assert report_err(_report(aux=[])) is None
     two = [pb.ChainHeader(chain=F.AUX, header=fx.template.aux[0].header)] * 2
     assert report_err(_report(aux=two)) is None
@@ -245,7 +258,7 @@ def test_downgrade_and_code_reaction():
         assert snp07.downgrade(c, []) == c and snp07.code_reaction(c) == "accept"
     assert snp07.downgrade("snp07-future", ["snp07.future"]) == "refused-fault"
     assert snp07.code_reaction("snp07-future") == "fault"
-    assert len(snp07.v1_codes()) == 26
+    assert len(snp07.v1_codes()) == 27  # refused-request is v1
 
 
 def test_parse_refusal_needs_an_snp07_error_info():
@@ -319,15 +332,14 @@ WS = "/sharenote.snp07.v1.Templates/WorkStream"
 NOW = 1_800_000_000
 
 
-def check(now=NOW, started=NOW - 3600, seen=None):
-    return snp07.AuthCheck(URL, started=started, seen=seen, now=lambda: now)
+def check(now=NOW, started=NOW - 3600, replay=None):
+    return snp07.AuthCheck(URL, started=started, replay=replay, now=lambda: now)
 
 
 def test_auth_exact_bytes_and_replay():
     req = pb.WorkRequest(group=F.GROUP).SerializeToString()
     ev = snp07.auth_event(CLIENT, URL, WS, req, NOW)
-    seen = snp07.SeenIDs()
-    a = check(seen=seen)
+    a = check(replay=snp07.ReplayGuard())
     key, r = a.verify(ev, WS, req)
     assert r is None and key == secp256k1.xonly_public_key(CLIENT).hex()
     _, r = a.verify(ev, WS, req)
@@ -349,9 +361,10 @@ def test_auth_started_and_cache_full():
     ev = snp07.auth_event(CLIENT, URL, WS, req, NOW - 10)
     _, r = check(started=NOW - 9).verify(ev, WS, req)
     assert r.code == "auth-replayed"
-    seen = snp07.SeenIDs(max=1)
-    seen.use("x" * 64, NOW + 100, NOW)
-    _, r = check(seen=seen).verify(ev, WS, req)
+    guard = snp07.ReplayGuard(capacity=2, priority=lambda k: True)
+    guard.seen.use("x" * 64, NOW + 100, NOW)
+    guard.seen.use("y" * 64, NOW + 100, NOW)
+    _, r = check(replay=guard).verify(ev, WS, req)
     assert r.code == "rate-limited" and r.metadata == {"retry_after": "1"}
 
 
@@ -411,7 +424,7 @@ def server():
     srv = grpc.server(futures.ThreadPoolExecutor(max_workers=2))
     svc = _Servicer()
     clock = {"now": float(NOW)}
-    v = snp07.Verifier(snp07.AuthCheck(URL, started=NOW - 10, seen=snp07.SeenIDs(), now=lambda: clock["now"]))
+    v = snp07.Verifier(snp07.AuthCheck(URL, started=NOW - 10, replay=snp07.ReplayGuard(), now=lambda: clock["now"]))
     srv.add_generic_rpc_handlers((v.handler(svc),))
     port = srv.add_insecure_port("127.0.0.1:0")
     srv.start()

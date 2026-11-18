@@ -1,6 +1,7 @@
 """SNP-07 §Chain events: a client's viewed tip per chain from a ChainEvents stream, and the tip rule (check 7)."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -10,10 +11,14 @@ from . import snp07_pb2 as pb
 from ._errors import EventShapeError
 from ._template import HEADER_SIZE, header_bits, header_prev_block
 
-__all__ = ["UNCONFIRMED_REOPEN", "TipTracker"]
+__all__ = ["UNCONFIRMED_REOPEN", "KNOWN_BLOCKS", "TipTracker"]
 
 UNCONFIRMED_REOPEN = 10
 """Seconds a tip may stay unconfirmed before a client reopens ChainEvents."""
+
+KNOWN_BLOCKS = 1024
+"""How many blocks a client remembers per chain for the tip rule: the last ones it learned from events, oldest
+forgotten first. A forgotten block counts as one it does not know."""
 
 
 @dataclass
@@ -21,13 +26,28 @@ class _Tip:
     block: bytes
     confirmed: bool
     since: float
-    known: set[bytes] = field(default_factory=set)
+    height: int = 0
+    has_height: bool = False
+    prev: bytes = b""
+    header: bytes = b""  # the tip's header, checked when first asked (checked set)
+    checked: bool = True
+    known: "OrderedDict[bytes, int]" = field(default_factory=OrderedDict)  # block -> height, oldest first
+
+    def learn(self, block: bytes, height: int) -> None:
+        if block in self.known:
+            self.known[block] = height
+            return
+        if len(self.known) == KNOWN_BLOCKS:
+            self.known.popitem(last=False)
+        self.known[block] = height
 
 
 class TipTracker:
     """Keeps a client's viewed tip per chain and answers the tip rule: a template is mined at once when its
     prev_block for a chain is the viewed tip or a block the tracker does not know, never on a known block that is
-    not the viewed tip. ``parent_alg`` is the group's SNP-02 algorithm ("scrypt-aux")."""
+    not the viewed tip. ``parent_alg`` is the group's SNP-02 algorithm ("scrypt-aux"). Its memory is bounded
+    (KNOWN_BLOCKS per chain, chains the registry holds), and a tip's header is checked lazily — once, when
+    :meth:`needs_reopen` first asks — so a flood of events costs no proof-of-work hash each."""
 
     def __init__(self, parent: str, parent_alg: str, registry: Optional[types.Registry] = None) -> None:
         self._reg = registry or types.default()
@@ -49,15 +69,23 @@ class TipTracker:
         t = self._chains.get(c.id)
         if t is None:
             t = self._chains[c.id] = _Tip(b"", False, now)
-        t.known.update((block, prev))
+        h = ev.height
+        if h > 0:
+            t.learn(prev, h - 1)
+        t.learn(block, h)
         if ev.kind == pb.ChainEvent.KIND_DISCONNECTED:
-            t.block, t.confirmed, t.since = prev, True, now
+            t.block, t.prev, t.header, t.checked, t.confirmed, t.since = prev, b"", b"", True, True, now
+            t.height, t.has_height = max(h - 1, 0), h > 0
             return
-        t.block, t.since = block, now
-        t.confirmed = self._confirms(c, bytes(ev.header), block, prev)
+        t.block, t.prev, t.since = block, prev, now
+        t.height, t.has_height = h, True
+        t.header, t.checked, t.confirmed = bytes(ev.header), False, False
 
-    def _confirms(self, c: types.Chain, header: bytes, block: bytes, prev: bytes) -> bool:
+    def _confirms(self, chain: str, header: bytes, block: bytes, prev: bytes) -> bool:
         if len(header) != HEADER_SIZE:
+            return False
+        c = self._reg.lookup(chain)
+        if c is None:
             return False
         try:
             if c.block_hash(header) != block:
@@ -82,10 +110,26 @@ class TipTracker:
             return True
         return bytes(prev) not in t.known
 
+    def next_height(self, chain: str, prev: bytes) -> Optional[int]:
+        """The height a template on ``prev`` must carry for ``chain`` (:class:`TipHeights`): the viewed tip's height
+        + 1 when ``prev`` is the viewed tip; None when the tracker cannot tell."""
+        t = self._chains.get(chain)
+        if t is None or bytes(prev) != t.block or not t.has_height:
+            return None
+        return t.height + 1
+
     def needs_reopen(self, now: float) -> bool:
         """Whether some tip has stayed unconfirmed for 10 s: the client reopens ChainEvents once, after a 0–2 s
-        jitter, and the resync replaces the view (:meth:`reset`). A quiet stream is never reopened."""
-        return any(not t.confirmed and now - t.since >= UNCONFIRMED_REOPEN for t in self._chains.values())
+        jitter, and the resync replaces the view (:meth:`reset`). A quiet stream is never reopened. A tip's header is
+        checked here, once per tip, and only when the tip is old enough to matter."""
+        for cid, t in self._chains.items():
+            if now - t.since < UNCONFIRMED_REOPEN:
+                continue
+            if not t.checked:
+                t.confirmed, t.checked, t.header = self._confirms(cid, t.header, t.block, t.prev), True, b""
+            if not t.confirmed:
+                return True
+        return False
 
     def reset(self) -> None:
         """Forget the view, for a reopened stream whose first events are each chain's tip."""

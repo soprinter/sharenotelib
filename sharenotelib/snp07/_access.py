@@ -56,12 +56,16 @@ FIT_OFFER = "offer"
 FIT_RENEW_FROM = "renew-from"
 FIT_CANNOT_BE_BOUGHT = "cannot-be-bought"
 FIT_CAP_UNKNOWN = "cap-unknown"
+FIT_NEXT_PENDING = "next-pending"
+"""A next at another version is pending: renewal at this one from renew_from (next.from)."""
 
 
 @dataclass(frozen=True)
 class Order:
     """A purchase a client considers: times in unix seconds on the NSP's clock; ``cap_seconds`` 0 = unknown;
-    ``paid_until`` / ``expected`` 0 = none."""
+    ``paid_until`` / ``expected`` 0 = none. ``version`` is the version the client would pay at (its accepted version,
+    the zap's e); ``next`` and ``next_from`` the entitlement's pending next ("" = none): while a next is pending
+    (next_from > now) a payment at any other version would be held next-pending, so it does not fit."""
 
     now: int
     cap_seconds: int
@@ -70,6 +74,9 @@ class Order:
     price_msat: int
     min_hours: int
     msat: int
+    version: str = ""
+    next: str = ""
+    next_from: int = 0
 
 
 @dataclass(frozen=True)
@@ -86,9 +93,12 @@ def order_fit(o: Order) -> Fit:
     """The order-fit rule (SNP-07 §Paying, U-2): with paid = max(0, max(paid_until, expected) − now) and asked =
     msat × 3600 / price, a client pays only when paid + asked ≤ cap − 60 s (exactly, on integers); else it offers
     ⌊(cap − paid − 60 s) / 3600 s⌋ hours when at least min_hours, else renewal from max(paid_until, expected) − cap +
-    min_hours × 3600 s + 60 s. When ⌊(cap − 60 s) / 3600 s⌋ < min_hours nothing ever fits."""
+    min_hours × 3600 s + 60 s. When ⌊(cap − 60 s) / 3600 s⌋ < min_hours nothing ever fits. A pending next at another
+    version than ``version`` comes first: next-pending, renewal from next.from."""
     if not MIN_CAP_SECONDS <= o.cap_seconds <= MAX_CAP_SECONDS:
         return Fit(FIT_CAP_UNKNOWN)  # 0, or a cap outside 31…400 days: unknown, do not pay
+    if o.next != "" and o.next_from > o.now and o.version != o.next:
+        return Fit(FIT_NEXT_PENDING, renew_from=o.next_from)
     base = max(o.paid_until, o.expected)
     paid = base - o.now if base > o.now else 0
     room = o.cap_seconds - CLOCK_MARGIN - paid if o.cap_seconds >= CLOCK_MARGIN + paid else 0
@@ -249,7 +259,8 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
        shared by every payment in that grace.
     2. Seconds: s = ⌊(msat × 3600 + carry) / price⌋, carry ← the remainder.
     3. Cap: paid_until never passes now + cap; a binding limit credits the smaller limit, the rest held (over-cap, or
-       version-superseded when the grace budget is smaller); a payment left 0 s is held whole.
+       version-superseded when the grace budget is smaller). A limit of 0 s holds the payment whole at its own msat,
+       carry unchanged; a payment worth 0 s by its price alone (below price / 3600) is credited 0 s into carry.
     4. Entitlement: e = last ⇒ paid_until grows from max(paid_until, now); e older ⇒ held version-superseded; e newer
        and paid_until passed ⇒ announcement = e; e newer, running, no next ⇒ next = {e, paid_until}; e newer than a
        pending next ⇒ held next-pending.
@@ -332,6 +343,12 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
         left = budget - used if used < budget else 0
         if left < limit:
             limit, reason = left, pb.HELD_REASON_VERSION_SUPERSEDED
+    if limit == 0 and s > 0:
+        # Nothing fits: held whole at the payment's own msat, the carry untouched (as the other whole holds).
+        return CreditOutcome(False, 0, 0, Held(reason, p.msat,
+                                               superseded_by=grace if reason != pb.HELD_REASON_OVER_CAP else None,
+                                               cap_seconds=cap_seconds if reason == pb.HELD_REASON_OVER_CAP else 0,
+                                               listed=p.msat >= price, whole=True), acc)
     held: Optional[Held] = None
     uncredited = 0
     if s <= limit:
@@ -346,9 +363,7 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
         held = Held(reason, held_msat,
                     superseded_by=grace if reason != pb.HELD_REASON_OVER_CAP else None,
                     cap_seconds=cap_seconds if reason == pb.HELD_REASON_OVER_CAP else 0,
-                    listed=held_msat >= price, whole=limit == 0)
-        if limit == 0:
-            return CreditOutcome(False, 0, 0, held, acc)
+                    listed=held_msat >= price)
         uncredited = held_msat
     if grace is not None:
         used = acc.grace_used.get(grace.id, 0) + seconds

@@ -81,7 +81,7 @@ def _vt_from_json(j: Mapping[str, Any]) -> snp07.VersionTerms:
 
 
 class _StaticTips:
-    """A tip view from a {tip, known} per chain (absent: the check of that chain passes)."""
+    """A tip view from a {tip, known, height?} per chain (absent: the check of that chain passes)."""
 
     def __init__(self, tips: Mapping[str, Any]) -> None:
         self._tips = tips
@@ -93,6 +93,12 @@ class _StaticTips:
         p = prev.hex()
         return p == t["tip"] or p not in (t["known"] or ())
 
+    def next_height(self, chain: str, prev: bytes) -> Optional[int]:
+        t = self._tips.get(chain)
+        if t is None or t.get("height") is None or prev.hex() != t["tip"]:
+            return None
+        return int(t["height"]) + 1
+
 
 def terms_from_json(j: Mapping[str, Any]) -> snp07.Terms:
     auto = {a["id"]: _vt_from_json(a) for a in j.get("auto_accept") or ()}
@@ -101,18 +107,32 @@ def terms_from_json(j: Mapping[str, Any]) -> snp07.Terms:
                        auto_accept=auto.get, tips=_StaticTips(j.get("tips") or {}))
 
 
+def _with_unknown(m: Any, unknown: Optional[str]) -> Any:
+    """``m`` with ``unknown`` (wire bytes, hex) appended as unknown fields."""
+    if not unknown:
+        return m
+    out = type(m)()
+    out.ParseFromString(m.SerializeToString() + _h(unknown))
+    return out
+
+
 def _receipt_from_json(j: Mapping[str, Any]) -> pb.SubmitReceipt:
     b = pb.ReceiptBody(instance_id=j["instance_id"], receipt_pubkey=_h(j["receipt_pubkey"]), announcer=_h(j["announcer"]),
                        group=j["group"], submitter=_h(j["submitter"]), template_id=_h(j["template_id"]),
                        token_digest=_h(j["token_digest"]), received_at=j["received_at"], journal_seq=j["journal_seq"])
     for c in j["chains"] or ():
-        b.chains.append(pb.ChainResult(chain=c["chain"], block=_h(c["block"]), height=c["height"], state=c["state"],
-                                       reason=c["reason"], delivered=c["delivered"]))
-    return pb.SubmitReceipt(body=b, sig=_h(j["sig"]))
+        cr = pb.ChainResult(chain=c["chain"], block=_h(c["block"]), height=c["height"], state=c["state"],
+                            reason=c["reason"], delivered=c["delivered"], tip_height=c.get("tip_height", 0))
+        b.chains.append(_with_unknown(cr, c.get("unknown")))
+    b = _with_unknown(b, j.get("unknown"))
+    r = pb.SubmitReceipt(sig=_h(j["sig"]))
+    r.body.CopyFrom(b)
+    return r
 
 
-def _keys_from_json(js: Any) -> list[snp07.AnnouncedKey]:
-    return [snp07.AnnouncedKey(_h(k["announcer"]), k["created_at"], _h(k["receipt_pubkey"])) for k in js or ()]
+def _versions_from_json(js: Any) -> list[snp07.AnnouncedVersion]:
+    return [snp07.AnnouncedVersion(_h(v["announcer"]), v["service"], v["id"], v["created_at"],
+                                   tuple(_h(k) for k in v["receipt_keys"] or ())) for v in js or ()]
 
 
 def _prepaid_from_json(j: Mapping[str, Any]) -> pb.Prepaid:
@@ -141,7 +161,8 @@ def _prepaid_from_json(j: Mapping[str, Any]) -> pb.Prepaid:
 def _body_from_json(j: Mapping[str, Any]) -> pb.AdjustmentBody:
     return pb.AdjustmentBody(adjust_id=j["adjust_id"], key=_h(j["key"]), group=j["group"],
                              prepaid=_prepaid_from_json(j["prepaid"]), credit_seq=j["credit_seq"], reason=j["reason"],
-                             created_at=j["created_at"])
+                             created_at=j["created_at"], previous_paid_until=j.get("previous_paid_until", 0),
+                             seconds=j.get("seconds", 0))
 
 
 def _event(d: Any) -> Event:
@@ -186,8 +207,10 @@ def _decode(i: Mapping[str, Any]) -> list[Obj]:
 
 def _outputs(i: Mapping[str, Any]) -> Obj:
     outs = [snp02.TxOut(int(o["value"]), _h(o["script"])) for o in i["outputs"] or ()]
+    rule = snp07.OutputRule(_h(i["payout"]), snp07.ChainFee(i["fee"]["ppm"], _h(i["fee"]["script"])), i["parent"],
+                            i.get("segwit", False), _u(i.get("floor", "0")))
     try:
-        snp07.check_outputs(outs, _h(i["payout"]), snp07.ChainFee(i["fee"]["ppm"], _h(i["fee"]["script"])), i["parent"])
+        snp07.check_outputs(outs, rule)
     except snp07.Snp07Error as e:
         return {"error": snp07.err_name(e)}
     return {"error": None}
@@ -240,18 +263,60 @@ def _negotiation(i: Mapping[str, Any]) -> Obj:
         from .types import default as default_registry
 
         r = snp07.REACT_ACCEPTED if default_registry().lookup(i["chain"]) is not None else snp07.REACT_IGNORE
+    elif row == "entitlement":  # value: the AccountInfo field number set (0 none; 4 prepaid; 5 fee_only; another unknown)
+        info = pb.AccountInfo()
+        if i["value"] == 4:
+            info.prepaid.SetInParent()
+        elif i["value"] == 5:
+            info.fee_only.SetInParent()
+        elif i["value"] != 0:
+            info.ParseFromString(_unknown_bytes(i["value"]))
+        r = snp07.entitlement_reaction(info)
+    elif row == "credit-source":  # value: the CreditEntry field number set (2 zap, 3 manual, 4 adjustment; 0 none)
+        c = pb.CreditEntry()
+        if i["value"] in (2, 3, 4):
+            getattr(c, {2: "zap", 3: "manual", 4: "adjustment"}[i["value"]]).SetInParent()
+        elif i["value"] != 0:
+            c.ParseFromString(_unknown_bytes(i["value"]))
+        r = snp07.credit_source_reaction(c)
+    elif row == "held-reason":
+        r = snp07.held_reason_reaction(i["value"])
+    elif row == "manual-reason":
+        r = snp07.credit_reason_reaction(i["reason"], False)
+    elif row == "adjustment-reason":
+        r = snp07.credit_reason_reaction(i["reason"], True)
+    elif row == "block-reason":
+        r = snp07.block_reason_reaction(i["reason"])
+    elif row == "features":  # code: the snp-features header
+        return {"reaction": snp07.parse_features(i["code"])}
     else:
         raise ValueError(f"row {row!r}")
     return {"reaction": r}
 
 
+def _varint(n: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        out.append(b | (0x80 if n else 0))
+        if not n:
+            return bytes(out)
+
+
+def _unknown_bytes(n: int) -> bytes:
+    """A message holding only field ``n``, an empty length-delimited value: a case or field this reader does not
+    know."""
+    return _varint(n << 3 | 2) + b"\x00"
+
+
 def _auth(i: Mapping[str, Any]) -> Obj:
     ev = _event(i["event"])
     now = i["now"]
-    seen = snp07.SeenIDs()
+    guard = snp07.ReplayGuard()
     for sid in i["seen"] or ():
-        seen.use(sid, now + snp07.REPLAY_MEMORY, now)
-    a = snp07.AuthCheck(i["endpoint"], started=i["started"], seen=seen, now=lambda: now)
+        guard.seen.use(sid, now + snp07.REPLAY_MEMORY, now)
+    a = snp07.AuthCheck(i["endpoint"], started=i["started"], replay=guard, now=lambda: now)
     req = _h(i["request"])
     key, r = a.verify(ev, i["method"], req)
     return {"key": key, "code": r.code if r else None, "why": (r.metadata.get("why") if r else None),
@@ -285,10 +350,10 @@ def _err(f: Callable[[], Any]) -> Optional[str]:
 def _receipt(i: Mapping[str, Any]) -> Obj:
     r = _receipt_from_json(i["receipt"])
     s = i["submitted"]
-    sub = snp07.Submitted(_h(s["submitter"]), _h(s["template_id"]), _h(s["token"]),
-                          tuple((b["chain"], _h(b["block"])) for b in s["blocks"] or ()))
+    sub = snp07.Submitted(_h(s["submitter"]), _h(s["announcer"]), s["group"], _h(s["template_id"]), _h(s["token"]),
+                          tuple((b["chain"], _h(b["block"])) for b in s["blocks"] or ()), s["sent_at"], s["answered_at"])
     o: Obj = {"canonical": None, "digest": None,
-              "valid": _err(lambda: snp07.verify_receipt(r, _keys_from_json(i["keys"]))),
+              "valid": _err(lambda: snp07.verify_receipt(r, _versions_from_json(i["versions"]))),
               "names": _err(lambda: snp07.receipt_names(r, sub))}
     try:
         enc = snp07.receipt_bytes(r.body)
@@ -298,12 +363,31 @@ def _receipt(i: Mapping[str, Any]) -> Obj:
     return o
 
 
-def _report(i: Mapping[str, Any]) -> Obj:
+def _report_outcome(ev: Any, versions: list[snp07.AnnouncedVersion]) -> tuple[Obj, Optional[snp07.VerifiedReport]]:
+    o: Obj = {"valid": False, "claim_backed": True, "claims": None, "receipt_digest": None,
+              "author_is_submitter": None}
     try:
-        claim = snp07.verify_block_report(_event(i["event"]), _keys_from_json(i["keys"]))
+        r = snp07.verify_block_report(_event(ev), versions)
+    except snp07.ReportClaimError:
+        o["claim_backed"] = False
+        return o, None
     except (snp07.Snp07Error, EventError):
-        return {"claim": None, "valid": False}
-    return {"claim": claim, "valid": True}
+        return o, None
+    o.update(valid=True, claims=[{"chain": c.chain, "block": c.block.hex(), "claim": c.claim} for c in r.claims],
+             receipt_digest=r.receipt_digest.hex(), author_is_submitter=r.author_is_submitter)
+    return o, r
+
+
+def _report(i: Mapping[str, Any]) -> Obj:
+    versions = _versions_from_json(i["versions"])
+    if i.get("events") is None:
+        return _report_outcome(i["event"], versions)[0]
+    counter = snp07.ReportCounter()
+    counted = []
+    for e in i["events"]:
+        _, r = _report_outcome(e, versions)
+        counted.append(counter.add(r) if r is not None else 0)
+    return {"counted": counted, "against": counter.against(_h(i["against"]))}
 
 
 def _u(s: str) -> int:
@@ -315,7 +399,8 @@ def _u(s: str) -> int:
 
 def _order_fit(i: Mapping[str, Any]) -> Obj:
     f = snp07.order_fit(snp07.Order(_u(i["now"]), _u(i["cap_seconds"]), _u(i["paid_until"]), _u(i["expected"]),
-                                    _u(i["price_msat"]), i["min_hours"], _u(i["msat"])))
+                                    _u(i["price_msat"]), i["min_hours"], _u(i["msat"]), i.get("version", ""),
+                                    i.get("next", ""), _u(i.get("next_from", "0"))))
     return {"kind": f.kind, "paid": str(f.paid), "hours": str(f.hours), "renew_from": str(f.renew_from)}
 
 
@@ -431,8 +516,12 @@ def _refusal(i: Mapping[str, Any]) -> Obj:
     r = snp07.Refusal(i["code"], "x", md)
     st = r.status()
     back = snp07.parse_refusal(st)
-    return {"class": snp07.class_of(i["code"], md), "grpc": st.code,
-            "downgrade": snp07.downgrade(i["code"], i.get("features") or ()), "round_trip": back.code == i["code"]}
+    o: Obj = {"class": snp07.class_of(i["code"], md), "grpc": st.code,
+              "downgrade": snp07.downgrade(i["code"], i.get("features") or ()), "round_trip": back.code == i["code"]}
+    if i.get("method"):
+        re_ = snp07.reaction_of(i["method"], i["code"], md)
+        o["reaction"] = {"class": re_.cls, "resubmit": re_.resubmit, "retry_after": re_.retry_after}
+    return o
 
 
 EVALS: dict[str, Callable[[Mapping[str, Any]], Any]] = {

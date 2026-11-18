@@ -2,6 +2,7 @@
 carried as a ``google.rpc.Status`` with an ``ErrorInfo{domain "snp07"}`` (and, on SubmitBlock, a receipt)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Sequence
 
@@ -16,6 +17,12 @@ __all__ = [
     "CLASS_FAULT",
     "CLASS_INELIGIBLE",
     "CLASS_CONFIG",
+    "CLASS_REQUEST",
+    "RefusalReaction",
+    "MAX_STREAM_RETRY_AFTER",
+    "reaction_of",
+    "MAX_FEATURE_NAME",
+    "feature_name",
     "GRPC",
     "CODES",
     "v1_codes",
@@ -33,6 +40,9 @@ DOMAIN = "snp07"
 STATUS_DETAILS_KEY = "grpc-status-details-bin"
 
 CLASS_FAULT, CLASS_INELIGIBLE, CLASS_CONFIG = "fault", "ineligible", "config"
+CLASS_REQUEST = "request"
+"""Final for this request alone — no source change, no hold; the client shows it (a submission refused for itself, a
+BlockStatus lookup of a block not the caller's or past retention)."""
 
 
 class GRPC:
@@ -72,6 +82,7 @@ class CODES:
     REFUSED_FAULT = "refused-fault"
     REFUSED_INELIGIBLE = "refused-ineligible"
     REFUSED_CONFIG = "refused-config"
+    REFUSED_REQUEST = "refused-request"
 
 
 # The append-only v1 table: each code's gRPC status and default class.
@@ -94,14 +105,15 @@ _V1: Mapping[str, tuple[int, str]] = {
     CODES.AUTH_INVALID: (GRPC.UNAUTHENTICATED, CLASS_CONFIG),
     CODES.AUTH_REPLAYED: (GRPC.UNAUTHENTICATED, CLASS_FAULT),
     CODES.TEMPLATE_UNKNOWN: (GRPC.NOT_FOUND, CLASS_FAULT),
-    CODES.BLOCK_MALFORMED: (GRPC.INVALID_ARGUMENT, CLASS_CONFIG),
-    CODES.COINBASE_MISMATCH: (GRPC.INVALID_ARGUMENT, CLASS_CONFIG),
-    CODES.TARGET_NOT_MET: (GRPC.INVALID_ARGUMENT, CLASS_CONFIG),
-    CODES.BLOCK_UNKNOWN: (GRPC.NOT_FOUND, CLASS_CONFIG),
-    CODES.BLOCK_EXPIRED: (GRPC.NOT_FOUND, CLASS_CONFIG),
+    CODES.BLOCK_MALFORMED: (GRPC.INVALID_ARGUMENT, CLASS_REQUEST),
+    CODES.COINBASE_MISMATCH: (GRPC.INVALID_ARGUMENT, CLASS_REQUEST),
+    CODES.TARGET_NOT_MET: (GRPC.INVALID_ARGUMENT, CLASS_REQUEST),
+    CODES.BLOCK_UNKNOWN: (GRPC.NOT_FOUND, CLASS_REQUEST),
+    CODES.BLOCK_EXPIRED: (GRPC.NOT_FOUND, CLASS_REQUEST),
     CODES.REFUSED_FAULT: (GRPC.UNAVAILABLE, CLASS_FAULT),
     CODES.REFUSED_INELIGIBLE: (GRPC.FAILED_PRECONDITION, CLASS_INELIGIBLE),
     CODES.REFUSED_CONFIG: (GRPC.FAILED_PRECONDITION, CLASS_CONFIG),
+    CODES.REFUSED_REQUEST: (GRPC.FAILED_PRECONDITION, CLASS_REQUEST),
 }
 
 # The feature table: a code added after v1 → (the feature naming it, its class). Empty in v1.
@@ -126,6 +138,48 @@ def class_of(code: str, metadata: Optional[Mapping[str, str]] = None) -> str:
     if code == CODES.GROUP_UNKNOWN and (metadata or {}).get("why") == "served-elsewhere":
         return CLASS_FAULT
     return info[1]
+
+
+@dataclass(frozen=True)
+class RefusalReaction:
+    """A client's whole reaction to one refusal of one method: the class; ``resubmit`` when the SubmitBlock resubmit
+    rule applies (template-unknown, a fault on SubmitBlock; retry_after ignored); ``retry_after`` the seconds to wait
+    before retrying this endpoint (rate-limited, draining), capped at 60 s on WorkStream; 0 when the class decides
+    alone."""
+
+    cls: str
+    resubmit: bool = False
+    retry_after: int = 0
+
+
+MAX_STREAM_RETRY_AFTER = 60
+"""Caps rate-limited's retry_after on WorkStream (and draining's everywhere), in seconds."""
+
+_U64 = (1 << 64) - 1
+
+
+def _parse_u64(s: Optional[str]) -> Optional[int]:
+    if not s or not all("0" <= c <= "9" for c in s):  # strconv.ParseUint(s, 10, 64): ASCII digits only
+        return None
+    n = int(s)
+    return n if n <= _U64 else None
+
+
+def reaction_of(method: str, code: str, metadata: Optional[Mapping[str, str]] = None) -> RefusalReaction:
+    """The reaction to ``code`` with ``metadata`` on ``method`` — the full gRPC method name, or the bare method
+    ("SubmitBlock") — by the class table and its per-method rules. An unknown code is a fault."""
+    md = metadata or {}
+    method = method.rsplit("/", 1)[-1]
+    c = class_of(code, md)
+    if method == "SubmitBlock" and (c == CLASS_FAULT or code == CODES.TEMPLATE_UNKNOWN):
+        return RefusalReaction(c, resubmit=True)
+    retry = 0
+    if code in (CODES.RATE_LIMITED, CODES.DRAINING):
+        n = _parse_u64(md.get("retry_after"))
+        retry = 1 if n is None else n
+        if method == "WorkStream" or code == CODES.DRAINING:
+            retry = min(retry, MAX_STREAM_RETRY_AFTER)
+    return RefusalReaction(c, retry_after=retry)
 
 
 def downgrade(code: str, features: Sequence[str]) -> str:
@@ -235,17 +289,27 @@ def status_details_bin(trailing_metadata: Any) -> status_pb2.Status:
     raise NotRefusalError("no grpc-status-details-bin trailer")
 
 
-def _feature_name(s: str) -> bool:
-    snp, _, f = s.partition(".")
-    return bool(snp) and bool(f) and "." in s and not any(c in s for c in ", ")
+MAX_FEATURE_NAME = 32
+"""Bounds a feature's part after "snpNN."."""
+_FEATURE = re.compile(r"snp[0-9]{2}\.[a-z][a-z0-9-]{0,31}")
+_MAX_FEATURES = 32
+
+
+def feature_name(s: str) -> bool:
+    """Whether ``s`` is a feature name: "snp", two digits, ".", then a lowercase ASCII letter and at most 31 more of
+    [a-z0-9-] — case-sensitive, ASCII only."""
+    return _FEATURE.fullmatch(s) is not None
 
 
 def parse_features(header: str) -> list[str]:
-    """The snp-features metadata: comma-separated ``<snp>.<feature>`` names; absent ⇒ the v1 set (empty). A
-    malformed name is skipped, a repeated one kept once."""
+    """The snp-features metadata header: names separated by ",", each with ASCII spaces and tabs around it dropped (no
+    other character is trimmed); absent ⇒ the v1 set (empty). A name outside the grammar (:func:`feature_name`) is
+    skipped, a repeat counts once, and names past the first 32 distinct ones are ignored."""
     out: list[str] = []
     for f in header.split(","):
-        f = f.strip()
-        if _feature_name(f) and f not in out:
+        if len(out) == _MAX_FEATURES:
+            break
+        f = f.strip(" \t")
+        if feature_name(f) and f not in out:
             out.append(f)
     return out

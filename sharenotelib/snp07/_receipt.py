@@ -6,9 +6,12 @@ import hashlib
 from dataclasses import dataclass
 from typing import Optional, Sequence
 
+from google.protobuf.message import Message
+from google.protobuf.unknown_fields import UnknownFieldSet
+
 from .. import secp256k1
 from . import snp07_pb2 as pb
-from ._errors import ReceiptKeyError, ReceiptOtherError, ReceiptShapeError, ReceiptSigError
+from ._errors import ReceiptKeyError, ReceiptOtherError, ReceiptShapeError, ReceiptSigError, ReceiptTimeError
 
 __all__ = [
     "RECEIPT_TAG",
@@ -16,7 +19,10 @@ __all__ = [
     "receipt_bytes",
     "receipt_digest",
     "sign_receipt",
-    "AnnouncedKey",
+    "ReceiptSigner",
+    "RECEIPT_SLACK",
+    "AnnouncedVersion",
+    "receipt_key_listed",
     "verify_receipt",
     "Submitted",
     "receipt_names",
@@ -26,14 +32,28 @@ __all__ = [
 RECEIPT_TAG = b"snp07-receipt-v1"
 MAX_INSTANCE_ID = 64
 _U16 = 0xFFFF
+_U64 = (1 << 64) - 1
+
+RECEIPT_SLACK = 2000
+"""How far a receipt's received_at may lie outside the client's own send-to-answer window, in ms, after its clock
+offset (SNP-07 §Receipts, counts for a submission)."""
+
+
+def _has_unknown(m: Message) -> bool:
+    return len(UnknownFieldSet(m)) > 0
 
 
 def receipt_bytes(b: Optional[pb.ReceiptBody]) -> bytes:
     """A receipt body's canonical encoding: the domain tag, then each field in number order — strings and
     template_id as u16 length + bytes, keys and digests as 32 bytes, integers as big-endian u64, chains as a u16 count
-    then each chain, sorted by its chain bytes. Raises :class:`ReceiptShapeError` for a body without one."""
-    if b is None:
-        raise ReceiptShapeError("no receipt body")
+    then each chain, sorted by its chain bytes. Raises :class:`ReceiptShapeError` for a body without one.
+
+    The body never gains a field under RECEIPT_TAG: one carrying an unknown field, at any depth, has no v1 encoding
+    and is refused. A chain's state is its enum number as an int32 sign-extended to 64 bits."""
+    if b is None or _has_unknown(b):
+        raise ReceiptShapeError("no receipt body, or one with an unknown field")
+    if any(_has_unknown(c) for c in b.chains):
+        raise ReceiptShapeError("a chain result with an unknown field")
     out = bytearray(RECEIPT_TAG)
 
     def string(s: bytes) -> None:
@@ -74,6 +94,7 @@ def receipt_bytes(b: Optional[pb.ReceiptBody]) -> bytes:
         u64(c.state & 0xFFFFFFFFFFFFFFFF)
         string(c.reason.encode())
         u64(1 if c.delivered else 0)
+        u64(c.tip_height)
     u64(b.journal_seq)
     return bytes(out)
 
@@ -83,70 +104,115 @@ def receipt_digest(b: Optional[pb.ReceiptBody]) -> bytes:
     return hashlib.sha256(receipt_bytes(b)).digest()
 
 
+class ReceiptSigner:
+    """Signs receipts with one receipt key, its x-only public key derived once (BIP-340 over :func:`receipt_digest`)."""
+
+    def __init__(self, sk: "int | bytes") -> None:
+        self._sk = sk
+        self.pubkey = secp256k1.xonly_public_key(sk)
+        """The signer's x-only key: what ReceiptBody.receipt_pubkey carries."""
+
+    def sign(self, body: pb.ReceiptBody, aux: Optional[bytes] = None) -> pb.SubmitReceipt:
+        """Sign ``body``; body.receipt_pubkey must be the signer's key."""
+        if body.receipt_pubkey != self.pubkey:
+            raise ReceiptShapeError("receipt_pubkey is not the signing key's")
+        sig = secp256k1.sign(self._sk, receipt_digest(body), aux)
+        r = pb.SubmitReceipt(sig=sig)
+        r.body.CopyFrom(body)
+        return r
+
+
 def sign_receipt(body: pb.ReceiptBody, sk: "int | bytes", aux: Optional[bytes] = None) -> pb.SubmitReceipt:
-    """Sign ``body`` with the receipt key ``sk`` (BIP-340 over :func:`receipt_digest`); body.receipt_pubkey must be
-    sk's x-only key."""
-    if body.receipt_pubkey != secp256k1.xonly_public_key(sk):
-        raise ReceiptShapeError("receipt_pubkey is not the signing key's")
-    sig = secp256k1.sign(sk, receipt_digest(body), aux)
-    r = pb.SubmitReceipt(sig=sig)
-    r.body.CopyFrom(body)
-    return r
+    """Sign ``body`` with the receipt key ``sk``: ``ReceiptSigner(sk).sign(body, aux)``, for a single receipt."""
+    return ReceiptSigner(sk).sign(body, aux)
 
 
 @dataclass(frozen=True)
-class AnnouncedKey:
-    """One receipt key a version of an NSP's terms lists: the version's author (the announcer), its signed
-    created_at (unix seconds) and an Endpoint.receipt_pubkey in it."""
+class AnnouncedVersion:
+    """One kind:31725 version of an NSP's terms as a receipt reader needs it: its author (the announcer), its service
+    (d), its event id, its signed created_at (unix seconds) and every Endpoint.receipt_pubkey it lists."""
 
     announcer: bytes
+    service: str
+    id: str
     created_at: int
-    receipt_pubkey: bytes
+    receipt_keys: tuple[bytes, ...] = ()
+
+    def _newer(self, b: "AnnouncedVersion") -> bool:
+        """Newer in the version order: created_at, then the lower event id."""
+        return self.created_at > b.created_at or (self.created_at == b.created_at and self.id < b.id)
 
 
-def verify_receipt(r: pb.SubmitReceipt, keys: Sequence[AnnouncedKey]) -> None:
-    """Check that a receipt is valid: sig verifies under receipt_pubkey over the canonical encoding, and some version
-    signed by the body's announcer with created_at × 1000 ≤ received_at lists receipt_pubkey (any group, any
-    endpoint). Raises :class:`ReceiptShapeError`, :class:`ReceiptSigError` or :class:`ReceiptKeyError`."""
+def receipt_key_listed(versions: Sequence[AnnouncedVersion], announcer: bytes, k: bytes, received_at: int) -> bool:
+    """Whether receipt key ``k`` counts for ``announcer`` at ``received_at`` (unix ms): for some service of the
+    announcer, the newest of its versions created at or before received_at (created_at × 1000 ≤ received_at) lists
+    ``k``. A key an announcer dropped in a later version stops counting for receipts dated after that version."""
+    newest: dict[str, AnnouncedVersion] = {}
+    for v in versions:
+        if v.announcer != announcer or v.created_at > received_at // 1000:
+            continue
+        n = newest.get(v.service)
+        if n is None or v._newer(n):
+            newest[v.service] = v
+    return any(k in v.receipt_keys for v in newest.values())
+
+
+def verify_receipt(r: pb.SubmitReceipt, versions: Sequence[AnnouncedVersion]) -> None:
+    """Check that a receipt is valid (SNP-07 §Receipts): the body has its canonical encoding, the key is listed
+    (:func:`receipt_key_listed` — checked first, it costs no signature check) and sig verifies under receipt_pubkey
+    over the canonical encoding. Raises :class:`ReceiptShapeError`, :class:`ReceiptKeyError` or
+    :class:`ReceiptSigError`."""
     b = r.body if r.HasField("body") else None
     d = receipt_digest(b)
     assert b is not None
+    if not receipt_key_listed(versions, b.announcer, b.receipt_pubkey, b.received_at):
+        raise ReceiptKeyError("the announcer's newest version at received_at does not list receipt_pubkey")
     if not secp256k1.verify(b.receipt_pubkey, d, r.sig):
         raise ReceiptSigError("receipt signature does not verify under receipt_pubkey")
-    for k in keys:
-        if k.announcer == b.announcer and k.receipt_pubkey == b.receipt_pubkey and k.created_at <= b.received_at // 1000:
-            return
-    raise ReceiptKeyError("no version of the announcer created at or before received_at lists receipt_pubkey")
 
 
 @dataclass(frozen=True)
 class Submitted:
-    """What a client sent in one SubmitBlock: the client key that signed the call, the template id and token, and
-    (chain, raw block hash) of every chain the header clears."""
+    """What a client sent in one SubmitBlock: the client key that signed the call, the announcer (the author of the
+    version the submission names) and the group, the template id and token, (chain, raw block hash) of every chain the
+    header clears, and when it sent the call and got the answer — unix ms on the NSP's clock (local time + the
+    endpoint's clock offset)."""
 
     submitter: bytes
+    announcer: bytes
+    group: str
     template_id: bytes
     token: bytes
     blocks: tuple[tuple[str, bytes], ...]
+    sent_at: int
+    answered_at: int
 
 
 def receipt_names(r: pb.SubmitReceipt, s: Submitted) -> None:
-    """Check that a receipt counts for a submission: its submitter is the client key that sent it, template_id and
-    token_digest match it, and its chains are exactly the chains the header clears, each with its block hash. A
-    receipt for another submission counts as missing (:class:`ReceiptOtherError`)."""
+    """Check that a receipt counts for a submission: its submitter is the client key that sent it, announcer and group
+    are the submission's, template_id and token_digest match it, its chains are exactly the chains the header clears,
+    each with its block hash, and received_at lies in [sent_at − 2 s, answered_at + 2 s]. A receipt for another
+    submission counts as missing (:class:`ReceiptOtherError`, :class:`ReceiptTimeError`)."""
     b = r.body
-    if (b.submitter != s.submitter or b.template_id != s.template_id
-            or b.token_digest != hashlib.sha256(s.token).digest() or len(b.chains) != len(s.blocks)):
+    if (b.submitter != s.submitter or b.announcer != s.announcer or b.group != s.group
+            or b.template_id != s.template_id or b.token_digest != hashlib.sha256(s.token).digest()
+            or len(b.chains) != len(s.blocks)):
         raise ReceiptOtherError("the receipt names another submission")
-    for chain, block in s.blocks:
-        if not any(c.chain == chain and c.block == block for c in b.chains):
+    want = dict(s.blocks)
+    for c in b.chains:
+        blk = want.pop(c.chain, None)
+        if blk is None or c.block != blk:
             raise ReceiptOtherError("the receipt names another submission")
+    lo = s.sent_at - RECEIPT_SLACK if s.sent_at > RECEIPT_SLACK else 0
+    hi = min(s.answered_at + RECEIPT_SLACK, _U64)
+    if not lo <= b.received_at <= hi:
+        raise ReceiptTimeError("the receipt's received_at lies outside the client's send-to-answer window")
 
 
-def answer_counts(r: Optional[pb.SubmitReceipt], keys: Sequence[AnnouncedKey], s: Submitted) -> None:
+def answer_counts(r: Optional[pb.SubmitReceipt], versions: Sequence[AnnouncedVersion], s: Submitted) -> None:
     """Whether a SubmitBlock answer settles the submission for the resubmit rule's receipt part: its receipt is
     present, valid and names the submission (raises otherwise)."""
     if r is None:
         raise ReceiptOtherError("no receipt")
-    verify_receipt(r, keys)
+    verify_receipt(r, versions)
     receipt_names(r, s)

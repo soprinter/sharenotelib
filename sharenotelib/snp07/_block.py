@@ -30,6 +30,12 @@ from ._template import (
 __all__ = [
     "MAX_SUBMISSION",
     "REASON_AUX_ROOT_MISMATCH",
+    "REASON_NOT_DELIVERED",
+    "REASON_UNTRACKED",
+    "REASON_NODE_REJECTED",
+    "REASON_CODES",
+    "reason_known",
+    "submission_digest_of",
     "ChainBlock",
     "cleared",
     "submission",
@@ -41,7 +47,24 @@ __all__ = [
 
 MAX_SUBMISSION = 64 << 10
 """The largest SubmitBlock request, in bytes (step 1)."""
+# The reason codes of ChainResult.reason and BlockState.reason (SNP-07 §Verdicts): a closed, append-only list — never
+# node text, which BlockState.node_text carries. A reason outside it is shown as unknown.
 REASON_AUX_ROOT_MISMATCH = "aux-root-mismatch"
+"""An aux chain whose part of a submission failed its check."""
+REASON_NOT_DELIVERED = "not-delivered"
+"""The NSP never delivered the block: shown as "not sent by the NSP", never as a lost race."""
+REASON_UNTRACKED = "untracked"
+"""The NSP stopped following the block; the state is its last known."""
+REASON_NODE_REJECTED = "node-rejected"
+"""The nodes marked it invalid, or one replied with a rejection (node_text)."""
+REASON_CODES = (REASON_AUX_ROOT_MISMATCH, REASON_NOT_DELIVERED, REASON_UNTRACKED, REASON_NODE_REJECTED,
+                "block-malformed", "coinbase-mismatch")
+"""The v1 reason list: the four reasons and the two signed refusal codes."""
+
+
+def reason_known(r: str) -> bool:
+    """Whether ``r`` is "" or a v1 reason code."""
+    return r == "" or r in REASON_CODES
 
 
 @dataclass(frozen=True)
@@ -202,6 +225,12 @@ def check_block(t: Template, alg: str, m: pb.BlockSubmission,
             c = replace(c, reason=REASON_AUX_ROOT_MISMATCH)
         out.append(c)
     return BlockCheck(pw, tuple(out)), None
+
+
+def submission_digest_of(received: bytes) -> bytes:
+    """SHA-256 of a submission's bytes as received: with the block id, the key an NSP dedupes submissions by; it costs
+    no re-encoding on the submit path."""
+    return hashlib.sha256(received).digest()
 
 
 def submission_digest(m: pb.BlockSubmission) -> bytes:

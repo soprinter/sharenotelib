@@ -37,7 +37,7 @@ def test_vector(section, case):
 
 def test_vector_sections_complete():
     assert set(SECTIONS) == {k for k, v in VECTORS.items() if isinstance(v, list)}
-    assert sum(len(VECTORS[s]) for s in SECTIONS) == 288
+    assert sum(len(VECTORS[s]) for s in SECTIONS) == 386
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -367,7 +367,7 @@ def _outs(v, ppm, shift=False, payout=F.PAYOUT_PARENT, fee=F.FEE_PARENT):
 @settings(max_examples=300)
 @given(st.integers(0, 2**64 - 1), st.integers(0, 1_000_000), st.booleans())
 def test_property_honest_outputs_pass(v, ppm, parent):
-    snp07.check_outputs(_outs(v, ppm), F.PAYOUT_PARENT, snp07.ChainFee(ppm, F.FEE_PARENT), parent)
+    snp07.check_outputs(_outs(v, ppm), snp07.OutputRule(F.PAYOUT_PARENT, snp07.ChainFee(ppm, F.FEE_PARENT), parent))
 
 
 @settings(max_examples=300)
@@ -383,7 +383,7 @@ def test_property_fee_off_by_one_refused(v, ppm, d, parent):
     new = [snp02.TxOut(v - nf, F.PAYOUT_PARENT)] + ([snp02.TxOut(nf, F.FEE_PARENT)] if nf else [])
     allowed = parent and d == -1 and f > 0
     try:
-        snp07.check_outputs(new, F.PAYOUT_PARENT, snp07.ChainFee(ppm, F.FEE_PARENT), parent)
+        snp07.check_outputs(new, snp07.OutputRule(F.PAYOUT_PARENT, snp07.ChainFee(ppm, F.FEE_PARENT), parent))
         ok = True
     except snp07.Snp07Error:
         ok = False
@@ -400,15 +400,62 @@ def test_property_fee_of_is_the_exact_floor(v, ppm):
 
 def test_outputs_overflow_and_extras():
     fee = snp07.ChainFee(0, b"")
+    rule = snp07.OutputRule(b"a", fee, True)
     with pytest.raises(snp07.ValueOverflowError):
-        snp07.check_outputs([snp02.TxOut(2**64 - 1, b"a"), snp02.TxOut(1, b"b")], b"a", fee, True)
+        snp07.check_outputs([snp02.TxOut(2**64 - 1, b"a"), snp02.TxOut(1, b"b")], rule)
     with pytest.raises(snp07.NoOutputsError):
-        snp07.check_outputs([], b"a", fee, True)
+        snp07.check_outputs([], rule)
     with pytest.raises(snp07.PayeeError):  # a third non-zero output leaves the client short: payee first
-        snp07.check_outputs([snp02.TxOut(5, b"a"), snp02.TxOut(0, b"w"), snp02.TxOut(1, b"x")], b"a", fee, True)
-    snp07.check_outputs([snp02.TxOut(5, b"a"), snp02.TxOut(0, b"w"), snp02.TxOut(0, b"x")], b"a", fee, True)
+        snp07.check_outputs([snp02.TxOut(5, b"a"), snp02.TxOut(0, b"w"), snp02.TxOut(1, b"x")], rule)
+    with pytest.raises(snp07.ZeroOutputError):  # zero-value extras: none on a chain without segwit
+        snp07.check_outputs([snp02.TxOut(5, b"a"), snp02.TxOut(0, b"w")], rule)
     with pytest.raises(snp07.FeeTermsError):
-        snp07.check_outputs([snp02.TxOut(5, b"a")], b"a", snp07.ChainFee(1_000_001, b""), True)
+        snp07.check_outputs([snp02.TxOut(5, b"a")], snp07.OutputRule(b"a", snp07.ChainFee(1_000_001, b""), True))
+
+
+WC = snp07.WITNESS_COMMITMENT_PREFIX + b"\x77" * 32
+
+
+@pytest.mark.parametrize("extra,segwit,want", [
+    ([], False, None),
+    ([WC], True, None),  # the one witness commitment, on a segwit chain
+    ([WC], False, "zero-output"),  # a chain without segwit has none
+    ([WC, WC], True, "zero-output"),  # two
+    ([WC[:-1]], True, "zero-output"),  # 37 bytes: not a commitment
+    ([WC + b"\x00"], True, "zero-output"),  # 39 bytes
+    ([b"\x6a\x24\xaa\x21\xa9\xee" + bytes(32)], True, "zero-output"),  # another tag
+    ([b"\x6a\x04nspX"], True, "zero-output"),  # an OP_RETURN of the NSP's own
+])
+def test_outputs_zero_value_only_the_witness_commitment(extra, segwit, want):
+    """Attack: an NSP smuggles a zero-value output (an OP_RETURN committing to something else) into the coinbase."""
+    outs = [snp02.TxOut(100, b"a")] + [snp02.TxOut(0, s) for s in extra]
+    rule = snp07.OutputRule(b"a", snp07.ChainFee(0, b""), False, segwit)
+    assert snp07.err_name(_raises(lambda: snp07.check_outputs(outs, rule))) == want
+
+
+def _raises(f):
+    try:
+        f()
+    except snp07.Snp07Error as e:
+        return e
+    return None
+
+
+@pytest.mark.parametrize("v,floor,want", [(99, 100, "under-claimed"), (100, 100, None), (101, 100, None),
+                                          (0, 1, "under-claimed"), (0, 0, None)])
+def test_outputs_subsidy_floor(v, floor, want):
+    """Attack: an NSP under-claims the coinbase (V below the subsidy) to burn the client's reward, boundary ±1."""
+    outs = [snp02.TxOut(v, b"a")]
+    rule = snp07.OutputRule(b"a", snp07.ChainFee(0, b""), True, False, floor)
+    assert snp07.err_name(_raises(lambda: snp07.check_outputs(outs, rule))) == want
+
+
+def test_check_under_claimed_template_refused():
+    """A template whose parent coinbase pays one unit below flokicoin-regtest's subsidy at 120 fails check 4."""
+    fx = F.new(F.Options(parent_value=100_000_000_000 - 1))
+    assert check_err(fx.template, fx.terms) == (4, "under-claimed")
+    fx = F.new(F.Options(aux_value=12_500_000_000_000 - 1))
+    assert check_err(fx.template, fx.terms) == (4, "under-claimed")
 
 
 # ------------------------------------------------------------------------------------------------ jobs, Z-bits
@@ -507,7 +554,7 @@ def test_block_check_bits_and_target(fx, block):
     _, r = snp07.check_block(fx.template, F.ALGORITHM, _sub(block, header=bytes(h)))
     assert r.code == "target-not-met" and not r.signable
     # a header no target clears (hard parent bits in the template, header bits matching)
-    t = R(fx.template, bits=0x1D00FFFF, aux=(R(fx.template.aux[0], header=bytes(h[:72]) + fx.template.aux[0].header[72:]),))
+    t = R(fx.template, bits=0x1D00FFFF, aux=(R(fx.template.aux[0], header=bytes(h[:76]) + fx.template.aux[0].header[76:]),))
     _, r = snp07.check_block(t, F.ALGORITHM, _sub(block, header=bytes(h)))
     assert r.code == "target-not-met"
 

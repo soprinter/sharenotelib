@@ -12,7 +12,7 @@ from google.protobuf.message import DecodeError, Message
 from ..nostr import HTTP_AUTH_KIND, Event, make_event, verify_event
 from . import snp07_pb2 as pb
 from ._access import ADJUSTMENT_HEADROOM, CLOCK_MARGIN
-from ._errors import AdjustBodyError, AdjustEventError, AdjustSignerError
+from ._errors import AdjustBodyError, AdjustDeltaError, AdjustEventError, AdjustSignerError
 
 __all__ = [
     "ADJUST_URL_PREFIX",
@@ -140,13 +140,29 @@ def canonical(m: Message) -> bytes:
 
 def adjustment_bytes(b: pb.AdjustmentBody) -> bytes:
     """The canonical AdjustmentBody an adjustment event signs; its Prepaid carries only announcement, paid_until and
-    next (else :class:`AdjustBodyError`)."""
+    next (else :class:`AdjustBodyError`). previous_paid_until is the paid_until the adjustment was computed on and
+    seconds the signed change, paid_until − previous_paid_until — negative for a decrease, non-zero for a transfer —
+    so the body proves by how much the time moved, not only where it ended (else :class:`AdjustDeltaError`)."""
     if b.WhichOneof("entitlement") != "prepaid":
         raise AdjustBodyError("an adjustment body carries a Prepaid")
     p = b.prepaid
     if p.grace_until or p.credit_seq or len(p.credits) or len(p.held) or p.carry:
         raise AdjustBodyError("a Prepaid with more than announcement, paid_until and next")
+    if not _delta_fits(p.paid_until, b.previous_paid_until, b.seconds, b.reason):
+        raise AdjustDeltaError("seconds is not paid_until - previous_paid_until, or its sign does not fit the reason")
     return canonical(b)
+
+
+def _delta_fits(until: int, prev: int, seconds: int, reason: str) -> bool:
+    """Whether seconds = until − prev exactly (an int64, no wrap) and its sign fits reason."""
+    d = until - prev
+    if not -(1 << 63) <= d < 1 << 63 or d != seconds:
+        return False
+    if reason == "decrease":
+        return seconds < 0
+    if reason == "transfer":
+        return seconds != 0
+    return True
 
 
 def new_adjustment_event(body: bytes, announcer: str, created_at: int, pubkey: str) -> Event:
