@@ -11,6 +11,36 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R12 fixes (go-sharenote p3/integration b545d18, snps eaeb1e0)
+
+- Vectors: `tests/vectors` = snps `vectors/` eaeb1e0 byte for byte (snp03-nsp 370, snp05 486, snp06 193, snp07 662,
+  snp08 193 cases). The parity CLI is byte-identical to the Go CLI on all 23 files and `extra.json`;
+  `fuzz-receipts.sh` go = js = py (its receipts now carry `created_at` at and past 2^53 − 1).
+- **Breaking** (P3F12-1, deletion): a zap receipt whose `created_at` is above 2^53 − 1 is `receipt-invalid`, as every
+  SNP-01 event — `read_zap_receipt` checks it with `verify_event`. Deleted: `RECEIPT_CREATED_AT`, the private
+  `_receipt_signed` (its uint64 exemption) and `_receipt_in_range`, and `judge_payouts` / `judge_ln_payouts`'
+  "past 2^53 − 1, last by receipt id" order: verdicts come back in the payment order alone.
+- **New** `payout_read(z)` (P3F12-3, go-sharenote `snp05.PayoutRead`): the zap level of a payout judgement that needs
+  no ledger — exactly one `payee`, 64 lowercase hex (`PayeeError`) or `ln:<address>`; for a key payee `parse_settles`,
+  no single `settles` of 0 msat and exactly one `e`; for an `ln:` guest `parse_ln_periods`. Raises `SettlesError`.
+- **Breaking** `check_payout_request(zr)` returns the `ZapRequest` and runs `parse_zap_request` first (its reason kept),
+  then `payout-unreadable` for `lnurl` / `nonce`, a failing `payout_read` (an upper-case, missing, doubled or non-key
+  payee; no settles; a `021000` or 21-digit msat; settles not adding up; a single of 0 msat; an `ln:` payout with a
+  settles tag or another offer's `e`), two `P` or a `P` not 64 hex. `check_payout_invoice` uses it.
+- **Breaking** (P3F12-2, P3R12-UX-01): `Report.check` (so `Report.rumors`) refuses a report or worker rate of more
+  than 20 digits and a balance amount of more than 40 digits; `Status.rumor` runs `Status.from_rumor` on what it wrote
+  and raises its `SharenoteError` (a rate past 20 digits among the rest). No builder writes what every reader refuses;
+  a number past CPython's `str()` limit is refused, never a `ValueError`.
+- Vector CLI (P3R12-ATT-03, MON-01): a `zap_receipt` case's `receipt` is read from its JSON text with the strict
+  `read_event` (`vectors_p3.load` keeps it as `RawJSON`); a `payout_destination` announcement that is not a valid
+  SNP-03 Pay gives `null` (held), never an abort.
+- Docs: `payout_destination` takes the payee's current valid Pay version (P3R12-COR-03).
+- Tests: `tests/test_p3r12.py` (the bound at 2^53 − 1 ± and 10^16 / 2^63 / 2^64 − 1, struct and text; the deleted
+  names; a receipt at the bound judged last in either order; text-read refusals json.loads would accept — duplicate or
+  unknown keys, `e0` / `.0` / 4400-digit / negative `created_at`; the receipt's own `P` not read; an empty request
+  tag; each `payout_read` refusal and its order; `payout_read` = the judges' zap level; builders' digit bounds incl.
+  5001-digit ints; a re-cased block report `sig`, P3R12-AUD-02).
+
 ### P3 R11 fixes (go-sharenote p3/integration b980652, snps 60c4bb2)
 
 - Vectors: `tests/vectors` = snps `vectors/` 60c4bb2 byte for byte (all zap receipts re-signed with the request's `e`;

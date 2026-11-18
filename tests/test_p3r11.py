@@ -395,20 +395,6 @@ def test_receipt_reads_what_a_strict_decoder_refuses():
     assert not reads(receipt(req, tags=t))  # receipt p not the request's p
 
 
-def test_receipt_past_2_53_reads_and_is_placed_created_at_range():
-    """P3F11P-1: the receipt's signature check has no created_at bound; judge_payouts places it created-at-range."""
-    from sharenotelib import secp256k1
-    from sharenotelib.nostr import event_id
-    ev = receipt()
-    at = 2**53
-    eid = event_id(ev.pubkey, at, ev.kind, ev.tags, ev.content)
-    raw = Event(ev.pubkey, at, ev.kind, ev.tags, ev.content, eid, secp256k1.sign(SERVER_SK, bytes.fromhex(eid)).hex())
-    pz = snp05.read_zap_receipt(raw)
-    led = Ledger({R[0]: snp05.ReceiptRef(OF, False, 0, True)}, {0: 100_000})
-    [v] = snp05.judge_payouts([pz], led)
-    assert not v.ok and isinstance(v.err, snp05.ReceiptError) and v.err.reason == snp05.RECEIPT_CREATED_AT
-
-
 # ------------------------------------------------------------------------------------------------ sig case (P3F11-2)
 
 

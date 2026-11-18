@@ -273,7 +273,6 @@ def test_receipt_reasons_in_order():
     led = ledger_for(1)
     z = payout([["settles", R[0], "100"]])
     cases = [
-        (paid_zap(z, "%064x" % 1, MAX_CREATED_AT + 1, payment_hash="x", receipt_pubkey="y"), snp05.RECEIPT_CREATED_AT),
         (paid_zap(z, "%064x" % 1, 1, payment_hash=H[0].upper(), receipt_pubkey="y"), snp05.RECEIPT_PAYMENT_HASH),
         (paid_zap(z, "%064x" % 1, 1, payment_hash=H[0], receipt_pubkey=pk(BOB).hex()), snp05.RECEIPT_SIGNER),
         (paid_zap(z, "%064x" % 1, 1, payment_hash=H[0], receipt_pubkey=""), snp05.RECEIPT_SIGNER),
@@ -282,29 +281,6 @@ def test_receipt_reasons_in_order():
         v = snp05.judge_payouts([p], led)[0]
         assert isinstance(v.err, snp05.ReceiptError) and v.err.reason == reason and not v.ok
         assert v.spans == () and v.refused == () and v.paid_msat == 0
-
-
-@pytest.mark.parametrize("at", [MAX_CREATED_AT + 1, -1, True, 1.0, 2**64 + 5])
-def test_created_at_range_python_specific(at):
-    """An int above 2^53 − 1, a negative one, a bool or a float is no SNP number: not judged, ordered last."""
-    led = ledger_for(1)
-    z = payout([["settles", R[0], "100"]])
-    v = snp05.judge_payouts([paid_zap(z, "%064x" % 1, at, payment_hash=H[0]), paid_zap(z, "%064x" % 9, 3, payment_hash=H[1])], led)
-    assert v[0].paid.receipt_id == "%064x" % 9 and v[0].ok and v[0].paid_msat == 100
-    assert v[1].err.reason == snp05.RECEIPT_CREATED_AT
-
-
-def test_out_of_range_receipts_after_the_others_by_receipt_id():
-    """P3F8P-6: exact in every SDK — past 2^53 the order is the receipt id, never the rounded created_at."""
-    led = ledger_for(2)
-    z1, z2 = payout([["settles", R[0], "100"]]), payout([["settles", R[0], "200", R[1]]])
-    big = [paid_zap(z1, "%064x" % 0xB001, 2**53 + 1, payment_hash=H[1]),
-           paid_zap(z2, "%064x" % 0xB002, 2**53, payment_hash=H[2])]
-    ok = paid_zap(z2, "%064x" % 0xB003, MAX_CREATED_AT, payment_hash=H[3])
-    for order in ([*big, ok], [ok, *reversed(big)]):
-        v = snp05.judge_payouts(order, led)
-        assert [x.paid.receipt_id for x in v] == ["%064x" % 0xB003, "%064x" % 0xB001, "%064x" % 0xB002]
-        assert v[0].paid_msat == 200 and sum(x.paid_msat for x in v) == 200
 
 
 def test_a_strangers_earlier_receipt_and_the_servers_duplicates():
@@ -326,10 +302,10 @@ def test_a_strangers_earlier_receipt_and_the_servers_duplicates():
 def test_ln_receipts_counted_alike():
     owed, due = _ln(1)
     z = _ln_zap(due)
-    v = snp05.judge_ln_payouts([paid_zap(z, "%064x" % 2, 2**53, payment_hash=H[0]),
+    v = snp05.judge_ln_payouts([paid_zap(z, "%064x" % 2, 9, payment_hash=H[1]),
                                 paid_zap(z, "%064x" % 1, 5, payment_hash=H[0], receipt_pubkey=pk(BOB).hex()),
                                 paid_zap(z, "%064x" % 3, 6, payment_hash=H[1])], "alice@ln.example", LnLedger(owed))
-    assert [x.err.reason if x.err else None for x in v] == [snp05.RECEIPT_SIGNER, None, snp05.RECEIPT_CREATED_AT]
+    assert [x.err.reason if x.err else None for x in v] == [snp05.RECEIPT_SIGNER, None, snp05.RECEIPT_DUPLICATE]
     assert v[1].paid_msat == 1200
 
 

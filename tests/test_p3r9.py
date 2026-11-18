@@ -141,10 +141,11 @@ def _raw_receipt(at):
     return Event(ev.pubkey, at, ev.kind, ev.tags, ev.content, eid, sig)
 
 
-@pytest.mark.parametrize("at, ok", [(2**53, True), (2**64 - 1, True), (2**64, False), (-1, False), (True, False)])
+@pytest.mark.parametrize("at, ok", [(2**53 - 1, True), (2**53, False), (2**64 - 1, False), (2**64, False), (-1, False),
+                                    (True, False)])
 def test_receipt_created_at_python_specific(at, ok):
-    """created_at is not bounded by the reader (judge_payouts places one past 2^53 − 1); it is a uint64 as in Go — a
-    bool, a negative int or one past 2^64 − 1 is no receipt (Python-specific)."""
+    """P3F12-1: a receipt's created_at is bounded as every SNP-01 event's — at most 2^53 − 1; past it, a bool or a
+    negative int is no receipt (Python-specific forms)."""
     if isinstance(at, bool) or at < 0:
         ev = dataclasses.replace(receipt(), created_at=at)
     else:
@@ -153,7 +154,7 @@ def test_receipt_created_at_python_specific(at, ok):
     if ok:
         led = Ledger({R[0]: snp05.ReceiptRef(OF, False, 0, True)}, {0: 100_000})
         [v] = snp05.judge_payouts([snp05.read_zap_receipt(ev)], led)
-        assert v.err.reason == snp05.RECEIPT_CREATED_AT
+        assert v.ok
 
 
 def test_description_byte_for_byte_canonical():

@@ -3,12 +3,11 @@ snp08-asks.json are test_snp08_p3 and test_snp08_asks):
 the SDK's outcome equals the case's ``expect`` exactly (same keys, same values)."""
 from __future__ import annotations
 
-import json
 import pathlib
 
 import pytest
 
-from sharenotelib.vectors_p3 import run_case
+from sharenotelib.vectors_p3 import load, run_case
 
 HERE = pathlib.Path(__file__).parent / "vectors"
 FILES = ["snp01-events.json", "snp03-nsp.json", "snp04.json", "snp05.json", "snp06.json"]
@@ -16,7 +15,7 @@ FILES = ["snp01-events.json", "snp03-nsp.json", "snp04.json", "snp05.json", "snp
 
 def _cases():
     for f in FILES:
-        for i, c in enumerate(json.loads((HERE / f).read_text())["cases"]):
+        for i, c in enumerate(load((HERE / f).read_text())["cases"]):
             yield pytest.param(c, id=f"{f[:-5]}[{i}] {c['kind']}: {c['case']}")
 
 
