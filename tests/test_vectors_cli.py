@@ -16,7 +16,10 @@ from conftest import ALICE, NOW, pk
 from migrate_legacy import snp04_migrated, snp05_migrated
 
 HERE = pathlib.Path(__file__).parent
-FILES = sorted((HERE / "vectors").glob("*.json"))
+# snp07.json: the SNP-07 v1 file (go-sharenote snp07/snp07test) lives in vectors-p3 until the snps gate copies it to
+# snps/vectors; tests/vectors/snp07.json stays byte-identical to snps until then (test_vectors_sync).
+P3 = HERE / "vectors-p3"
+FILES = sorted([p for p in (HERE / "vectors").glob("*.json") if p.stem != "snp07"] + [P3 / "snp07.json"])
 
 
 def cli(path) -> str:
@@ -30,7 +33,7 @@ def got():
 
 
 def want(name):
-    return json.loads((HERE / "vectors" / f"{name}.json").read_text())
+    return json.loads(next(p for p in FILES if p.stem == name).read_text())
 
 
 def test_every_vector_file_has_outcomes():
@@ -114,12 +117,8 @@ def test_snp06(got):
 
 def test_snp07(got):
     g, w = got["snp07"], want("snp07")
-    assert g["template"]["check"] is None
-    assert [d["check"] for d in g["dropped"]] == [d["check"] for d in w["dropped"]]
-    for k in ("zchain_hash", "aux_root", "commitment", "coinbase", "merkle_root", "header"):
-        assert g["job"][k] == w["job"][k], k
-    assert (g["job"]["note"], g["job"]["verdict"], g["job"]["H"], g["job"]["is_block"]) == (
-        w["note"]["record"], w["note"]["verdict"], w["note"]["H"], w["note"]["is_block"])
+    for section, cases in g.items():
+        assert [(c["case"], c["outcome"]) for c in cases] == [(c["case"], c["expect"]) for c in w[section]], section
 
 
 def test_snp08(got):

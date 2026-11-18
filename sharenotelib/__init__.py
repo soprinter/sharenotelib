@@ -11,7 +11,7 @@ snp03      Announcement                    provider, NSP and pay announcements
 snp04      Work Offer                      offers, pricing, guests, answering checks, contributions
 snp05      Payout Receipts                 pot receipts and per_note parts, audits, zaps, settles
 snp06      Mining Providers                order/quote/status rumors, order book, customer, delivery checks
-snp07      Node Service Providers          templates, jobs, client checks (gRPC stubs optional)
+snp07      Node Service Providers          v1 Template Service: delivery, checks, blocks, receipts, access
 snp08      Ask                             ask/status/report rumors, the rig state machine
 snp09      Access Paid in Work             price header, binding, caller proof, service checks, epochs
 =========  ==============================  ===============================================================

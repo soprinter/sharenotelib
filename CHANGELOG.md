@@ -6,8 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Parity with go-sharenote P3.5 + P3.6a (plan-nspd P3.7 part A; go-sharenote p3/snp03-05 46165e9). **Breaking** (R-0:
-the v0 forms are replaced, not kept).
+P3 parity with go-sharenote (plan-nspd P3.7): `sharenote.types.v1`, SNP-03…06 (go-sharenote p3/snp03-05 46165e9),
+SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found events (p3/snp08 c8acd30).
+**Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
+`googleapis-common-protos` are runtime dependencies.
 
 ### Added
 
@@ -34,6 +36,27 @@ the v0 forms are replaced, not kept).
   whose `created_at` is above 2^53 − 1 (`created-at-range`: an offer's rule, a zap request's reason; a note event
   check 6; `nostr.verify_event` too, so such an announcement is never a version); `nostr.MAX_CREATED_AT`,
   `created_at_in_range`, `CREATED_AT_RANGE`.
+- `snp07` v1 (vectors `snp07.json`):
+  - the `sharenote.snp07.v1` proto (`snp07_pb2`, `snp07_pb2_grpc`) and `sharenotelib.typesv1` (the
+    `sharenote.types.v1` proto); `scripts/gen_protos.py`.
+  - Delivery: `Stream` (Full, AuxRef, AuxDelta resolved; delivery errors `reopens`), `Encoder`, `ReopenBudget`.
+  - Client checks 1–7 (`check`, `CheckError`, `check_of`) with the marker-edge check, `check_outputs`, `fee_of`,
+    `aux_root`; `TipTracker` (tip rule, reopen after 10 s unconfirmed).
+  - Jobs: `new_job`, `Job.coinbase/merkle_root/header_at/note/mint`, `max_zbit_for_bits`, `clamp_zbit`,
+    `share_target`, `classify_header`.
+  - Blocks: `cleared`, `submission`, `check_submission_size`, `check_block` (B-5; signable refusals,
+    `aux-root-mismatch` per chain), `submission_digest`.
+  - Receipts: `receipt_bytes`, `sign_receipt`, `verify_receipt`, `receipt_names`, `answer_counts`; kind:1736
+    `new_block_report` / `verify_block_report`.
+  - Refusals: the v1 code table, `class_of`, `downgrade`, `Refusal` (as `google.rpc.Status`, `abort`),
+    `parse_refusal`, `parse_features`; negotiation reactions.
+  - Access: `order_fit` (caps outside 31…400 d unknown), `credit` (20-minute grace and budget, cap, carry, held
+    reasons; a credit whose times or amounts would pass 2^64 − 1 refused `overflow`, account unchanged),
+    `access_zap_tags/target`,
+    `canonical` (fields in number order at every depth; unknown fields refused), `adjustment_bytes`,
+    `verify_adjustment`, `check_adjustment`, `is_fold`, `entry_hash`, `StateDigest`.
+  - NIP-98 call auth over the exact request bytes: `AuthCheck`, `SeenIDs`, `auth_event`, `clock_offset`, and the gRPC
+    `Client` / `Verifier` (generic handler; SubmitBlock's auth deferred).
 
 ### Changed / removed
 
@@ -43,6 +66,8 @@ the v0 forms are replaced, not kept).
 - `snp05`: destination requests and BOLT11 parsing removed; `equivocates` takes parsed receipts.
 - `snp06`: no invoice anywhere — `check_quote` and `Customer` lose `network`, `Provider.receive` takes a pricer
   returning msat; `invoice_within` and `InvoiceError` removed.
+- `snp07`: the v0 API (`check_template`, `build_job`, `parse_block`, `check_submission`, `call_metadata`, the
+  `snp07.v1` proto) is replaced by the v1 port above.
 
 ## [6.6.0] - 2026-11-16
 

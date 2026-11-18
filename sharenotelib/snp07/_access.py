@@ -1,0 +1,436 @@
+"""SNP-07 §Access as pure functions: the order-fit rule, crediting (version rule with the 20-minute old-price grace
+and its budget, seconds and carry, cap, entitlement moves, held reasons), the fold of a passed next, the payer's
+plausibility check and the access zap request's tags."""
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass, field
+from typing import Callable, Optional, Sequence
+
+from . import snp07_pb2 as pb
+from ._errors import AccessZapError, CreditOverflowError, Snp07Error, UnmappableError
+
+__all__ = [
+    "CLOCK_MARGIN",
+    "OLD_PRICE_GRACE",
+    "ADJUSTMENT_HEADROOM",
+    "MIN_CAP_SECONDS",
+    "MAX_CAP_SECONDS",
+    "Order",
+    "Fit",
+    "FIT_PAY",
+    "FIT_OFFER",
+    "FIT_RENEW_FROM",
+    "FIT_CANNOT_BE_BOUGHT",
+    "FIT_CAP_UNKNOWN",
+    "order_fit",
+    "Version",
+    "Book",
+    "Next",
+    "Entitlement",
+    "ZapRecord",
+    "Account",
+    "Payment",
+    "Held",
+    "CreditOutcome",
+    "credit",
+    "held_listed",
+    "credit_plausible",
+    "held_name",
+    "access_zap_tags",
+    "access_zap_target",
+]
+
+CLOCK_MARGIN = 60
+"""The margin an order keeps below the cap, and the skew allowed for a fold (seconds)."""
+OLD_PRICE_GRACE = 20 * 60
+"""How long after a newer version's effective time a payment at the older one is still credited at its price (U-4)."""
+ADJUSTMENT_HEADROOM = 1 << 16
+MIN_CAP_SECONDS = 31 * 86400
+MAX_CAP_SECONDS = 400 * 86400
+
+# ------------------------------------------------------------------------------------------------ order fit
+
+FIT_PAY = "pay"
+FIT_OFFER = "offer"
+FIT_RENEW_FROM = "renew-from"
+FIT_CANNOT_BE_BOUGHT = "cannot-be-bought"
+FIT_CAP_UNKNOWN = "cap-unknown"
+
+
+@dataclass(frozen=True)
+class Order:
+    """A purchase a client considers: times in unix seconds on the NSP's clock; ``cap_seconds`` 0 = unknown;
+    ``paid_until`` / ``expected`` 0 = none."""
+
+    now: int
+    cap_seconds: int
+    paid_until: int
+    expected: int
+    price_msat: int
+    min_hours: int
+    msat: int
+
+
+@dataclass(frozen=True)
+class Fit:
+    """The order-fit verdict: ``kind``, the time already paid, the whole hours that fit now, and renew_from."""
+
+    kind: str
+    paid: int = 0
+    hours: int = 0
+    renew_from: int = 0
+
+
+def order_fit(o: Order) -> Fit:
+    """The order-fit rule (SNP-07 §Paying, U-2): with paid = max(0, max(paid_until, expected) − now) and asked =
+    msat × 3600 / price, a client pays only when paid + asked ≤ cap − 60 s (exactly, on integers); else it offers
+    ⌊(cap − paid − 60 s) / 3600 s⌋ hours when at least min_hours, else renewal from max(paid_until, expected) − cap +
+    min_hours × 3600 s + 60 s. When ⌊(cap − 60 s) / 3600 s⌋ < min_hours nothing ever fits."""
+    if not MIN_CAP_SECONDS <= o.cap_seconds <= MAX_CAP_SECONDS:
+        return Fit(FIT_CAP_UNKNOWN)  # 0, or a cap outside 31…400 days: unknown, do not pay
+    base = max(o.paid_until, o.expected)
+    paid = base - o.now if base > o.now else 0
+    room = o.cap_seconds - CLOCK_MARGIN - paid if o.cap_seconds >= CLOCK_MARGIN + paid else 0
+    if (o.price_msat == 0 or o.min_hours == 0
+            or (o.cap_seconds - CLOCK_MARGIN) // 3600 < o.min_hours):
+        return Fit(FIT_CANNOT_BE_BOUGHT, paid)
+    if o.cap_seconds >= CLOCK_MARGIN + paid and o.msat * 3600 <= room * o.price_msat:
+        return Fit(FIT_PAY, paid)
+    if room // 3600 >= o.min_hours:
+        return Fit(FIT_OFFER, paid, room // 3600)
+    frm = base + o.min_hours * 3600 + CLOCK_MARGIN
+    return Fit(FIT_RENEW_FROM, paid, room // 3600, frm - o.cap_seconds if frm > o.cap_seconds else 0)
+
+
+# ------------------------------------------------------------------------------------------------ crediting
+
+
+@dataclass(frozen=True)
+class Version:
+    """One version of a group's terms as crediting needs it: its order (created_at, then the lower event id), the
+    time the NSP published it (its effective time) and its hourly price."""
+
+    id: str
+    created_at: int
+    effective_at: int
+    hourly: bool
+    price_msat: int
+    min_hours: int
+    event: str = ""  # the signed kind:31725 event, as JSON, for HeldPayment.superseded_by
+
+    def before(self, b: "Version") -> bool:
+        """Whether this version is older than ``b`` in the version order of SNP-03 §Versions."""
+        return self.created_at < b.created_at or (self.created_at == b.created_at and self.id < b.id)
+
+
+@dataclass(frozen=True)
+class Book:
+    """A group's versions and the auto-accept relation between them (``auto_acceptable(old, newer)``; None: never)."""
+
+    versions: tuple[Version, ...]
+    auto_acceptable: Optional[Callable[[str, str], bool]] = None
+
+    def find(self, id: str) -> Optional[Version]:
+        for v in self.versions:
+            if v.id == id:
+                return v
+        return None
+
+    def order(self, x: str, y: str) -> int:
+        """Compare two version ids by the version order; an unknown id sorts first."""
+        vx, vy = self.find(x), self.find(y)
+        if x == y:
+            return 0
+        if vx is None or vy is None:
+            return (vx is not None) - (vy is not None)
+        return -1 if vx.before(vy) else 1
+
+
+@dataclass
+class Next:
+    """A newer version bought while paid time ran, in force from ``from_``."""
+
+    announcement: str
+    from_: int
+
+
+@dataclass
+class Entitlement:
+    """A key's paid time in a group: the version it runs under, its end, and a newer version in force from next."""
+
+    announcement: str
+    paid_until: int
+    next: Optional[Next] = None
+
+    def last(self) -> str:
+        """The version a renewal extends: next's when set, else announcement."""
+        return self.next.announcement if self.next is not None else self.announcement
+
+    def fold(self, now: int) -> bool:
+        """Fold a passed next (from ≤ now) into the entitlement; whether it changed anything. paid_until and
+        credit_seq never change."""
+        if self.next is None or self.next.from_ > now:
+            return False
+        self.announcement, self.next = self.next.announcement, None
+        return True
+
+
+@dataclass(frozen=True)
+class ZapRecord:
+    """One zap credit of a key in a group: when it settled and the seconds it credited."""
+
+    settled_at: int
+    seconds: int
+
+
+@dataclass
+class Account:
+    """The crediting state of one (key, group). ``carry`` is in units of 1/3600 msat."""
+
+    ent: Optional[Entitlement] = None
+    credit_seq: int = 0
+    carry: int = 0
+    zaps: list[ZapRecord] = field(default_factory=list)
+    grace_used: dict[str, int] = field(default_factory=dict)  # seconds credited in each superseding version's grace
+
+
+@dataclass(frozen=True)
+class Payment:
+    """A settled zap for access: its hash, amount, the payee wallet's settlement time and the version its zap
+    request's e names."""
+
+    hash: bytes
+    msat: int
+    settled_at: int
+    version: str
+
+
+@dataclass(frozen=True)
+class Held:
+    """The part of a payment not credited. ``listed``: worth at least one hour at the price of the payment's
+    version (listed in held[]); ``whole``: no credit for this hash."""
+
+    reason: int  # a HeldReason
+    msat: int
+    superseded_by: Optional[Version] = None
+    cap_seconds: int = 0
+    listed: bool = False
+    whole: bool = False
+
+
+@dataclass(frozen=True)
+class CreditOutcome:
+    """What crediting one payment does: whether a CreditEntry is added (credit_seq + 1), the seconds credited, the held
+    part of a credited payment, the held part (None when all is credited) and the account after."""
+
+    credited: bool
+    seconds: int
+    uncredited_msat: int
+    held: Optional[Held]
+    account: Account
+    error: Optional[Snp07Error] = None  # unmappable (held whole) or overflow (account unchanged)
+
+
+_CREATE, _EXTEND, _REPLACE, _SET_NEXT = range(4)
+_U64 = (1 << 64) - 1
+
+
+def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> CreditOutcome:
+    """The crediting rule of SNP-07 §Crediting for one payment for (key, group) at ``now`` under the cap. A pure
+    function: ``acc`` is not modified. A payment that names no hourly version of the group is held whole
+    (unmappable, never sent) with ``error`` set to an :class:`UnmappableError`.
+
+    0. A passed next is folded first.
+    1. Version: among the group's versions newer than e and not auto-acceptable from it, one effective earlier than
+       settled_at − 20 min holds the payment version-superseded (by the earliest-effective such version); otherwise it
+       is credited at e's price, and when such a version is already effective at settled_at, at most the grace
+       budget max(seconds of the last zap credit settled before that version's effective time, min_hours × 3600),
+       shared by every payment in that grace.
+    2. Seconds: s = ⌊(msat × 3600 + carry) / price⌋, carry ← the remainder.
+    3. Cap: paid_until never passes now + cap; a binding limit credits the smaller limit, the rest held (over-cap, or
+       version-superseded when the grace budget is smaller); a payment left 0 s is held whole.
+    4. Entitlement: e = last ⇒ paid_until grows from max(paid_until, now); e older ⇒ held version-superseded; e newer
+       and paid_until passed ⇒ announcement = e; e newer, running, no next ⇒ next = {e, paid_until}; e newer than a
+       pending next ⇒ held next-pending.
+    5. A held part is listed when worth at least one hour at e's price.
+    """
+    orig = acc
+    acc = copy.deepcopy(acc)
+
+    def overflow() -> CreditOutcome:
+        # money math never wraps (B-12): refused, the account unchanged, the payment left for the operator
+        return CreditOutcome(False, 0, 0, None, copy.deepcopy(orig),
+                             CreditOverflowError("a time or amount of the credit passes 2^64 - 1"))
+
+    if acc.ent is not None:
+        acc.ent.fold(now)
+    e = book.find(p.version)
+    if e is None or not e.hourly or e.price_msat == 0:
+        return CreditOutcome(False, 0, 0, Held(pb.HELD_REASON_UNMAPPABLE, p.msat, whole=True), acc,
+                             UnmappableError("the payment names no hourly version of the group"))
+
+    def whole(reason: int, by: Optional[Version]) -> CreditOutcome:
+        return CreditOutcome(False, 0, 0, Held(reason, p.msat, by, 0, p.msat >= e.price_msat, True), acc)
+
+    # 1. Version.
+    superseding: Optional[Version] = None
+    for v in book.versions:
+        if not e.before(v) or (book.auto_acceptable is not None and book.auto_acceptable(e.id, v.id)):
+            continue
+        if (superseding is None or v.effective_at < superseding.effective_at
+                or (v.effective_at == superseding.effective_at and v.before(superseding))):
+            superseding = v
+    grace: Optional[Version] = None
+    if superseding is not None:
+        if superseding.effective_at + OLD_PRICE_GRACE < p.settled_at:
+            return whole(pb.HELD_REASON_VERSION_SUPERSEDED, superseding)
+        if superseding.effective_at <= p.settled_at:
+            grace = superseding
+
+    # 4, the holds: decided before any seconds are counted.
+    move = _CREATE
+    ent = acc.ent
+    if ent is not None:
+        last = book.find(ent.last())
+        if ent.last() == e.id:
+            move = _EXTEND
+        elif last is not None and e.before(last):
+            return whole(pb.HELD_REASON_VERSION_SUPERSEDED, last)
+        elif ent.paid_until <= now:
+            move = _REPLACE
+        elif ent.next is None:
+            move = _SET_NEXT
+        else:
+            return whole(pb.HELD_REASON_NEXT_PENDING, None)
+
+    # 2. Seconds.
+    price = e.price_msat
+    total = p.msat * 3600 + acc.carry
+    s, rem = divmod(total, price)
+
+    # 3. Cap and grace budget.
+    start = now
+    if ent is not None and ent.paid_until > now:
+        start = ent.paid_until
+    if move == _REPLACE:
+        start = now
+    horizon = now + cap_seconds
+    if horizon > _U64:
+        return overflow()
+    limit = horizon - start if horizon > start else 0
+    reason = pb.HELD_REASON_OVER_CAP
+    if grace is not None:
+        budget = e.min_hours * 3600
+        last_zap: Optional[ZapRecord] = None
+        for z in acc.zaps:
+            if z.settled_at < grace.effective_at and (last_zap is None or z.settled_at >= last_zap.settled_at):
+                last_zap = z
+        if last_zap is not None:
+            budget = max(budget, last_zap.seconds)
+        used = acc.grace_used.get(grace.id, 0)
+        left = budget - used if used < budget else 0
+        if left < limit:
+            limit, reason = left, pb.HELD_REASON_VERSION_SUPERSEDED
+    held: Optional[Held] = None
+    uncredited = 0
+    if s <= limit:
+        seconds = s
+        acc.carry = rem
+    else:
+        seconds = limit
+        held_msat, carry = divmod(total - limit * price, 3600)
+        if held_msat > _U64:
+            return overflow()
+        acc.carry = carry
+        held = Held(reason, held_msat,
+                    superseded_by=grace if reason != pb.HELD_REASON_OVER_CAP else None,
+                    cap_seconds=cap_seconds if reason == pb.HELD_REASON_OVER_CAP else 0,
+                    listed=held_msat >= price, whole=limit == 0)
+        if limit == 0:
+            return CreditOutcome(False, 0, 0, held, acc)
+        uncredited = held_msat
+    if grace is not None:
+        used = acc.grace_used.get(grace.id, 0) + seconds
+        if used > _U64:
+            return overflow()
+        acc.grace_used[grace.id] = used
+
+    # 4. Entitlement: every new paid_until is at most now + cap (the cap limit), checked anyway.
+    until = start + seconds
+    if until > _U64 or acc.credit_seq + 1 > _U64:
+        return overflow()
+    if move == _CREATE:
+        acc.ent = Entitlement(e.id, until)
+    elif move == _EXTEND:
+        assert acc.ent is not None
+        acc.ent.paid_until = until
+    elif move == _REPLACE:
+        assert acc.ent is not None
+        acc.ent.announcement, acc.ent.next, acc.ent.paid_until = e.id, None, until
+    else:
+        assert acc.ent is not None
+        acc.ent.next = Next(e.id, acc.ent.paid_until)
+        acc.ent.paid_until = until
+    acc.credit_seq += 1
+    acc.zaps.append(ZapRecord(p.settled_at, seconds))
+    return CreditOutcome(True, seconds, uncredited, held, acc)
+
+
+def held_listed(msat: int, price_msat: int) -> bool:
+    """Whether a held payment is listed in Prepaid.held[]: worth at least one hour at its version's price."""
+    return price_msat > 0 and msat >= price_msat
+
+
+def credit_plausible(seconds: int, price_msat: int, msat: int, uncredited: int, prev_price_msat: int) -> bool:
+    """A payer's check of a ZapCredit: |seconds × price − (msat − uncredited) × 3600| < max(price, prev_price)."""
+    if uncredited > msat or price_msat == 0:
+        return False
+    return abs(seconds * price_msat - (msat - uncredited) * 3600) < max(price_msat, prev_price_msat)
+
+
+_HELD_NAMES: dict[int, str] = {pb.HELD_REASON_UNSPECIFIED: "unspecified", pb.HELD_REASON_VERSION_SUPERSEDED: "version-superseded",
+               pb.HELD_REASON_OVER_CAP: "over-cap", pb.HELD_REASON_NEXT_PENDING: "next-pending",
+               pb.HELD_REASON_UNMAPPABLE: "unmappable"}
+
+
+def held_name(r: int) -> str:
+    """A held reason's name: the enum name without its prefix, lowercase, hyphenated."""
+    return _HELD_NAMES.get(r, str(r))
+
+
+# ------------------------------------------------------------------------------------------------ access zaps
+
+
+def access_zap_tags(announcer: str, version: str, group: str, msat: int, zap_relays: Sequence[str],
+                    own: Sequence[str]) -> list[list[str]]:
+    """The tags of an access zap request: p = the announcer, amount, relays (the Zap's relays first, then the
+    payer's, at most 8 of those), e = the accepted version, group."""
+    relays = ["relays", *zap_relays]
+    n = 0
+    for r in own:
+        if n == 8 or r in relays[1:]:
+            continue
+        relays.append(r)
+        n += 1
+    return [["p", announcer], ["amount", str(msat)], relays, ["e", version], ["group", group]]
+
+
+def access_zap_target(tags: Sequence[Sequence[str]], announcer: str) -> tuple[str, str]:
+    """(e, group) of an access zap request with exactly one p equal to ``announcer`` and exactly one e and one group.
+    Raises :class:`AccessZapError`."""
+    p: list[str] = []
+    e: list[str] = []
+    g: list[str] = []
+    for t in tags:
+        if len(t) < 2:
+            continue
+        if t[0] == "p":
+            p.append(t[1])
+        elif t[0] == "e":
+            e.append(t[1])
+        elif t[0] == "group":
+            g.append(t[1])
+    if len(p) != 1 or p[0] != announcer or len(e) != 1 or len(g) != 1:
+        raise AccessZapError("an access zap request has exactly one p (the announcer), e and group")
+    return e[0], g[0]

@@ -1,0 +1,120 @@
+// A copy of go-sharenote's types/proto/sharenote/types/v1/types.proto, field for field. Regenerate with
+// `python scripts/gen_protos.py`.
+// Sharenote shared types — the chain registry record and chain-tagged amounts, shared by every Sharenote proto
+// (SNP-03, SNP-07, the nspd driver and admin APIs) so their versions do not couple.
+//
+// Rules for every Sharenote proto (D-a):
+//   1. A field, enum value or oneof case is never renamed or renumbered; a removed one is `reserved`.
+//   2. Every enum starts with <ENUM>_UNSPECIFIED = 0 and prefixes its values with the enum's name; an unknown or
+//      UNSPECIFIED value means "not supported" and is never guessed.
+//   3. A concept that grows is a oneof; a new case is a new feature.
+//   4. Readers ignore unknown fields, in binary and in protojson (discard unknown).
+//   5. Capabilities are negotiated (feature and capability lists), never inferred.
+//   6. A new capability is a new field or call, never a changed meaning.
+//   7. protojson uses the proto field names and the enum value names.
+syntax = "proto3";
+
+package sharenote.types.v1;
+
+// A chain is named everywhere by its ChainId: a registry-assigned stable string such as "flokicoin" or
+// "dogecoin", with a network suffix for test networks ("dogecoin-regtest"). Grammar: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$,
+// at most 32 bytes. Announced data names chains by ChainId only; the attributes below come from the registry.
+
+// The unit of an Amount.
+enum Unit {
+  UNIT_UNSPECIFIED = 0;
+  UNIT_CHAIN_SAT = 1;       // 10^-8 coin of `chain`, the on-chain unit
+  UNIT_CHAIN_MSAT = 2;      // 10^-11 coin of `chain` (1/1000 sat), for accounting and payout math
+  UNIT_LIGHTNING_MSAT = 3;  // a Lightning millisatoshi; `chain` is empty
+}
+
+// A non-negative integer amount tagged with its unit and chain. Amounts with different (unit, chain) are never
+// added or compared.
+message Amount {
+  Unit unit = 1;
+  string chain = 2;   // ChainId; required for UNIT_CHAIN_*, empty for UNIT_LIGHTNING_MSAT
+  string value = 3;   // decimal digits, no sign, no leading zero ("0" for zero), at most 40 digits
+}
+
+// How a chain's blocks are merge-mined as an aux chain.
+enum MergeScheme {
+  MERGE_SCHEME_UNSPECIFIED = 0;  // not mergeable, or a scheme this reader does not know
+  MERGE_SCHEME_AUXPOW = 1;       // AuxPoW: the chain's block hash in an aux merkle tree committed by
+                                 // FA BE 6D 6D in the parent coinbase (SNP-02 §Commitment); slot from its aux chain id
+}
+
+// The function that gives a block its id from its header.
+enum BlockHash {
+  BLOCK_HASH_UNSPECIFIED = 0;
+  BLOCK_HASH_SHA256D = 1;  // SHA-256d of the 80-byte header
+}
+
+// The network a registry entry belongs to.
+enum Network {
+  NETWORK_UNSPECIFIED = 0;  // every network (the z-chain)
+  NETWORK_MAIN = 1;
+  NETWORK_TEST = 2;
+  NETWORK_REGTEST = 3;
+}
+
+// What a chain can be in a merge-mined group.
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_PARENT = 1;  // its header carries the proof of work and its coinbase the commitment
+  ROLE_AUX = 2;     // committed in the parent's aux tree at the slot of its aux chain id
+}
+
+// A block named by height and id, for a chain that shares its genesis with another.
+message BlockRef {
+  uint64 height = 1;
+  string hash = 2;  // 64 lowercase hex, display order
+}
+
+// The address formats a chain accepts as a payout: P2PKH always, P2WPKH where it has segwit.
+message AddressFormats {
+  uint32 p2pkh_version = 1;   // base58check version byte of a P2PKH address
+  string segwit_hrp = 2;      // bech32 human-readable part of a P2WPKH address; empty = no segwit
+}
+
+// The subsidy rule over a range of heights, from `from_height` to the next era's.
+message SubsidyEra {
+  uint64 from_height = 1;
+  oneof rule {
+    uint64 fixed_sat = 2;  // the same subsidy at every height
+    Halving halving = 3;
+    Unmodelled unmodelled = 4;
+  }
+}
+
+// base_sat >> (height / interval), at least floor_sat; 0 once the shift reaches 64.
+message Halving {
+  uint64 base_sat = 1;
+  uint64 interval = 2;
+  uint64 floor_sat = 3;
+}
+
+// A subsidy the registry does not compute (drawn from a random function of the height or previous block).
+message Unmodelled {}
+
+// A chain's registry record: the verifiable attributes nspd, its drivers and clients read by ChainId. It is
+// published by the registry (go-sharenote) and never announced.
+message Chain {
+  string id = 1;                          // ChainId
+  string name = 2;                        // display name
+  Network network = 3;
+  string genesis = 4;                     // genesis block id, 64 lowercase hex, display order; empty for the z-chain
+  BlockRef fork_block = 5;                // set only when another entry shares the genesis
+  string algorithm = 6;                   // proof-of-work id of its headers in the SNP-01 registry ("scrypt")
+  repeated Role roles = 7;
+  optional uint32 aux_chain_id = 8;       // the AuxPoW chain id in its block versions and aux slot
+  uint32 chain_id_mask = 9;               // version bits its node reads a chain id from (0 = none)
+  uint32 auxpow_flag = 10;                // version bit marking an AuxPoW block (0 = none)
+  MergeScheme merge_scheme = 11;
+  string parent_gate = 12;                // a build gate required to serve it as a parent ("" = none)
+  repeated string required_capabilities = 13;  // driver capabilities a group with this chain needs
+  AddressFormats addresses = 14;
+  uint32 decimals = 15;                   // 8 on every chain: sat = 10^-8 coin
+  uint32 target_interval_seconds = 16;
+  BlockHash block_hash = 17;
+  repeated SubsidyEra subsidy = 18;       // ascending from_height, the first from 0; empty for the z-chain
+}

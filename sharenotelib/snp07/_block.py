@@ -1,0 +1,209 @@
+"""SNP-07 §Blocks: the chains a header clears, the submission a client sends, and the NSP's block check (B-5),
+separate from the note check."""
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass, replace
+from typing import Optional
+
+from .. import types
+from ..snp01 import sha256d
+from ..snp02 import Commitment, bits_to_target, branch_root, parent_hash
+from . import snp07_pb2 as pb
+from ._check import aux_root
+from ._errors import AuxChainError, BranchHashError, BranchLengthError, ParentChainError, Snp07Error
+from ._job import Job
+from ._refusal import CODES, Refusal
+from ._template import (
+    COMMITMENT_SIZE,
+    HEADER_SIZE,
+    AuxCommit,
+    Template,
+    _branch,
+    header_bits,
+    header_merkle_root,
+    header_prev_block,
+    header_time,
+    header_version,
+)
+
+__all__ = [
+    "MAX_SUBMISSION",
+    "REASON_AUX_ROOT_MISMATCH",
+    "ChainBlock",
+    "cleared",
+    "submission",
+    "BlockCheck",
+    "check_submission_size",
+    "check_block",
+    "submission_digest",
+]
+
+MAX_SUBMISSION = 64 << 10
+"""The largest SubmitBlock request, in bytes (step 1)."""
+REASON_AUX_ROOT_MISMATCH = "aux-root-mismatch"
+
+
+@dataclass(frozen=True)
+class ChainBlock:
+    """One chain whose target a header cleared: its block hash (raw order), its height and, for an aux chain whose
+    check failed, the reason it is rejected ("" or :data:`REASON_AUX_ROOT_MISMATCH`)."""
+
+    chain: str
+    block: bytes
+    height: int
+    reason: str = ""
+
+
+def _clears(h: int, bits: int) -> bool:
+    t = bits_to_target(bits)
+    return t > 0 and h <= t
+
+
+def cleared(t: Template, alg: str, header: bytes,
+            registry: Optional[types.Registry] = None) -> tuple[bytes, list[ChainBlock]]:
+    """The proof of work of ``header`` under the group's SNP-02 algorithm (big-endian, as H) and the chains of ``t``
+    whose target it clears — parent first, then the aux chains in the template's order (a client tests every header
+    against every chain)."""
+    reg = registry or types.default()
+    pw = parent_hash(alg, header)
+    h = int.from_bytes(pw, "big")
+    out: list[ChainBlock] = []
+    if _clears(h, t.bits) and header_bits(header) == t.bits:
+        c = reg.lookup(t.chain)
+        if c is None:
+            raise ParentChainError(f"the parent chain is not in the registry: {t.chain}")
+        out.append(ChainBlock(t.chain, c.block_hash(header), t.height))
+    for a in t.aux:
+        if not _clears(h, header_bits(a.header)):
+            continue
+        c = reg.lookup(a.chain)
+        if c is None:
+            raise AuxChainError(f"an aux chain not in the registry: {a.chain}")
+        out.append(ChainBlock(a.chain, c.block_hash(a.header), a.height))
+    return pw, out
+
+
+def submission(job: Job, group: str, coinbase: bytes, header: bytes) -> pb.BlockSubmission:
+    """The BlockSubmission for a header found on ``job`` with ``coinbase``: every field of SNP-07 §Blocks, the
+    template's AuxCommits in full. The client stores it and sends the same message on every resubmission."""
+    t = job.template
+    return pb.BlockSubmission(
+        template_id=t.id, group=group, token=t.token, announcement=t.announcement, header=header, coinbase=coinbase,
+        coinbase_branch=list(t.coinbase_branch), handle=t.handle, zchain_leaf=job.zchain_hash,
+        aux=[a.proto() for a in t.aux],
+    )
+
+
+@dataclass(frozen=True)
+class BlockCheck:
+    """The outcome of an NSP's check of a submission: the proof of work and every chain whose target it clears,
+    each to submit unless its reason is set."""
+
+    pow: bytes
+    chains: tuple[ChainBlock, ...]
+
+    def submit(self) -> list[ChainBlock]:
+        """The chains to submit to their nodes: those cleared whose check passed."""
+        return [c for c in self.chains if not c.reason]
+
+
+def check_submission_size(n: int) -> Optional[Refusal]:
+    """Step 1: a request of more than 64 KiB is refused before it is parsed."""
+    if n > MAX_SUBMISSION:
+        return Refusal(CODES.BLOCK_MALFORMED, "submission larger than 64 KiB")
+    return None
+
+
+def _coinbase_matches(t: Template, cb: bytes) -> bool:
+    if len(cb) != t.coinbase_len:
+        return False
+    commit = Commitment(bytes(32), t.tree.tree_size & 0xFFFFFFFF, t.tree.merkle_nonce & 0xFFFFFFFF).encode()
+    ca, ea = t.commit_at, t.extra_at
+    return (cb[:ca] == t.coinbase_head and cb[ca:ca + 4] == commit[:4]
+            and cb[ca + 36:ca + COMMITMENT_SIZE] == commit[36:]
+            and cb[ca + COMMITMENT_SIZE:ea] == t.coinbase_middle and cb[ea + t.extranonce_size:] == t.coinbase_tail)
+
+
+def _submitted_aux(m: pb.BlockSubmission, want: Optional[AuxCommit]) -> bool:
+    if want is None:
+        return False
+    n, ok = 0, False
+    for a in m.aux:
+        if a.chain != want.chain:
+            continue
+        n += 1
+        try:
+            ok = AuxCommit.from_proto(a) == want
+        except Snp07Error:
+            ok = False
+    return n == 1 and ok
+
+
+def check_block(t: Template, alg: str, m: pb.BlockSubmission,
+                registry: Optional[types.Registry] = None) -> tuple[BlockCheck, Optional[Refusal]]:
+    """The NSP's block check (steps 3–4, B-5) of a submission ``m`` for the template ``t`` it holds, under the group's
+    SNP-02 algorithm ``alg``, after the size check and the template lookup. A pure function:
+
+    - header 80 bytes and zchain_leaf 32 (else block-malformed, before the proof of work, not signable); token,
+      announcement and id ``t``'s (else template-unknown);
+    - proof of work against ``t``'s chains: the header's bits ``t``'s, and no target cleared ⇒ target-not-met;
+    - then (signable refusals) version within version_mask, time within the rolling range, prev_block ``t``'s, coinbase
+      and branch reaching the merkle root (block-malformed); the branch ``t``'s and the coinbase ``t``'s byte for byte
+      except the aux root and the extra-nonce (coinbase-mismatch);
+    - each aux chain cleared: the aux root from zchain_leaf equals the commitment's and the submitted AuxCommit equals
+      ``t``'s, else that chain alone gets :data:`REASON_AUX_ROOT_MISMATCH`.
+    """
+    reg = registry or types.default()
+    empty = BlockCheck(b"", ())
+    if len(m.header) != HEADER_SIZE or len(m.zchain_leaf) != 32:
+        return empty, Refusal(CODES.BLOCK_MALFORMED, "header or zchain_leaf of the wrong size")
+    if m.token != t.token or m.announcement != t.announcement or m.template_id != t.id:
+        return empty, Refusal(CODES.TEMPLATE_UNKNOWN, "token, announcement or id not the template's")
+    hdr = bytes(m.header)
+    if header_bits(hdr) != t.bits:
+        return empty, Refusal(CODES.TARGET_NOT_MET, "the header's bits are not the template's")
+    try:
+        pw, chains = cleared(t, alg, hdr, reg)
+    except (Snp07Error, types.TypesError, KeyError, ValueError) as e:
+        return empty, Refusal(CODES.BLOCK_MALFORMED, str(e))
+    if not chains:
+        return empty, Refusal(CODES.TARGET_NOT_MET, "the header clears no chain's target")
+    bc = BlockCheck(pw, tuple(chains))
+
+    def after(code: str, msg: str) -> tuple[BlockCheck, Optional[Refusal]]:
+        return bc, Refusal(code, msg, after_pow=True)
+
+    if ((header_version(hdr) ^ t.version) & 0xFFFFFFFF) & ~t.version_mask:
+        return after(CODES.BLOCK_MALFORMED, "header version outside version_mask")
+    if not t.time <= header_time(hdr) <= t.time + 600:
+        return after(CODES.BLOCK_MALFORMED, "header time outside the rolling range")
+    if header_prev_block(hdr) != t.prev_block:
+        return after(CODES.BLOCK_MALFORMED, "header prev_block is not the template's")
+    try:
+        br = _branch(m.coinbase_branch)
+    except (BranchLengthError, BranchHashError) as e:
+        return after(CODES.BLOCK_MALFORMED, str(e))
+    cb = bytes(m.coinbase)
+    if branch_root(sha256d(cb), br, 0) != header_merkle_root(hdr):
+        return after(CODES.BLOCK_MALFORMED, "coinbase and branch do not reach the header's merkle root")
+    if br != t.coinbase_branch or not _coinbase_matches(t, cb):
+        return after(CODES.COINBASE_MISMATCH, "coinbase differs from the template's")
+    try:
+        root: Optional[bytes] = aux_root(reg, t.tree, t.aux, bytes(m.zchain_leaf))
+    except Snp07Error:
+        root = None
+    ca = t.commit_at
+    committed = cb[ca + 4:ca + 36][::-1]
+    root_ok = root is not None and root == committed
+    out = []
+    for c in bc.chains:
+        if c.chain != t.chain and (not root_ok or not _submitted_aux(m, t.aux_of(c.chain))):
+            c = replace(c, reason=REASON_AUX_ROOT_MISMATCH)
+        out.append(c)
+    return BlockCheck(pw, tuple(out)), None
+
+
+def submission_digest(m: pb.BlockSubmission) -> bytes:
+    """SHA-256 of a submission's deterministic encoding: with the block id, the key an NSP dedupes submissions by."""
+    return hashlib.sha256(m.SerializeToString(deterministic=True)).digest()

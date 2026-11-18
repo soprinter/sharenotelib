@@ -1,75 +1,371 @@
-// SNP-07 Node Service Providers — gRPC service. See SNP-07.md.
+// A copy of go-sharenote's snp07/proto/sharenote/snp07/v1/snp07.proto (the snps repository's proto/snp07.proto), field
+// for field; only the import of sharenote.types.v1 names this package's copy (sharenotelib/typesv1/types.proto), so the
+// generated Python imports sharenotelib.typesv1.types_pb2. google/rpc/error_details.proto is googleapis-common-protos'.
+// Regenerate with `python scripts/gen_protos.py`.
+// SNP-07 Node Service Providers — the sharenote.snp07.v1 Templates service and the messages SNP-07 defines.
+// Normative text: SNP-07.md. Every field, enum value and oneof case follows the rules of sharenote.types.v1 (D-a):
+// never renamed or renumbered, enums start with <ENUM>_UNSPECIFIED = 0, a growing concept is a oneof.
 syntax = "proto3";
 
-package snp07.v1;
+package sharenote.snp07.v1;
+
+import "google/rpc/error_details.proto";
+import "sharenotelib/typesv1/types.proto";
 
 service Templates {
-  // Templates for one chain, algorithm and payout script, pushed on every change.
   rpc WorkStream(WorkRequest) returns (stream Template);
-  // A merged record whose header is a block of the parent chain; sent again, it answers the earlier result.
   rpc SubmitBlock(BlockSubmission) returns (BlockResult);
-  // Tips connected and disconnected on one chain.
+  rpc BlockStatus(BlockStatusRequest) returns (stream BlockState);
   rpc ChainEvents(ChainEventsRequest) returns (stream ChainEvent);
+  rpc ChainInfo(ChainInfoRequest) returns (ChainInfoResponse);
+  rpc Account(AccountRequest) returns (stream AccountInfo);
 }
+
+// ---------------------------------------------------------------------------------------------------- work streams
 
 message WorkRequest {
-  string chain = 1;          // genesis block id, 64 lowercase hex, display order
-  string algorithm = 2;      // an SNP-02 algorithm id, e.g. "scrypt-aux"
-  bytes payout_script = 3;   // the script every non-fee, non-zero output pays
+  string group = 1;
+  string announcement = 2;            // the accepted version's event id
+  repeated ChainPayout payouts = 3;
+  repeated string features = 4;
 }
+
+message ChainPayout {
+  string chain = 1;                   // ChainId
+  bytes script = 2;
+}
+
+// ---------------------------------------------------------------------------------------------------- templates
 
 message Template {
-  string id = 1;             // unique across all the NSP's streams, never reused
-  string announcement = 2;   // event id of the kind:31725 version in effect
-  uint64 height = 3;
-  int32 version = 4;
-  bytes prev_block = 5;      // 32 bytes, raw byte order
-  uint32 time = 6;
-  uint32 bits = 7;
-  uint32 version_mask = 8;
-  bool clean = 9;
-  bytes coinbase_head = 10;
-  bytes coinbase_middle = 11;
-  bytes coinbase_tail = 12;
-  uint32 extranonce_size = 13;
-  repeated bytes coinbase_branch = 14; // 32 bytes each
-  uint32 tree_size = 15;
-  uint32 merkle_nonce = 16;
-  uint32 slot = 17;
-  repeated bytes aux_branch = 18;      // 32 bytes each
+  bytes id = 1;                       // at most 128 bytes, opaque, compared bytewise
+  bytes token = 2;                    // 1 to 64 bytes, opaque; required
+  oneof body {
+    Full full = 3;
+    AuxDelta aux_delta = 4;
+  }
 }
 
+message Full {
+  string announcement = 1;            // the version it is served under
+  string chain = 2;                   // the parent, ChainId
+  bytes handle = 3;                   // opaque, echoed
+  uint64 height = 4;
+  uint32 version = 5;
+  bytes prev_block = 6;
+  uint32 time = 7;
+  uint32 bits = 8;
+  uint32 version_mask = 9;
+  bool clean = 10;
+  bytes coinbase_head = 11;
+  bytes coinbase_middle = 12;
+  bytes coinbase_tail = 13;
+  uint32 extranonce_size = 14;        // 4 to 16
+  repeated bytes coinbase_branch = 15;
+  AuxTree tree = 16;
+  repeated AuxEntry aux = 17;
+  repeated Omitted omitted = 18;
+  repeated string features = 19;      // on a stream's first Full: the features in effect
+}
+
+message AuxTree {
+  uint32 tree_size = 1;               // 2^h, h <= 8
+  uint32 merkle_nonce = 2;
+  uint32 slot = 3;                    // the z-chain's slot
+  repeated bytes aux_branch = 4;      // the z-chain leaf's siblings, h of them
+}
+
+message AuxEntry {
+  oneof entry {
+    AuxCommit commit = 1;
+    AuxRef ref = 2;
+  }
+}
+
+message AuxCommit {
+  string chain = 1;
+  sharenote.types.v1.MergeScheme scheme = 2;
+  uint32 slot = 3;
+  uint64 height = 4;
+  bytes header = 5;                   // 80 bytes, the aux block's header
+  bytes coinbase = 6;                 // the aux coinbase, in full
+  repeated bytes coinbase_branch = 7;
+  bytes handle = 8;                   // opaque, echoed
+}
+
+message AuxRef {
+  string chain = 1;                   // the AuxCommit last written on this stream for that chain
+}
+
+message AuxDelta {
+  bytes base_id = 1;                  // the template last written on this stream
+  repeated AuxCommit upsert = 2;
+  repeated string removed = 3;        // ChainId each
+  AuxTree tree = 4;
+  repeated Omitted omitted = 5;       // always the full list
+}
+
+message Omitted {
+  string chain = 1;
+  string code = 2;                    // degraded | chain-withdrawn
+  string reason = 3;                  // no-peers | minority-fork | tip-stale | node-down | self-check | proposal-failed | withdrawn
+  uint64 since = 4;
+}
+
+// ---------------------------------------------------------------------------------------------------- chain events
+
+message ChainEventsRequest {
+  string group = 1;                   // all its chains; or
+  repeated string chains = 2;         // these chains — exactly one of the two is set
+}
+
+message ChainEvent {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_CONNECTED = 1;
+    KIND_DISCONNECTED = 2;
+  }
+  string chain = 1;
+  Kind kind = 2;
+  uint64 height = 3;
+  bytes block = 4;
+  bytes prev_block = 5;
+  bytes header = 6;                   // 80 bytes
+}
+
+// ---------------------------------------------------------------------------------------------------- blocks
+
 message BlockSubmission {
-  string template_id = 1;
-  bytes note = 2;            // the SN4U merged record; a share only when H <= T(z)
+  bytes template_id = 1;
+  string group = 2;
+  bytes token = 3;
+  string announcement = 4;
+  bytes header = 5;                   // 80 bytes, the parent header
+  bytes coinbase = 6;                 // the parent coinbase, commitment and extra-nonce filled
+  repeated bytes coinbase_branch = 7;
+  bytes handle = 8;
+  bytes zchain_leaf = 9;              // 32 bytes, the z-chain hash
+  repeated AuxCommit aux = 10;        // the template's AuxCommits in full, references resolved
+}
+
+message BlockResult {
+  repeated ChainResult chains = 1;    // one per chain whose target the header cleared
+  google.rpc.ErrorInfo auth_error = 2;
+  SubmitReceipt receipt = 3;
 }
 
 message ChainResult {
   string chain = 1;
-  bool accepted = 2;
-  string block = 3;          // block id, display order
-  string error = 4;
+  bytes block = 2;                    // the chain's block hash
+  uint64 height = 3;
+  State state = 4;
+  string reason = 5;
+  bool delivered = 6;
 }
 
-message BlockResult {
-  string block = 1;          // parent block id, display order
-  bool accepted = 2;
-  string error = 3;
-  repeated ChainResult merged = 4;
+enum State {
+  STATE_UNSPECIFIED = 0;
+  STATE_PENDING = 1;
+  STATE_ACCEPTED = 2;
+  STATE_STALE = 3;
+  STATE_REJECTED = 4;
+  STATE_MATURED = 5;
+  STATE_ORPHANED = 6;
 }
 
-message ChainEventsRequest {
+message BlockStatusRequest {
+  repeated BlockRef blocks = 1;
+  bool follow = 2;
+}
+
+message BlockRef {
   string chain = 1;
+  bytes block = 2;
 }
 
-message ChainEvent {
-  enum Type {
-    TYPE_UNSPECIFIED = 0;
-    CONNECTED = 1;
-    DISCONNECTED = 2;
+message BlockState {
+  string chain = 1;
+  bytes block = 2;
+  uint64 height = 3;
+  State state = 4;
+  uint64 confirmations = 5;
+  uint64 maturity = 6;                // confirmations at which the state is final
+  string reason = 7;
+  string node_text = 8;               // the node's raw reply, for display
+  uint64 updated_at = 9;
+}
+
+// ---------------------------------------------------------------------------------------------------- receipts
+
+message SubmitReceipt {
+  ReceiptBody body = 1;
+  bytes sig = 2;                      // 64 bytes, BIP-340
+}
+
+message ReceiptBody {
+  string instance_id = 1;             // the answering server, opaque, at most 64 bytes
+  bytes receipt_pubkey = 2;           // the key that signed
+  bytes announcer = 3;                // the NSP's announcer key
+  string group = 4;
+  bytes submitter = 5;                // the NIP-98 key of the call, as read
+  bytes template_id = 6;              // as submitted
+  bytes token_digest = 7;             // SHA-256 of the submitted token
+  uint64 received_at = 8;             // unix ms, the NSP's clock, when the request arrived
+  repeated ChainResult chains = 9;    // as answered
+  uint64 journal_seq = 10;            // the NSP's durable record the receipt stands on
+}
+
+// The content of a kind:1736 block report, in protojson.
+message BlockReport {
+  SubmitReceipt receipt = 1;
+  ChainHeader parent = 2;             // the submitted parent header
+  repeated ChainHeader aux = 3;       // each aux chain of the receipt: its header
+}
+
+message ChainHeader {
+  string chain = 1;
+  bytes header = 2;                   // 80 bytes
+}
+
+// ---------------------------------------------------------------------------------------------------- chain info
+
+message ChainInfoRequest {
+  repeated string chains = 1;         // empty ⇒ all
+  repeated uint64 heights = 2;        // at most 32, within the last 1000 blocks
+  bool with_events = 3;
+}
+
+message ChainInfoResponse {
+  repeated bytes announcers = 1;      // [0] = the current announcer; readers ignore later entries
+  repeated VersionInfo versions = 2;
+  uint64 credit_cap_seconds = 3;
+  bool accepting_sessions = 4;
+  repeated ChainView chains = 5;
+  bool truncated = 6;
+}
+
+message VersionInfo {
+  string announcement = 1;
+  repeated VersionGroup groups = 2;   // the groups of this version this endpoint serves
+  string event = 3;                   // the signed kind:31725 event, as JSON, when with_events
+}
+
+message VersionGroup {
+  string id = 1;
+  bool newest = 2;                    // the group's newest version
+  bool payable = 3;
+}
+
+message ChainView {
+  string chain = 1;
+  string algorithm = 2;
+  uint64 tip_height = 3;
+  bytes tip_header = 4;
+  bytes tip_auxpow = 5;
+  repeated HeaderAt blocks = 6;       // the asked heights
+}
+
+message HeaderAt {
+  uint64 height = 1;
+  bytes header = 2;                   // 80 bytes
+  bytes auxpow = 3;
+}
+
+// ---------------------------------------------------------------------------------------------------- access
+
+message AccountRequest {
+  repeated string groups = 1;
+  bool follow = 2;
+}
+
+message AccountInfo {
+  string group = 1;
+  uint64 server_time = 2;             // unix ms
+  SessionVersion session_version = 3;
+  oneof entitlement {
+    Prepaid prepaid = 4;
+    FeeOnlyAccess fee_only = 5;
   }
-  Type type = 1;
-  uint64 height = 2;
-  string block = 3;          // display order
-  string prev_block = 4;     // display order
+}
+
+message SessionVersion {
+  string announcement = 1;
+  uint64 servable_until = 2;          // 0 ⇒ no end known
+}
+
+message FeeOnlyAccess {}
+
+message Prepaid {
+  string announcement = 1;            // the version the paid time runs under
+  uint64 paid_until = 2;
+  NextVersion next = 3;
+  uint64 grace_until = 4;             // set while in grace
+  uint64 credit_seq = 5;
+  repeated CreditEntry credits = 6;   // the last 8, newest first
+  repeated HeldPayment held = 7;      // at most 8
+  uint64 carry = 8;                   // units of 1/3600 msat
+}
+
+message NextVersion {
+  string announcement = 1;            // a newer version, in force from `from`
+  uint64 from = 2;                    // the paid_until it was bought after; from <= paid_until
+}
+
+message CreditEntry {
+  uint64 credit_seq = 1;
+  oneof source {
+    ZapCredit zap = 2;
+    ManualCredit manual = 3;
+    AdjustmentCredit adjustment = 4;
+  }
+  uint64 settled_at = 5;
+  sint64 seconds = 6;                 // negative for a decrease
+  uint64 uncredited_msat = 7;         // the part of the payment held
+}
+
+message ZapCredit {
+  bytes payment_hash = 1;
+}
+
+message ManualCredit {
+  string reason = 1;                  // outage | unassigned | own | correction
+  bytes payment_hash = 2;             // a reference; for unassigned, the held payment it resolves
+}
+
+message AdjustmentCredit {
+  string adjust_id = 1;
+  string reason = 2;                  // decrease | transfer
+  string event = 3;                   // the signed kind:27235 event, as JSON
+  bytes body = 4;                     // the canonical AdjustmentBody it signs
+}
+
+message AdjustmentBody {
+  string adjust_id = 1;
+  bytes key = 2;                      // the client key
+  string group = 3;
+  oneof entitlement {
+    Prepaid prepaid = 4;              // the new announcement, paid_until and next; nothing else set
+  }
+  uint64 credit_seq = 5;
+  string reason = 6;
+  uint64 created_at = 7;
+}
+
+message HeldPayment {
+  bytes payment_hash = 1;
+  sharenote.types.v1.Amount amount = 2;
+  HeldReason reason = 3;
+  uint64 held_at = 4;
+  uint64 settled_at = 5;
+  string superseded_by = 6;           // version-superseded: the superseding signed event, as JSON
+  uint64 superseded_effective_at = 7; // its effective time
+  uint64 cap_seconds = 8;             // over-cap: the cap applied
+}
+
+enum HeldReason {
+  HELD_REASON_UNSPECIFIED = 0;
+  HELD_REASON_VERSION_SUPERSEDED = 1;
+  HELD_REASON_OVER_CAP = 2;
+  HELD_REASON_NEXT_PENDING = 3;
+  HELD_REASON_UNMAPPABLE = 4;         // reserved, never sent
 }

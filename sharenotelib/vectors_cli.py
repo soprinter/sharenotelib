@@ -501,95 +501,20 @@ def _status_valid(r: Mapping[str, Any]) -> bool:
 
 # ------------------------------------------------------------------------------------------------ snp07
 
-_TEMPLATE_BYTES = ("prev_block", "coinbase_head", "coinbase_middle", "coinbase_tail")
-_TEMPLATE_BRANCHES = ("coinbase_branch", "aux_branch")
-
-
-# The fields of a template that carries only a time (extra.json's time_roll).
-_ZERO_TEMPLATE: dict[str, Any] = {
-    "id": "", "announcement": "", "height": 0, "version": 0, "prev_block": bytes(32), "time": 0, "bits": 0,
-    "version_mask": 0, "clean": False, "coinbase_head": b"", "coinbase_middle": b"", "coinbase_tail": b"",
-    "extranonce_size": snp07.MIN_EXTRANONCE, "coinbase_branch": (), "tree_size": 1, "merkle_nonce": 0, "slot": 0,
-    "aux_branch": (),
-}
-
-
-def _template(d: Mapping[str, Any]) -> snp07.Template:
-    f = dict(d)
-    for k in _TEMPLATE_BYTES:
-        f[k] = bytes.fromhex(f[k])
-    for k in _TEMPLATE_BRANCHES:
-        f[k] = tuple(bytes.fromhex(x) for x in f[k])
-    return snp07.Template(**f)
-
 
 def snp07_file(v: Mapping[str, Any]) -> Obj:
-    payout, tip = bytes.fromhex(v["payout_script"]), bytes.fromhex(v["tip"])
-    t = _template(v["template"])
+    """Per section, [{case, outcome}] (go-sharenote snp07/snp07test)."""
+    from . import _snp07_vectors
 
-    def check(tpl: snp07.Template, accepted: str = v["accepted_announcement"], fee: int = v["announcement_fee_ppm"]) -> Optional[int]:
-        # against the version the client accepted for the stream, with its fee
-        try:
-            snp07.check_template(tpl, accepted, fee, payout, tip)
-        except snp07.TemplateRejected as e:
-            return int(e.check)
-        return None
-
-    dropped = [{"case": c["case"], "check": check(_template(c["template"]))} for c in v["dropped"]]
-    versions = [{"case": c["case"], "check": check(_template(c["template"]), c["accepted"], c["fee_ppm"])} for c in v.get("versions", [])]
-    j = v["job"]
-    job = snp07.build_job(t, bytes.fromhex(j["identity"]), ZBit.parse(j["zbit"]), bytes.fromhex(j["binding"]), j["algorithm"],
-                          bytes.fromhex(j["extranonce"]))
-    hdr_in = bytes.fromhex(j["header"])
-    if len(hdr_in) != 80:
-        raise SharenoteError("header is 80 bytes")
-    hdr = job.header(int.from_bytes(hdr_in[76:80], "little"))
-    note = job.note(hdr).encode()
-    out = snp02.verify(note)
-    return {
-        "template": {"check": check(t)},
-        "dropped": dropped,
-        "versions": versions,
-        "job": {"zchain_hash": job.zchain_hash.hex(), "aux_root": job.aux_root.hex(), "commitment": job.commitment.hex(),
-                "coinbase": job.coinbase.hex(), "merkle_root": job.merkle_root.hex(), "header": hdr.hex(), "note": note.hex(),
-                "verdict": out.verdict.value, "H": out.h.hex() if out.ok and out.h else None,
-                "is_block": out.ok and job.is_block(hdr), "share_target": format(job.share_target, "064x")},
-        "nsp": _nsp_outcomes(v.get("nsp", {}).get("templates", {}), v.get("nsp", {}).get("submissions", [])),
-        "share_targets": [{"case": c["case"], "share_target": format(snp07.share_target(ZBit.parse(c["zbit"]), c["bits"]), "064x"),
-                           "block_target": format(snp02.bits_to_target(c["bits"]), "064x")} for c in v.get("share_targets", [])],
-        "headers": [_header_out(c) for c in v.get("headers", [])],
-    }
+    return _snp07_vectors.run(v)
 
 
-def _header_out(c: Mapping[str, Any]) -> Obj:
-    o = snp07.classify_header(bytes.fromhex(c["H"]), ZBit.parse(c["zbit"]), c["bits"])
-    return {"case": c["case"], "share": o.share, "block": o.block, "submit": o.submit}
-
-
-def _nsp_outcomes(templates: Mapping[str, Any], submissions: list) -> list:
-    """One NSP answering the submissions in order: a record that is not a merged one is INVALID_ARGUMENT; a block it
-    already submitted answers its earlier result (earlier), whatever its template; an unserved template is NOT_FOUND;
-    check_submission's refusals are INVALID_ARGUMENT; else submit."""
-    submitted: set[bytes] = set()
-    out = []
-    for c in submissions:
-        rec = bytes.fromhex(c["record"])
-        res: Obj = {"case": c["case"], "answer": "INVALID_ARGUMENT", "block": None, "share": None}
-        out.append(res)
-        try:
-            b = snp07.parse_block(rec)
-            if b.id in submitted:
-                res.update(answer="earlier", block=b.display_id, share=b.share)
-                continue
-            if c["template_id"] not in templates or c["template_id"] not in c["served"]:
-                res["answer"] = "NOT_FOUND"
-                continue
-            b = snp07.check_submission(_template(templates[c["template_id"]]), rec)
-        except snp07.SubmissionRejected:
-            continue
-        submitted.add(b.id)
-        res.update(answer="submit", block=b.display_id, share=b.share)
-    return out
+def _time_only_template(time: int) -> snp07.Template:
+    """A template that carries only a time (extra.json's time_roll)."""
+    return snp07.Template(id=b"", token=b"", announcement="", chain="", handle=b"", height=0, version=0,
+                          prev_block=bytes(32), time=time, bits=0, version_mask=0, clean=False, coinbase_head=b"",
+                          coinbase_middle=b"", coinbase_tail=b"", extranonce_size=snp07.MIN_EXTRANONCE,
+                          coinbase_branch=(), tree=snp07.AuxTree(1, 0, 0))
 
 
 # ------------------------------------------------------------------------------------------------ snp08
@@ -907,11 +832,9 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
         return _versions(c["address"], c["events"])
     if kind == "min_due":
         return {"due": _min_due(c["announcement"], c["payment"])}
-    if kind == "submissions":
-        return {"submissions": _nsp_outcomes(c["templates"], c["submissions"])}
     if kind == "time_roll":
         try:
-            snp07.check_time(snp07.Template(**{**_ZERO_TEMPLATE, "time": c["template_time"]}), c["time"])
+            _time_only_template(c["template_time"]).check_time(c["time"])
             return {"in_range": True}
         except snp07.TimeRollError:
             return {"in_range": False}
