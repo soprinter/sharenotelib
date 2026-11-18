@@ -72,6 +72,21 @@
    "case": "epoch 2^32",
    "header": "g=sha256d;z=12z00;epoch=4294967296;until=1731003600;period=3600;max=16",
    "valid": false
+  },
+  {
+   "case": "keyed=1 alone",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;keyed=1",
+   "valid": true
+  },
+  {
+   "case": "keyed=1 with session=600: no usable price",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;keyed=1;session=600",
+   "valid": false
+  },
+  {
+   "case": "session=600 alone",
+   "header": "g=sha256d;z=12z00;epoch=7;until=1731003600;period=3600;max=16;session=600",
+   "valid": true
   }
  ],
  "origin": "https://api.example",
@@ -1220,6 +1235,62 @@
     "status": 200,
     "error": null,
     "check": null
+   },
+   {
+    "case": "a zero-length body and no payload tag: served",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004015efdb1"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsIjNhMTI4Zjc2NzA2ZjBjYTAzODA4NGQwNjVhZmE0MDYzZGQzMTMyZmNhOWQ0MDQzYmVmZGQ4MTg4NjJhZTVmZDgiXV0sImNvbnRlbnQiOiIiLCJpZCI6IjJmM2MxNDhlZTkxOGQ1YzI5NTYyNzgxZGZmMTkwMWRiNDZkOGRkOWQyZDc3MWE4OTljOWJhYzIxNDdjYjdiMzYiLCJzaWciOiJkMjc1YTY1MjcwMGZiZjA0OTUyYjBmOTMzMjU1Mzg1ZjA5YWQzYzNkYjljOTFkYmRmZGYwYjBhMTJhNjQwMGY1Y2NmOTNiMmQ2YmEwOGYxZjJjNmE4OWMzMDI4YWFkNzA2ODNmYThkZWU2YjlhZWIyZGFmNzNhZjkxYjRkY2ZiMiJ9",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "",
+    "now": 1731000000,
+    "status": 200,
+    "error": null,
+    "check": null
+   },
+   {
+    "case": "a zero-length body and the empty body's payload: served",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004016e3e01"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsIjE0MjJhMzg5Y2NiMTg2NjliN2IzYTliM2Y2OTEwOGMzOGE1Zjg5NjA5MjczMWRjY2EyNDZlN2FmNTI0ZTZjNmUiXSxbInBheWxvYWQiLCJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1Il1dLCJjb250ZW50IjoiIiwiaWQiOiI4YTRkYzUzNGQ1ZDU3NmRjOWIyOThiNjE3ZDA1YzcxN2I1Y2FiNDYyNzg2ZmU2NGJlYjlkNTBhOTE1MzllOWQ4Iiwic2lnIjoiMjdiM2FjNmViYjY4NDVmMDRiYmVmMDQxMzJmZjU1N2ViYWFkZTU0MGFlMzQ3OGE0ZGM0NGViOTQyZmJlY2E0NzFiYWE0MDhkOGVmY2M1ZTljZjhkOGU4MTg3NTA3NzI3YzUxYzU3ZGE4NGVjZmM4ZDZhMTEwZDAwYjZiMzRmMTcifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "",
+    "now": 1731000000,
+    "status": 200,
+    "error": null,
+    "check": null
+   },
+   {
+    "case": "a zero-length body and a payload over another body",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004017d8a96"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsIjI1ZjE0MzlhYTllZjU1MDJkNWRhMTQwYWVjNjViZjY4MDNlOTE0MWYwYjc2NTI1NGVhOWIyYWViMmE0MzQ3MjMiXSxbInBheWxvYWQiLCI2YWUwZjY2MDA0NmRhZGNmNWZlODQ2MmMwZTAwYTA2MmRiNGM4ZDY3YmU4MmY0MDk4YzVlYTQyMDhkMTliMDc2Il1dLCJjb250ZW50IjoiIiwiaWQiOiIxMWQ2OWEyZmQ4NDUxNjFhMzgyMzk4Y2UyNGZhNDRiMjBiNGM1YmMwMTJlMTdiZWE1ZWRmYjVmOTQ1M2MzMzgzIiwic2lnIjoiNmY0YzgzODcxYTU5NmUyYjA5YWI2YWNhNjEyOTRlZGIzZDcxMGRlYzM1NmRjMGE5MjNjMTA1ZGRiOTFiMTIxYTZmYzg2N2Q2OWM0MWUzNzQxZjZhNjQzMGZjNzc5MTE4MjYwNDA0NTdmYzE5ODE3ZDQyY2YzNTViMjllZGIyOGUifQ==",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
+   },
+   {
+    "case": "caller proof tags: a sharenote of three elements",
+    "notes": [
+     "534e345501000773686132353664a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa91020c000024e91cdb47052c095bd090354d5fe4d27c857def7e585248d963ca1d895232f667000000070004017d8a96"
+    ],
+    "auth": "eyJraW5kIjoyNzIzNSwicHVia2V5IjoiYTY0ZGI0MWUyOTY4Yzg0OWMyYTU2MTViYTBkNmU4MTY3MzRhNmQzZTZlYTZlY2Q2ZjNhY2I3ZDU5ZGFhOTEwMiIsImNyZWF0ZWRfYXQiOjE3MzEwMDAwMDAsInRhZ3MiOltbInUiLCJodHRwczovL2FwaS5leGFtcGxlL3YxL3J1bj9xPTEiXSxbIm1ldGhvZCIsIlBPU1QiXSxbInNoYXJlbm90ZSIsIjI1ZjE0MzlhYTllZjU1MDJkNWRhMTQwYWVjNjViZjY4MDNlOTE0MWYwYjc2NTI1NGVhOWIyYWViMmE0MzQ3MjMiLCJ4Il0sWyJwYXlsb2FkIiwiNmFlMGY2NjAwNDZkYWRjZjVmZTg0NjJjMGUwMGEwNjJkYjRjOGQ2N2JlODJmNDA5OGM1ZWE0MjA4ZDE5YjA3NiJdXSwiY29udGVudCI6IiIsImlkIjoiY2NiYjZiNDk0OWU1MTNiMjgyNzZhNzc1MTJhYjE5ZTIzZmY3NDBhZjc4ZWFjZjg4NzcxNjY3NjZkYTI4MGE3YSIsInNpZyI6IjcxYmM3MTQ5ZDc3NTIyNTMyYTAzMjM5ZjY3NzljODQ0NDIzZDRmMDZiMjIzNzEyYjM1MzFkYTIyMjQxY2JkOTVkYzAzZmZkNDJmZDIzOGRkNGE0MjMyOGZkNmNmNjUxNmI4NmVlNTI1M2ZmNzc2NWZkYTMzOTNjYzIyODIyMTk3In0=",
+    "target": "/v1/run?q=1",
+    "method": "POST",
+    "body": "7b2271223a317d",
+    "now": 1731000000,
+    "status": 402,
+    "error": "caller",
+    "check": 9
    }
   ],
   "note": "a keyed service at origin, epoch 7, its own spent-set: calls in order, each with its notes, Sharenote-Auth (auth, empty when absent), request target, method, body (hex, null without one) and now (unix seconds); status, error and the check that answered"

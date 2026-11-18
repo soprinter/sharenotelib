@@ -12526,6 +12526,281 @@
    }
   },
   {
+   "case": "a u tag of three elements, signed: shape",
+   "input": {
+    "endpoint": "https://nsp1.example.com",
+    "method": "/sharenote.snp07.v1.Templates/WorkStream",
+    "request": "0a0e7363727970742d726567746573741240313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131311a2e0a11666c6f6b69636f696e2d72656774657374121976a914111111111111111111111111111111111111111188ac1a2d0a10646f6765636f696e2d72656774657374121976a914222222222222222222222222222222222222222288ac",
+    "event": {
+     "id": "072659c70f101775eac52e3061d00fbd14306e8f7b2aada192a27d2dac662edb",
+     "pubkey": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "created_at": 1800000000,
+     "kind": 27235,
+     "tags": [
+      [
+       "u",
+       "https://nsp1.example.com/sharenote.snp07.v1.Templates/WorkStream",
+       "x"
+      ],
+      [
+       "method",
+       "POST"
+      ],
+      [
+       "payload",
+       "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2"
+      ]
+     ],
+     "content": "",
+     "sig": "fc4a99d2086bc6d8224f07f1ddee6194cd107b77049094d514d4040459ab483d903f5d0c8a85024e656798c4c8e8b3c7ac06ddfe6c954eed97373788a919279b"
+    },
+    "now": 1800000000,
+    "started": 1799996400,
+    "seen": null
+   },
+   "expect": {
+    "code": "auth-invalid",
+    "key": null,
+    "payload": "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2",
+    "why": "shape"
+   }
+  },
+  {
+   "case": "a method tag of three elements, signed: shape",
+   "input": {
+    "endpoint": "https://nsp1.example.com",
+    "method": "/sharenote.snp07.v1.Templates/WorkStream",
+    "request": "0a0e7363727970742d726567746573741240313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131311a2e0a11666c6f6b69636f696e2d72656774657374121976a914111111111111111111111111111111111111111188ac1a2d0a10646f6765636f696e2d72656774657374121976a914222222222222222222222222222222222222222288ac",
+    "event": {
+     "id": "6248192a97e048fb38ef4a83b65231349aefbe340817050969a1f82cd9103cdc",
+     "pubkey": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "created_at": 1800000000,
+     "kind": 27235,
+     "tags": [
+      [
+       "u",
+       "https://nsp1.example.com/sharenote.snp07.v1.Templates/WorkStream"
+      ],
+      [
+       "method",
+       "POST",
+       "x"
+      ],
+      [
+       "payload",
+       "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2"
+      ]
+     ],
+     "content": "",
+     "sig": "97e61f805483549ab23d8bc11ec2d14c5bd0f5c7212d0171fc933f6780e9919469e2346578b040e749825073e1efc1fa4838592e0d5a09986d5869cc6a26a46c"
+    },
+    "now": 1800000000,
+    "started": 1799996400,
+    "seen": null
+   },
+   "expect": {
+    "code": "auth-invalid",
+    "key": null,
+    "payload": "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2",
+    "why": "shape"
+   }
+  },
+  {
+   "case": "a payload tag of three elements, signed: shape",
+   "input": {
+    "endpoint": "https://nsp1.example.com",
+    "method": "/sharenote.snp07.v1.Templates/WorkStream",
+    "request": "0a0e7363727970742d726567746573741240313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131311a2e0a11666c6f6b69636f696e2d72656774657374121976a914111111111111111111111111111111111111111188ac1a2d0a10646f6765636f696e2d72656774657374121976a914222222222222222222222222222222222222222288ac",
+    "event": {
+     "id": "539f2bf4234d94bd5a7222acf1dd9246d0c9753e242df8d2aca1812d8c8b98fe",
+     "pubkey": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "created_at": 1800000000,
+     "kind": 27235,
+     "tags": [
+      [
+       "u",
+       "https://nsp1.example.com/sharenote.snp07.v1.Templates/WorkStream"
+      ],
+      [
+       "method",
+       "POST"
+      ],
+      [
+       "payload",
+       "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2",
+       "x"
+      ]
+     ],
+     "content": "",
+     "sig": "e1ba7fa92d3a7108dc2497527e7ce40a915865b7b8fff0fca27de7f0c32994c29861a0c5f9c7ca4db19220b0ddab83632c1a48fe22b241058a5fa67a54b421b5"
+    },
+    "now": 1800000000,
+    "started": 1799996400,
+    "seen": null
+   },
+   "expect": {
+    "code": "auth-invalid",
+    "key": null,
+    "payload": "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2",
+    "why": "shape"
+   }
+  },
+  {
+   "case": "the payload tag twice (the same value), signed: shape",
+   "input": {
+    "endpoint": "https://nsp1.example.com",
+    "method": "/sharenote.snp07.v1.Templates/WorkStream",
+    "request": "0a0e7363727970742d726567746573741240313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131311a2e0a11666c6f6b69636f696e2d72656774657374121976a914111111111111111111111111111111111111111188ac1a2d0a10646f6765636f696e2d72656774657374121976a914222222222222222222222222222222222222222288ac",
+    "event": {
+     "id": "7f1d49b2987d39d3c954e5982c6061b6838b3b4aff61524ec8a783a974614007",
+     "pubkey": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "created_at": 1800000000,
+     "kind": 27235,
+     "tags": [
+      [
+       "u",
+       "https://nsp1.example.com/sharenote.snp07.v1.Templates/WorkStream"
+      ],
+      [
+       "method",
+       "POST"
+      ],
+      [
+       "payload",
+       "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2"
+      ],
+      [
+       "payload",
+       "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2"
+      ]
+     ],
+     "content": "",
+     "sig": "740819a3b008f7c0e15448e48382cc1172c56790b51ae60c8331ee7d03e843e90f0f1fa4b61921e3c612d61cf2258f2485a03002541cfb0ff61d0c9da7a80a1b"
+    },
+    "now": 1800000000,
+    "started": 1799996400,
+    "seen": null
+   },
+   "expect": {
+    "code": "auth-invalid",
+    "key": null,
+    "payload": "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2",
+    "why": "shape"
+   }
+  },
+  {
+   "case": "a payload tag without a value, signed: shape",
+   "input": {
+    "endpoint": "https://nsp1.example.com",
+    "method": "/sharenote.snp07.v1.Templates/WorkStream",
+    "request": "0a0e7363727970742d726567746573741240313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131311a2e0a11666c6f6b69636f696e2d72656774657374121976a914111111111111111111111111111111111111111188ac1a2d0a10646f6765636f696e2d72656774657374121976a914222222222222222222222222222222222222222288ac",
+    "event": {
+     "id": "755f5025ce890ee3687e45524c79f9e1173f26e22fad469fc33de2f0dd6312b6",
+     "pubkey": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "created_at": 1800000000,
+     "kind": 27235,
+     "tags": [
+      [
+       "u",
+       "https://nsp1.example.com/sharenote.snp07.v1.Templates/WorkStream"
+      ],
+      [
+       "method",
+       "POST"
+      ],
+      [
+       "payload"
+      ]
+     ],
+     "content": "",
+     "sig": "ca3a1dcf3b456fb24c8fc8a4d2c37ab0bbbf0d6d93190698d755f9da050c8d22a48fdc612f8097b5cf086a00dccbb91c045dc2770bfb3c92f8200e3853dd08da"
+    },
+    "now": 1800000000,
+    "started": 1799996400,
+    "seen": null
+   },
+   "expect": {
+    "code": "auth-invalid",
+    "key": null,
+    "payload": "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2",
+    "why": "shape"
+   }
+  },
+  {
+   "case": "the payload in upper-case hex, signed: payload-mismatch (byte for byte)",
+   "input": {
+    "endpoint": "https://nsp1.example.com",
+    "method": "/sharenote.snp07.v1.Templates/WorkStream",
+    "request": "0a0e7363727970742d726567746573741240313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131311a2e0a11666c6f6b69636f696e2d72656774657374121976a914111111111111111111111111111111111111111188ac1a2d0a10646f6765636f696e2d72656774657374121976a914222222222222222222222222222222222222222288ac",
+    "event": {
+     "id": "ab712a809c6e314db9e9c65b3b8f4a91cbe5dd920d931d0f036f13579363341f",
+     "pubkey": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "created_at": 1800000000,
+     "kind": 27235,
+     "tags": [
+      [
+       "u",
+       "https://nsp1.example.com/sharenote.snp07.v1.Templates/WorkStream"
+      ],
+      [
+       "method",
+       "POST"
+      ],
+      [
+       "payload",
+       "EC48B4E3F0FB5444107FAC1CB570112B73A31EA79BFF138582E7C42D76C972D2"
+      ]
+     ],
+     "content": "",
+     "sig": "191dc715852250ef063440295324de968a3a9ab48d97072fc2b92300213c92328ad335c48beeb72679f020927c31f1ad9b46090685a7dd7b560a1446de339384"
+    },
+    "now": 1800000000,
+    "started": 1799996400,
+    "seen": null
+   },
+   "expect": {
+    "code": "auth-invalid",
+    "key": null,
+    "payload": "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2",
+    "why": "payload-mismatch"
+   }
+  },
+  {
+   "case": "no payload tag, signed: payload-mismatch",
+   "input": {
+    "endpoint": "https://nsp1.example.com",
+    "method": "/sharenote.snp07.v1.Templates/WorkStream",
+    "request": "0a0e7363727970742d726567746573741240313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131311a2e0a11666c6f6b69636f696e2d72656774657374121976a914111111111111111111111111111111111111111188ac1a2d0a10646f6765636f696e2d72656774657374121976a914222222222222222222222222222222222222222288ac",
+    "event": {
+     "id": "347a4fb112cd6f1e5a03f08a2c026ddf8c888a0284c5ca84cf9125c8a93ed374",
+     "pubkey": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "created_at": 1800000000,
+     "kind": 27235,
+     "tags": [
+      [
+       "u",
+       "https://nsp1.example.com/sharenote.snp07.v1.Templates/WorkStream"
+      ],
+      [
+       "method",
+       "POST"
+      ]
+     ],
+     "content": "",
+     "sig": "bce82f808ceaa91fb745e523d9f6bf5640ce5e04f4cd32e25935b8e75430fbfc36b348ee67c064a4bbac1f574ccb26ff7db1792d991cfe2e2a3dd2430c2118e8"
+    },
+    "now": 1800000000,
+    "started": 1799996400,
+    "seen": null
+   },
+   "expect": {
+    "code": "auth-invalid",
+    "key": null,
+    "payload": "ec48b4e3f0fb5444107fac1cb570112b73a31ea79bff138582e7c42d76c972d2",
+    "why": "payload-mismatch"
+   }
+  },
+  {
    "case": "header: the event as base64 of its text: accepted",
    "input": {
     "endpoint": "https://nsp1.example.com",
@@ -15385,6 +15660,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -15470,6 +15746,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -15555,6 +15832,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -15640,6 +15918,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -15725,6 +16004,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -15810,6 +16090,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -15895,6 +16176,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -15980,6 +16262,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -16065,6 +16348,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -16150,6 +16434,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -16235,6 +16520,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -16320,6 +16606,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -16405,6 +16692,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -16490,6 +16778,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -16575,6 +16864,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -16660,6 +16950,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -16745,6 +17036,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -16830,6 +17122,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -16915,6 +17208,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -17000,6 +17294,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -17085,6 +17380,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -17179,6 +17475,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -17264,6 +17561,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -17298,7 +17596,7 @@
    }
   },
   {
-   "case": "signed by a key no version lists",
+   "case": "signed by a key no version lists: not valid, and not the called endpoint's key",
    "input": {
     "receipt": {
      "instance_id": "nsp1-a",
@@ -17349,6 +17647,268 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+     "group": "scrypt-regtest",
+     "template_id": "74706c2d30303031",
+     "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "token": "746f6b656e2d303030312d6d6163",
+     "blocks": [
+      {
+       "chain": "flokicoin-regtest",
+       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+       "height": 120,
+       "reason": ""
+      },
+      {
+       "chain": "dogecoin-regtest",
+       "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+       "height": 300,
+       "reason": ""
+      }
+     ],
+     "refusal": "",
+     "sent_at": 1800000000480,
+     "answered_at": 1800000000530
+    }
+   },
+   "expect": {
+    "canonical": "736e7030372d726563656970742d763100066e7370312d61a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db5950db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d000e7363727970742d7265677465737491094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127000874706c2d3030303134279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78000001a3185c51f400020010646f6765636f696e2d72656774657374097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce000000000000012c000000000000000200000000000000000001000000000000012b0011666c6f6b69636f696e2d72656774657374f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf200000000000000780000000000000002000000000000000000010000000000000077000000000000002a9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace04eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+    "digest": "39c78e69468bf4891030e18e2acaf5158674465e6e573d9a213837f550292551",
+    "names": "receipt-other",
+    "valid": "receipt-key"
+   }
+  },
+  {
+   "case": "signed by another endpoint's key of the same version: valid, but counts as missing (not the called endpoint's key)",
+   "input": {
+    "receipt": {
+     "instance_id": "nsp1-a",
+     "receipt_pubkey": "a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db59",
+     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+     "group": "scrypt-regtest",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "template_id": "74706c2d30303031",
+     "token_digest": "34279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78",
+     "received_at": 1800000000500,
+     "chains": [
+      {
+       "chain": "flokicoin-regtest",
+       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+       "height": 120,
+       "state": 2,
+       "reason": "",
+       "delivered": true,
+       "tip_height": 119
+      },
+      {
+       "chain": "dogecoin-regtest",
+       "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+       "height": 300,
+       "state": 2,
+       "reason": "",
+       "delivered": true,
+       "tip_height": 299
+      }
+     ],
+     "journal_seq": 42,
+     "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "sig": "89960854ea62c53dabf05f2d7b5c4a9b72517ec4b281647e88abc5ca6de8e62018042397da36ced1e111c0f7ce54e47f27c79748e15c6e833b702917994d6cbc"
+    },
+    "versions": [
+     {
+      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+      "service": "nsp1",
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+       "a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db59"
+      ]
+     }
+    ],
+    "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+     "group": "scrypt-regtest",
+     "template_id": "74706c2d30303031",
+     "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "token": "746f6b656e2d303030312d6d6163",
+     "blocks": [
+      {
+       "chain": "flokicoin-regtest",
+       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+       "height": 120,
+       "reason": ""
+      },
+      {
+       "chain": "dogecoin-regtest",
+       "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+       "height": 300,
+       "reason": ""
+      }
+     ],
+     "refusal": "",
+     "sent_at": 1800000000480,
+     "answered_at": 1800000000530
+    }
+   },
+   "expect": {
+    "canonical": "736e7030372d726563656970742d763100066e7370312d61a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db5950db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d000e7363727970742d7265677465737491094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127000874706c2d3030303134279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78000001a3185c51f400020010646f6765636f696e2d72656774657374097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce000000000000012c000000000000000200000000000000000001000000000000012b0011666c6f6b69636f696e2d72656774657374f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf200000000000000780000000000000002000000000000000000010000000000000077000000000000002a9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace04eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+    "digest": "39c78e69468bf4891030e18e2acaf5158674465e6e573d9a213837f550292551",
+    "names": "receipt-other",
+    "valid": null
+   }
+  },
+  {
+   "case": "the client called the other endpoint, the receipt signed with the first's key: counts as missing",
+   "input": {
+    "receipt": {
+     "instance_id": "nsp1-a",
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+     "group": "scrypt-regtest",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "template_id": "74706c2d30303031",
+     "token_digest": "34279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78",
+     "received_at": 1800000000500,
+     "chains": [
+      {
+       "chain": "flokicoin-regtest",
+       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+       "height": 120,
+       "state": 2,
+       "reason": "",
+       "delivered": true,
+       "tip_height": 119
+      },
+      {
+       "chain": "dogecoin-regtest",
+       "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+       "height": 300,
+       "state": 2,
+       "reason": "",
+       "delivered": true,
+       "tip_height": 299
+      }
+     ],
+     "journal_seq": 42,
+     "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "sig": "8da270c2d78e42bc8ac4ed8e34518bfdb4e60a08d7835d69260173bad3043046ca4571a572f2ed3061b9d8fe238858e666f3ed0e6aced43548a602fdff9bc537"
+    },
+    "versions": [
+     {
+      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+      "service": "nsp1",
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+       "a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db59"
+      ]
+     }
+    ],
+    "submitted": {
+     "receipt_pubkey": "a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db59",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+     "group": "scrypt-regtest",
+     "template_id": "74706c2d30303031",
+     "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "token": "746f6b656e2d303030312d6d6163",
+     "blocks": [
+      {
+       "chain": "flokicoin-regtest",
+       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+       "height": 120,
+       "reason": ""
+      },
+      {
+       "chain": "dogecoin-regtest",
+       "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+       "height": 300,
+       "reason": ""
+      }
+     ],
+     "refusal": "",
+     "sent_at": 1800000000480,
+     "answered_at": 1800000000530
+    }
+   },
+   "expect": {
+    "canonical": "736e7030372d726563656970742d763100066e7370312d61d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d000e7363727970742d7265677465737491094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127000874706c2d3030303134279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78000001a3185c51f400020010646f6765636f696e2d72656774657374097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce000000000000012c000000000000000200000000000000000001000000000000012b0011666c6f6b69636f696e2d72656774657374f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf200000000000000780000000000000002000000000000000000010000000000000077000000000000002a9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace04eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+    "digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
+    "names": "receipt-other",
+    "valid": null
+   }
+  },
+  {
+   "case": "the client called the other endpoint, the receipt signed with its key: names the submission",
+   "input": {
+    "receipt": {
+     "instance_id": "nsp1-a",
+     "receipt_pubkey": "a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db59",
+     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+     "group": "scrypt-regtest",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "template_id": "74706c2d30303031",
+     "token_digest": "34279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78",
+     "received_at": 1800000000500,
+     "chains": [
+      {
+       "chain": "flokicoin-regtest",
+       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+       "height": 120,
+       "state": 2,
+       "reason": "",
+       "delivered": true,
+       "tip_height": 119
+      },
+      {
+       "chain": "dogecoin-regtest",
+       "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+       "height": 300,
+       "state": 2,
+       "reason": "",
+       "delivered": true,
+       "tip_height": 299
+      }
+     ],
+     "journal_seq": 42,
+     "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "sig": "89960854ea62c53dabf05f2d7b5c4a9b72517ec4b281647e88abc5ca6de8e62018042397da36ced1e111c0f7ce54e47f27c79748e15c6e833b702917994d6cbc"
+    },
+    "versions": [
+     {
+      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+      "service": "nsp1",
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+       "a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db59"
+      ]
+     }
+    ],
+    "submitted": {
+     "receipt_pubkey": "a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db59",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -17379,7 +17939,7 @@
     "canonical": "736e7030372d726563656970742d763100066e7370312d61a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db5950db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d000e7363727970742d7265677465737491094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127000874706c2d3030303134279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78000001a3185c51f400020010646f6765636f696e2d72656774657374097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce000000000000012c000000000000000200000000000000000001000000000000012b0011666c6f6b69636f696e2d72656774657374f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf200000000000000780000000000000002000000000000000000010000000000000077000000000000002a9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace04eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
     "digest": "39c78e69468bf4891030e18e2acaf5158674465e6e573d9a213837f550292551",
     "names": null,
-    "valid": "receipt-key"
+    "valid": null
    }
   },
   {
@@ -17434,6 +17994,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -17519,6 +18080,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -17604,6 +18166,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -17699,6 +18262,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -17794,6 +18358,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -17901,6 +18466,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18008,6 +18574,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18103,6 +18670,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18188,6 +18756,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18273,6 +18842,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18358,6 +18928,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18443,6 +19014,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18528,6 +19100,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18613,6 +19186,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18698,6 +19272,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18783,6 +19358,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18869,6 +19445,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -18955,6 +19532,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -19040,6 +19618,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -19125,6 +19704,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -19210,6 +19790,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -19295,6 +19876,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -19380,6 +19962,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "0707070707070707070707070707070707070707070707070707070707070707",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -19465,6 +20048,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -19550,6 +20134,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -19635,6 +20220,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -19705,6 +20291,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -19802,6 +20389,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -19887,6 +20475,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-other",
@@ -19972,6 +20561,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -20057,6 +20647,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -20142,6 +20733,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -20227,6 +20819,7 @@
      }
     ],
     "submitted": {
+     "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
      "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
      "group": "scrypt-regtest",
@@ -20326,20 +20919,20 @@
       "chain": "dogecoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      },
      {
       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      }
     ],
     "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
@@ -20408,10 +21001,10 @@
       "chain": "flokicoin-regtest",
       "claim": "late",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      }
     ],
     "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
@@ -20480,10 +21073,10 @@
       "chain": "dogecoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      }
     ],
     "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
@@ -20618,10 +21211,10 @@
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      }
     ],
     "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
@@ -22118,10 +22711,10 @@
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      }
     ],
     "receipt_digest": "a1fb860b16eec975dbc6c8fd552469618f188b3458e89436dfe3f8c36958ed87",
@@ -22334,10 +22927,10 @@
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_PENDING",
       "still_held": false,
-      "text": "said delivered, did not land"
+      "text": "said it delivered the block"
      }
     ],
     "receipt_digest": "fa5c9e89b7b530a0a2cdaea660b027294dc7fd9f0ae113c60a895da233473e76",
@@ -26616,6 +27209,67 @@
    }
   },
   {
+   "case": "false-refusal over a signed block-malformed on a submission with one AuxCommit more than the template's: the re-run applies step 2's aux bound, not backed (P3F7-6)",
+   "input": {
+    "event": {
+     "id": "35a286168327f020527099dbfbcfa92beab31e94c4237f61345ab24c4a5d1611",
+     "pubkey": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "created_at": 1800100000,
+     "kind": 1736,
+     "tags": [
+      [
+       "p",
+       "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d"
+      ],
+      [
+       "x",
+       "flokicoin-regtest",
+       "f24b252588d5f1b8a1388ad2dad9bcfe9514e3a949d2713ed3c110fb2de0dff2"
+      ],
+      [
+       "x",
+       "dogecoin-regtest",
+       "cee791127f7abf0b11a3c65d280c2d072fc3acd717834056060dc3f4b07c7b09"
+      ],
+      [
+       "claim",
+       "flokicoin-regtest",
+       "false-refusal"
+      ]
+     ],
+     "content": "{\"receipt\":{\"body\":{\"instance_id\":\"nsp1-a\",\"receipt_pubkey\":\"2REALRJyAqA4lV6TvMC7lp1RFIuWePR5iAxDfMDdMKo=\",\"announcer\":\"UNts7UiUZnPOqIAtcE/jvx6E6OIP+XieSvJNeoKYtH0=\",\"group\":\"scrypt-regtest\",\"submitter\":\"kQlPgsqdMjx91ZI2a089NppGxTBLNcinkMo1ZrpLkSc=\",\"template_id\":\"dHBsLTAwMDE=\",\"token_digest\":\"NCea8wIKAkCtXaYSYb/mE65mzXThZnpVCyWAEyhRD3g=\",\"received_at\":\"1800000000500\",\"chains\":[{\"chain\":\"flokicoin-regtest\",\"block\":\"8t/gLfsQwdM+cdJJqeMUlf682drSijihuPHViCUlS/I=\",\"height\":\"120\",\"state\":\"STATE_REJECTED\",\"reason\":\"block-malformed\",\"tip_height\":\"119\"},{\"chain\":\"dogecoin-regtest\",\"block\":\"CXt8sPTDDQZWQIMX16zDLwctDChdxqMRC796fxKR584=\",\"height\":\"300\",\"state\":\"STATE_REJECTED\",\"reason\":\"block-malformed\",\"tip_height\":\"299\"}],\"journal_seq\":\"42\",\"template_digest\":\"mtzLe1exU1wItA4fmwnsSmfVOTlb+27wKI6Ao2btrOA=\",\"submission_digest\":\"u5z5BSl3Yirr0TgrMioOIZo5ZBrJ6tP46iDGqbR1qPA=\"},\"sig\":\"K1TVJvCCyz7BlU+M6xYXKmc+3HyokftNLeMVmtUO1clKDU1EPXKMrwYkt9Kr199E68WbGTwioVJSLnPLowJTFA==\"},\"parent\":{\"chain\":\"flokicoin-regtest\",\"header\":\"AAEhIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g932Kq7rbqwIVI58KMtMSmDBGP91AMDuPkG9fLSJAc08A0klr//9/IAEAAAA=\"},\"aux\":[{\"chain\":\"dogecoin-regtest\",\"header\":\"BAFiAKChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/yGtJqj8q1XYTTjRjhzUAvZUiy6VCltilz3xWK/eCVMgA0klr//9/IAAAAAA=\",\"auxpow\":\"AQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////84AXgs+r5tbcdgF3Z5sgqWmMKvpho619XkT/VXTG7cVytbbF+IhGUMCAAAAAcAAAAIAAECAwQFBgf/////AgAe3AwXAAAAGXapFBERERERERERERERERERERERERERiKwAypo7AAAAABl2qRQzMzMzMzMzMzMzMzMzMzMzMzMzM4isAAAAAPLf4C37EMHTPnHSSanjFJX+vNna0oo4objx1YglJUvyArEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAsgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4vYcP3HR3v0/qZnfo2lTdVxpBol5mWK0i+vYNpdOjPlX1ruXEuAYzhrOUTIUkI5NBKc6ga5vjTp0ZrefXOmNQQcAAAAAASEgAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyD3fYqruturAhUjnwoy0xKYMEY/3UAwO4+Qb18tIkBzTwDSSWv//38gAQAAAA==\"}],\"template\":{\"chain\":\"flokicoin-regtest\",\"height\":\"120\",\"version\":539033856,\"prev_block\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=\",\"time\":1800000000,\"bits\":545259519,\"version_mask\":57344,\"coinbase_head\":\"AQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////84AXgs\",\"coinbase_middle\":\"CA==\",\"coinbase_tail\":\"/////wIAHtwMFwAAABl2qRQREREREREREREREREREREREREREYisAMqaOwAAAAAZdqkUMzMzMzMzMzMzMzMzMzMzMzMzMzOIrAAAAAA=\",\"extranonce_size\":8,\"coinbase_branch\":[\"sQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"],\"tree_size\":8,\"merkle_nonce\":7,\"slot\":3,\"aux_branch\":[\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"4vYcP3HR3v0/qZnfo2lTdVxpBol5mWK0i+vYNpdOjPk=\",\"C9wzJTM8g6hLtugPfZ4+xEHK0ZoPFu6+Le4pQPA33E8=\"],\"aux\":[{\"chain\":\"dogecoin-regtest\",\"scheme\":\"MERGE_SCHEME_AUXPOW\",\"slot\":7,\"height\":\"300\",\"header\":\"BAFiAKChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/yGtJqj8q1XYTTjRjhzUAvZUiy6VCltilz3xWK/eCVMgA0klr//9/IAAAAAA=\",\"coinbase\":\"AQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8DAiwB/////wEASA9iXgsAABl2qRQiIiIiIiIiIiIiIiIiIiIiIiIiIoisAAAAAA==\",\"handle\":\"ZHJ2MjpoMQ==\"}]},\"submission\":\"Cgh0cGwtMDAwMRIOc2NyeXB0LXJlZ3Rlc3QaDnRva2VuLTAwMDEtbWFjIkAxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExKlAAASEgAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyD3fYqruturAhUjnwoy0xKYMEY/3UAwO4+Qb18tIkBzTwDSSWv//38gAQAAADKvAQEAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/////OAF4LPq+bW3HYBd2ebIKlpjCr6YaOtfV5E/1V0xu3FcrW2xfiIRlDAgAAAAHAAAACAABAgMEBQYH/////wIAHtwMFwAAABl2qRQREREREREREREREREREREREREREYisAMqaOwAAAAAZdqkUMzMzMzMzMzMzMzMzMzMzMzMzMzOIrAAAAAA6ILEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOiCyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIHZHJ2MTpoMUogOc4fjnm9eaqdkMrarLwY+vH/QEAoiAgl0C9iCQIHOidSzgEKEGRvZ2Vjb2luLXJlZ3Rlc3QQARgHIKwCKlAEAWIAoKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr/Ia0mqPyrVdhNONGOHNQC9lSLLpUKW2KXPfFYr94JUyADSSWv//38gAAAAADJYAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8DAiwB/////wEASA9iXgsAABl2qRQiIiIiIiIiIiIiIiIiIiIiIiIiIoisAAAAAEIHZHJ2MjpoMVLLAQoNc3RyYXktcmVndGVzdBABGAcgrAIqUAQBYgCgoaKjpKWmp6ipqqusra6vsLGys7S1tre4ubq7vL2+v8hrSao/KtV2E040Y4c1AL2VIsulQpbYpc98Viv3glTIANJJa///fyAAAAAAMlgBAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/////wMCLAH/////AQBID2JeCwAAGXapFCIiIiIiIiIiIiIiIiIiIiIiIiIiiKwAAAAAQgdkcnYyOmgx\"}",
+     "sig": "443c9c3247cf4fa469e4957eebaebc23c098a8422cb73f60cef8f7df2751464451e6c2fab346778046066cfcf8c03d6a73bf326d5199d339de43350b8e7b5254"
+    },
+    "events": null,
+    "versions": [
+     {
+      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+      "service": "nsp1",
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa"
+      ]
+     }
+    ],
+    "against": "",
+    "chain_view": null
+   },
+   "expect": {
+    "author_is_submitter": null,
+    "claim_backed": false,
+    "claims": null,
+    "receipt_digest": null,
+    "unknown_claims": null,
+    "unknown_version": false,
+    "valid": false,
+    "why": "report-claim"
+   }
+  },
+  {
    "case": "an aux header whose bits the parent proof of work does not meet",
    "input": {
     "event": {
@@ -26824,8 +27478,8 @@
       "text": "received it and never sent it"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -27022,8 +27676,8 @@
       "text": "sent it too late"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -27035,7 +27689,7 @@
    }
   },
   {
-   "case": "withheld over an accepted, delivered answer (a block lost in a race reads the same): did not land, never counted (P3F4-3)",
+   "case": "withheld over an accepted, delivered answer (a block lost in a race reads the same): handed on, never counted (P3F4-3)",
    "input": {
     "event": null,
     "events": [
@@ -27145,8 +27799,8 @@
       "chain": "dogecoin-regtest",
       "claim": "withheld",
       "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
-      "standing": "not-landed",
-      "text": "accepted, did not land"
+      "standing": "handed-on",
+      "text": "its node accepted the block"
      },
      {
       "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
@@ -27154,12 +27808,12 @@
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
-      "standing": "not-landed",
-      "text": "accepted, did not land"
+      "standing": "handed-on",
+      "text": "its node accepted the block"
      }
     ],
+    "handed_on": 2,
     "landed": 0,
-    "not_landed": 2,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -27169,7 +27823,7 @@
    }
   },
   {
-   "case": "withheld over a pending answer the NSP said it delivered: did not land, never counted",
+   "case": "withheld over a pending answer the NSP said it delivered: handed on, never counted",
    "input": {
     "event": null,
     "events": [
@@ -27240,12 +27894,12 @@
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "receipt_digest": "fa5c9e89b7b530a0a2cdaea660b027294dc7fd9f0ae113c60a895da233473e76",
-      "standing": "not-landed",
-      "text": "said delivered, did not land"
+      "standing": "handed-on",
+      "text": "said it delivered the block"
      }
     ],
+    "handed_on": 1,
     "landed": 0,
-    "not_landed": 1,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -27254,7 +27908,7 @@
    }
   },
   {
-   "case": "an engineered orphan (accepted at tip + 1, the rival block pushed first) reported withheld, then the same block withheld over a pending, undelivered receipt and its later one: one accusation, nothing left did not land",
+   "case": "an engineered orphan (accepted at tip + 1, the rival block pushed first) reported withheld, then the same block withheld over a pending, undelivered receipt and its later one: one accusation, nothing left handed on",
    "input": {
     "event": null,
     "events": [
@@ -27358,8 +28012,8 @@
       "text": "received it and never sent it"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -27369,7 +28023,7 @@
    }
   },
   {
-   "case": "late over an accepted, delivered answer (the engineered orphan, P3R5-ATT-01): did not land, never counted",
+   "case": "late over an accepted, delivered answer (the engineered orphan, P3R5-ATT-01): handed on, never counted",
    "input": {
     "event": null,
     "events": [
@@ -27440,12 +28094,12 @@
       "chain": "flokicoin-regtest",
       "claim": "late",
       "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
-      "standing": "not-landed",
-      "text": "accepted, did not land"
+      "standing": "handed-on",
+      "text": "its node accepted the block"
      }
     ],
+    "handed_on": 1,
     "landed": 0,
-    "not_landed": 1,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -27454,7 +28108,7 @@
    }
   },
   {
-   "case": "late over a pending answer the NSP said it delivered: did not land, never counted",
+   "case": "late over a pending answer the NSP said it delivered: handed on, never counted",
    "input": {
     "event": null,
     "events": [
@@ -27525,12 +28179,12 @@
       "chain": "flokicoin-regtest",
       "claim": "late",
       "receipt_digest": "fa5c9e89b7b530a0a2cdaea660b027294dc7fd9f0ae113c60a895da233473e76",
-      "standing": "not-landed",
-      "text": "said delivered, did not land"
+      "standing": "handed-on",
+      "text": "said it delivered the block"
      }
     ],
+    "handed_on": 1,
     "landed": 0,
-    "not_landed": 1,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -27639,12 +28293,12 @@
       "chain": "flokicoin-regtest",
       "claim": "late",
       "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
-      "standing": "not-landed",
-      "text": "accepted, did not land"
+      "standing": "handed-on",
+      "text": "its node accepted the block"
      }
     ],
+    "handed_on": 1,
     "landed": 0,
-    "not_landed": 1,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -27729,8 +28383,8 @@
       "text": "sent it too late"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -27814,8 +28468,8 @@
       "text": "pending once, not confirmed by a second receipt"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 1,
     "unverified": 0,
     "valid": [
@@ -27899,8 +28553,8 @@
       "text": "pending once, not confirmed by a second receipt"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 1,
     "unverified": 0,
     "valid": [
@@ -27984,8 +28638,8 @@
       "text": "pending once, not confirmed by a second receipt"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 1,
     "unverified": 0,
     "valid": [
@@ -28069,8 +28723,8 @@
       "text": "pending once, not confirmed by a second receipt"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 1,
     "unverified": 0,
     "valid": [
@@ -28143,8 +28797,8 @@
       "text": "not yet seen out of the main chain"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 0,
     "unverified": 1,
     "valid": [
@@ -28223,8 +28877,8 @@
       "text": "the block is in the main chain"
      }
     ],
+    "handed_on": 0,
     "landed": 1,
-    "not_landed": 0,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -28366,8 +29020,8 @@
       "text": "received it and never sent it"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -28506,8 +29160,8 @@
       "text": "the block is in the main chain"
      }
     ],
+    "handed_on": 0,
     "landed": 1,
-    "not_landed": 0,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -28640,8 +29294,8 @@
       "text": "not yet seen out of the main chain"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 0,
     "unverified": 1,
     "valid": [
@@ -28785,8 +29439,8 @@
       "text": "received it and never sent it"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -28797,7 +29451,7 @@
    }
   },
   {
-   "case": "one block, did not land on two receipts (accepted; pending, said delivered): the lower receipt digest's text is shown",
+   "case": "one block, handed on in two receipts (accepted; pending, said delivered): the lower receipt digest's text is shown",
    "input": {
     "event": null,
     "events": [
@@ -28897,12 +29551,12 @@
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
-      "standing": "not-landed",
-      "text": "accepted, did not land"
+      "standing": "handed-on",
+      "text": "its node accepted the block"
      }
     ],
+    "handed_on": 1,
     "landed": 0,
-    "not_landed": 1,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -28982,8 +29636,8 @@
       "text": "refused a valid block"
      }
     ],
+    "handed_on": 0,
     "landed": 0,
-    "not_landed": 0,
     "unconfirmed": 0,
     "unverified": 0,
     "valid": [
@@ -29297,7 +29951,7 @@
    }
   },
   {
-   "case": "withheld with a later receipt from another instance of the group (another instance_id), still pending: not valid",
+   "case": "withheld with a later receipt under another instance_id, the same receipt_pubkey, 5 s on, still pending, the view says lost: valid, an accusation (P3F7-7)",
    "input": {
     "event": {
      "id": "d9c5619e2949de952b31c163ecae2de9994bf9086de23b96e5f3ffd34936116e",
@@ -29344,21 +29998,43 @@
      }
     ],
     "against": "",
-    "chain_view": null
+    "chain_view": [
+     {
+      "chain": "flokicoin-regtest",
+      "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+      "landed": "no"
+     },
+     {
+      "chain": "dogecoin-regtest",
+      "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+      "landed": "no"
+     }
+    ]
    },
    "expect": {
-    "author_is_submitter": null,
+    "author_is_submitter": true,
     "claim_backed": true,
-    "claims": null,
-    "receipt_digest": null,
-    "unknown_claims": null,
+    "claims": [
+     {
+      "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+      "chain": "flokicoin-regtest",
+      "claim": "withheld",
+      "delivered": false,
+      "standing": "accusation",
+      "state": "STATE_PENDING",
+      "still_held": true,
+      "text": "received it and never sent it"
+     }
+    ],
+    "receipt_digest": "05ae7ed2658817e16e1e6f7f68f6fe34b61b047c75166be50dd9994682e86402",
+    "unknown_claims": [],
     "unknown_version": false,
-    "valid": false,
-    "why": "report"
+    "valid": true,
+    "why": null
    }
   },
   {
-   "case": "withheld with a later receipt signed by another listed key of the group (another receipt_pubkey), still pending: not valid",
+   "case": "withheld with a later receipt signed by another endpoint's key of the same version (another receipt_pubkey), still pending: not valid",
    "input": {
     "event": {
      "id": "5790345e3dec4db74a284c7ba83cb6fc48571f1b9e3ed71bce377d53d7bf1104",
@@ -30938,20 +31614,20 @@
       "chain": "dogecoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      },
      {
       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      }
     ],
     "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
@@ -31025,20 +31701,20 @@
       "chain": "dogecoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      },
      {
       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      }
     ],
     "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
@@ -31112,20 +31788,20 @@
       "chain": "dogecoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      },
      {
       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      }
     ],
     "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
@@ -31397,20 +32073,20 @@
       "chain": "dogecoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      },
      {
       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      }
     ],
     "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",
@@ -31484,20 +32160,20 @@
       "chain": "dogecoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      },
      {
       "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
       "chain": "flokicoin-regtest",
       "claim": "withheld",
       "delivered": true,
-      "standing": "not-landed",
+      "standing": "handed-on",
       "state": "STATE_ACCEPTED",
       "still_held": false,
-      "text": "accepted, did not land"
+      "text": "its node accepted the block"
      }
     ],
     "receipt_digest": "da70d93b797f0818c82b65a27a179066faaa770489a6b994ea5b4b40b45f8f07",

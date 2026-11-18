@@ -11,6 +11,39 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R7 fixes (go-sharenote p3/integration a848388, snps e426245)
+
+- Vectors: `tests/vectors` = snps `vectors/` e426245 byte for byte (snp03-nsp `pay` 72 + `public_addr` 36, snp05
+  `judge_payouts` 73 / `judge_ln_payouts` 22 / new `lnurl_callback` 25, snp07 `auth` 34 / `receipts` 60 / `reports`
+  163, snp09 `price_edges` 17 / `keyed.calls` 46). The parity CLI is byte-identical to the Go CLI on all 23 files.
+- **Breaking** SNP-05 payouts in payment order (P3F7-4, P3F7-8, P3F7O-1…4): `judge_payouts(paid, ledger)` and
+  `judge_ln_payouts(paid, guest, ledger)` take `PaidZap(zap, receipt_id, receipt_created_at)` — the zap request with
+  its zap receipt — and judge in `paid_before` order (receipt created_at, then receipt id). `zap_before` and the
+  zap-request order are deleted; verdicts carry `paid` (the `PaidZap`) instead of `zap`. `TAG_PAID` ("paid") is
+  renamed `TAG_ALREADY_PAID` ("already-paid"). Settled spans are kept sorted and bisected (no linear scan per tag).
+  `plan_settles` documents that a refused tag's period is owed again once its zap is judged.
+- SNP-05 callback (P3F7-2, P3F7O-7/8): `check_callback(callback)` — an exact grammar (lower-case `https://`, a host of
+  `[A-Za-z0-9.-]` or a bracketed IPv6, an optional 1–5 digit port, visible ASCII, no `\` or `#`), never a URL parser;
+  `ZapError.CALLBACK`.
+- SNP-03 dial guard (P3F7-2): `payer_opener(timeout)` — an `OpenerDirector` that speaks https only, dials only the
+  resolved addresses `public_addr` allows (checked on the address connected to: no DNS rebinding), never through a
+  proxy (`HTTPS_PROXY` ignored), and follows at most `MAX_PAYER_REDIRECTS` (5) redirects, each to https;
+  `NotPublicError`, `PayerRedirectError`.
+- **Breaking** SNP-03 Pay (P3F7-1, P3F7O-5/6, P3R7-EXT-01): every element of a pay tag after its method is at most
+  `MAX_PAY_DESTINATION` (2048) bytes, checked first, and carries no secret; `%HH` escapes are decoded once and an
+  escape left after that pass counts as a secret (the repeated decoding is deleted). A tag of another method is
+  skipped whatever its shape; "no pay tag" counts tags, so `Pay.destinations` may be empty (`to_event` still needs
+  one). `public_addr` refuses text that is not an IP address instead of raising (P3R7-PAR-04).
+- **Breaking** SNP-09 (P3F7-3, P3F7-11, P3R7-PAR-06): `keyed` together with `session` is no usable price (`Terms`,
+  so the header reader, the MCP reader and a `Service`'s configuration); a 0-byte body is no body on the send and
+  the read side; the `sharenote` tag has exactly two elements.
+- **Breaking** SNP-07 (P3F7-7, P3F7-9, P3R7-COR-05/06): `Submitted.receipt_pubkey` (the called endpoint's key) is
+  checked first in `receipt_names` (`receipt-other` otherwise); `later_receipt` matches on `receipt_pubkey` and the
+  submission fields, never `instance_id`. `Standing.NOT_LANDED` is `Standing.HANDED_ON` ("handed-on"), texts "its
+  node accepted the block" / "said it delivered the block"; the judged-set key `handed_on`. NIP-98: `u`, `method`
+  and `payload` of exactly two elements, at most one `payload` (else why `shape`), the payload compared byte for byte
+  (else `payload-mismatch`). `check_block` runs step 2 (`admits`) before step 3's sizes.
+
 ### P3 R6 fixes (go-sharenote p3/integration 296dad4, snps 6b96b3b)
 
 - Vectors: `tests/vectors` = snps `vectors/` 6b96b3b byte for byte (snp03-nsp `pay` 61 + `public_addr` 35, snp05
