@@ -40,6 +40,8 @@ from ._check import *  # noqa: F401,F403
 from ._check import __all__ as _a_check
 from ._errors import *  # noqa: F401,F403
 from ._errors import __all__ as _a_errors
+from ._falserefusal import *  # noqa: F401,F403
+from ._falserefusal import __all__ as _a_falserefusal
 from ._job import *  # noqa: F401,F403
 from ._job import __all__ as _a_job
 from ._negotiation import *  # noqa: F401,F403
@@ -55,5 +57,5 @@ from ._template import __all__ as _a_template
 from ._tip import *  # noqa: F401,F403
 from ._tip import __all__ as _a_tip
 
-__all__ = ["pb", *_a_template, *_a_check, *_a_job, *_a_tip, *_a_block, *_a_receipt, *_a_report, *_a_refusal,
+__all__ = ["pb", *_a_template, *_a_check, *_a_job, *_a_tip, *_a_block, *_a_falserefusal, *_a_receipt, *_a_report, *_a_refusal,
            *_a_negotiation, *_a_access, *_a_adjust, *_a_auth, *_a_errors]

@@ -11,7 +11,10 @@ from google.protobuf.unknown_fields import UnknownFieldSet
 
 from .. import secp256k1
 from sharenote.snp07.v1 import snp07_pb2 as pb
-from ._errors import ReceiptKeyError, ReceiptOtherError, ReceiptShapeError, ReceiptSigError, ReceiptTimeError
+from ._block import ChainBlock
+from ._errors import (FalseRefusalError, ReceiptKeyError, ReceiptOtherError, ReceiptShapeError, ReceiptSigError,
+                      ReceiptTimeError, ReceiptVersionError)
+from ._falserefusal import refusal_reason
 
 __all__ = [
     "RECEIPT_TAG",
@@ -30,6 +33,8 @@ __all__ = [
 ]
 
 RECEIPT_TAG = b"snp07-receipt-v1"
+"""The v1 receipt encoding's domain tag; ``SubmitReceipt.tag`` ``""`` names it too. Any other tag is a newer encoding
+this reader does not know (:class:`ReceiptVersionError`, ``unknown-version``)."""
 MAX_INSTANCE_ID = 64
 _U16 = 0xFFFF
 _U64 = (1 << 64) - 1
@@ -45,8 +50,9 @@ def _has_unknown(m: Message) -> bool:
 
 def receipt_bytes(b: Optional[pb.ReceiptBody]) -> bytes:
     """A receipt body's canonical encoding: the domain tag, then each field in number order — strings and
-    template_id as u16 length + bytes, keys and digests as 32 bytes, integers as big-endian u64, chains as a u16 count
-    then each chain, sorted by its chain bytes. Raises :class:`ReceiptShapeError` for a body without one.
+    template_id as u16 length + bytes, keys and digests (template_digest included, after journal_seq) as 32 bytes,
+    integers as big-endian u64, chains as a u16 count then each chain, sorted by its chain bytes. Raises
+    :class:`ReceiptShapeError` for a body without one.
 
     The body never gains a field under RECEIPT_TAG: one carrying an unknown field, at any depth, has no v1 encoding
     and is refused. A chain's state is its enum number as an int32 sign-extended to 64 bits."""
@@ -96,6 +102,7 @@ def receipt_bytes(b: Optional[pb.ReceiptBody]) -> bytes:
         u64(1 if c.delivered else 0)
         u64(c.tip_height)
     u64(b.journal_seq)
+    fixed(b.template_digest)
     return bytes(out)
 
 
@@ -130,23 +137,27 @@ def sign_receipt(body: pb.ReceiptBody, sk: "int | bytes", aux: Optional[bytes] =
 @dataclass(frozen=True)
 class AnnouncedVersion:
     """One kind:31725 version of an NSP's terms as a receipt reader needs it: its author (the announcer), its service
-    (d), its event id, its signed created_at (unix seconds) and every Endpoint.receipt_pubkey it lists."""
+    (d), its event id, its signed created_at (unix seconds), the ids of its groups and every Endpoint.receipt_pubkey it
+    lists."""
 
     announcer: bytes
     service: str
     id: str
     created_at: int
     receipt_keys: tuple[bytes, ...] = ()
+    groups: tuple[str, ...] = ()
 
     def _newer(self, b: "AnnouncedVersion") -> bool:
         """Newer in the version order: created_at, then the lower event id."""
         return self.created_at > b.created_at or (self.created_at == b.created_at and self.id < b.id)
 
 
-def receipt_key_listed(versions: Sequence[AnnouncedVersion], announcer: bytes, k: bytes, received_at: int) -> bool:
-    """Whether receipt key ``k`` counts for ``announcer`` at ``received_at`` (unix ms): for some service of the
-    announcer, the newest of its versions created at or before received_at (created_at × 1000 ≤ received_at) lists
-    ``k``. A key an announcer dropped in a later version stops counting for receipts dated after that version."""
+def receipt_key_listed(versions: Sequence[AnnouncedVersion], announcer: bytes, group: str, k: bytes,
+                       received_at: int) -> bool:
+    """Whether receipt key ``k`` counts for a receipt of ``announcer``'s ``group`` at ``received_at`` (unix ms): for
+    some service of the announcer, the newest of its versions created at or before received_at (created_at × 1000 ≤
+    received_at) holds ``group`` and lists ``k``. A key an announcer dropped in a later version stops counting for
+    receipts dated after that version — whatever its other services list (P3R2-ATT-10)."""
     newest: dict[str, AnnouncedVersion] = {}
     for v in versions:
         if v.announcer != announcer or v.created_at > received_at // 1000:
@@ -154,19 +165,22 @@ def receipt_key_listed(versions: Sequence[AnnouncedVersion], announcer: bytes, k
         n = newest.get(v.service)
         if n is None or v._newer(n):
             newest[v.service] = v
-    return any(k in v.receipt_keys for v in newest.values())
+    return any(group in v.groups and k in v.receipt_keys for v in newest.values())
 
 
 def verify_receipt(r: pb.SubmitReceipt, versions: Sequence[AnnouncedVersion]) -> None:
-    """Check that a receipt is valid (SNP-07 §Receipts): the body has its canonical encoding, the key is listed
-    (:func:`receipt_key_listed` — checked first, it costs no signature check) and sig verifies under receipt_pubkey
-    over the canonical encoding. Raises :class:`ReceiptShapeError`, :class:`ReceiptKeyError` or
-    :class:`ReceiptSigError`."""
+    """Check that a receipt is valid (SNP-07 §Receipts): its tag is ``""`` or ``snp07-receipt-v1`` (any other tag is a
+    newer encoding this reader does not know: :class:`ReceiptVersionError`, checked first), the body has its canonical
+    encoding, the key is listed (:func:`receipt_key_listed` — checked before the signature, it costs none) and sig
+    verifies under receipt_pubkey over the canonical encoding. Raises :class:`ReceiptVersionError`,
+    :class:`ReceiptShapeError`, :class:`ReceiptKeyError` or :class:`ReceiptSigError`."""
+    if r.tag not in ("", RECEIPT_TAG.decode()):
+        raise ReceiptVersionError("receipt signed under an encoding tag this reader does not know")
     b = r.body if r.HasField("body") else None
     d = receipt_digest(b)
     assert b is not None
-    if not receipt_key_listed(versions, b.announcer, b.receipt_pubkey, b.received_at):
-        raise ReceiptKeyError("the announcer's newest version at received_at does not list receipt_pubkey")
+    if not receipt_key_listed(versions, b.announcer, b.group, b.receipt_pubkey, b.received_at):
+        raise ReceiptKeyError("no newest version of the announcer holding the receipt's group lists receipt_pubkey")
     if not secp256k1.verify(b.receipt_pubkey, d, r.sig):
         raise ReceiptSigError("receipt signature does not verify under receipt_pubkey")
 
@@ -174,39 +188,54 @@ def verify_receipt(r: pb.SubmitReceipt, versions: Sequence[AnnouncedVersion]) ->
 @dataclass(frozen=True)
 class Submitted:
     """What a client sent in one SubmitBlock: the client key that signed the call, the announcer (the author of the
-    version the submission names) and the group, the template id and token, (chain, raw block hash) of every chain the
-    header clears, and when it sent the call and got the answer — unix ms on the NSP's clock (local time + the
-    endpoint's clock offset)."""
+    version the submission names) and the group, the template id, its digest (:func:`template_digest_of`) and token,
+    and the client's own run of the NSP's check on it (:func:`own_check`) — every chain the header clears with its
+    raw block hash, height and reason, and the refusal code it gives (``""`` none) — and when it sent the call and got
+    the answer, unix ms on the NSP's clock (local time + the endpoint's clock offset)."""
 
     submitter: bytes
     announcer: bytes
     group: str
     template_id: bytes
+    template_digest: bytes
     token: bytes
-    blocks: tuple[tuple[str, bytes], ...]
+    blocks: tuple[ChainBlock, ...]
+    refusal: str
     sent_at: int
     answered_at: int
 
 
 def receipt_names(r: pb.SubmitReceipt, s: Submitted) -> None:
     """Check that a receipt counts for a submission: its submitter is the client key that sent it, announcer and group
-    are the submission's, template_id and token_digest match it, its chains are exactly the chains the header clears,
-    each with its block hash, and received_at lies in [sent_at − 2 s, answered_at + 2 s]. A receipt for another
-    submission counts as missing (:class:`ReceiptOtherError`, :class:`ReceiptTimeError`)."""
+    are the submission's, template_id, template_digest and token_digest match it, its chains are exactly the chains
+    the header clears, each with its block hash and the template's height for that chain, a tip_height of at least
+    that height − 1, and received_at lies in [sent_at − 2 s, answered_at + 2 s]. A receipt for another submission
+    counts as missing (:class:`ReceiptOtherError`, :class:`ReceiptTimeError`).
+
+    Last, the signed reasons against the client's own check (P3F2-4): a chain answered with a refusal reason
+    (block-malformed, coinbase-mismatch, aux-root-mismatch) the client's check does not give is a false refusal —
+    :class:`FalseRefusalError`: the receipt names the submission and is evidence (it backs a false-refusal claim), but
+    the submission is unanswered (the resubmit rule)."""
     b = r.body
     if (b.submitter != s.submitter or b.announcer != s.announcer or b.group != s.group
-            or b.template_id != s.template_id or b.token_digest != hashlib.sha256(s.token).digest()
-            or len(b.chains) != len(s.blocks)):
+            or b.template_id != s.template_id or b.template_digest != bytes(s.template_digest)
+            or b.token_digest != hashlib.sha256(s.token).digest() or len(b.chains) != len(s.blocks)):
         raise ReceiptOtherError("the receipt names another submission")
-    want = dict(s.blocks)
+    want = {w.chain: w for w in s.blocks}
+    false = False
     for c in b.chains:
-        blk = want.pop(c.chain, None)
-        if blk is None or c.block != blk:
+        w = want.pop(c.chain, None)
+        if (w is None or c.block != w.block or c.height != w.height
+                or (w.height > 0 and c.tip_height < w.height - 1)):
             raise ReceiptOtherError("the receipt names another submission")
+        if refusal_reason(c.reason) and c.reason != s.refusal and c.reason != w.reason:
+            false = True
     lo = s.sent_at - RECEIPT_SLACK if s.sent_at > RECEIPT_SLACK else 0
     hi = min(s.answered_at + RECEIPT_SLACK, _U64)
     if not lo <= b.received_at <= hi:
         raise ReceiptTimeError("the receipt's received_at lies outside the client's send-to-answer window")
+    if false:
+        raise FalseRefusalError("the receipt signs a refusal the client's own check does not reproduce")
 
 
 def answer_counts(r: Optional[pb.SubmitReceipt], versions: Sequence[AnnouncedVersion], s: Submitted) -> None:

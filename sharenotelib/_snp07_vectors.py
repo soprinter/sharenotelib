@@ -4,12 +4,13 @@ computed from its input alone through the public :mod:`sharenotelib.snp07` API, 
 from __future__ import annotations
 
 import hashlib
+import json
 from typing import Any, Callable, Mapping, Optional
 
 from google.protobuf.message import DecodeError
 
 from . import snp01, snp02, snp07
-from .nostr import Event, EventError
+from .nostr import Event, EventError, read_event
 from .snp07 import pb
 from sharenote.types.v1 import types_pb2
 
@@ -119,7 +120,8 @@ def _with_unknown(m: Any, unknown: Optional[str]) -> Any:
 def _receipt_from_json(j: Mapping[str, Any]) -> pb.SubmitReceipt:
     b = pb.ReceiptBody(instance_id=j["instance_id"], receipt_pubkey=_h(j["receipt_pubkey"]), announcer=_h(j["announcer"]),
                        group=j["group"], submitter=_h(j["submitter"]), template_id=_h(j["template_id"]),
-                       token_digest=_h(j["token_digest"]), received_at=j["received_at"], journal_seq=j["journal_seq"])
+                       token_digest=_h(j["token_digest"]), received_at=j["received_at"], journal_seq=j["journal_seq"],
+                       template_digest=_h(j.get("template_digest") or ""))
     for c in j["chains"] or ():
         cr = pb.ChainResult(chain=c["chain"], block=_h(c["block"]), height=c["height"], state=c["state"],
                             reason=c["reason"], delivered=c["delivered"], tip_height=c.get("tip_height", 0))
@@ -132,7 +134,13 @@ def _receipt_from_json(j: Mapping[str, Any]) -> pb.SubmitReceipt:
 
 def _versions_from_json(js: Any) -> list[snp07.AnnouncedVersion]:
     return [snp07.AnnouncedVersion(_h(v["announcer"]), v["service"], v["id"], v["created_at"],
-                                   tuple(_h(k) for k in v["receipt_keys"] or ())) for v in js or ()]
+                                   tuple(_h(k) for k in v["receipt_keys"] or ()), tuple(v.get("groups") or ()))
+            for v in js or ()]
+
+
+def _fixed32(h: str) -> bytes:
+    """Hex copied into 32 zero bytes, as Go copies into a [32]byte."""
+    return (_h(h or "") + bytes(32))[:32]
 
 
 def _prepaid_from_json(j: Mapping[str, Any]) -> pb.Prepaid:
@@ -181,7 +189,7 @@ def _check(i: Mapping[str, Any]) -> Obj:
 
 
 def _decode(i: Mapping[str, Any]) -> list[Obj]:
-    s = snp07.Stream()
+    s = snp07.Stream(i.get("requested"))  # the WorkRequest's features (absent: a v1 client)
     out: list[Obj] = []
     for m in i["messages"]:
         msg = pb.Template()
@@ -287,6 +295,8 @@ def _negotiation(i: Mapping[str, Any]) -> Obj:
         r = snp07.credit_reason_reaction(i["reason"], True)
     elif row == "block-reason":
         r = snp07.block_reason_reaction(i["reason"])
+    elif row == "feature-list":  # list: a signed WorkRequest.features
+        return {"reaction": snp07.parse_feature_list(i.get("list") or [])}
     elif row == "features":  # code: the snp-features header
         return {"reaction": snp07.parse_features(i["code"])}
     else:
@@ -315,7 +325,7 @@ def _auth(i: Mapping[str, Any]) -> Obj:
     now = i["now"]
     guard = snp07.ReplayGuard()
     for sid in i["seen"] or ():
-        guard.seen.use(sid, now + snp07.REPLAY_MEMORY, now)
+        guard.use(ev.pubkey, sid, now + snp07.REPLAY_MEMORY, now)  # pre-recorded under the event's pubkey
     a = snp07.AuthCheck(i["endpoint"], started=i["started"], replay=guard, now=lambda: now)
     req = _h(i["request"])
     key, r = a.verify(ev, i["method"], req)
@@ -350,8 +360,11 @@ def _err(f: Callable[[], Any]) -> Optional[str]:
 def _receipt(i: Mapping[str, Any]) -> Obj:
     r = _receipt_from_json(i["receipt"])
     s = i["submitted"]
-    sub = snp07.Submitted(_h(s["submitter"]), _h(s["announcer"]), s["group"], _h(s["template_id"]), _h(s["token"]),
-                          tuple((b["chain"], _h(b["block"])) for b in s["blocks"] or ()), s["sent_at"], s["answered_at"])
+    sub = snp07.Submitted(_fixed32(s["submitter"]), _fixed32(s["announcer"]), s["group"], _h(s["template_id"]),
+                          _fixed32(s.get("template_digest") or ""), _h(s["token"]),
+                          tuple(snp07.ChainBlock(b["chain"], _fixed32(b["block"]), b.get("height") or 0,
+                                                 b.get("reason") or "") for b in s["blocks"] or ()),
+                          s.get("refusal") or "", s["sent_at"], s["answered_at"])
     o: Obj = {"canonical": None, "digest": None,
               "valid": _err(lambda: snp07.verify_receipt(r, _versions_from_json(i["versions"]))),
               "names": _err(lambda: snp07.receipt_names(r, sub))}
@@ -365,11 +378,16 @@ def _receipt(i: Mapping[str, Any]) -> Obj:
 
 def _report_outcome(ev: Any, versions: list[snp07.AnnouncedVersion]) -> tuple[Obj, Optional[snp07.VerifiedReport]]:
     o: Obj = {"valid": False, "claim_backed": True, "claims": None, "receipt_digest": None,
-              "author_is_submitter": None}
+              "author_is_submitter": None, "unknown_version": False}
+    # the event as SNP-01 §Reading an event reads its text (go-sharenote snp01.ReadEvent)
+    e = read_event(json.dumps(ev, ensure_ascii=False))
     try:
-        r = snp07.verify_block_report(_event(ev), versions)
+        r = snp07.verify_block_report(e, versions)
     except snp07.ReportClaimError:
         o["claim_backed"] = False
+        return o, None
+    except snp07.ReceiptVersionError:
+        o["unknown_version"] = True
         return o, None
     except (snp07.Snp07Error, EventError):
         return o, None
@@ -407,7 +425,9 @@ def _order_fit(i: Mapping[str, Any]) -> Obj:
 def _account_from_json(j: Mapping[str, Any]) -> snp07.Account:
     a = snp07.Account(credit_seq=_u(j["credit_seq"]), carry=_u(j["carry"]),
                       zaps=[snp07.ZapRecord(_u(z["settled_at"]), _u(z["seconds"])) for z in j.get("zaps") or ()],
-                      grace_used={k: _u(v) for k, v in (j.get("grace_used") or {}).items()})
+                      grace_used={k: _u(v) for k, v in (j.get("grace_used") or {}).items()},
+                      payments=[snp07.PaymentRecord(_fixed32(r["hash"]), _u(r["settled_at"]))
+                                for r in j.get("payments") or ()])
     e = j.get("entitlement")
     if e is not None:
         n = e.get("next")
@@ -424,7 +444,8 @@ def _account_to_json(a: snp07.Account) -> Obj:
                "next": {"announcement": n.announcement, "from": str(n.from_)} if n is not None else None}
     return {"entitlement": ent, "credit_seq": str(a.credit_seq), "carry": str(a.carry),
             "zaps": [{"settled_at": str(z.settled_at), "seconds": str(z.seconds)} for z in a.zaps],
-            "grace_used": {k: str(v) for k, v in a.grace_used.items()}}
+            "grace_used": {k: str(v) for k, v in a.grace_used.items()},
+            "payments": [{"hash": r.hash.hex(), "settled_at": str(r.settled_at)} for r in a.payments]}
 
 
 def _credits(i: Mapping[str, Any]) -> list[Obj]:
@@ -436,10 +457,13 @@ def _credits(i: Mapping[str, Any]) -> list[Obj]:
     out: list[Obj] = []
     for s in i["steps"]:
         p = s["payment"]
-        r = snp07.credit(acc, snp07.Payment(_h(p["hash"]), _u(p["msat"]), _u(p["settled_at"]), p["version"]), book,
-                         _u(s["now"]), _u(s["cap_seconds"]))
+        r = snp07.credit(acc, snp07.Payment(_fixed32(p["hash"]), _u(p["msat"]), _u(p["settled_at"]), p["version"],
+                                            _u(p.get("received_msat") or "0")), book, _u(s["now"]), _u(s["cap_seconds"]))
         o: Obj = {"credited": r.credited, "seconds": str(r.seconds), "uncredited_msat": str(r.uncredited_msat),
-                  "error": snp07.err_name(r.error), "held": None, "account": _account_to_json(r.account)}
+                  "error": snp07.err_name(r.error), "held": None, "excess": None, "account": _account_to_json(r.account)}
+        if r.excess is not None:
+            o["excess"] = {"reason": snp07.held_name(r.excess.reason), "msat": str(r.excess.msat),
+                           "listed": r.excess.listed}
         if r.held is not None:
             h = r.held
             o["held"] = {"reason": snp07.held_name(h.reason), "msat": str(h.msat),
@@ -520,6 +544,8 @@ def _refusal(i: Mapping[str, Any]) -> Obj:
               "downgrade": snp07.downgrade(i["code"], i.get("features") or ()), "round_trip": back.code == i["code"]}
     if i.get("method"):
         re_ = snp07.reaction_of(i["method"], i["code"], md)
+        if i.get("own") is not None:  # SubmitBlock: the client's own check's refusal code ("" none)
+            re_ = snp07.submit_reaction_of(i["code"], md, i["own"])
         o["reaction"] = {"class": re_.cls, "resubmit": re_.resubmit, "retry_after": re_.retry_after}
     return o
 

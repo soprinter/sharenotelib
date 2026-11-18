@@ -70,7 +70,13 @@ def ver(id, created, effective, price=50_000, min_hours=1, hourly=True):
     return snp07.Version(id, created, effective, hourly, price, min_hours)
 
 
-def pay(msat, settled, version=V1, h=b"\x01" * 32):
+_HASHES = iter(range(1 << 20, 1 << 40))
+
+
+def pay(msat, settled, version=V1, h=None):
+    """A payment; each call is another payment (a fresh payment hash, P3F2-5) unless ``h`` names one."""
+    if h is None:
+        h = next(_HASHES).to_bytes(32, "big")
     return snp07.Payment(h, msat, settled, version)
 
 
@@ -146,7 +152,7 @@ def test_max_msat_never_overflows_into_credit():
 
 @settings(max_examples=400, deadline=None)
 @given(st.integers(0, U64), st.integers(1, 10**12), st.integers(0, 3599), st.integers(0, 2 * CAP),
-       st.integers(0, 400 * 86400))
+       st.integers(1, 400 * 86400))
 def test_property_conservation(msat, price, carry, paid, cap):
     """seconds × price + held × 3600 + carry after = msat × 3600 + carry before: nothing is lost or made."""
     carry %= price  # a carry is always below the price it was left by

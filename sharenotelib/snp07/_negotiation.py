@@ -108,7 +108,8 @@ def credit_source_reaction(c: pb.CreditEntry) -> str:
 
 def held_reason_reaction(r: int) -> str:
     """A HeldPayment's reason: the v1 values but UNSPECIFIED and the reserved UNMAPPABLE (never sent) are known."""
-    known = (pb.HELD_REASON_VERSION_SUPERSEDED, pb.HELD_REASON_OVER_CAP, pb.HELD_REASON_NEXT_PENDING)
+    known = (pb.HELD_REASON_VERSION_SUPERSEDED, pb.HELD_REASON_OVER_CAP, pb.HELD_REASON_NEXT_PENDING,
+             pb.HELD_REASON_OVERPAID)
     return REACT_ACCEPTED if r in known else REACT_NOT_PAID
 
 

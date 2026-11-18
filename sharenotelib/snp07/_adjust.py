@@ -154,7 +154,8 @@ def adjustment_bytes(b: pb.AdjustmentBody) -> bytes:
 
 
 def _delta_fits(until: int, prev: int, seconds: int, reason: str) -> bool:
-    """Whether seconds = until − prev exactly (an int64, no wrap) and its sign fits reason."""
+    """Whether seconds = until − prev exactly (an int64, no wrap) and its sign fits reason, one of the closed set
+    decrease | transfer."""
     d = until - prev
     if not -(1 << 63) <= d < 1 << 63 or d != seconds:
         return False
@@ -162,7 +163,7 @@ def _delta_fits(until: int, prev: int, seconds: int, reason: str) -> bool:
         return seconds < 0
     if reason == "transfer":
         return seconds != 0
-    return True
+    return False  # a reason outside the closed set {decrease, transfer} has no canonical form (P3R2-AUD-07)
 
 
 def new_adjustment_event(body: bytes, announcer: str, created_at: int, pubkey: str) -> Event:

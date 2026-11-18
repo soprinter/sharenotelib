@@ -19,24 +19,30 @@ ANNOUNCER_SK = F.key("announcer")
 ANNOUNCER = secp256k1.xonly_public_key(ANNOUNCER_SK)
 CLIENT = F.key("client")
 AUX = bytes(32)
+TD = hashlib.sha256(b"a template digest").digest()  # the receipt's template_digest (P3F2S-2)
 
 
 def body(**kw) -> pb.ReceiptBody:
     b = pb.ReceiptBody(instance_id="nspd-1", receipt_pubkey=secp256k1.xonly_public_key(RK), announcer=ANNOUNCER,
                        group=F.GROUP, submitter=secp256k1.xonly_public_key(CLIENT), template_id=b"tpl-0001",
                        token_digest=hashlib.sha256(b"token-0001-mac").digest(), received_at=1_800_000_000_500,
-                       journal_seq=42)
-    b.chains.append(pb.ChainResult(chain=F.PARENT, block=b"\x01" * 32, height=120, state=pb.STATE_PENDING, delivered=True))
+                       journal_seq=42, template_digest=TD)
+    b.chains.append(pb.ChainResult(chain=F.PARENT, block=b"\x01" * 32, height=120, state=pb.STATE_PENDING, delivered=True,
+                                   tip_height=119))
     b.chains.append(pb.ChainResult(chain=F.AUX, block=b"\x02" * 32, height=300, state=pb.STATE_REJECTED,
-                                   reason="aux-root-mismatch"))
+                                   reason="aux-root-mismatch", tip_height=299))
     for k, v in kw.items():
         setattr(b, k, v)
     return b
 
 
-KEYS = [snp07.AnnouncedVersion(ANNOUNCER, F.GROUP, "aa" * 32, 1_800_000_000, (secp256k1.xonly_public_key(RK),))]
-SUBMITTED = snp07.Submitted(secp256k1.xonly_public_key(CLIENT), ANNOUNCER, F.GROUP, b"tpl-0001", b"token-0001-mac",
-                            ((F.PARENT, b"\x01" * 32), (F.AUX, b"\x02" * 32)), 1_800_000_000_400, 1_800_000_000_600)
+KEYS = [snp07.AnnouncedVersion(ANNOUNCER, F.GROUP, "aa" * 32, 1_800_000_000, (secp256k1.xonly_public_key(RK),),
+                               (F.GROUP,))]
+# the client's own check reproduces the aux refusal: not a false refusal
+SUBMITTED = snp07.Submitted(secp256k1.xonly_public_key(CLIENT), ANNOUNCER, F.GROUP, b"tpl-0001", TD, b"token-0001-mac",
+                            (snp07.ChainBlock(F.PARENT, b"\x01" * 32, 120),
+                             snp07.ChainBlock(F.AUX, b"\x02" * 32, 300, "aux-root-mismatch")), "",
+                            1_800_000_000_400, 1_800_000_000_600)
 
 
 def signed(b=None) -> pb.SubmitReceipt:
@@ -72,13 +78,20 @@ def test_receipt_chains_reordered_still_verify():
 
 
 @pytest.mark.parametrize("field,value", [
-    ("instance_id", "nspd-2"), ("group", "other"), ("received_at", 1_800_000_000_501), ("journal_seq", 43),
-    ("template_id", b"tpl-0002"),
+    ("instance_id", "nspd-2"), ("received_at", 1_800_000_000_501), ("journal_seq", 43),
+    ("template_id", b"tpl-0002"), ("template_digest", b"\x09" * 32),
 ])
 def test_receipt_field_altered_fails_the_signature(field, value):
     r = signed()
     setattr(r.body, field, value)
     assert err(lambda: snp07.verify_receipt(r, KEYS)) == "receipt-sig"
+
+
+def test_receipt_group_altered_is_unlisted():
+    # ATT-10: the key counts only through a version holding the receipt's group; another group finds none
+    r = signed()
+    r.body.group = "other"
+    assert err(lambda: snp07.verify_receipt(r, KEYS)) == "receipt-key"
 
 
 def test_receipt_chain_result_altered_fails_the_signature():
@@ -107,7 +120,8 @@ def test_receipt_key_listing_boundaries():
     r = signed()
     rp = secp256k1.xonly_public_key(RK)
     at = 1_800_000_000  # received_at 1_800_000_000_500 ms: a version created that second is valid
-    V = snp07.AnnouncedVersion
+    def V(*a):
+        return snp07.AnnouncedVersion(*a, groups=(F.GROUP,))
     assert err(lambda: snp07.verify_receipt(r, [V(ANNOUNCER, F.GROUP, "aa" * 32, at, (rp,))])) is None
     assert err(lambda: snp07.verify_receipt(r, [V(ANNOUNCER, F.GROUP, "aa" * 32, at + 1, (rp,))])) == "receipt-key"
     other = secp256k1.xonly_public_key(F.key("other announcer"))
@@ -122,7 +136,11 @@ def test_receipt_for_another_submission_counts_as_missing():
               dataclasses.replace(SUBMITTED, token=b"other"),
               dataclasses.replace(SUBMITTED, template_id=b"tpl-x"),
               dataclasses.replace(SUBMITTED, blocks=SUBMITTED.blocks[:1]),
-              dataclasses.replace(SUBMITTED, blocks=((F.PARENT, b"\x01" * 32), (F.AUX, b"\x09" * 32)))):
+              dataclasses.replace(SUBMITTED, template_digest=b"\x09" * 32),
+              dataclasses.replace(SUBMITTED, blocks=(SUBMITTED.blocks[0],
+                                                     snp07.ChainBlock(F.AUX, b"\x09" * 32, 300, "aux-root-mismatch"))),
+              dataclasses.replace(SUBMITTED, blocks=(snp07.ChainBlock(F.PARENT, b"\x01" * 32, 121),
+                                                     SUBMITTED.blocks[1]))):
         assert err(lambda: snp07.receipt_names(signed(), s)) == "receipt-other"
     assert err(lambda: snp07.answer_counts(None, KEYS, SUBMITTED)) == "receipt-other"
 
@@ -362,8 +380,8 @@ def test_auth_started_and_cache_full():
     _, r = check(started=NOW - 9).verify(ev, WS, req)
     assert r.code == "auth-replayed"
     guard = snp07.ReplayGuard(capacity=2, priority=lambda k: True)
-    guard.seen.use("x" * 64, NOW + 100, NOW)
-    guard.seen.use("y" * 64, NOW + 100, NOW)
+    guard.use("k1", "x" * 64, NOW + 100, NOW)
+    guard.use("k2", "y" * 64, NOW + 100, NOW)
     _, r = check(replay=guard).verify(ev, WS, req)
     assert r.code == "rate-limited" and r.metadata == {"retry_after": "1"}
 

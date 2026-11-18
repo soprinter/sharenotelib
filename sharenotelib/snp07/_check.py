@@ -6,7 +6,7 @@ from typing import Callable, Mapping, Optional, Protocol, Sequence
 
 from .. import types
 from ..snp01 import sha256d
-from ..snp02 import MARKER, CoinbaseError, Commitment, TxOut, bits_to_target, branch_root, parse_coinbase, slot
+from ..snp02 import MARKER, Coinbase, CoinbaseError, Commitment, TxOut, bits_to_target, branch_root, parse_coinbase, slot
 from ._errors import (
     AuxBranchError,
     AuxChainError,
@@ -32,6 +32,8 @@ from ._errors import (
     ParentChainError,
     PayeeError,
     ScriptSigError,
+    CoinbaseShapeError,
+    HeightPushError,
     SlotError,
     Snp07Error,
     StaleError,
@@ -51,6 +53,7 @@ __all__ = [
     "TipHeights",
     "OutputRule",
     "MAX_COINBASE_FREE",
+    "height_push",
     "WITNESS_COMMITMENT_PREFIX",
     "is_witness_commitment",
     "Terms",
@@ -104,17 +107,42 @@ MAX_COINBASE_FREE = 16
 and the extra-nonce (SNP-07 client check 1): too few to commit to another chain's block."""
 
 
-def _height_push_len(script: bytes) -> int:
-    """The length of a script's first push when it can be a BIP34 height (OP_0, OP_1…OP_16, or a push of 1 to 8
-    bytes): the bytes check 1 does not count as the NSP's own. 0 for any other first opcode."""
-    if not script:
-        return 0
-    op = script[0]
-    if op == 0x00 or 0x51 <= op <= 0x60:
-        return 1
-    if 0x01 <= op <= 0x08 and len(script) > op:
-        return 1 + op
-    return 0
+def height_push(height: int) -> Optional[bytes]:
+    """The BIP34 height push a coinbase's first input script starts with (SNP-07 client check 1, P3F2-3), as a node
+    builds it (``CScript() << height``): OP_0 for 0, OP_1…OP_16 for 1…16, else one push of the height's minimal
+    little-endian script number (a 0x00 byte appended when the top bit is set), 1 to 8 bytes. A height of 2^63 or
+    more (or below 0) has no push: None."""
+    if not isinstance(height, int) or isinstance(height, bool) or height < 0 or height >= 1 << 63:
+        return None
+    if height == 0:
+        return b"\x00"
+    if height <= 16:
+        return bytes([0x50 + height])
+    num = bytearray()
+    h = height
+    while h > 0:
+        num.append(h & 0xFF)
+        h >>= 8
+    if num[-1] & 0x80:
+        num.append(0)
+    return bytes([len(num)]) + bytes(num)
+
+
+def _check_coinbase_shape(cb: bytes, p: Coinbase) -> bool:
+    """Client check 1's fixed coinbase structure (P3F2-2): exactly one input, its previous output null (32 zero
+    bytes, index ffffffff) and lock time 0."""
+    if len(p.inputs) != 1 or p.lock_time != 0:
+        return False
+    prev = p.inputs[0].prevout
+    return prev[:32] == bytes(32) and prev[32:36] == b"\xff\xff\xff\xff"
+
+
+def _check_height_push(script: bytes, height: int) -> Optional[int]:
+    """The length of ``height``'s push when ``script`` starts with it (P3F2-3), else None."""
+    push = height_push(height)
+    if push is None or not bytes(script).startswith(push):
+        return None
+    return len(push)
 
 
 @dataclass(frozen=True)
@@ -272,6 +300,9 @@ def check(t: Template, terms: Terms) -> VersionTerms:
         parsed = parse_coinbase(cb)
     except CoinbaseError as e:
         raise _fail(1, CoinbaseParseError(f"the assembled coinbase does not parse: {e}")) from None
+    if not _check_coinbase_shape(cb, parsed):
+        raise _fail(1, CoinbaseShapeError("the parent coinbase has not exactly one input with a null prevout and lock "
+                                          "time 0"))
     start = parsed.inputs[0].script_offset
     end = start + len(parsed.first_script)
     commit_at, extra_at = t.commit_at, t.extra_at
@@ -280,15 +311,26 @@ def check(t: Template, terms: Terms) -> VersionTerms:
     if extra_at < start or extra_at + t.extranonce_size > end:
         raise _fail(1, ExtranoncePlaceError("the extra-nonce is not inside the first input's script"))
     fs = parsed.first_script
-    if len(fs) - _height_push_len(fs) - COMMITMENT_SIZE - t.extranonce_size > MAX_COINBASE_FREE:
+    push_len = _check_height_push(fs, t.height)
+    if push_len is None:
+        raise _fail(1, HeightPushError("the parent coinbase's first input script does not start with the template "
+                                       "height as a minimal BIP34 push"))
+    if len(fs) - push_len - COMMITMENT_SIZE - t.extranonce_size > MAX_COINBASE_FREE:
         raise _fail(1, ScriptSigError("the parent coinbase's first input script carries more than 16 bytes besides "
                                       "the height push, the commitment and the extra-nonce"))
     aux_outs = []
     for a in t.aux:
         try:
-            aux_outs.append(parse_coinbase(a.coinbase).outputs)
+            ap = parse_coinbase(a.coinbase)
         except CoinbaseError as e:
             raise _fail(1, CoinbaseParseError(f"the aux coinbase of {a.chain} does not parse: {e}")) from None
+        if not _check_coinbase_shape(a.coinbase, ap):
+            raise _fail(1, CoinbaseShapeError(f"the aux coinbase of {a.chain} has not exactly one input with a null "
+                                              "prevout and lock time 0"))
+        if _check_height_push(ap.first_script, a.height) is None:
+            raise _fail(1, HeightPushError(f"the aux coinbase of {a.chain} does not start with its height as a minimal "
+                                           "BIP34 push"))
+        aux_outs.append(ap.outputs)
 
     # 2. One tree.
     h = len(t.tree.aux_branch)

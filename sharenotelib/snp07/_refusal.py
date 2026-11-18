@@ -23,6 +23,7 @@ __all__ = [
     "reaction_of",
     "MAX_FEATURE_NAME",
     "feature_name",
+    "parse_feature_list",
     "GRPC",
     "CODES",
     "v1_codes",
@@ -299,6 +300,19 @@ def feature_name(s: str) -> bool:
     """Whether ``s`` is a feature name: "snp", two digits, ".", then a lowercase ASCII letter and at most 31 more of
     [a-z0-9-] — case-sensitive, ASCII only."""
     return _FEATURE.fullmatch(s) is not None
+
+
+def parse_feature_list(items: "list[str] | tuple[str, ...]") -> list[str]:
+    """A signed list of feature names (``WorkRequest.features``, SNP-07 §Negotiation, P3F2E-6): each element is one
+    name, never split or trimmed; an element outside the grammar (:func:`feature_name`) is skipped, a repeat counts
+    once, and only the first 32 elements are read (a skipped one counts)."""
+    out: list[str] = []
+    for i, f in enumerate(items):
+        if i == _MAX_FEATURES:
+            break
+        if isinstance(f, str) and feature_name(f) and f not in out:
+            out.append(f)
+    return out
 
 
 def parse_features(header: str) -> list[str]:

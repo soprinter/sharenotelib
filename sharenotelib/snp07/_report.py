@@ -1,5 +1,6 @@
-"""SNP-07 §Block report: the kind:1736 event a miner publishes from a receipt (a claim withheld or late per accused
-chain), its verification, and the counter readers count reports by."""
+"""SNP-07 §Block report: the kind:1736 event a miner publishes from a receipt (a claim withheld, late or
+false-refusal per accused chain), its verification, and the counter readers count reports by (announcer, chain,
+block)."""
 from __future__ import annotations
 
 import json
@@ -8,23 +9,25 @@ from typing import Mapping, Optional, Sequence
 
 from google.protobuf import json_format
 
-from .. import types
+from .. import _pjson, types
 from ..nostr import Event, make_event, verify_event
 from ..snp02 import bits_to_target, parent_hash
 from sharenote.snp07.v1 import snp07_pb2 as pb
-from ._errors import ReportClaimError, ReportError, Snp07Error
-from ._receipt import AnnouncedVersion, receipt_digest, verify_receipt
+from ._errors import ReceiptVersionError, ReportClaimError, ReportError, Snp07Error
+from ._falserefusal import TemplateParentError, parent_passes, refusal_reason, template_digest
+from ._receipt import RECEIPT_TAG, AnnouncedVersion, receipt_digest, verify_receipt
 from ._template import HEADER_SIZE, display_hex, header_bits
 
-__all__ = ["KIND_BLOCK_REPORT", "CLAIM_WITHHELD", "CLAIM_LATE", "MAX_REPORT_CONTENT", "ReportClaim", "VerifiedReport",
-           "ReportCounter", "report_content", "new_block_report", "verify_block_report", "receipt_digest_of"]
+__all__ = ["KIND_BLOCK_REPORT", "CLAIM_WITHHELD", "CLAIM_LATE", "CLAIM_FALSE_REFUSAL", "MAX_REPORT_CONTENT",
+           "ReportClaim", "VerifiedReport", "ReportCounter", "report_content", "decode_report_content",
+           "new_block_report", "new_block_report_of", "verify_block_report", "receipt_digest_of"]
 
 KIND_BLOCK_REPORT = 1736
-CLAIM_WITHHELD, CLAIM_LATE = "withheld", "late"
+CLAIM_WITHHELD, CLAIM_LATE, CLAIM_FALSE_REFUSAL = "withheld", "late", "false-refusal"
+_CLAIMS = (CLAIM_WITHHELD, CLAIM_LATE, CLAIM_FALSE_REFUSAL)
 MAX_REPORT_CONTENT = 1 << 20
 """Bounds a block report's content, in bytes, checked before it is parsed."""
 
-_REFUSALS = ("block-malformed", "coinbase-mismatch", "aux-root-mismatch")
 
 
 @dataclass(frozen=True)
@@ -54,15 +57,57 @@ def report_content(m: pb.BlockReport) -> str:
     return json.dumps(json.loads(text), separators=(",", ":"), ensure_ascii=False)
 
 
+def decode_report_content(content: str) -> pb.BlockReport:
+    """A block report's content read the one way every SDK reads it (SNP-07 §Block report; go-sharenote
+    ``DecodeReportContent``): SNP-01 §Reading JSON and SNP-03 §Encoding's protojson form (:mod:`sharenotelib._pjson`).
+    A key or enum value the BlockReport descriptor lacks is ignored — except inside ``receipt``, whose subtree is
+    signed: a receipt whose tag this reader does not know is :class:`ReceiptVersionError` (a newer version: its fields
+    are not this reader's to judge); under a known tag an unknown inside the receipt (a lowerCamel spelling of a
+    receipt field included) makes the content invalid, so no unsigned value rides beside a valid signature. Raises
+    :class:`ReportError`."""
+    rep = pb.BlockReport()
+    in_receipt: list[str] = []
+
+    def unknown(path: str) -> None:
+        if not in_receipt and (path.startswith("receipt.") or path.startswith("receipt[")):
+            in_receipt.append(path)
+        return None
+
+    try:
+        _pjson.decode(content, rep, unknown)
+    except _pjson.ContentError as e:
+        raise ReportError(f"content: {e}") from None
+    if rep.receipt.tag not in ("", RECEIPT_TAG.decode()):
+        raise _ReportVersionError("receipt signed under an encoding tag this reader does not know")
+    if in_receipt:
+        raise ReportError(f"content: {in_receipt[0]} is not a field of the signed receipt")
+    return rep
+
+
+class _ReportVersionError(ReportError, ReceiptVersionError):  # type: ignore[valid-type,misc]
+    """A block report whose receipt is of an encoding this reader does not know: both a report error and
+    unknown-version."""
+
+
 def new_block_report(receipt: pb.SubmitReceipt, parent: pb.ChainHeader, aux: Sequence[pb.ChainHeader],
                      claims: Mapping[str, str], created_at: int, pubkey: str) -> Event:
     """The unsigned kind:1736 block report for a receipt, by ``pubkey`` (the signer — the submitter key for the
     report to name the miner): tags p = the receipt's announcer, one x per chain of the receipt (its block hash in
-    display order) and one claim per accused chain (``["claim", chain, withheld|late]``); content the BlockReport with
-    the submitted parent header and each aux chain's header and AuxPoW proof (:meth:`Job.aux_pow`)."""
+    display order) and one claim per accused chain (``["claim", chain, withheld|late|false-refusal]``); content the
+    BlockReport with the submitted parent header and each aux chain's header and AuxPoW proof (:meth:`Job.aux_pow`).
+    A false-refusal claim on a parent refusal also needs the template's parent part and the submitted coinbase:
+    :func:`new_block_report_of`."""
+    return new_block_report_of(pb.BlockReport(receipt=receipt, parent=parent, aux=list(aux)), claims, created_at,
+                               pubkey)
+
+
+def new_block_report_of(rep: pb.BlockReport, claims: Mapping[str, str], created_at: int, pubkey: str) -> Event:
+    """:func:`new_block_report` over a whole BlockReport content: with ``template`` (:func:`template_parent_of`) and
+    the submitted parent ``coinbase`` set for a false-refusal claim on a block-malformed or coinbase-mismatch
+    refusal."""
     if not claims:
         raise ReportError("no claim")
-    rep = pb.BlockReport(receipt=receipt, parent=parent, aux=list(aux))
+    receipt = rep.receipt
     b = receipt.body
     tags: list[tuple[str, ...]] = [("p", b.announcer.hex())]
     chains: set[str] = set()
@@ -73,22 +118,44 @@ def new_block_report(receipt: pb.SubmitReceipt, parent: pb.ChainHeader, aux: Seq
         chains.add(c.chain)
     for chain in sorted(claims, key=lambda c: c.encode()):
         claim = claims[chain]
-        if chain not in chains or claim not in (CLAIM_WITHHELD, CLAIM_LATE):
+        if chain not in chains or claim not in _CLAIMS:
             raise ReportError(f"claim {claim!r} on {chain}")
         tags.append(("claim", chain, claim))
     return make_event(pubkey, KIND_BLOCK_REPORT, tags, report_content(rep), created_at)
 
 
 def _backs(c: pb.ChainResult, claim: str) -> bool:
-    """Whether the receipt's answer for one chain backs a claim: never a refused chain; withheld only on a chain
-    answered delivered or STATE_ACCEPTED; late only on a block at the NSP's tip + 1 when the request arrived."""
-    if c.reason in _REFUSALS:
-        return False
+    """Whether the receipt's answer for one chain backs a claim (P3F2-4): withheld on any chain not answered with a
+    refusal (pending, delivered or accepted alike: the reader shows the receipt's own answer); late only on a chain
+    not refused whose block was at the NSP's tip + 1 when the request arrived; false-refusal only on a refused chain,
+    whose disproof is checked apart (:func:`_false_refusal_backed`)."""
+    refused = refusal_reason(c.reason)
     if claim == CLAIM_WITHHELD:
-        return c.delivered or c.state == pb.STATE_ACCEPTED
+        return not refused
     if claim == CLAIM_LATE:
-        return c.height == c.tip_height + 1
+        return not refused and c.tip_height < c.height and c.height == c.tip_height + 1
+    if claim == CLAIM_FALSE_REFUSAL:
+        return refused
     return False
+
+
+def _false_refusal_backed(rep: pb.BlockReport, c: pb.ChainResult) -> bool:
+    """Whether a report disproves the refusal its receipt signed for chain ``c``: for aux-root-mismatch, the chain's
+    AuxPoW links the aux block to the report's parent header (checked with the headers), so the aux root was
+    committed; for a parent refusal, the report's template hashes to the receipt's template_digest and step 4's parent
+    part re-run on it, the parent header and the submitted coinbase passes."""
+    if c.reason == "aux-root-mismatch":
+        return c.chain != rep.parent.chain
+    try:
+        d = template_digest(rep.template if rep.HasField("template") else None)
+    except TemplateParentError:
+        return False
+    if d != rep.receipt.body.template_digest or len(rep.parent.header) != HEADER_SIZE:
+        return False
+    try:
+        return parent_passes(rep.template, bytes(rep.parent.header), bytes(rep.coinbase))
+    except TemplateParentError:
+        return False
 
 
 def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
@@ -98,15 +165,19 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
 
     * a kind:1736 with content of at most 1 MiB, exactly one p (the receipt's announcer), x tags listing exactly the
       receipt's chains, and one or more claims, at most one per chain, each on a chain of the receipt;
-    * the receipt valid (:func:`verify_receipt`) and backing each claim (a refused chain backs none; withheld needs
-      delivered or STATE_ACCEPTED; late needs the block at tip_height + 1) — :class:`ReportClaimError` otherwise;
+    * the content read by :func:`decode_report_content` (strict; a receipt of an unknown tag is
+      :class:`ReceiptVersionError`, unknown-version);
+    * the receipt valid (:func:`verify_receipt`) and backing each claim (withheld and late never on a refused chain,
+      late needs the block at tip_height + 1; false-refusal only on a refused chain the report disproves) —
+      :class:`ReportClaimError` otherwise;
     * the event signed;
     * each header hashing to its chain's block: the parent header when the parent is a chain of the receipt, its own
       work meeting its bits; and each aux chain of the receipt carrying its header and an AuxPoW proof whose parent
       header is the report's parent, linking the aux block to it, the parent's work meeting the aux header's bits.
 
-    Readers count reports by distinct (receipt digest, chain, block) — :class:`ReportCounter` — never by event: anyone
-    can re-sign a published report. Raises :class:`ReportError`."""
+    Readers count reports by distinct (announcer, chain, block) — :class:`ReportCounter` — never by event or receipt:
+    anyone can re-sign a published report, and one block resubmitted earns many receipts. Raises
+    :class:`ReportError`."""
     from ..snp08 import AuxPoW, AuxPoWError
 
     reg = registry or types.default()
@@ -125,7 +196,7 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
                 raise ReportError("p tag")
             p.append(t[1])
         elif t[0] == "claim":
-            if len(t) < 3 or t[2] not in (CLAIM_WITHHELD, CLAIM_LATE):
+            if len(t) < 3 or t[2] not in _CLAIMS:
                 raise ReportError("claim tag")
             if t[1] in claims:
                 raise ReportError(f"two claims on {t[1]}")
@@ -138,11 +209,7 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
             xs[t[1]] = t[2]
     if len(p) != 1 or not claims:
         raise ReportError("exactly one p and at least one claim")
-    rep = pb.BlockReport()
-    try:
-        json_format.Parse(ev.content, rep, ignore_unknown_fields=True)
-    except (json_format.ParseError, ValueError, TypeError) as e:
-        raise ReportError(f"content: {e}") from None
+    rep = decode_report_content(ev.content)
     b = rep.receipt.body
     if p[0] != b.announcer.hex():
         raise ReportError("p is not the receipt's announcer")
@@ -159,7 +226,8 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
         r = results.get(chain)
         if r is None:
             raise ReportError(f"a claim on {chain}, not a chain of the receipt")
-        if not _backs(r, claims[chain]):
+        claim = claims[chain]
+        if not _backs(r, claim) or (claim == CLAIM_FALSE_REFUSAL and not _false_refusal_backed(rep, r)):
             raise ReportClaimError(f"the receipt does not back the claim: {claims[chain]} {chain}")
     # The receipt: its key listed, then its signature; then the event's.
     try:
@@ -224,8 +292,9 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
 
 @dataclass
 class ReportCounter:
-    """Counts valid block reports against NSPs by distinct (receipt digest, chain, block), never by event: the same
-    receipt re-published under other keys counts once."""
+    """Counts valid block reports against NSPs by distinct (announcer, chain, block), never by event or receipt
+    (SNP-07 §Block report, P3F2-4): the same receipt re-published under other keys counts once, and so do the many
+    receipts one block earns by resubmission, a joined duplicate or another endpoint."""
 
     _seen: set[tuple[bytes, str, bytes]] = field(default_factory=set)
     _by: dict[bytes, int] = field(default_factory=dict)
@@ -234,7 +303,7 @@ class ReportCounter:
         """Count ``r``'s claims not counted before; returns how many were new."""
         n = 0
         for cl in r.claims:
-            k = (r.receipt_digest, cl.chain, cl.block)
+            k = (r.announcer, cl.chain, cl.block)
             if k in self._seen:
                 continue
             self._seen.add(k)

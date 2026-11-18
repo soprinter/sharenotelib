@@ -19,6 +19,7 @@ from ._errors import (
     DeltaChainError,
     DeltaParentError,
     ExtranonceSizeError,
+    FeaturesError,
     FirstNotFullError,
     IdError,
     NoTreeError,
@@ -31,6 +32,7 @@ from ._errors import (
     UnknownCaseError,
     UnknownRefError,
 )
+from ._refusal import feature_name
 
 __all__ = [
     "MIN_EXTRANONCE",
@@ -306,11 +308,32 @@ def reopens(err: Optional[BaseException]) -> bool:
 class Stream:
     """A client's view of one WorkStream (SNP-07 §Templates, Delivery): the template last written on it and, per
     chain, the AuxCommit last written, which an AuxRef or an AuxDelta builds on. A delivery error (:func:`reopens`)
-    asks the client to reopen the stream with a new Stream; a shape error drops the template only."""
+    asks the client to reopen the stream with a new Stream; a shape error drops the template only.
 
-    def __init__(self) -> None:
+    ``requested`` is the features the stream's WorkRequest listed, as :func:`parse_feature_list` reads them; None for
+    a v1 client. The first Full may name only these (``Template.features``), and only on it; the client applies
+    :attr:`features`."""
+
+    def __init__(self, requested: Optional[Sequence[str]] = None) -> None:
+        self.requested: tuple[str, ...] = tuple(requested or ())
         self._last: Optional[Template] = None
         self._aux: Optional[dict[str, AuxCommit]] = None
+        self._features: tuple[str, ...] = ()
+
+    @property
+    def features(self) -> tuple[str, ...]:
+        """The features in effect on the stream: those both the request and the stream's first Full name (SNP-07
+        §Negotiation); empty before the first Full and for a v1 stream."""
+        return self._features
+
+    def _check_features(self, first: bool, items: Sequence[str]) -> None:
+        if not items:
+            return
+        if not first:
+            raise FeaturesError("features on a Full that is not the stream's first")
+        for i, f in enumerate(items):
+            if not feature_name(f) or f not in self.requested or f in items[:i]:
+                raise FeaturesError(f"Template.features names {f!r}, not one requested once")
 
     @property
     def last(self) -> Optional[Template]:
@@ -355,6 +378,7 @@ class Stream:
 
     def _full(self, m: pb.Template, f: pb.Full) -> Template:
         first = self._aux is None
+        self._check_features(first, list(f.features))
         c = _chain_id(f.chain)
         if len(f.prev_block) != 32:
             raise PrevBlockError("prev_block is not 32 bytes")
@@ -393,6 +417,8 @@ class Stream:
             aux=tuple(aux), omitted=omitted, features=tuple(f.features),
         )
         self._remember(written)
+        if first:
+            self._features = tuple(t.features)
         return t
 
     def _delta(self, m: pb.Template, d: pb.AuxDelta) -> Template:

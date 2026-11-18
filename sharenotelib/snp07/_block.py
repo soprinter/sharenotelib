@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, replace
-from typing import Optional
+from typing import Optional, Sequence
 
 from .. import types
 from ..snp01 import sha256d
@@ -163,6 +163,28 @@ def _submitted_aux(m: pb.BlockSubmission, want: Optional[AuxCommit]) -> bool:
     return n == 1 and ok
 
 
+def _check_parent(t: Template, hdr: bytes, branch_hashes: Sequence[bytes], cb: bytes) -> Optional[tuple[str, str]]:
+    """Step 4's parent part (SNP-07 §Blocks): the header's version within version_mask of ``t``'s, its time within the
+    rolling range, its prev_block ``t``'s, the coinbase and branch reaching the header's merkle root
+    (block-malformed); the branch ``t``'s and the coinbase ``t``'s byte for byte except the aux root and the
+    extra-nonce (coinbase-mismatch). Returns (code, message), None when the parent part passes."""
+    if ((header_version(hdr) ^ t.version) & 0xFFFFFFFF) & ~t.version_mask:
+        return CODES.BLOCK_MALFORMED, "header version outside version_mask"
+    if not t.time <= header_time(hdr) <= t.time + 600:
+        return CODES.BLOCK_MALFORMED, "header time outside the rolling range"
+    if header_prev_block(hdr) != t.prev_block:
+        return CODES.BLOCK_MALFORMED, "header prev_block is not the template's"
+    try:
+        br = _branch(branch_hashes)
+    except (BranchLengthError, BranchHashError) as e:
+        return CODES.BLOCK_MALFORMED, str(e)
+    if branch_root(sha256d(cb), br, 0) != header_merkle_root(hdr):
+        return CODES.BLOCK_MALFORMED, "coinbase and branch do not reach the header's merkle root"
+    if br != t.coinbase_branch or not _coinbase_matches(t, cb):
+        return CODES.COINBASE_MISMATCH, "coinbase differs from the template's"
+    return None
+
+
 def check_block(t: Template, alg: str, m: pb.BlockSubmission,
                 registry: Optional[types.Registry] = None) -> tuple[BlockCheck, Optional[Refusal]]:
     """The NSP's block check (steps 3–4, B-5) of a submission ``m`` for the template ``t`` it holds, under the group's
@@ -197,21 +219,10 @@ def check_block(t: Template, alg: str, m: pb.BlockSubmission,
     def after(code: str, msg: str) -> tuple[BlockCheck, Optional[Refusal]]:
         return bc, Refusal(code, msg, after_pow=True)
 
-    if ((header_version(hdr) ^ t.version) & 0xFFFFFFFF) & ~t.version_mask:
-        return after(CODES.BLOCK_MALFORMED, "header version outside version_mask")
-    if not t.time <= header_time(hdr) <= t.time + 600:
-        return after(CODES.BLOCK_MALFORMED, "header time outside the rolling range")
-    if header_prev_block(hdr) != t.prev_block:
-        return after(CODES.BLOCK_MALFORMED, "header prev_block is not the template's")
-    try:
-        br = _branch(m.coinbase_branch)
-    except (BranchLengthError, BranchHashError) as e:
-        return after(CODES.BLOCK_MALFORMED, str(e))
     cb = bytes(m.coinbase)
-    if branch_root(sha256d(cb), br, 0) != header_merkle_root(hdr):
-        return after(CODES.BLOCK_MALFORMED, "coinbase and branch do not reach the header's merkle root")
-    if br != t.coinbase_branch or not _coinbase_matches(t, cb):
-        return after(CODES.COINBASE_MISMATCH, "coinbase differs from the template's")
+    bad = _check_parent(t, hdr, m.coinbase_branch, cb)
+    if bad is not None:
+        return after(*bad)
     try:
         root: Optional[bytes] = aux_root(reg, t.tree, t.aux, bytes(m.zchain_leaf))
     except Snp07Error:

@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
 
 from sharenote.snp07.v1 import snp07_pb2 as pb
-from ._errors import AccessZapError, CreditOverflowError, Snp07Error, UnmappableError
+from ._errors import (AccessZapError, CreditOverflowError, DuplicateError, PaymentHorizonError, ReceivedError,
+                      Snp07Error, UnmappableError)
 
 __all__ = [
     "CLOCK_MARGIN",
@@ -29,6 +30,7 @@ __all__ = [
     "Next",
     "Entitlement",
     "ZapRecord",
+    "PaymentRecord",
     "Account",
     "Payment",
     "Held",
@@ -194,26 +196,39 @@ class ZapRecord:
     seconds: int
 
 
+@dataclass(frozen=True)
+class PaymentRecord:
+    """A payment an account took — credited, or held whole — by its hash (SNP-07 §Crediting: a payment is credited
+    once, by payment hash). It is kept while settled_at + the cap lies ahead of the time of crediting."""
+
+    hash: bytes
+    settled_at: int
+
+
 @dataclass
 class Account:
-    """The crediting state of one (key, group). ``carry`` is in units of 1/3600 msat."""
+    """The crediting state of one (key, group). ``carry`` is in units of 1/3600 msat; ``payments`` the hashes taken,
+    over the cap horizon (P3F2-5)."""
 
     ent: Optional[Entitlement] = None
     credit_seq: int = 0
     carry: int = 0
     zaps: list[ZapRecord] = field(default_factory=list)
     grace_used: dict[str, int] = field(default_factory=dict)  # seconds credited in each superseding version's grace
+    payments: list[PaymentRecord] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
 class Payment:
-    """A settled zap for access: its hash, amount, the payee wallet's settlement time and the version its zap
-    request's e names."""
+    """A settled zap for access: its hash, its amount — the zap request's amount, which the invoice is for — the payee
+    wallet's settlement time, the version its zap request's e names, and what the wallet received (at least ``msat``,
+    0 meaning exactly ``msat``; any more is held for refund, HELD_REASON_OVERPAID)."""
 
     hash: bytes
     msat: int
     settled_at: int
     version: str
+    received_msat: int = 0
 
 
 @dataclass(frozen=True)
@@ -232,14 +247,17 @@ class Held:
 @dataclass(frozen=True)
 class CreditOutcome:
     """What crediting one payment does: whether a CreditEntry is added (credit_seq + 1), the seconds credited, the held
-    part of a credited payment, the held part (None when all is credited) and the account after."""
+    part of a credited payment, the held part (None when all is credited), the excess received above the zap request's
+    amount (HELD_REASON_OVERPAID; None when none) and the account after."""
 
     credited: bool
     seconds: int
     uncredited_msat: int
     held: Optional[Held]
     account: Account
-    error: Optional[Snp07Error] = None  # unmappable (held whole) or overflow (account unchanged)
+    # unmappable (held whole); overflow, duplicate, payment-horizon, received (account unchanged)
+    error: Optional[Snp07Error] = None
+    excess: Optional[Held] = None
 
 
 _CREATE, _EXTEND, _REPLACE, _SET_NEXT = range(4)
@@ -251,6 +269,12 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
     function: ``acc`` is not modified. A payment that names no hourly version of the group is held whole
     (unmappable, never sent) with ``error`` set to an :class:`UnmappableError`.
 
+    A payment is taken once, by payment hash (P3F2-5): a hash the account holds is :class:`DuplicateError`, a payment
+    settled a cap or more before ``now`` is :class:`PaymentHorizonError` (the account keeps hashes only that long),
+    each with the account unchanged. Received msat above the zap request's amount is the ``excess``, held for refund
+    (overpaid); below it, :class:`ReceivedError`. Every amount and time, the version's price included, is a uint64:
+    a larger one is :class:`CreditOverflowError` (P3F2-6, MON-03).
+
     0. A passed next is folded first.
     1. Version: among the group's versions newer than e and not auto-acceptable from it, one effective earlier than
        settled_at − 20 min holds the payment version-superseded (by the earliest-effective such version); otherwise it
@@ -260,29 +284,50 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
     2. Seconds: s = ⌊(msat × 3600 + carry) / price⌋, carry ← the remainder.
     3. Cap: paid_until never passes now + cap; a binding limit credits the smaller limit, the rest held (over-cap, or
        version-superseded when the grace budget is smaller). A limit of 0 s holds the payment whole at its own msat,
-       carry unchanged; a payment worth 0 s by its price alone (below price / 3600) is credited 0 s into carry.
+       carry unchanged — whatever its worth, a payment below price / 3600 msat included (P3F2-6); under a limit above
+       0 s, such a payment is credited 0 s into carry.
     4. Entitlement: e = last ⇒ paid_until grows from max(paid_until, now); e older ⇒ held version-superseded; e newer
        and paid_until passed ⇒ announcement = e; e newer, running, no next ⇒ next = {e, paid_until}; e newer than a
        pending next ⇒ held next-pending.
     5. A held part is listed when worth at least one hour at e's price.
     """
     orig = acc
-    acc = copy.deepcopy(acc)
+
+    def refuse(err: Snp07Error) -> CreditOutcome:
+        return CreditOutcome(False, 0, 0, None, copy.deepcopy(orig), err)
 
     def overflow() -> CreditOutcome:
         # money math never wraps (B-12): refused, the account unchanged, the payment left for the operator
-        return CreditOutcome(False, 0, 0, None, copy.deepcopy(orig),
-                             CreditOverflowError("a time or amount of the credit passes 2^64 - 1"))
+        return refuse(CreditOverflowError("a time or amount of the credit passes 2^64 - 1"))
 
+    if any(not 0 <= x <= _U64 for x in (p.msat, p.received_msat, p.settled_at, now, cap_seconds)):
+        return overflow()
+    received = p.received_msat or p.msat
+    if received < p.msat:
+        return refuse(ReceivedError("the wallet received less than the zap request's amount"))
+    if p.settled_at + cap_seconds <= _U64 and p.settled_at + cap_seconds <= now:
+        return refuse(PaymentHorizonError("the payment settled before the account's payment-hash horizon"))
+    if any(r.hash == bytes(p.hash) for r in acc.payments):
+        return refuse(DuplicateError("a payment of this hash was already credited or held"))
+    acc = copy.deepcopy(acc)
+    acc.payments = [r for r in acc.payments if not (r.settled_at + cap_seconds <= _U64 and r.settled_at + cap_seconds <= now)]
+    acc.payments.append(PaymentRecord(bytes(p.hash), p.settled_at))
     if acc.ent is not None:
         acc.ent.fold(now)
     e = book.find(p.version)
     if e is None or not e.hourly or e.price_msat == 0:
         return CreditOutcome(False, 0, 0, Held(pb.HELD_REASON_UNMAPPABLE, p.msat, whole=True), acc,
                              UnmappableError("the payment names no hourly version of the group"))
+    if e.price_msat > _U64:  # MON-03: a price no uint64 holds (go's type cannot)
+        return overflow()
+    excess: Optional[Held] = None
+    if received > p.msat:
+        x = received - p.msat
+        excess = Held(pb.HELD_REASON_OVERPAID, x, listed=x >= e.price_msat)
 
     def whole(reason: int, by: Optional[Version]) -> CreditOutcome:
-        return CreditOutcome(False, 0, 0, Held(reason, p.msat, by, 0, p.msat >= e.price_msat, True), acc)
+        return CreditOutcome(False, 0, 0, Held(reason, p.msat, by, 0, p.msat >= e.price_msat, True), acc,
+                             excess=excess)
 
     # 1. Version.
     superseding: Optional[Version] = None
@@ -343,12 +388,13 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
         left = budget - used if used < budget else 0
         if left < limit:
             limit, reason = left, pb.HELD_REASON_VERSION_SUPERSEDED
-    if limit == 0 and s > 0:
-        # Nothing fits: held whole at the payment's own msat, the carry untouched (as the other whole holds).
+    if limit == 0:
+        # Nothing fits: held whole at the payment's own msat, the carry untouched (as the other whole holds), whatever
+        # the payment is worth (P3F2-6).
         return CreditOutcome(False, 0, 0, Held(reason, p.msat,
                                                superseded_by=grace if reason != pb.HELD_REASON_OVER_CAP else None,
                                                cap_seconds=cap_seconds if reason == pb.HELD_REASON_OVER_CAP else 0,
-                                               listed=p.msat >= price, whole=True), acc)
+                                               listed=p.msat >= price, whole=True), acc, excess=excess)
     held: Optional[Held] = None
     uncredited = 0
     if s <= limit:
@@ -387,9 +433,11 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
         assert acc.ent is not None
         acc.ent.next = Next(e.id, acc.ent.paid_until)
         acc.ent.paid_until = until
+    if acc.carry > _U64:
+        return overflow()
     acc.credit_seq += 1
     acc.zaps.append(ZapRecord(p.settled_at, seconds))
-    return CreditOutcome(True, seconds, uncredited, held, acc)
+    return CreditOutcome(True, seconds, uncredited, held, acc, excess=excess)
 
 
 def held_listed(msat: int, price_msat: int) -> bool:
@@ -404,9 +452,9 @@ def credit_plausible(seconds: int, price_msat: int, msat: int, uncredited: int, 
     return abs(seconds * price_msat - (msat - uncredited) * 3600) < max(price_msat, prev_price_msat)
 
 
-_HELD_NAMES: dict[int, str] = {pb.HELD_REASON_UNSPECIFIED: "unspecified", pb.HELD_REASON_VERSION_SUPERSEDED: "version-superseded",
-               pb.HELD_REASON_OVER_CAP: "over-cap", pb.HELD_REASON_NEXT_PENDING: "next-pending",
-               pb.HELD_REASON_UNMAPPABLE: "unmappable"}
+# Every value the generated enum holds (HELD_REASON_OVERPAID included), named as go-sharenote's HeldName does.
+_HELD_NAMES: dict[int, str] = {v.number: v.name[len("HELD_REASON_"):].lower().replace("_", "-")
+                               for v in pb.HeldReason.DESCRIPTOR.values}
 
 
 def held_name(r: int) -> str:

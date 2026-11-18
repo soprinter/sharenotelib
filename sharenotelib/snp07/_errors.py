@@ -15,21 +15,23 @@ __all__ = [
     "AuxHeaderError", "NoTreeError", "ChainNameError", "AuxDuplicateError", "TooManyError",
     # delivery
     "DeliveryError", "UnknownCaseError", "UnknownBaseError", "UnknownRefError", "FirstNotFullError", "DeltaChainError",
-    "DeltaParentError", "StreamChainsError",
+    "DeltaParentError", "StreamChainsError", "FeaturesError",
     # client checks
     "NoTargetError", "CoinbaseParseError", "CommitPlaceError", "ExtranoncePlaceError", "MarkerError", "MarkerEdgeError",
     "TreeSizeError", "SlotError", "AuxSlotError", "AuxBranchError", "VersionError", "ParentChainError", "AuxChainError",
     "FeeTermsError", "NoPayoutError", "ValueOverflowError", "NoOutputsError", "PayeeError", "FeeError",
     "FeeScriptError", "ExtraOutputError", "AuxSchemeError", "AuxMerkleError", "MaskError", "StaleError", "GroupCheckError",
-    "HeightError", "UnderClaimedError", "ZeroOutputError", "ScriptSigError",
+    "HeightError", "UnderClaimedError", "ZeroOutputError", "ScriptSigError", "CoinbaseShapeError", "HeightPushError",
     # job
     "VersionMaskError", "TimeRollError", "AuxRootMarkerError", "ExtranonceMarkerError", "BitsTargetError",
     "EventShapeError",
     # receipts, reports
-    "ReceiptShapeError", "ReceiptSigError", "ReceiptKeyError", "ReceiptOtherError", "ReceiptTimeError", "ReportError",
+    "ReceiptShapeError", "ReceiptSigError", "ReceiptKeyError", "ReceiptOtherError", "ReceiptTimeError", "ReceiptVersionError",
+    "FalseRefusalError", "ReportError",
     "ReportClaimError",
     # access
     "AdjustBodyError", "AdjustEventError", "AdjustSignerError", "AdjustDeltaError", "AccessZapError", "UnmappableError", "CreditOverflowError",
+    "DuplicateError", "PaymentHorizonError", "ReceivedError",
     "NotRefusalError",
 ]
 
@@ -76,6 +78,8 @@ DeltaChainError = _e("DeltaChainError", "delta-chain",
                      "AuxDelta removes a chain the base template lacks, or upserts and removes one chain", DeliveryError)
 StreamChainsError = _e("StreamChainsError", "stream-chains", "a stream wrote AuxCommits for more than 255 chains",
                        DeliveryError)
+FeaturesError = _e("FeaturesError", "features",
+                    "Template.features not a subset of the requested features on the stream's first Full", DeliveryError)
 DeltaParentError = _e("DeltaParentError", "other", "a delta changes only aux commits, the tree and omitted chains")
 
 # Client check failures.
@@ -119,6 +123,11 @@ ZeroOutputError = _e("ZeroOutputError", "zero-output",
 ScriptSigError = _e("ScriptSigError", "script-sig",
                     "the parent coinbase's first input script carries more than 16 bytes besides the height push, the "
                     "commitment and the extra-nonce")
+CoinbaseShapeError = _e("CoinbaseShapeError", "coinbase-shape",
+                        "a coinbase has not exactly one input with a null prevout (32 zero bytes, index ffffffff) and "
+                        "lock time 0")
+HeightPushError = _e("HeightPushError", "height-push",
+                     "a coinbase's first input script does not start with its template height as a minimal BIP34 push")
 
 
 class GroupCheckError(Snp07Error):
@@ -148,8 +157,13 @@ ReceiptShapeError = _e("ReceiptShapeError", "receipt-shape",
                        "field)")
 ReceiptSigError = _e("ReceiptSigError", "receipt-sig", "receipt signature does not verify under receipt_pubkey")
 ReceiptKeyError = _e("ReceiptKeyError", "receipt-key",
-                     "the announcer's newest version at received_at (of any service) does not list receipt_pubkey")
+                     "no newest version at received_at of an announcer's service holding the receipt's group lists "
+                     "receipt_pubkey")
 ReceiptOtherError = _e("ReceiptOtherError", "receipt-other", "the receipt names another submission")
+ReceiptVersionError = _e("ReceiptVersionError", "receipt-version",
+                        "receipt signed under an encoding tag this reader does not know (unknown-version)")
+FalseRefusalError = _e("FalseRefusalError", "false-refusal",
+                       "the receipt signs a refusal the client's own check of its submission does not reproduce")
 ReceiptTimeError = _e("ReceiptTimeError", "receipt-time",
                       "the receipt's received_at lies outside the client's send-to-answer window")
 ReportError = _e("ReportError", "report", "block report not valid")
@@ -168,6 +182,10 @@ AdjustDeltaError = _e("AdjustDeltaError", "adjust-body",
 AccessZapError = _e("AccessZapError", "access-zap",
                     "an access zap request has exactly one p (the announcer), e and group")
 CreditOverflowError = _e("CreditOverflowError", "overflow", "a time or amount of the credit passes 2^64 - 1")
+DuplicateError = _e("DuplicateError", "duplicate", "a payment of this hash was already credited or held")
+PaymentHorizonError = _e("PaymentHorizonError", "payment-horizon",
+                         "the payment settled before the account's payment-hash horizon")
+ReceivedError = _e("ReceivedError", "received", "the wallet received less than the zap request's amount")
 UnmappableError = _e("UnmappableError", "unmappable", "the payment names no hourly version of the group")
 NotRefusalError = _e("NotRefusalError", "other", "not an SNP-07 refusal")
 

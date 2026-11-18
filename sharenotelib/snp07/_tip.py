@@ -77,7 +77,12 @@ class TipTracker:
             t.block, t.prev, t.header, t.checked, t.confirmed, t.since = prev, b"", b"", True, True, now
             t.height, t.has_height = max(h - 1, 0), h > 0
             return
-        t.block, t.prev, t.since = block, prev, now
+        # since is when the chain's view became unchecked: set when a tip replaces a checked one (or is the first),
+        # never moved by later unchecked tips — so a churn of fabricated tips still ages into the lazy check, at most
+        # one proof-of-work hash per chain per UNCONFIRMED_REOPEN (P3R2-LAT-06).
+        if t.checked:
+            t.since = now
+        t.block, t.prev = block, prev
         t.height, t.has_height = h, True
         t.header, t.checked, t.confirmed = bytes(ev.header), False, False
 

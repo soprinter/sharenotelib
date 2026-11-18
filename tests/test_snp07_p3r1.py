@@ -55,7 +55,7 @@ def _full(fx, n_aux=0, n_omitted=0, n_features=0) -> pb.Template:
     (snp07.MAX_AUX_ENTRIES, 0, 0, "too-many"),  # 1 + 255 = 256
     (0, snp07.MAX_OMITTED, 0, None),
     (0, snp07.MAX_OMITTED + 1, 0, "too-many"),
-    (0, 0, snp07.MAX_FEATURES, None),
+    (0, 0, snp07.MAX_FEATURES, "features"),  # the bound passes; features on a later Full reopen (EXT-02)
     (0, 0, snp07.MAX_FEATURES + 1, "too-many"),
 ])
 def test_full_bounds_before_decoding(aux, omitted, features, want):
@@ -270,7 +270,8 @@ def test_receipt_key_newest_version_per_service():
     service at received_at counts; an older version listing it does not."""
     rk = secp256k1.xonly_public_key(RK)
     other = secp256k1.xonly_public_key(F.key("rotated key"))
-    V = snp07.AnnouncedVersion
+    def V(*a):
+        return snp07.AnnouncedVersion(*a, groups=(F.GROUP,))
     r = signed()  # received_at 1_800_000_000_500
     old = V(ANNOUNCER, "svc", "bb" * 32, NOW - 100, (rk,))
     dropped = V(ANNOUNCER, "svc", "cc" * 32, NOW - 50, (other,))
@@ -280,6 +281,9 @@ def test_receipt_key_newest_version_per_service():
     assert name(lambda: snp07.verify_receipt(r, [old, later])) is None
     # another service of the announcer still lists it: counts
     assert name(lambda: snp07.verify_receipt(r, [old, dropped, V(ANNOUNCER, "svc2", "dd" * 32, NOW - 10, (rk,))])) is None
+    # ATT-10: a service whose newest version does not hold the receipt's group never lists a key for it
+    elsewhere = snp07.AnnouncedVersion(ANNOUNCER, "svc2", "dd" * 32, NOW - 10, (rk,), ("another-group",))
+    assert name(lambda: snp07.verify_receipt(r, [old, dropped, elsewhere])) == "receipt-key"
     # a tie on created_at: the lower event id is the newer
     tie_lo = V(ANNOUNCER, "svc", "01" * 32, NOW - 50, (other,))
     tie_hi = V(ANNOUNCER, "svc", "ff" * 32, NOW - 50, (rk,))
@@ -318,7 +322,7 @@ def test_receipt_chain_twice_never_names():
     b = body()
     b.chains.append(pb.ChainResult(chain=F.PARENT, block=b"\x01" * 32))
     r = pb.SubmitReceipt(body=b)
-    s = R(SUBMITTED, blocks=SUBMITTED.blocks + ((F.PARENT, b"\x01" * 32),))
+    s = R(SUBMITTED, blocks=SUBMITTED.blocks + (snp07.ChainBlock(F.PARENT, b"\x01" * 32, 120),))
     assert name(lambda: snp07.receipt_names(r, s)) == "receipt-other"
 
 
@@ -362,7 +366,7 @@ def _receipt_for_report(mutate) -> pb.SubmitReceipt:
 
 
 @pytest.mark.parametrize("claim,mutate,backed", [
-    ("withheld", lambda c: setattr(c, "delivered", False), False),  # never said delivered or accepted
+    ("withheld", lambda c: setattr(c, "delivered", False), True),  # any answer but a refusal backs it (AUD-02)
     ("withheld", lambda c: (setattr(c, "delivered", False), setattr(c, "state", pb.STATE_ACCEPTED)), True),
     ("withheld", lambda c: setattr(c, "reason", "coinbase-mismatch"), False),  # a refused chain backs nothing
     ("late", lambda c: setattr(c, "reason", "aux-root-mismatch"), False),
@@ -498,10 +502,11 @@ def _adj(paid_until, prev, seconds, reason):
     (NOW + 10, NOW, 10, "transfer", True),
     (NOW, NOW + 10, -10, "transfer", True),
     (NOW, NOW, 0, "transfer", False),
-    (NOW, NOW, 0, "correction", True),
+    (NOW, NOW, 0, "correction", False),  # outside decrease | transfer: no canonical form (AUD-07)
     (2**63, 0, 0, "x", False),  # past int64: no wrap
     (0, 2**63, -(2**63), "decrease", True),
-    (2**63 - 1, 0, 2**63 - 1, "x", True),
+    (2**63 - 1, 0, 2**63 - 1, "x", False),
+    (2**63 - 1, 0, 2**63 - 1, "transfer", True),
 ])
 def test_adjustment_delta_signed(until, prev, seconds, reason, ok):
     """Attack: an operator signs where the time ended but hides by how much it moved."""
@@ -531,9 +536,9 @@ def test_credit_zero_limit_holds_whole_carry_untouched():
     assert not o.credited and o.held.whole and o.held.msat == 100_000 and o.held.listed
     assert o.held.reason == pb.HELD_REASON_OVER_CAP and o.held.cap_seconds == cap
     assert o.account.carry == 1234
-    # a payment worth 0 s by its price alone is credited 0 s into carry, even at a 0 s limit
+    # P3F2-6: at a 0 s limit even a payment worth 0 s by its price alone is held whole, the carry untouched
     o = snp07.credit(acc, snp07.Payment(b"\x02" * 32, 1, NOW, "1" * 64), book, NOW, cap)
-    assert o.credited and o.seconds == 0 and o.account.carry == 1234 + 3600
+    assert not o.credited and o.held.whole and o.held.msat == 1 and o.account.carry == 1234
 
 
 # ------------------------------------------------------------------------------------------------ replay guard
@@ -557,7 +562,7 @@ def test_replay_guard_priority_reserve():
     g = snp07.ReplayGuard(capacity=4, priority=lambda k: k == "vip", per_key=10, reserve=2)
     g.use("x", "1", NOW + 150, NOW)
     g.use("y", "2", NOW + 150, NOW)
-    with pytest.raises(snp07.KeyQuotaError):  # memory within the reserve: non-priority keys wait
+    with pytest.raises(snp07.MemoryNearlyFullError):  # memory within the reserve: non-priority keys wait
         g.use("z", "3", NOW + 150, NOW)
     g.use("vip", "3", NOW + 150, NOW)
 

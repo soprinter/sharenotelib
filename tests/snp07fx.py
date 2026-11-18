@@ -41,15 +41,17 @@ def outputs(v: int, ppm: int, payout: bytes, fee: bytes, shift: bool = False) ->
 
 
 def aux_coinbase(height: int, outs: bytes) -> bytes:
-    script = bytes([3, height & 0xFF, (height >> 8) & 0xFF, (height >> 16) & 0xFF])
+    script = snp07.height_push(height)  # the minimal BIP34 push (P3F2-3), as go-sharenote's fixture
+    assert script is not None
     return (bytes([1, 0, 0, 0, 1]) + bytes(32) + b"\xff" * 4 + snp02.compact_size(len(script)) + script + b"\xff" * 4
             + outs + bytes(4))
 
 
 def parent_parts(height: int, outs: bytes) -> tuple[bytes, bytes, bytes]:
-    script_len = 4 + 1 + snp07.COMMITMENT_SIZE + 1 + 8
-    head = (bytes([1, 0, 0, 0, 1]) + bytes(32) + b"\xff" * 4
-            + bytes([script_len, 3, height & 0xFF, (height >> 8) & 0xFF, (height >> 16) & 0xFF, 0x2C]))
+    push = snp07.height_push(height)
+    assert push is not None
+    script_len = len(push) + 1 + snp07.COMMITMENT_SIZE + 1 + 8
+    head = bytes([1, 0, 0, 0, 1]) + bytes(32) + b"\xff" * 4 + bytes([script_len]) + push + b"\x2c"
     return head, b"\x08", b"\xff" * 4 + outs + bytes(4)
 
 

@@ -1,0 +1,141 @@
+"""Protojson content read the one way every Sharenote SDK reads it (SNP-01 §Reading JSON, SNP-03 §Encoding;
+go-sharenote ``internal/pjson``): strict JSON (:mod:`._strictjson`) whose every number is an integer literal; proto
+field names only (a lowerCamel JSON name is an unknown key, never an alias); a 32-bit integer field a canonical integer
+literal — as a number or as a string holding exactly it —, a 64-bit one that string only; a bytes field canonical
+standard base64 with padding; an enum a value name (a number is the wrong JSON type). What the message descriptor
+lacks — a key, an enum value — is handed to the caller's policy, then the rest is decoded by protobuf's json_format.
+"""
+from __future__ import annotations
+
+import base64
+from typing import Any, Callable, Optional
+
+from google.protobuf import json_format
+from google.protobuf.descriptor import FieldDescriptor
+from google.protobuf.message import Message
+
+from . import _strictjson as sj
+
+__all__ = ["ContentError", "parse", "check_scalar", "decode"]
+
+
+class ContentError(ValueError):
+    """Content no SNP reader takes (Go's ``pjson.ErrContent``)."""
+
+
+def parse(raw: "str | bytes") -> Any:
+    """Strict JSON (:func:`._strictjson.parse`) whose every number is an integer literal."""
+    try:
+        v = sj.parse(raw)
+    except sj.StrictJSONError as e:
+        raise ContentError(str(e)) from None
+    if not sj.all_integers(v):
+        raise ContentError("a number that is not an integer literal")
+    return v
+
+
+_INT64 = (FieldDescriptor.TYPE_INT64, FieldDescriptor.TYPE_SINT64, FieldDescriptor.TYPE_SFIXED64)
+_UINT64 = (FieldDescriptor.TYPE_UINT64, FieldDescriptor.TYPE_FIXED64)
+_INT32 = (FieldDescriptor.TYPE_INT32, FieldDescriptor.TYPE_SINT32, FieldDescriptor.TYPE_SFIXED32)
+_UINT32 = (FieldDescriptor.TYPE_UINT32, FieldDescriptor.TYPE_FIXED32)
+
+
+def check_scalar(fd: FieldDescriptor, v: Any, path: str) -> None:
+    """Refuse a value of a known scalar field that is not in its one form (go-sharenote ``pjson.CheckScalar``)."""
+    lit = v.raw if isinstance(v, sj.Num) else v if isinstance(v, str) else ""
+    t = fd.type
+    if t in _INT64 + _UINT64 and not isinstance(v, str):
+        raise ContentError(f"{path}, a 64-bit integer, is not a decimal string")
+    if t in _INT32 + _INT64:
+        if not sj.is_int(lit):
+            raise ContentError(f"{path} is not an integer literal")
+    elif t in _UINT32 + _UINT64:
+        if not sj.is_uint(lit):
+            raise ContentError(f"{path} is not an unsigned integer literal")
+    elif t == FieldDescriptor.TYPE_BYTES:
+        ok = isinstance(v, str)
+        if ok:
+            try:
+                ok = base64.b64encode(base64.b64decode(v, validate=True)).decode("ascii") == v
+            except ValueError:
+                ok = False
+        if not ok:
+            raise ContentError(f"{path} is not standard base64")
+
+
+Unknown = Callable[[str], Optional[Exception]]
+"""What happens to a key or enum value the descriptor lacks at a path: None drops it, an exception refuses the
+whole content."""
+
+
+def _join(path: str, k: str) -> str:
+    return k if path == "" else path + "." + k
+
+
+def _prune(v: Any, md: Any, path: str, unknown: Unknown) -> Any:
+    if not isinstance(v, sj.Obj):
+        if v is None:
+            return None
+        raise ContentError(f"{path or 'the content'} is not an object")
+    out: dict[str, Any] = {}
+    for k in v.keys:
+        p = _join(path, k)
+        fd = md.fields_by_name.get(k)
+        if fd is None:
+            err = unknown(p)
+            if err is not None:
+                raise err
+            continue
+        keep, kept = _field(v.vals[k], fd, p, unknown)
+        if keep:
+            out[k] = kept
+    return out
+
+
+def _field(v: Any, fd: FieldDescriptor, path: str, unknown: Unknown) -> tuple[bool, Any]:
+    if v is None:
+        return False, None
+    if fd.message_type is not None and fd.message_type.GetOptions().map_entry:
+        raise ContentError(f"map field {path}")
+    if not fd.is_repeated:
+        return _one(v, fd, path, unknown)
+    if not isinstance(v, list):
+        raise ContentError(f"{path} is not a list")
+    out = []
+    for i, e in enumerate(v):
+        keep, kept = _one(e, fd, f"{path}[{i}]", unknown)
+        if keep:
+            out.append(kept)
+    return True, out
+
+
+def _one(v: Any, fd: FieldDescriptor, path: str, unknown: Unknown) -> tuple[bool, Any]:
+    if fd.type in (FieldDescriptor.TYPE_MESSAGE, FieldDescriptor.TYPE_GROUP):
+        return True, _prune(v, fd.message_type, path, unknown)
+    if fd.type == FieldDescriptor.TYPE_ENUM:
+        if not isinstance(v, str):
+            raise ContentError(f"{path} is not an enum value name")
+        enum = fd.enum_type
+        assert enum is not None
+        if v in enum.values_by_name:
+            return True, v
+        err = unknown(path)
+        if err is not None:
+            raise err
+        return False, None
+    check_scalar(fd, v, path)
+    return True, int(v.raw) if isinstance(v, sj.Num) else v
+
+
+def decode(raw: "str | bytes", m: Message, unknown: Unknown) -> None:
+    """Read ``raw`` into ``m``: :func:`parse`, then every key, enum value and scalar checked against ``m``'s
+    descriptor (:func:`check_scalar`), what the descriptor lacks handed to ``unknown``, then protobuf's json_format
+    over what is left. Raises :class:`ContentError` (or what ``unknown`` returns)."""
+    v = parse(raw)
+    pruned = _prune(v, m.DESCRIPTOR, "", unknown)
+    if pruned is None:  # a null content: no message (go's protojson refuses it too)
+        raise ContentError("the content is null")
+    try:
+        json_format.ParseDict(pruned, m)
+    except (json_format.ParseError, ValueError, TypeError, AttributeError) as e:
+        raise ContentError(str(e)) from None

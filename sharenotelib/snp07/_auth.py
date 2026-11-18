@@ -1,18 +1,21 @@
 """SNP-07 §Auth: NIP-98 on every call over the exact request bytes — the client's signed call (:class:`Client`), the
-NSP's check (:class:`AuthCheck`) with its replay memory and per-key quota (:class:`ReplayGuard` over :class:`SeenIDs`),
+NSP's check (:class:`AuthCheck`) with its replay memory, per-key quota and priority reserve (:class:`ReplayGuard`),
 and the server side that hashes exactly
 the bytes it received (:class:`Verifier`)."""
 from __future__ import annotations
 
 import hashlib
+import heapq
+import math
 import threading
 import time as _time
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Mapping, Optional, Sequence
 
 from ..nostr import HTTP_AUTH_KIND, Event, HttpAuthError, authorization_header, decode_auth_event, sign_event, verify_event
 from sharenote.snp07.v1 import snp07_pb2 as pb
-from ._refusal import CODES, Refusal, parse_features
+from ._refusal import CODES, Refusal, parse_feature_list, parse_features
 from ._template import MAX_TEMPLATE_MESSAGE
 
 __all__ = [
@@ -30,10 +33,12 @@ __all__ = [
     "call_url",
     "payload_hash",
     "auth_event",
-    "SeenIDs",
     "ReplayedError",
     "ReplayCacheFullError",
     "KeyQuotaError",
+    "MemoryNearlyFullError",
+    "DEFAULT_REPLAY_CAPACITY",
+    "SWEEP_BATCH",
     "DEFAULT_PER_KEY_IDS",
     "DEFAULT_PRIORITY_RESERVE",
     "ReplayGuard",
@@ -71,7 +76,6 @@ WHY_URL = "url"
 WHY_METHOD = "method"
 
 _MAX_UNIX = (1 << 62) - 1
-_DEFAULT_SEEN_MAX = 1 << 20
 
 
 def call_url(endpoint_url: str, full_method: str) -> str:
@@ -96,105 +100,127 @@ class ReplayedError(Exception):
 
 
 class ReplayCacheFullError(Exception):
-    """The replay memory is full of ids that may not be forgotten yet."""
-
-
-class SeenIDs:
-    """Accepted auth event ids, each kept until its forget time; at most ``max`` at once (thread-safe)."""
-
-    def __init__(self, max: int = 0, gc_every: float = 10.0) -> None:
-        self._max = max if max > 0 else _DEFAULT_SEEN_MAX
-        self._ids: dict[str, float] = {}
-        self._next_gc = 0.0
-        self._gc_every = gc_every
-        self._lock = threading.Lock()
-
-    def use(self, id: str, forget_at: float, now: float) -> None:
-        """Spend ``id`` until ``forget_at``; raises :class:`ReplayedError` when it is spent, or
-        :class:`ReplayCacheFullError`."""
-        with self._lock:
-            until = self._ids.get(id)
-            if until is not None and now < until:
-                raise ReplayedError(id)
-            if now >= self._next_gc or len(self._ids) >= self._max:
-                self._ids = {k: v for k, v in self._ids.items() if now < v}
-                self._next_gc = now + self._gc_every
-            if id not in self._ids and len(self._ids) >= self._max:
-                raise ReplayCacheFullError(id)
-            self._ids[id] = forget_at
-
-    def __len__(self) -> int:
-        with self._lock:
-            return len(self._ids)
+    """The replay memory holds its capacity of live ids: every call is refused until ids expire."""
 
 
 class KeyQuotaError(Exception):
-    """A key past its quota of live auth ids, or a non-priority key when the memory is nearly full: that key alone is
-    refused (rate-limited), every other key keeps authenticating."""
+    """A key holding its quota of live auth ids: that key alone is refused (rate-limited), every other key keeps
+    authenticating."""
+
+
+class MemoryNearlyFullError(Exception):
+    """The live ids are within the priority reserve of the capacity and the key is not one the NSP serves: refused
+    (rate-limited) until ids expire; keys with a session, an entitlement or a block in flight still get in
+    (P3R2-ATT-09)."""
 
 
 DEFAULT_PER_KEY_IDS = 64
 """The live auth ids a key may hold."""
 DEFAULT_PRIORITY_RESERVE = 1 << 16
-"""Once the memory is within this many ids of its capacity, only priority keys (a session, an entitlement or a block
+"""Once the live ids are within this many of the capacity, only priority keys (a session, an entitlement or a block
 in flight) take a new one."""
+DEFAULT_REPLAY_CAPACITY = 1 << 20
+"""The most live ids a :class:`ReplayGuard` holds by default."""
+SWEEP_BATCH = 256
+"""How many expired ids one :meth:`ReplayGuard.use` deletes from the maps: the live count is exact at every call
+(whole seconds expire at once), the memory itself is freed a batch at a time, so no call stalls on a mass expiry."""
+
+
+def _forget_second(t: float) -> int:
+    """A forget time rounded up to a whole second, so an id is never forgotten early."""
+    s = math.floor(t)
+    return s + 1 if t > s else s
 
 
 class ReplayGuard:
-    """The NSP's memory of accepted auth event ids: a :class:`SeenIDs` with a per-key quota in front of it, so no set of
-    keys can fill it and lock every other client out. :meth:`use` is called only for an event whose every other check
-    passed, so a forged event never takes a place. Thread-safe.
-
-    A replay of an id a key holds is found in that key's own set first and never counts against its quota. Expired
-    ids leave a key's set when the key is next seen; keys with no live id are dropped a few at a time on every use."""
+    """The NSP's memory of accepted auth event ids (SNP-07 §Auth; go-sharenote ``snp07.ReplayGuard``, P3F2-7): a set
+    per key — an event id commits to its pubkey, so a replay is always found in its own key's set — with a per-key
+    quota, a reserve kept for priority keys and a global capacity, all measured on **live** ids (P3R2-ATT-09). Ids
+    expire by whole seconds from a time-bucketed queue (a heap of seconds): a call costs O(1) amortised — never a scan
+    or a copy of the memory — and deletes at most :data:`SWEEP_BATCH` expired ids (P3R2-ATT-04, LAT-01, LAT-02). An
+    idle key leaves the memory once its last id is swept. :meth:`use` is called only for an event whose every other
+    check passed, so a forged event never takes a place. Thread-safe."""
 
     def __init__(self, capacity: int = 0, priority: Optional[Callable[[str], bool]] = None, per_key: int = 0,
                  reserve: int = 0) -> None:
-        self.capacity = capacity if capacity > 0 else _DEFAULT_SEEN_MAX
-        self.seen = SeenIDs(self.capacity)
+        self.capacity = capacity if capacity > 0 else DEFAULT_REPLAY_CAPACITY
         self.per_key = per_key if per_key > 0 else DEFAULT_PER_KEY_IDS
         self.reserve = min(reserve if reserve > 0 else DEFAULT_PRIORITY_RESERVE, self.capacity // 2)
         self.priority = priority
-        self._keys: dict[str, dict[str, float]] = {}
+        self._keys: dict[str, dict[str, int]] = {}  # key -> id -> the unix second from which it is forgotten
+        self._buckets: dict[int, list[tuple[str, str, int]]] = {}  # forget second -> the ids forgotten then
+        self._order: list[int] = []  # the buckets' seconds, a heap
+        self._sweep: deque[list[tuple[str, str, int]]] = deque()  # expired buckets whose ids are still in _keys
+        self._live = 0
         self._lock = threading.Lock()
 
     def use(self, key: str, id: str, forget_at: float, now: float) -> None:
         """Spend ``id`` of ``key`` until ``forget_at``: :class:`ReplayedError` for an id seen and not yet forgotten,
-        :class:`KeyQuotaError` for a key past its quota (or a non-priority key in a nearly full memory),
-        :class:`ReplayCacheFullError` when the global memory is full."""
+        :class:`KeyQuotaError` for a key past its quota, :class:`ReplayCacheFullError` at the capacity,
+        :class:`MemoryNearlyFullError` for a non-priority key once the live ids reach the capacity less the
+        reserve."""
         with self._lock:
+            now_sec = math.floor(now)
+            self._expire(now_sec)
             ids = self._keys.get(key)
+            n = 0
             if ids is not None:
-                for i in [i for i, until in ids.items() if not now < until]:
-                    del ids[i]
-                until = ids.get(id)
-                if until is not None and now < until:
+                for i in [i for i, sec in ids.items() if sec <= now_sec]:
+                    del ids[i]  # expired: already off the live count
+                n = len(ids)
+                sec = ids.get(id)
+                if sec is not None and sec > now_sec:
                     raise ReplayedError(id)
-            if ids is not None and len(ids) >= self.per_key:
+            if n >= self.per_key:
                 raise KeyQuotaError(key)
-            if len(self.seen) >= self.capacity - self.reserve and (self.priority is None or not self.priority(key)):
-                raise KeyQuotaError(key)
-            self.seen.use(id, forget_at, now)
+            if self._live >= self.capacity:
+                raise ReplayCacheFullError(id)
+            if self._live >= self.capacity - self.reserve and (self.priority is None or not self.priority(key)):
+                raise MemoryNearlyFullError(key)
             if ids is None:
                 ids = self._keys[key] = {}
-            ids[id] = forget_at
-            self._prune(key, now)
+            sec = max(_forget_second(forget_at), now_sec + 1)
+            ids[id] = sec
+            b = self._buckets.get(sec)
+            if b is None:
+                b = self._buckets[sec] = []
+                heapq.heappush(self._order, sec)
+            b.append((key, id, sec))
+            self._live += 1
 
-    def _prune(self, skip: str, now: float) -> None:
+    def _expire(self, now_sec: int) -> None:
+        """Take every bucket whose second has come off the live count; delete up to SWEEP_BATCH expired ids."""
+        while self._order and self._order[0] <= now_sec:
+            sec = heapq.heappop(self._order)
+            b = self._buckets.pop(sec)
+            self._live -= len(b)
+            self._sweep.append(b)  # the bucket itself: O(1) however many ids expire at once
         n = 0
-        for k in list(self._keys):
-            if n == 2:
-                return
-            if k == skip:
-                continue
-            n += 1
-            if not any(now < until for until in self._keys[k].values()):
-                del self._keys[k]
+        while n < SWEEP_BATCH and self._sweep:
+            b = self._sweep[0]
+            k = min(len(b), SWEEP_BATCH - n)
+            for key, i, sec in b[:k]:
+                ids = self._keys.get(key)
+                if ids is not None:
+                    if ids.get(i) == sec:
+                        del ids[i]
+                    if not ids:
+                        del self._keys[key]
+            n += k
+            if k == len(b):
+                self._sweep.popleft()
+            else:
+                del b[:k]
 
     def keys(self) -> int:
         """The number of keys with ids held (for metrics and tests)."""
         with self._lock:
             return len(self._keys)
+
+    def live(self) -> int:
+        """The number of live ids as of the last call (for metrics and tests)."""
+        with self._lock:
+            return self._live
 
 
 def _lower_hex64(s: str) -> bool:
@@ -254,8 +280,7 @@ class AuthCheck:
         if not payloads or any(p.lower() != want for p in payloads):
             return None, self._refusal(CODES.AUTH_INVALID, WHY_PAYLOAD_MISMATCH, now)
         if self.replay is not None:
-            # Recorded only once every other check passed: a forged event never takes a place, and the per-key quota
-            # runs before the global memory.
+            # Recorded only once every other check passed: a forged event never takes a place (ReplayGuard).
             try:
                 self.replay.use(ev.pubkey, ev.id, now + REPLAY_MEMORY, now)
             except ReplayedError:
@@ -264,6 +289,9 @@ class AuthCheck:
                 return None, Refusal(CODES.RATE_LIMITED, "auth replay cache full", {"retry_after": "1"})
             except KeyQuotaError:
                 return None, Refusal(CODES.RATE_LIMITED, "this key's auth quota is used up", {"retry_after": "1"})
+            except MemoryNearlyFullError:
+                return None, Refusal(CODES.RATE_LIMITED, "auth replay memory nearly full: only keys this NSP serves get "
+                                     "in until ids expire", {"retry_after": "1"})
         return ev.pubkey, None
 
 
@@ -375,7 +403,7 @@ class Verifier:
         if len(md.get(METADATA_FEATURES, [])) == 1:
             features = parse_features(md[METADATA_FEATURES][0])
         if isinstance(req, pb.WorkRequest):
-            features = parse_features(",".join(req.features))
+            features = parse_feature_list(list(req.features))  # per element, never split or trimmed (P3F2E-6)
         ev: Optional[Event] = None
         vals = md.get(METADATA_AUTH, [])
         if len(vals) == 1:
