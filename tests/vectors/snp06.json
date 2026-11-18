@@ -930,7 +930,7 @@
    "case": "quote: priced: 1000 msat over a limit of 999",
    "expect": {
     "pay": false,
-    "reason": "over-limit"
+    "reason": "over-own-limit"
    },
    "kind": "quote",
    "margin": 60,
@@ -1248,10 +1248,10 @@
     "content": "",
     "sig": "9e42e924a5c4db6417014e04b581d9cf0a177df2aa030a71e4b5b63713b68799b23d58044ec2780a89c8fb49100b425b045f2add502d5d4a050984b3772f589b"
    },
-   "case": "quote: unpriced, a limit of 0 is none",
+   "case": "quote: unpriced, a limit of 0: no quote is paid automatically",
    "expect": {
     "pay": false,
-    "reason": "unpriced"
+    "reason": "over-own-limit"
    },
    "kind": "quote",
    "margin": 60,
@@ -1309,6 +1309,118 @@
      [
       "e",
       "a05fbdf021514c17077889fa14b073965964f2c1d3ad02d621687460995b781f"
+     ],
+     [
+      "amount",
+      "1"
+     ],
+     [
+      "expiration",
+      "1731000600"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   }
+  },
+  {
+   "announcement": {
+    "id": "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1730999900,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ],
+     [
+      "payment",
+      "zap",
+      "orders@prov.example.com",
+      "wss://r.example"
+     ]
+    ],
+    "content": "",
+    "sig": "9fa523658307fae57a74d47b089de330ce1dd5cf1d0aa9dd16e72f6602d6d04bf04313173d9ea1fa966f2c1c581a3ee1cbfb66e7f5710b355a38aba49d546cc2"
+   },
+   "case": "quote: priced, a limit of 0: no quote is paid automatically",
+   "expect": {
+    "pay": false,
+    "reason": "over-own-limit"
+   },
+   "kind": "quote",
+   "margin": 60,
+   "max_msat": "0",
+   "now": 1731000000,
+   "order": {
+    "id": "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731003600"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "paid_before": false,
+   "quote": {
+    "id": "c8f37d87facc3d679f56666af78d9117cdf3c2f6af22d462e92e09f9cdd2b6e8",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1731000000,
+    "kind": 1725,
+    "tags": [
+     [
+      "e",
+      "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1"
      ],
      [
       "amount",
@@ -1461,7 +1573,7 @@
    "case": "quote: unpriced, 1 msat over the limit",
    "expect": {
     "pay": false,
-    "reason": "over-limit"
+    "reason": "over-own-limit"
    },
    "kind": "quote",
    "margin": 60,
@@ -1790,6 +1902,16 @@
    "case": "payments: settled at the quote's expiration and matched later, then replayed by hash",
    "expect": {
     "held": 2,
+    "held_msat": [
+     [
+      "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "1"
+     ],
+     [
+      "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+      "1000"
+     ]
+    ],
     "outcomes": [
      [
       "amount",
@@ -2098,6 +2220,7 @@
    "case": "payments: a payment without its hash never counts",
    "expect": {
     "held": 0,
+    "held_msat": [],
     "outcomes": [
      [
       "none",
@@ -2226,6 +2349,12 @@
    "case": "payments: settled a second after the quote's expiration: held",
    "expect": {
     "held": 1,
+    "held_msat": [
+     [
+      "0101010101010101010101010101010101010101010101010101010101010101",
+      "1000"
+     ]
+    ],
     "outcomes": [
      [
       "late",
@@ -2354,6 +2483,7 @@
    "case": "payments: not counted — a forged request, no e, a wallet amount other than the request's; then any key's zap",
    "expect": {
     "held": 0,
+    "held_msat": [],
     "outcomes": [
      [
       "none",
@@ -2542,6 +2672,781 @@
       ],
       "content": "",
       "sig": "79a43034f53e00243e668c55d395322b6204c7c840d1e8d871c1de6ce47b709e864b46ec1d0e7ca6a0abceefae759484a470188e044baac7fd6a49d4b541fcca"
+     }
+    }
+   ]
+  },
+  {
+   "announcement": {
+    "id": "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1730999900,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ],
+     [
+      "payment",
+      "zap",
+      "orders@prov.example.com",
+      "wss://r.example"
+     ]
+    ],
+    "content": "",
+    "sig": "9fa523658307fae57a74d47b089de330ce1dd5cf1d0aa9dd16e72f6602d6d04bf04313173d9ea1fa966f2c1c581a3ee1cbfb66e7f5710b355a38aba49d546cc2"
+   },
+   "case": "payments: an overpaid invoice takes the order, the excess held under its hash; one received short never counts",
+   "expect": {
+    "held": 1,
+    "held_msat": [
+     [
+      "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+      "500"
+     ]
+    ],
+    "outcomes": [
+     [
+      "none",
+      null
+     ],
+     [
+      "taken",
+      "queued"
+     ],
+     [
+      "taken",
+      null
+     ]
+    ],
+    "paid": true
+   },
+   "kind": "payment_script",
+   "now": 1731000000,
+   "order": {
+    "id": "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731003600"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "price": "1000",
+   "steps": [
+    {
+     "amount": "1000",
+     "now": 1731000005,
+     "payment_hash": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "received": "999",
+     "settled_at": 1731000005,
+     "zap_request": {
+      "id": "74f3d16db61b2beae452a3a4a8754f946f61323b8557db6ccfb932f05f431156",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ],
+       [
+        "e",
+        "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1"
+       ]
+      ],
+      "content": "",
+      "sig": "ca1faf38ffc1c45e9b6a31f5444fb35d47fd9692ed3c906a9039f70cf34f1118b138180c6e598d7104d753900f5343c46f2538a7638f88139edb70ebb1cd14b6"
+     }
+    },
+    {
+     "amount": "1000",
+     "now": 1731000006,
+     "payment_hash": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+     "received": "1500",
+     "settled_at": 1731000006,
+     "zap_request": {
+      "id": "74f3d16db61b2beae452a3a4a8754f946f61323b8557db6ccfb932f05f431156",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ],
+       [
+        "e",
+        "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1"
+       ]
+      ],
+      "content": "",
+      "sig": "ca1faf38ffc1c45e9b6a31f5444fb35d47fd9692ed3c906a9039f70cf34f1118b138180c6e598d7104d753900f5343c46f2538a7638f88139edb70ebb1cd14b6"
+     }
+    },
+    {
+     "amount": "1000",
+     "now": 1731000007,
+     "payment_hash": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+     "received": "1500",
+     "settled_at": 1731000006,
+     "zap_request": {
+      "id": "74f3d16db61b2beae452a3a4a8754f946f61323b8557db6ccfb932f05f431156",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ],
+       [
+        "e",
+        "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1"
+       ]
+      ],
+      "content": "",
+      "sig": "ca1faf38ffc1c45e9b6a31f5444fb35d47fd9692ed3c906a9039f70cf34f1118b138180c6e598d7104d753900f5343c46f2538a7638f88139edb70ebb1cd14b6"
+     }
+    }
+   ]
+  },
+  {
+   "announcement": {
+    "id": "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1730999900,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ],
+     [
+      "payment",
+      "zap",
+      "orders@prov.example.com",
+      "wss://r.example"
+     ]
+    ],
+    "content": "",
+    "sig": "9fa523658307fae57a74d47b089de330ce1dd5cf1d0aa9dd16e72f6602d6d04bf04313173d9ea1fa966f2c1c581a3ee1cbfb66e7f5710b355a38aba49d546cc2"
+   },
+   "case": "payments: refunds per payment hash; a refunded payment replayed is not held again",
+   "expect": {
+    "held": 1,
+    "held_msat": [
+     [
+      "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+      "1000"
+     ]
+    ],
+    "outcomes": [
+     [
+      "late",
+      null
+     ],
+     [
+      "late",
+      null
+     ],
+     [
+      "refunded",
+      null
+     ],
+     [
+      "refunded",
+      null
+     ],
+     [
+      "late",
+      null
+     ],
+     [
+      "not-held",
+      null
+     ]
+    ],
+    "paid": false
+   },
+   "kind": "payment_script",
+   "now": 1731000000,
+   "order": {
+    "id": "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731003600"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "price": "1000",
+   "steps": [
+    {
+     "amount": "1000",
+     "now": 1731000602,
+     "payment_hash": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+     "settled_at": 1731000601,
+     "zap_request": {
+      "id": "74f3d16db61b2beae452a3a4a8754f946f61323b8557db6ccfb932f05f431156",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ],
+       [
+        "e",
+        "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1"
+       ]
+      ],
+      "content": "",
+      "sig": "ca1faf38ffc1c45e9b6a31f5444fb35d47fd9692ed3c906a9039f70cf34f1118b138180c6e598d7104d753900f5343c46f2538a7638f88139edb70ebb1cd14b6"
+     }
+    },
+    {
+     "amount": "1000",
+     "now": 1731000651,
+     "payment_hash": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+     "settled_at": 1731000650,
+     "zap_request": {
+      "id": "9ca03365aec2e05400513e9070a3e8c4211555689788c103a90316fce7717e74",
+      "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ],
+       [
+        "e",
+        "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1"
+       ]
+      ],
+      "content": "",
+      "sig": "adc78490c19de50a7582b24f9ffa928f6fbd66db0d9f34da01b91d0778648694f31e15e7810a989396b5e1e4397986b7684d0a9ccad9f4f9ea2a5f34f1a5a01e"
+     }
+    },
+    {
+     "now": 1731000700,
+     "op": "refund",
+     "payment_hash": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"
+    },
+    {
+     "now": 1731000701,
+     "op": "refund",
+     "payment_hash": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"
+    },
+    {
+     "amount": "1000",
+     "now": 1731000800,
+     "payment_hash": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+     "settled_at": 1731000601,
+     "zap_request": {
+      "id": "74f3d16db61b2beae452a3a4a8754f946f61323b8557db6ccfb932f05f431156",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ],
+       [
+        "e",
+        "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1"
+       ]
+      ],
+      "content": "",
+      "sig": "ca1faf38ffc1c45e9b6a31f5444fb35d47fd9692ed3c906a9039f70cf34f1118b138180c6e598d7104d753900f5343c46f2538a7638f88139edb70ebb1cd14b6"
+     }
+    },
+    {
+     "now": 1731000801,
+     "op": "refund",
+     "payment_hash": "c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9"
+    }
+   ]
+  },
+  {
+   "announcement": {
+    "id": "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1730999900,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ],
+     [
+      "payment",
+      "zap",
+      "orders@prov.example.com",
+      "wss://r.example"
+     ]
+    ],
+    "content": "",
+    "sig": "9fa523658307fae57a74d47b089de330ce1dd5cf1d0aa9dd16e72f6602d6d04bf04313173d9ea1fa966f2c1c581a3ee1cbfb66e7f5710b355a38aba49d546cc2"
+   },
+   "case": "payments: refunded, then the order forgotten: the payment replayed changes nothing",
+   "expect": {
+    "held": 0,
+    "held_msat": [],
+    "outcomes": [
+     [
+      "late",
+      null
+     ],
+     [
+      "unpaid",
+      "failed"
+     ],
+     [
+      "forget",
+      true
+     ],
+     [
+      "refunded",
+      null
+     ],
+     [
+      "forget",
+      false
+     ],
+     [
+      "late",
+      null
+     ]
+    ],
+    "paid": false
+   },
+   "kind": "payment_script",
+   "now": 1731000000,
+   "order": {
+    "id": "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731003600"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "price": "1000",
+   "steps": [
+    {
+     "amount": "1000",
+     "now": 1731000602,
+     "payment_hash": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+     "settled_at": 1731000601,
+     "zap_request": {
+      "id": "74f3d16db61b2beae452a3a4a8754f946f61323b8557db6ccfb932f05f431156",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ],
+       [
+        "e",
+        "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1"
+       ]
+      ],
+      "content": "",
+      "sig": "ca1faf38ffc1c45e9b6a31f5444fb35d47fd9692ed3c906a9039f70cf34f1118b138180c6e598d7104d753900f5343c46f2538a7638f88139edb70ebb1cd14b6"
+     }
+    },
+    {
+     "now": 1731000700,
+     "op": "unpaid"
+    },
+    {
+     "now": 1733592701,
+     "op": "forget"
+    },
+    {
+     "now": 1733592701,
+     "op": "refund",
+     "payment_hash": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"
+    },
+    {
+     "now": 1733592702,
+     "op": "forget"
+    },
+    {
+     "amount": "1000",
+     "now": 1733592703,
+     "payment_hash": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+     "settled_at": 1731000601,
+     "zap_request": {
+      "id": "74f3d16db61b2beae452a3a4a8754f946f61323b8557db6ccfb932f05f431156",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ],
+       [
+        "e",
+        "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1"
+       ]
+      ],
+      "content": "",
+      "sig": "ca1faf38ffc1c45e9b6a31f5444fb35d47fd9692ed3c906a9039f70cf34f1118b138180c6e598d7104d753900f5343c46f2538a7638f88139edb70ebb1cd14b6"
+     }
+    }
+   ]
+  },
+  {
+   "announcement": {
+    "id": "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1730999900,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ],
+     [
+      "price",
+      "1",
+      "sat",
+      "sha256d",
+      "16z00"
+     ],
+     [
+      "payment",
+      "zap",
+      "orders@prov.example.com",
+      "wss://r.example"
+     ]
+    ],
+    "content": "",
+    "sig": "9fa523658307fae57a74d47b089de330ce1dd5cf1d0aa9dd16e72f6602d6d04bf04313173d9ea1fa966f2c1c581a3ee1cbfb66e7f5710b355a38aba49d546cc2"
+   },
+   "case": "payments: naming an order the provider does not hold: held by the provider, whole",
+   "expect": {
+    "held": 0,
+    "held_msat": [
+     [
+      "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+      "1200"
+     ]
+    ],
+    "outcomes": [
+     [
+      "unknown",
+      null
+     ]
+    ],
+    "paid": false
+   },
+   "kind": "payment_script",
+   "now": 1731000000,
+   "order": {
+    "id": "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731003600"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "price": "1000",
+   "steps": [
+    {
+     "amount": "1000",
+     "now": 1731000005,
+     "payment_hash": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+     "received": "1200",
+     "settled_at": 1731000005,
+     "zap_request": {
+      "id": "f9d21403ad8128a28b6f65fafa82b782e88d9ae54a1fb44493a35185fff1aa96",
+      "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+      "created_at": 1731000010,
+      "kind": 9734,
+      "tags": [
+       [
+        "p",
+        "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7"
+       ],
+       [
+        "amount",
+        "1000"
+       ],
+       [
+        "relays",
+        "wss://r.example"
+       ],
+       [
+        "e",
+        "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+       ]
+      ],
+      "content": "",
+      "sig": "b9af13a1d3c9a0c07a0dd1346be271ccf55b019d796984279101f08cbe55d0fa9586048f5795ecd67274cf60b12d820d030c309e91763af6a168b69fa5a1a460"
      }
     }
    ]
@@ -11786,7 +12691,7 @@
    "case": "quote: no price for the algorithm: any amount (lnbc1m) paid — 1 msat over the customer's limit",
    "expect": {
     "pay": false,
-    "reason": "over-limit"
+    "reason": "over-own-limit"
    },
    "kind": "quote",
    "margin": 60,

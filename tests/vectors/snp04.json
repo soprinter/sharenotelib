@@ -2424,6 +2424,178 @@
    "kind": "username"
   },
   {
+   "case": "username: alice@example.com\n",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "whitespace",
+    "worker": null
+   },
+   "input": "alice@example.com\n",
+   "kind": "username"
+  },
+  {
+   "case": "username: \talice@example.com",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "whitespace",
+    "worker": null
+   },
+   "input": "\talice@example.com",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@example.com\r\n",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "whitespace",
+    "worker": null
+   },
+   "input": "alice@example.com\r\n",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@example.com",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "whitespace",
+    "worker": null
+   },
+   "input": "alice@example.com",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice\n@example.com",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "forbidden-char",
+    "worker": null
+   },
+   "input": "alice\n@example.com",
+   "kind": "username"
+  },
+  {
+   "case": "username: \u001falice@example.com",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "forbidden-char",
+    "worker": null
+   },
+   "input": "\u001falice@example.com",
+   "kind": "username"
+  },
+  {
+   "case": "username: alice@example.com‮ ",
+   "expect": {
+    "error": "bad-username",
+    "identity": null,
+    "key": null,
+    "name": null,
+    "why": "whitespace",
+    "worker": null
+   },
+   "input": "alice@example.com‮ ",
+   "kind": "username"
+  },
+  {
+   "case": "rig auth: the secret, critical",
+   "expect": {
+    "error": null
+   },
+   "kind": "rig_auth",
+   "password": "!rig=s3cret",
+   "rig_secret": "s3cret"
+  },
+  {
+   "case": "rig auth: the secret beside other options",
+   "expect": {
+    "error": null
+   },
+   "kind": "rig_auth",
+   "password": "x,d=1,!rig=s3cret",
+   "rig_secret": "s3cret"
+  },
+  {
+   "case": "rig auth: a wrong secret",
+   "expect": {
+    "error": "rig-auth"
+   },
+   "kind": "rig_auth",
+   "password": "!rig=s3cre7",
+   "rig_secret": "s3cret"
+  },
+  {
+   "case": "rig auth: an empty secret",
+   "expect": {
+    "error": "rig-auth"
+   },
+   "kind": "rig_auth",
+   "password": "!rig=",
+   "rig_secret": "s3cret"
+  },
+  {
+   "case": "rig auth: no rig option",
+   "expect": {
+    "error": "rig-auth"
+   },
+   "kind": "rig_auth",
+   "password": "x",
+   "rig_secret": "s3cret"
+  },
+  {
+   "case": "rig auth: the secret without !: not-critical",
+   "expect": {
+    "error": "rig-auth: not-critical"
+   },
+   "kind": "rig_auth",
+   "password": "rig=s3cret",
+   "rig_secret": "s3cret"
+  },
+  {
+   "case": "rig auth: a wrong secret without !: not-critical (the value is never compared)",
+   "expect": {
+    "error": "rig-auth: not-critical"
+   },
+   "kind": "rig_auth",
+   "password": "rig=nope",
+   "rig_secret": "s3cret"
+  },
+  {
+   "case": "rig auth: a server with no secret set",
+   "expect": {
+    "error": "rig-auth"
+   },
+   "kind": "rig_auth",
+   "password": "!rig=s3cret",
+   "rig_secret": ""
+  },
+  {
+   "case": "rig auth: an unknown critical option",
+   "expect": {
+    "error": "bad-option"
+   },
+   "kind": "rig_auth",
+   "password": "!rig=s3cret,!mode=solo",
+   "rig_secret": "s3cret"
+  },
+  {
    "case": "options: x and unknown keys ignored",
    "expect": {
     "error": null,

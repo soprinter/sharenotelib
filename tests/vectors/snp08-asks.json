@@ -2780,11 +2780,10 @@
    "expect": {
     "steps": [
      {
-      "case": "a first ask created at 2^53: refused created-at-range, final",
+      "case": "a first ask created at 2^53: refused created-at-range naming no rumor, final",
       "statuses": [
        {
         "d": "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d",
-        "e": "86a0b27ad73013150ca6c6f3f5949b70b0de5b7cd0d6177fb858ff2532c72a8f",
         "reason": "created-at-range",
         "state": "refused"
        }
@@ -2795,7 +2794,6 @@
       "statuses": [
        {
         "d": "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d",
-        "e": "86a0b27ad73013150ca6c6f3f5949b70b0de5b7cd0d6177fb858ff2532c72a8f",
         "reason": "created-at-range",
         "state": "refused"
        }
@@ -2826,7 +2824,16 @@
       "statuses": [
        {
         "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
-        "e": "222141747ce4e2e6b618f4e1c03ba8f1f9137c0081617dfa6a948710641f2edb",
+        "reason": "created-at-range",
+        "state": "refused"
+       }
+      ]
+     },
+     {
+      "case": "Q, newer, created at 2^63 + 5: refused created-at-range, Q runs as it was",
+      "statuses": [
+       {
+        "d": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
         "reason": "created-at-range",
         "state": "refused"
        }
@@ -2841,6 +2848,26 @@
         "g": "scrypt-aux",
         "state": "running",
         "z": "12z00"
+       }
+      ]
+     },
+     {
+      "case": "a first ask created at 2^53 + 1: refused created-at-range naming no rumor",
+      "statuses": [
+       {
+        "d": "6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f",
+        "reason": "created-at-range",
+        "state": "refused"
+       }
+      ]
+     },
+     {
+      "case": "a first ask created at 2^64: refused created-at-range naming no rumor",
+      "statuses": [
+       {
+        "d": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+        "reason": "created-at-range",
+        "state": "refused"
        }
       ]
      }
@@ -2859,7 +2886,7 @@
    },
    "steps": [
     {
-     "case": "a first ask created at 2^53: refused created-at-range, final",
+     "case": "a first ask created at 2^53: refused created-at-range naming no rumor, final",
      "input": {
       "kind": "ask",
       "now": 1731000000,
@@ -2971,6 +2998,37 @@
      }
     },
     {
+     "case": "Q, newer, created at 2^63 + 5: refused created-at-range, Q runs as it was",
+     "input": {
+      "kind": "ask",
+      "now": 1731000003,
+      "rumor": {
+       "content": "",
+       "created_at": 9223372036854775813,
+       "kind": 1728,
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "tags": [
+        [
+         "d",
+         "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ],
+        [
+         "want",
+         "14z00"
+        ]
+       ]
+      }
+     }
+    },
+    {
      "case": "Q, newer, created at 2^53 - 1, the largest: applied",
      "input": {
       "kind": "ask",
@@ -2996,6 +3054,60 @@
         [
          "want",
          "13z00"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "case": "a first ask created at 2^53 + 1: refused created-at-range naming no rumor",
+     "input": {
+      "kind": "ask",
+      "now": 1731000005,
+      "rumor": {
+       "content": "",
+       "created_at": 9007199254740993,
+       "kind": 1728,
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "tags": [
+        [
+         "d",
+         "6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "case": "a first ask created at 2^64: refused created-at-range naming no rumor",
+     "input": {
+      "kind": "ask",
+      "now": 1731000006,
+      "rumor": {
+       "content": "",
+       "created_at": 18446744073709551616,
+       "kind": 1728,
+       "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+       "tags": [
+        [
+         "d",
+         "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a"
+        ],
+        [
+         "expiration",
+         "1731003600"
+        ],
+        [
+         "b",
+         "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
         ]
        ]
       }

@@ -752,6 +752,10 @@
       [
        "HELD_REASON_UNMAPPABLE",
        4
+      ],
+      [
+       "HELD_REASON_OVERPAID",
+       5
       ]
      ]
     },
@@ -1537,6 +1541,13 @@
        "number": 2,
        "oneof": null,
        "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "tag",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
       }
      ],
      "name": "sharenote.snp07.v1.SubmitReceipt"
@@ -1612,6 +1623,13 @@
        "number": 10,
        "oneof": null,
        "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "template_digest",
+       "number": 11,
+       "oneof": null,
+       "type": "bytes"
       }
      ],
      "name": "sharenote.snp07.v1.ReceiptBody"
@@ -1638,9 +1656,126 @@
        "number": 3,
        "oneof": null,
        "type": "sharenote.snp07.v1.ChainHeader"
+      },
+      {
+       "label": "singular",
+       "name": "template",
+       "number": 4,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.TemplateParent"
+      },
+      {
+       "label": "singular",
+       "name": "coinbase",
+       "number": 5,
+       "oneof": null,
+       "type": "bytes"
       }
      ],
      "name": "sharenote.snp07.v1.BlockReport"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 1,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "height",
+       "number": 2,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "version",
+       "number": 3,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "prev_block",
+       "number": 4,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "time",
+       "number": 5,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "bits",
+       "number": 6,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "version_mask",
+       "number": 7,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "coinbase_head",
+       "number": 8,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "coinbase_middle",
+       "number": 9,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "coinbase_tail",
+       "number": 10,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "extranonce_size",
+       "number": 11,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "repeated",
+       "name": "coinbase_branch",
+       "number": 12,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "tree_size",
+       "number": 13,
+       "oneof": null,
+       "type": "uint32"
+      },
+      {
+       "label": "singular",
+       "name": "merkle_nonce",
+       "number": 14,
+       "oneof": null,
+       "type": "uint32"
+      }
+     ],
+     "name": "sharenote.snp07.v1.TemplateParent"
     },
     {
      "fields": [
