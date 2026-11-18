@@ -72,6 +72,10 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
     `AuxPoW.parse` / `encode` / `link`, at most 65 535 bytes — `auxpow-size`), `found_filter`; `snp02.split_coinbase`.
   - Every SNP-08 rumor with `created_at` above 2^53 − 1 is refused (JS-1).
   - `vectors_cli` reads `snp08-reports.json` (any file in the P3 layout) — byte-identical to go-sharenote.
+  - `vectors_cli` reads `snp08-asks.json` (INT-2: the ask side — rig scripts, queue and expiration bounds, ask
+    edges, report requests): P3 kinds `ask` and `rig`, all 39 cases byte-identical to go-sharenote `p3/integration`
+    2ef62a8, and read through the package API in `tests/test_snp08_asks.py` (rig scripts also restarted from their
+    store). The rig runner and ask check move from `vectors_cli` to `vectors_p3.snp08`.
   - `Balance.amounts()`: earned, paid and unpaid as `sharenotelib.types` amounts.
 
 ### Changed / removed

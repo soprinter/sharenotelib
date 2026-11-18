@@ -1,5 +1,5 @@
 """The P3 vector files (go-sharenote ``testdata/vectors-p3``: snp03-nsp, snp04-pricing, snp05-zaps, snp06-zap,
-snp08-reports).
+snp08-reports, snp08-asks).
 
 Each file is ``{"snp", "about", "cases": [{"case", "kind", …inputs, "expect": {…}}]}``; the outcome is
 ``{"cases": [{"case", "kind", …outcome}]}`` in input order, each outcome holding exactly the keys of its ``expect``

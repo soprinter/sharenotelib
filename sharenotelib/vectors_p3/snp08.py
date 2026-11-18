@@ -1,5 +1,6 @@
-"""P3 vector kinds of SNP-08 (see the package docstring; go-sharenote ``testdata/vectors-p3/snp08-reports.json``):
-report, report_request, authorize, interval, subscriptions, rig_report, report_split, found."""
+"""P3 vector kinds of SNP-08 (see the package docstring; go-sharenote ``testdata/vectors-p3/snp08-reports.json``
+and ``snp08-asks.json``): report, report_request, ask, rig, authorize, interval, subscriptions, rig_report,
+report_split, found."""
 from __future__ import annotations
 
 from typing import Any, Callable, Mapping, Optional
@@ -35,6 +36,59 @@ def request_answer(r: Mapping[str, Any], now: int) -> str:
     return "valid"
 
 
+def _status_out(s: snp08.Status) -> Obj:
+    m: Obj = {"d": s.d, "e": s.e, "state": s.state.value}
+    if s.g is not None:
+        m["g"] = s.g
+    if s.z is not None:
+        m["z"] = str(s.z)
+    if s.queue is not None:
+        m["queue"] = s.queue
+    if s.progress is not None:
+        m["progress"] = [s.progress[0], str(s.progress[1])]
+    if s.rate is not None:
+        m["rate"] = str(s.rate)
+    if s.reason is not None:
+        m["reason"] = s.reason.value
+    return m
+
+
+def run_rig(rig_cfg: Mapping[str, Any], steps: list) -> list:
+    """A rig built from ``rig_cfg``, ``steps`` fed in order: per step its case and the statuses the rig sends."""
+    # max_queue, max_ahead null: no bound
+    rig = snp08.Rig(rig_cfg["owners"], rig_cfg["algorithms"], ZBit.parse(rig_cfg["default_z"]), max_queue=rig_cfg.get("max_queue"),
+                    max_ahead=rig_cfg.get("max_ahead"))
+    out = []
+    for s in steps:
+        i = s["input"]
+        kind = i["kind"]
+        if kind == "ask":
+            got = rig.receive(_rumor(i["rumor"]), i["now"])
+        elif kind == "tick":
+            got = rig.tick(i["now"])
+        elif kind == "mined":
+            got = rig.mined(int(i["weight"]), i["now"])
+        elif kind == "stop":
+            got = rig.stop(i["owner"], i["d"], i["now"])
+        elif kind == "forget":
+            rig.prune(i["now"])
+            got = []
+        elif kind == "progress":
+            got = rig.progress()
+        else:
+            raise SharenoteError(f"{s['case']}: input kind {kind!r}")
+        out.append({"case": s["case"], "statuses": [_status_out(st) for st in got]})
+    return out
+
+
+def ask_valid(r: Mapping[str, Any]) -> bool:
+    try:
+        snp08.Ask.from_rumor(_rumor(r))
+        return True
+    except snp08.InvalidAsk:
+        return False
+
+
 def report(c: Mapping[str, Any]) -> Obj:
     try:
         rp = snp08.Report.from_rumor(_rumor(c["rumor"]), _scope(c["scope"]))
@@ -54,6 +108,14 @@ def report(c: Mapping[str, Any]) -> Obj:
 
 def report_request(c: Mapping[str, Any]) -> Obj:
     return {"answer": request_answer(c["rumor"], c["now"])}
+
+
+def ask(c: Mapping[str, Any]) -> Obj:
+    return {"valid": ask_valid(c["rumor"])}
+
+
+def rig(c: Mapping[str, Any]) -> Obj:
+    return {"steps": run_rig(c["rig"], c["steps"])}
 
 
 def authorize(c: Mapping[str, Any]) -> Obj:
@@ -134,6 +196,8 @@ def found(c: Mapping[str, Any]) -> Obj:
 KINDS: dict[str, Callable[[Mapping[str, Any]], Obj]] = {
     "report": report,
     "report_request": report_request,
+    "ask": ask,
+    "rig": rig,
     "authorize": authorize,
     "interval": interval,
     "subscriptions": subscriptions,

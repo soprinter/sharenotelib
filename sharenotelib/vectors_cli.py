@@ -17,6 +17,7 @@ from . import giftwrap, snp01, snp02, snp03, snp04, snp05, snp06, snp07, snp08, 
 from .errors import SharenoteError
 from .nostr import Event, EventError
 from .snp01 import ZBit
+from .vectors_p3.snp08 import ask_valid, run_rig
 
 __all__ = ["run", "canonical", "main"]
 
@@ -520,58 +521,6 @@ def _time_only_template(time: int) -> snp07.Template:
 # ------------------------------------------------------------------------------------------------ snp08
 
 
-def _status(s: snp08.Status) -> Obj:
-    m: Obj = {"d": s.d, "e": s.e, "state": s.state.value}
-    if s.g is not None:
-        m["g"] = s.g
-    if s.z is not None:
-        m["z"] = str(s.z)
-    if s.queue is not None:
-        m["queue"] = s.queue
-    if s.progress is not None:
-        m["progress"] = [s.progress[0], str(s.progress[1])]
-    if s.rate is not None:
-        m["rate"] = str(s.rate)
-    if s.reason is not None:
-        m["reason"] = s.reason.value
-    return m
-
-
-def _run_rig(rig_cfg: Mapping[str, Any], steps: list) -> list:
-    # max_queue, max_ahead null: no bound
-    rig = snp08.Rig(rig_cfg["owners"], rig_cfg["algorithms"], ZBit.parse(rig_cfg["default_z"]), max_queue=rig_cfg.get("max_queue"),
-                    max_ahead=rig_cfg.get("max_ahead"))
-    out = []
-    for s in steps:
-        i = s["input"]
-        kind = i["kind"]
-        if kind == "ask":
-            got = rig.receive(_rumor(i["rumor"]), i["now"])
-        elif kind == "tick":
-            got = rig.tick(i["now"])
-        elif kind == "mined":
-            got = rig.mined(int(i["weight"]), i["now"])
-        elif kind == "stop":
-            got = rig.stop(i["owner"], i["d"], i["now"])
-        elif kind == "forget":
-            rig.prune(i["now"])
-            got = []
-        elif kind == "progress":
-            got = rig.progress()
-        else:
-            raise SharenoteError(f"{s['case']}: input kind {kind!r}")
-        out.append({"case": s["case"], "statuses": [_status(st) for st in got]})
-    return out
-
-
-def _ask_valid(r: Mapping[str, Any]) -> bool:
-    try:
-        snp08.Ask.from_rumor(_rumor(r))
-        return True
-    except snp08.InvalidAsk:
-        return False
-
-
 def _report_valid(r: Mapping[str, Any]) -> bool:
     """The report read by an owner (the snps file and extra.json predate guest reports)."""
     try:
@@ -588,12 +537,12 @@ def _request_answer(r: Mapping[str, Any], now: int) -> str:
 
 
 def snp08_file(v: Mapping[str, Any]) -> Obj:
-    return {"steps": _run_rig(v["rig"], v["steps"]),
-            "ask_edges": [{"case": c["case"], "valid": _ask_valid(c["rumor"])} for c in v.get("ask_edges", [])],
+    return {"steps": run_rig(v["rig"], v["steps"]),
+            "ask_edges": [{"case": c["case"], "valid": ask_valid(c["rumor"])} for c in v.get("ask_edges", [])],
             "report_requests": [{"case": c["case"], "answer": _request_answer(c["rumor"], c["now"])} for c in v.get("report_requests", [])],
             "reports": [{"case": c["case"], "valid": _report_valid(c["rumor"])} for c in v.get("reports", [])],
-            "queue_bounds": [{"case": c["case"], "steps": _run_rig(c["rig"], c["steps"])} for c in v.get("queue_bounds", [])],
-            "ahead_bounds": [{"case": c["case"], "steps": _run_rig(c["rig"], c["steps"])} for c in v.get("ahead_bounds", [])]}
+            "queue_bounds": [{"case": c["case"], "steps": run_rig(c["rig"], c["steps"])} for c in v.get("queue_bounds", [])],
+            "ahead_bounds": [{"case": c["case"], "steps": run_rig(c["rig"], c["steps"])} for c in v.get("ahead_bounds", [])]}
 
 
 # ------------------------------------------------------------------------------------------------ snp09
@@ -800,7 +749,7 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
     if kind == "offer":
         return {"valid": _offer_valid(c["event"])}
     if kind == "ask":
-        return {"valid": _ask_valid(c["rumor"])}
+        return {"valid": ask_valid(c["rumor"])}
     if kind == "report":
         return {"valid": _report_valid(c["rumor"])}
     if kind == "receipt":
@@ -819,7 +768,7 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
         except SharenoteError:
             return {"valid": False}
     if kind == "rig":
-        return {"steps": _run_rig(c["rig"], c["steps"])}
+        return {"steps": run_rig(c["rig"], c["steps"])}
     if kind == "block_zbit":
         try:
             mx: Optional[str] = str(snp07.max_zbit_for_bits(c["bits"]))

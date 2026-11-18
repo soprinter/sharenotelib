@@ -96,6 +96,31 @@ def test_delta_changing_the_parent_refused(fx):
         enc.delta(R(fx.template, height=121))
 
 
+def test_encoder_messages_share_nothing_with_the_template(fx):
+    """go-sharenote 3163576 (Encoder clips every shared template slice): a caller writing into a message's bytes and
+    lists — coinbase parts, handles, ids, branches, features, aux commits — reaches neither the template nor a later
+    message (bytes are immutable here; repeated fields are the message's own)."""
+    t = fx.template
+    assert t.aux
+    want = wire(snp07.Encoder().full(t))
+    for _ in range(4):
+        m = snp07.Encoder().full(t)
+        m.id += b"\xee"
+        m.token += b"\xee"
+        for k in ("handle", "prev_block", "coinbase_head", "coinbase_middle", "coinbase_tail"):
+            setattr(m.full, k, getattr(m.full, k) + b"\xee")
+        if m.full.coinbase_branch:
+            m.full.coinbase_branch[0] = b"\xee" * 32
+        m.full.coinbase_branch.append(b"\xee" * 32)
+        m.full.features.append("injected")
+        c = m.full.aux[0].commit
+        c.coinbase += b"\xee"
+        c.handle += b"\xee"
+        c.coinbase_branch.append(b"\xee" * 32)
+    assert wire(snp07.Encoder().full(t)) == want
+    assert "injected" not in t.features and all(b"\xee" * 32 != h for h in t.coinbase_branch)
+
+
 def _full(fx, **kw):
     m = snp07.Encoder().full(fx.template)
     for k, v in kw.items():
