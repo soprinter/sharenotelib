@@ -127,6 +127,15 @@ def ask(c: Mapping[str, Any]) -> Obj:
     return {"valid": ask_valid(c["rumor"])}
 
 
+def ask_status(c: Mapping[str, Any]) -> Obj:
+    """The SNP-08 status as an owner's client reads it (P3R3-PAR-04): its fields, or not valid."""
+    try:
+        st = snp08.Status.from_rumor(_rumor(c["rumor"]))
+    except SharenoteError:
+        return {"valid": False}
+    return {"valid": True, "status": _status_out(st)}
+
+
 def rig(c: Mapping[str, Any]) -> Obj:
     return {"steps": run_rig(c["rig"], c["steps"])}
 
@@ -212,6 +221,7 @@ KINDS: dict[str, Callable[[Mapping[str, Any]], Obj]] = {
     "report": report,
     "report_request": report_request,
     "ask": ask,
+    "ask_status": ask_status,
     "rig": rig,
     "authorize": authorize,
     "interval": interval,

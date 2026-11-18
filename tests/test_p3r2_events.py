@@ -61,9 +61,14 @@ def test_strictjson_lone_surrogates_are_one_key():
     assert sj.parse('["\\ud800x"]') == ["�x"]
 
 
-def test_strictjson_invalid_utf8_one_fffd_per_byte():
-    assert sj.parse(b'["a\xe2\x82b"]') == ["a��b"]
-    assert sj.parse(b'["\xff"]') == ["�"]
+@pytest.mark.parametrize("raw", [b'["a\xe2\x82b"]', b'["\xff"]', b'["\xed\xa0\x80"]', b'["\xc0\xaf"]',
+                                 b'["\xf0\x9f\x98"]', b'["a"]\xff', b'["\x80"]'])
+def test_strictjson_invalid_utf8_is_not_json(raw):
+    """Attack (P3F3-4): invalid UTF-8 — truncated, stray, encoded surrogate, overlong, after the value — is not JSON,
+    never a U+FFFD that would make two byte strings one text."""
+    with pytest.raises(sj.StrictJSONError, match="UTF-8"):
+        sj.parse(raw)
+    assert sj.parse('["\\ud800"]') == ["\ufffd"]  # an escape still reads as U+FFFD
 
 
 @pytest.mark.parametrize("lit,u,i", [("0", True, True), ("10", True, True), ("-1", False, True), ("-0", False, False),

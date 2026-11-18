@@ -1,8 +1,9 @@
 """JSON read the one way every Sharenote SDK reads it (SNP-01 §Reading JSON; go-sharenote ``internal/strictjson``):
 exactly one JSON value and nothing after it; object keys compared exactly (code point for code point), each at most
-once per object; objects and arrays nested at most :data:`MAX_DEPTH` deep; numbers kept as their literal text
-(:class:`Num`). A string's unpaired surrogate escape and an invalid UTF-8 byte are read as U+FFFD, one per byte, as
-Go's decoder reads them. Readers built on it (events, rumors, protojson content) then hold every number to the integer
+once per object; objects and arrays nested at most :data:`MAX_DEPTH` deep; at most :data:`MAX_VALUES` values;
+numbers kept as their literal text (:class:`Num`). The text must be valid UTF-8 — an invalid byte makes it not JSON,
+never a U+FFFD (P3F3-4) — while a string's unpaired surrogate escape (``"\\ud800"``) is read as U+FFFD, as every
+SDK's decoder reads it. Readers built on it (events, rumors, protojson content) then hold every number to the integer
 rule (:func:`is_uint`, :func:`is_int`).
 """
 from __future__ import annotations
@@ -11,15 +12,19 @@ import json
 import re
 from typing import Any, Union
 
-__all__ = ["StrictJSONError", "Num", "Obj", "MAX_DEPTH", "parse", "is_uint", "is_int", "all_integers", "decode_text"]
+__all__ = ["StrictJSONError", "Num", "Obj", "MAX_DEPTH", "MAX_VALUES", "parse", "is_uint", "is_int", "all_integers",
+           "decode_text"]
 
 #: The deepest nesting of objects and arrays any SNP JSON text may have, the outermost value at depth 1.
 MAX_DEPTH = 64
+#: The most JSON values one SNP text may hold (SNP-01 §Reading JSON, P3F3-7): objects, arrays, strings, numbers, true,
+#: false and null, the outermost included, object keys not; the 65 537th makes the text malformed.
+MAX_VALUES = 65536
 
 
 class StrictJSONError(ValueError):
-    """Text that is not exactly one strict JSON value: not JSON, a duplicate key, or nesting deeper than
-    :data:`MAX_DEPTH` (Go's ``strictjson.ErrSyntax``)."""
+    """Text that is not exactly one strict JSON value: not UTF-8, not JSON, a duplicate key, nesting deeper than
+    :data:`MAX_DEPTH` or more than :data:`MAX_VALUES` values (Go's ``strictjson.ErrSyntax``)."""
 
 
 class Num:
@@ -74,10 +79,14 @@ def _reject_constant(name: str) -> Any:
 
 
 def decode_text(text: Union[str, bytes, bytearray]) -> str:
-    """``text`` as a str the way Go's JSON decoder reads it: every invalid UTF-8 byte and every lone surrogate is one
-    U+FFFD."""
+    """``text`` as a str: bytes must be valid UTF-8 (an invalid byte, an overlong form or an encoded surrogate raises
+    :class:`StrictJSONError` — no byte is ever replaced, P3F3-4); a lone surrogate code point in a str (the only form
+    an escape such as ``"\\ud800"`` takes in Python) is one U+FFFD."""
     if isinstance(text, (bytes, bytearray)):
-        s = bytes(text).decode("utf-8", "surrogateescape")
+        try:
+            s = bytes(text).decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise StrictJSONError(f"not UTF-8: {e.reason} at byte {e.start}") from None
     elif isinstance(text, str):
         s = text
     else:
@@ -86,11 +95,16 @@ def decode_text(text: Union[str, bytes, bytearray]) -> str:
 
 
 def _fix(v: Any) -> Any:
-    """Strings with lone surrogates (from escapes) read as U+FFFD; the nesting bound checked without recursion."""
+    """Strings with lone surrogates (from escapes) read as U+FFFD; the nesting and value bounds checked without
+    recursion (every value is visited once: the count is exact)."""
     root: list[Any] = [v]
     stack: list[tuple[Any, Any, int]] = [(root, 0, 1)]
+    n = 0
     while stack:
         parent, key, depth = stack.pop()
+        n += 1
+        if n > MAX_VALUES:
+            raise StrictJSONError(f"more than {MAX_VALUES} values")
         x = parent[key] if not isinstance(parent, Obj) else parent.vals[key]
         if isinstance(x, str):
             c = _clean(x)

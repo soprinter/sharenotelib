@@ -66,6 +66,31 @@ PROBES = [
     ("https://", False),
     ("https://:443", False),
     ("", False),
+    # P3R3-PAR-03: a host ending in a number is IPv4 and must be a dotted quad.
+    ("https://0.0.0.0", True),
+    ("https://255.255.255.255", True),
+    ("https://10.0.0.1:8443", True),
+    ("https://0x7f.0.0.1", False),
+    ("https://2130706433", False),
+    ("https://1.2.3", False),
+    ("https://01.2.3.4", False),
+    ("https://1.2.3.04", False),
+    ("https://123", False),
+    ("https://example.123", False),
+    ("https://999.1.1.1", False),
+    ("https://1.2.3.256", False),
+    ("https://1.2.3.4.5", False),
+    ("https://0x7f000001", False),
+    ("https://a.0x", False),
+    ("https://a.0xab", False),
+    ("https://0xab.example.com", True),
+    ("https://123.example.com", True),
+    ("https://example.com1", True),
+    ("https://example.0xg", True),
+    # P3R3-ATT-04: an xn-- label is checked as LDH only; its punycode is not decoded.
+    ("https://xn--a.com", True),
+    ("https://xn--h-zz.com", True),
+    ("https://xn--.com", False),
 ]
 
 
@@ -75,7 +100,7 @@ def test_endpoint_url_probes(url, ok):
 
 
 def test_probe_count_matches_go():
-    assert len(PROBES) == 54
+    assert len(PROBES) == 77
 
 
 @pytest.mark.parametrize("url, ok", [

@@ -278,6 +278,9 @@ class Ask:
         )
 
 
+_STATUS_VALUED = frozenset(("d", "e", "state", "g", "z", "queue", "rate", "reason"))
+
+
 @dataclass(frozen=True)
 class Status:
     """A status (``kind:1729``) about one ask."""
@@ -320,7 +323,9 @@ class Status:
         (64 hex) on every status but a ``created-at-range`` refusal, which has none (it names no rumor);
         ``g`` and ``z`` present exactly while queued or running; ``queue`` (≥ 1) exactly while queued; ``progress``
         in any state, with at least one note and a Z-bit; ``rate`` only while running; ``reason`` exactly for
-        refused and failed, a code of that state. Raises :class:`SharenoteError`."""
+        refused and failed, a code of that state. A ``d``, ``e``, ``state``, ``g``, ``z``, ``queue``, ``rate`` or
+        ``reason`` tag without its value, or a ``progress`` tag without both, makes the status malformed (never read
+        as the tag left out, P3R3-PAR-04). Raises :class:`SharenoteError`."""
         if r.kind != STATUS_KIND:
             raise SharenoteError("not kind 1729")
         if not created_at_in_range(r):
@@ -335,6 +340,13 @@ class Status:
         for name in ("g", "z", "queue", "progress", "rate", "reason"):
             if r.count(name) > 1:
                 raise bad(f"{name} repeated")
+        for t in r.tags:
+            if not t:
+                continue
+            if t[0] in _STATUS_VALUED and len(t) < 2:
+                raise bad(f"{t[0]} without a value")
+            if t[0] == "progress" and len(t) < 3:
+                raise bad("progress without notes and Z-bit")
         d, e, st = one("d"), one("e"), one("state")
         if d is None:
             raise bad("d")

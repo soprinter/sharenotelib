@@ -9,7 +9,7 @@ import pytest
 from hypothesis import given, settings, strategies as st
 
 from sharenotelib import snp01, snp04, snp05
-from sharenotelib.nostr import Event, sign_event
+from sharenotelib.nostr import Event, EventError, sign_event
 from sharenotelib.snp01 import NoteKey, Record, ZBit
 from sharenotelib.snp04 import Offer, Reward
 from sharenotelib.snp05 import Finding, MalformedReceipt, Receipt
@@ -440,16 +440,18 @@ def zap(amount=21000, tags=(), sk=BOB, relays=("wss://r.example",), content="", 
 
 
 def test_canonical_zap_request_is_relay_independent():
-    """A relay re-serializing the request (key order, \\u escapes, \\/, duplicate keys with the last one kept) changes
-    nothing: the canonical bytes, and so the description hash, are the same."""
+    """A relay re-serializing the request (key order, \\u escapes, \\/) changes nothing: the canonical bytes, and so the
+    description hash, are the same. A text with a duplicate key is not read at all (strict reading, P3R3-ATT-03)."""
     ev = zap(content='é "q" \\ \n\t</script> ')
     canon = snp05.canonical_zap_request(ev)
     assert canon.startswith(b'{"id":"' + ev.id.encode() + b'","pubkey":') and b"\\u" not in canon
     assert '"content":"é \\"q\\" \\\\ \\n\\t</script> "'.encode() in canon
     d = ev.to_dict()
-    relay_text = ('{"sig":%s,"kind":9734,"content":"x","tags":%s,"created_at":%d,"pubkey":"%s","id":"%s","content":%s}' % (
+    relay_text = ('{"sig":%s,"kind":9734,"tags":%s,"created_at":%d,"pubkey":"%s","id":"%s","content":%s}' % (
         json.dumps(d["sig"]), json.dumps(d["tags"]).replace("/", "\\/"), d["created_at"], d["pubkey"], d["id"],
         json.dumps(d["content"], ensure_ascii=True)))
+    with pytest.raises(EventError):
+        Event.from_json(relay_text.replace('"kind":9734,', '"kind":9734,"content":"x",'))
     back = Event.from_json(relay_text)
     assert snp05.canonical_zap_request(back) == canon and snp05.description_hash(back) == snp05.description_hash(ev)
     assert snp05.description_hash(ev) == hashlib.sha256(canon).digest()
@@ -465,11 +467,12 @@ def test_canonical_refuses_unescapable(content):
         snp05.canonical_zap_request(ev)
 
 
-def test_canonical_lone_surrogate_reads_as_replacement():
-    """An event's strings never hold an unpaired surrogate (nostr.Event reads one as U+FFFD, PAR-02): the canonical
-    serialization carries U+FFFD, never raises UnicodeEncodeError."""
+def test_canonical_lone_surrogate_has_no_canonical_form():
+    """An unpaired surrogate in an event's string is text that is not UTF-8 (P3F3-4): the request has no canonical
+    serialization (NoCanonical), never a U+FFFD one and never UnicodeEncodeError."""
     ev = Event(pk(BOB).hex(), NOW, 9734, (("p", PAYEE), ("amount", "1"), ("relays", "wss://r.example")), "a\ud800b", "00" * 32, "00" * 64)
-    assert '"content":"a\ufffdb"'.encode() in snp05.canonical_zap_request(ev)
+    with pytest.raises(snp05.NoCanonical):
+        snp05.canonical_zap_request(ev)
 
 
 def test_unicode_normalization_is_not_applied():

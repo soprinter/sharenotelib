@@ -331,8 +331,9 @@ def test_json_attacks():
         with pytest.raises(T.TermsError):
             T.parse_json(bad)
     assert T.parse_json(b'{"a":1}').vals["a"] == T.Num("1")
-    # Invalid UTF-8 is read as Go reads it: one U+FFFD per byte.
-    assert T.parse_json(b'{"a":"\xff"}').vals["a"] == "\ufffd"
+    # Invalid UTF-8 is not JSON: never read as U+FFFD (P3F3-4).
+    with pytest.raises(T.TermsError, match="UTF-8"):
+        T.parse_json(b'{"a":"\xff"}')
     # A lone surrogate is read as U+FFFD, as Go reads it: two different ones compare equal.
     assert T.parse_json('"\\ud800"') == T.parse_json('"\\udbff"') == "�"
     # Numbers are kept as written; an unknown key holding a non-integer number refuses the whole content (ATT-05).

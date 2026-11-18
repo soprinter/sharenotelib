@@ -1,11 +1,13 @@
 """Nostr plumbing the SNPs build on: NIP-01 events and ids, BIP-340 event signatures, NIP-98 HTTP auth.
 
-An :class:`Event` is immutable; ``tags`` is a tuple of tuples of strings. :func:`Event.from_dict` checks the
-NIP-01 shape (types only); whether the id and signature are right is :func:`verify_event`'s job.
-
-Text is Unicode scalar values only: an unpaired surrogate (``"\\ud800"`` in JSON text, or a lone surrogate code point
-in a ``str``) is read as U+FFFD wherever an event's strings come from, as every SDK's JSON reader does (SNP-01
-§Event ids), so an id is always computable and :func:`verify_event` never raises.
+An :class:`Event` is immutable; ``tags`` is a tuple of tuples of strings. An event from a relay or any other wire is
+read from its text with :func:`read_event` (SNP-01 §Reading an event; :meth:`Event.from_json` is that reader), never
+from a lenient decoder. :meth:`Event.from_dict` and :func:`verify_event` hold an object to what a strict text read
+could give (P3F3-4): the seven keys only, kind 0…65535, the NIP-01 types, every string valid Unicode — a lone
+surrogate code point (Python's form of text that is not UTF-8) makes the event not valid, never a U+FFFD. An
+unpaired surrogate *escape* in JSON text (``"\\ud800"``) is read as U+FFFD by :func:`read_event`, as every SDK's
+reader does. The id serialization never fails (a lone surrogate is serialized as U+FFFD), and :func:`verify_event`
+never raises.
 """
 from __future__ import annotations
 
@@ -16,7 +18,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional, Sequence, Tuple
 
-from . import _json, _strictjson, secp256k1
+from . import _strictjson, secp256k1
 from .errors import SharenoteError
 
 __all__ = [
@@ -80,8 +82,13 @@ def _freeze_tags(tags: Iterable[Sequence[str]]) -> Tags:
         t = tuple(t)
         if not all(isinstance(x, str) for x in t):
             raise EventError("every tag element must be a string")
-        out.append(tuple(scalar_text(x) for x in t))
+        out.append(t)
     return tuple(out)
+
+
+def _scalar(s: str) -> bool:
+    """Whether ``s`` is valid Unicode — no lone surrogate code point, so it encodes to UTF-8."""
+    return _SURROGATE.search(s) is None
 
 
 @dataclass(frozen=True)
@@ -98,10 +105,6 @@ class Event:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "tags", _freeze_tags(self.tags))
-        for name in ("pubkey", "content", "id", "sig"):
-            v = getattr(self, name)
-            if isinstance(v, str):
-                object.__setattr__(self, name, scalar_text(v))
 
     # -- tags
     def all(self, name: str) -> list[Tuple[str, ...]]:
@@ -137,9 +140,16 @@ class Event:
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> "Event":
-        """Check the NIP-01 field types and build an Event. Raises :class:`EventError`."""
+        """An event given as an object, held to what a strict text read could give (P3F3-4; SNP-01 §Reading an
+        event): only the keys pubkey, created_at, kind, tags, content, id and sig (sig may be absent: a rumor), kind
+        0…65535, created_at a non-negative integer, the NIP-01 types, every string valid Unicode. Whether the id and
+        signature are right, and created_at at most 2^53 − 1, is :func:`verify_event`'s job. Raises
+        :class:`EventError`."""
         if not isinstance(d, Mapping):
             raise EventError("an event is a JSON object")
+        for k in d:
+            if k not in _KEYS:
+                raise EventError(f"key {k!r} is not an event field")
         try:
             pubkey, created_at, kind, tags, content = d["pubkey"], d["created_at"], d["kind"], d["tags"], d["content"]
         except KeyError as e:
@@ -151,19 +161,23 @@ class Event:
         for name, v in (("created_at", created_at), ("kind", kind)):
             if not isinstance(v, int) or isinstance(v, bool) or v < 0:
                 raise EventError(f"{name} is a non-negative integer")
+        if kind > MAX_KIND:
+            raise EventError(f"kind above {MAX_KIND}")
         if not isinstance(tags, list) or not all(isinstance(t, list) for t in tags):
             raise EventError("tags is an array of arrays")
         if sig is not None and not isinstance(sig, str):
             raise EventError("sig is a string")
-        return cls(pubkey, created_at, kind, _freeze_tags(tags), content, eid, sig)
+        ev = cls(pubkey, created_at, kind, _freeze_tags(tags), content, eid, sig)
+        if not _shape_ok(ev):
+            raise EventError("a string is not valid Unicode (not UTF-8)")
+        return ev
 
     @classmethod
-    def from_json(cls, s: str) -> "Event":
-        try:
-            d = _json.loads(s)  # strict: NaN and Infinity are not JSON
-        except ValueError as e:
-            raise EventError(f"not JSON: {e}") from None
-        return cls.from_dict(d)
+    def from_json(cls, s: "str | bytes") -> "Event":
+        """The event of a JSON text, read by :func:`read_event` (SNP-01 §Reading an event, P3R3-ATT-03): strict, so
+        one text is one event in every SDK. Raises :class:`EventError` (:class:`MalformedEventError`,
+        :class:`CreatedAtRangeError`)."""
+        return read_event(s)
 
 
 # NIP-01 (SNP-01 §Event ids): the short escapes \b \t \n \f \r \" \\, every other control character U+0000–U+001F as
@@ -331,17 +345,29 @@ def read_code(err: Optional[BaseException]) -> str:
 
 
 def verify_event(ev: Event) -> bool:
-    """True when ``created_at`` is at most 2^53 − 1 (:func:`created_at_in_range`), the id is right and ``sig`` is a
-    valid BIP-340 signature of it by ``pubkey``. Never raises: an event built with fields of the wrong types is not
-    valid."""
+    """True when the event is one a strict text read could give (kind 0…65535, every string valid Unicode: a lone
+    surrogate is not UTF-8, P3F3-4), ``created_at`` is at most 2^53 − 1 (:func:`created_at_in_range`), the id is right
+    and ``sig`` is a valid BIP-340 signature of it by ``pubkey``. Never raises: an event built with fields of the
+    wrong types is not valid. An event from a wire is read with :func:`read_event` first."""
     try:
         return _verify(ev)
     except (TypeError, ValueError, AttributeError, UnicodeError):
         return False
 
 
+def _shape_ok(ev: Event) -> bool:
+    """What a strict text read could give (P3F3-4): kind 0…65535 and every string valid Unicode."""
+    if not isinstance(ev.kind, int) or isinstance(ev.kind, bool) or not 0 <= ev.kind <= MAX_KIND:
+        return False
+    if not all(isinstance(x, str) and _scalar(x) for x in (ev.pubkey, ev.content, ev.id)):
+        return False
+    if ev.sig is not None and not (isinstance(ev.sig, str) and _scalar(ev.sig)):
+        return False
+    return all(_scalar(x) for t in ev.tags for x in t)
+
+
 def _verify(ev: Event) -> bool:
-    if not created_at_in_range(ev) or not isinstance(ev.kind, int) or isinstance(ev.kind, bool) or ev.kind < 0:
+    if not created_at_in_range(ev) or not _shape_ok(ev):
         return False
     if not (is_hex64(ev.pubkey) and is_hex64(ev.id) and isinstance(ev.sig, str)):
         return False

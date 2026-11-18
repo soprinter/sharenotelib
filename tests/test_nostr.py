@@ -56,12 +56,20 @@ def test_surrogate_pair_escape_is_the_character():
     assert Event.from_json(_raw_event(r'"😀"')).content == "\U0001F600"
 
 
-def test_lone_surrogate_in_a_python_str_never_raises():
+def test_lone_surrogate_in_a_python_str_is_not_valid():
+    """Attack (P3F3-4): a lone surrogate code point — Python's form of text that is not UTF-8 — makes an event not
+    valid, never a U+FFFD one: two different strings never verify as one event. Hashing never raises."""
     ev = nostr.sign_event(ALICE, 1, [["t", "a\ud800"]], "x\udfff", NOW)
-    assert ev.content == "x�" and ev.tags[0][1] == "a�" and nostr.verify_event(ev)
-    # the id is over the U+FFFD form, however the surrogate arrived
+    assert ev.content == "x\udfff" and not nostr.verify_event(ev)
+    # the id serialization never fails: the surrogate is hashed as U+FFFD
     assert nostr.event_id(ev.pubkey, NOW, 1, [["t", "a\udbff"]], "x\ud800") == ev.id
-    assert nostr.verify_event(Event(ev.pubkey, NOW, 1, ev.tags, "x\ud800", "\ud800" * 64, ev.sig)) is False
+    ok = nostr.sign_event(ALICE, 1, [["t", "a\ufffd"]], "x\ufffd", NOW)
+    assert ok.id == ev.id and nostr.verify_event(ok)
+    for bad in (Event(ok.pubkey, NOW, 1, ok.tags, "x\ud800", ok.id, ok.sig),
+                Event(ok.pubkey, NOW, 1, (("t", "a\ud800"),), ok.content, ok.id, ok.sig)):
+        assert nostr.verify_event(bad) is False
+    with pytest.raises(EventError):
+        Event.from_dict({**ok.to_dict(), "content": "x\ud800"})
 
 
 def test_id_over_another_serialization_does_not_verify():
@@ -122,7 +130,7 @@ def test_from_json_rejects_garbage():
 
 def test_from_json_numbers_as_written():
     """kind and created_at are JSON integers as written; NaN and Infinity are not JSON, even in an unknown field."""
-    ok = '{"pubkey": "a", "created_at": 1, "kind": 1, "tags": [], "content": "", "id": "x"%s}'
+    ok = '{"pubkey": "%s", "created_at": 1, "kind": 1, "tags": [], "content": "", "id": "%s"%%s}' % ("ab" * 32, "cd" * 32)
     assert Event.from_json(ok % "").kind == 1
     for bad in ('"kind": 1.0', '"kind": 1e0', '"created_at": 1.0'):
         with pytest.raises(EventError):

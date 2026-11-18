@@ -457,8 +457,10 @@ def is_group_id(s: object) -> bool:
 def is_endpoint_url(s: object) -> bool:
     """An endpoint url (SNP-03 §NSP, P3R2-ATT-08; go-sharenote ``snp03.IsEndpointURL``): exactly ``https://`` ‖ host ‖
     an optional ``:`` port. The host is a lowercase LDH DNS name — labels of 1 to 63 of ``a-z 0-9 -``, not starting
-    or ending with ``-``, joined by single dots, at most 253 in all (A-labels only, no trailing dot) — or a bracketed
-    IPv6 address in its RFC 5952 canonical text (lowercase hex, the longest zero run compressed, no zone, no embedded
+    or ending with ``-``, joined by single dots, at most 253 in all (A-labels only, no trailing dot; an ``xn--`` label
+    is checked as LDH only, its punycode not decoded); a host whose last label is all digits, or ``0x`` and hex
+    digits, is an IPv4 address and must be a dotted quad (four decimal octets 0–255, no leading zero, P3F3-5) — or a
+    bracketed IPv6 address in its RFC 5952 canonical text (lowercase hex, the longest zero run compressed, no zone, no embedded
     IPv4). The port is 1 to 65535 in decimal without sign or leading zero. Nothing else: this grammar is checked
     byte for byte, never by a general URL parser."""
     if not isinstance(s, str) or not s.startswith("https://"):
@@ -481,9 +483,31 @@ def is_endpoint_url(s: object) -> bool:
         i = rest.find(":")
         if i >= 0:
             host, port = rest[:i], rest[i + 1:]
-        if not _is_ldh_name(host):
+        if not _is_ldh_name(host) or _ends_in_number(host) and not _is_dotted_quad(host):
             return False
     return port is None or _is_port(port)
+
+
+_DIGITS = frozenset("0123456789")
+_HEX = frozenset("0123456789abcdef")
+
+
+def _ends_in_number(h: str) -> bool:
+    """The host's last label is all digits, or ``0x`` and hex digits — a host a WHATWG URL parser (browsers, Node) and
+    ``inet_aton`` read as an IPv4 address in one of its shorthand forms (P3R3-PAR-03)."""
+    last = h[h.rfind(".") + 1:]
+    if last.startswith("0x"):
+        return all(c in _HEX for c in last[2:])
+    return all(c in _DIGITS for c in last)
+
+
+def _is_dotted_quad(h: str) -> bool:
+    """Four decimal octets 0–255 joined by dots, none with a leading zero: the one IPv4 spelling every stack reads as
+    the same address."""
+    parts = h.split(".")
+    return len(parts) == 4 and all(
+        p != "" and all(c in _DIGITS for c in p) and (p == "0" or p[0] != "0") and len(p) <= 3 and int(p) <= 255
+        for p in parts)
 
 
 _LDH = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
