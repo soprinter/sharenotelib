@@ -24,10 +24,60 @@ def test_note_event_id_vector():
 
 
 def test_escaping_follows_nip01():
-    # NIP-01 escapes \n " \ \r \t \b \f and leaves every other character as is
-    s = nostr.serialize_for_id("ab", 1, 1, [["t", 'a"b\\c\n\r\t\b\f\x01é€']], "x ")
-    assert s == '[0,"ab",1,1,[["t","a\\"b\\\\c\\n\\r\\t\\b\\f\x01é€"]],"x "]'
+    # SNP-01 §Event ids: the short escapes \n " \ \r \t \b \f, every other control as \u00XX (lowercase hex),
+    # everything else verbatim (U+007F, U+2028, "/", HTML characters, non-ASCII)
+    s = nostr.serialize_for_id("ab", 1, 1, [["t", 'a"b\\c\n\r\t\b\f\x01\x1bé€/<&>\x7f']], "x\u2028")
+    assert s == '[0,"ab",1,1,[["t","a\\"b\\\\c\\n\\r\\t\\b\\f\\u0001\\u001bé€/<&>\x7f"]],"x\u2028"]'
     assert nostr.event_id("ab", 1, 1, [], "") == hashlib.sha256(b'[0,"ab",1,1,[],""]').hexdigest()
+
+
+@pytest.mark.parametrize("c", range(0x20))
+def test_every_control_without_a_short_escape_is_u00xx(c):
+    short = {8: "\\b", 9: "\\t", 10: "\\n", 12: "\\f", 13: "\\r"}
+    assert nostr.serialize_for_id("ab", 1, 1, [], chr(c)) == '[0,"ab",1,1,[],"%s"]' % short.get(c, "\\u%04x" % c)
+
+
+def _raw_event(value: str) -> str:
+    return '{"id":"%s","pubkey":"%s","created_at":1,"kind":1,"tags":[["t",%s]],"content":%s,"sig":"%s"}' % (
+        "0" * 64, "0" * 64, value, value, "0" * 128)
+
+
+# PAR-02: an unpaired surrogate is U+FFFD wherever it comes from; computing an id or verifying never raises.
+@pytest.mark.parametrize("text", [r'"x\ud800y"', r'"x\udfffy"', r'"\udc00\ud800"', r'"\ud83d"'])
+def test_lone_surrogate_escape_reads_as_replacement(text):
+    ev = Event.from_json(_raw_event(text))
+    for s in (ev.content, ev.tags[0][1]):
+        assert "�" in s and not any(0xD800 <= ord(ch) <= 0xDFFF for ch in s)
+    assert nostr.verify_event(ev) is False  # wrong id and signature, and no UnicodeEncodeError
+    ev.to_json().encode()
+
+
+def test_surrogate_pair_escape_is_the_character():
+    assert Event.from_json(_raw_event(r'"😀"')).content == "\U0001F600"
+
+
+def test_lone_surrogate_in_a_python_str_never_raises():
+    ev = nostr.sign_event(ALICE, 1, [["t", "a\ud800"]], "x\udfff", NOW)
+    assert ev.content == "x�" and ev.tags[0][1] == "a�" and nostr.verify_event(ev)
+    # the id is over the U+FFFD form, however the surrogate arrived
+    assert nostr.event_id(ev.pubkey, NOW, 1, [["t", "a\udbff"]], "x\ud800") == ev.id
+    assert nostr.verify_event(Event(ev.pubkey, NOW, 1, ev.tags, "x\ud800", "\ud800" * 64, ev.sig)) is False
+
+
+def test_id_over_another_serialization_does_not_verify():
+    # an id signed over the control character written verbatim (the old serialization) is not this event's id
+    from sharenotelib import secp256k1
+    pub = pk(ALICE).hex()
+    wrong = hashlib.sha256(('[0,"%s",%d,1,[],"a\x01b"]' % (pub, NOW)).encode()).hexdigest()
+    sig = secp256k1.sign(ALICE, bytes.fromhex(wrong)).hex()
+    assert not nostr.verify_event(Event(pub, NOW, 1, (), "a\x01b", wrong, sig))
+
+
+@pytest.mark.parametrize("field", ["created_at", "kind", "content", "pubkey", "sig", "id"])
+def test_verify_never_raises_on_wrong_types(field):
+    ev = nostr.sign_event(ALICE, 1, [], "hi", NOW)
+    bad = {**ev.__dict__, field: "1" if field in ("created_at", "kind") else [1]}
+    assert nostr.verify_event(Event(**bad)) is False
 
 
 def test_sign_and_tamper():

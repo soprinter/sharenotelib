@@ -2,6 +2,10 @@
 
 An :class:`Event` is immutable; ``tags`` is a tuple of tuples of strings. :func:`Event.from_dict` checks the
 NIP-01 shape (types only); whether the id and signature are right is :func:`verify_event`'s job.
+
+Text is Unicode scalar values only: an unpaired surrogate (``"\\ud800"`` in JSON text, or a lone surrogate code point
+in a ``str``) is read as U+FFFD wherever an event's strings come from, as every SDK's JSON reader does (SNP-01
+§Event ids), so an id is always computable and :func:`verify_event` never raises.
 """
 from __future__ import annotations
 
@@ -28,6 +32,7 @@ __all__ = [
     "HEX64",
     "is_hex64",
     "is_lower_hex",
+    "scalar_text",
     "HTTP_AUTH_KIND",
     "HttpAuthError",
     "http_auth_event",
@@ -55,13 +60,21 @@ class EventError(SharenoteError):
     """An object is not a NIP-01 event."""
 
 
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def scalar_text(s: str) -> str:
+    """``s`` with every surrogate code point (only ever unpaired in a Python ``str``) replaced by U+FFFD."""
+    return _SURROGATE.sub("\ufffd", s)
+
+
 def _freeze_tags(tags: Iterable[Sequence[str]]) -> Tags:
     out = []
     for t in tags:
         t = tuple(t)
         if not all(isinstance(x, str) for x in t):
             raise EventError("every tag element must be a string")
-        out.append(t)
+        out.append(tuple(scalar_text(x) for x in t))
     return tuple(out)
 
 
@@ -79,6 +92,10 @@ class Event:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "tags", _freeze_tags(self.tags))
+        for name in ("pubkey", "content", "id", "sig"):
+            v = getattr(self, name)
+            if isinstance(v, str):
+                object.__setattr__(self, name, scalar_text(v))
 
     # -- tags
     def all(self, name: str) -> list[Tuple[str, ...]]:
@@ -143,13 +160,23 @@ class Event:
         return cls.from_dict(d)
 
 
-# NIP-01: escape only these characters in strings when serializing for the id.
+# NIP-01 (SNP-01 §Event ids): the short escapes \b \t \n \f \r \" \\, every other control character U+0000–U+001F as
+# \u00XX in lowercase hex, everything else (U+007F, U+2028, "/", HTML characters, non-ASCII) verbatim.
 _ESC = {"\n": "\\n", '"': '\\"', "\\": "\\\\", "\r": "\\r", "\t": "\\t", "\b": "\\b", "\f": "\\f"}
-_ESC_RE = re.compile(r'[\n"\\\r\t\b\f]')
+_ESC_RE = re.compile('[\x00-\x1f"\\\\\ud800-\udfff]')
+
+
+def _esc(c: str) -> str:
+    e = _ESC.get(c)
+    if e is not None:
+        return e
+    if c >= "\ud800":
+        return "\ufffd"
+    return "\\u%04x" % ord(c)
 
 
 def _jstr(s: str) -> str:
-    return '"' + _ESC_RE.sub(lambda m: _ESC[m.group(0)], s) + '"'
+    return '"' + _ESC_RE.sub(lambda m: _esc(m.group(0)), s) + '"'
 
 
 def serialize_for_id(pubkey: str, created_at: int, kind: int, tags: Iterable[Sequence[str]], content: str) -> str:
@@ -199,8 +226,16 @@ def created_at_in_range(ev: Event) -> bool:
 
 def verify_event(ev: Event) -> bool:
     """True when ``created_at`` is at most 2^53 − 1 (:func:`created_at_in_range`), the id is right and ``sig`` is a
-    valid BIP-340 signature of it by ``pubkey``."""
-    if not created_at_in_range(ev):
+    valid BIP-340 signature of it by ``pubkey``. Never raises: an event built with fields of the wrong types is not
+    valid."""
+    try:
+        return _verify(ev)
+    except (TypeError, ValueError, AttributeError, UnicodeError):
+        return False
+
+
+def _verify(ev: Event) -> bool:
+    if not created_at_in_range(ev) or not isinstance(ev.kind, int) or isinstance(ev.kind, bool) or ev.kind < 0:
         return False
     if not (is_hex64(ev.pubkey) and is_hex64(ev.id) and isinstance(ev.sig, str)):
         return False

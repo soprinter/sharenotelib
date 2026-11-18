@@ -11,7 +11,7 @@ import pytest
 from sharenotelib.vectors_p3 import run_case
 
 HERE = pathlib.Path(__file__).parent / "vectors"
-FILES = ["snp03-nsp.json", "snp04.json", "snp05.json", "snp06.json"]
+FILES = ["snp01-events.json", "snp03-nsp.json", "snp04.json", "snp05.json", "snp06.json"]
 
 
 def _cases():

@@ -26,8 +26,10 @@ REGISTRY = snp02.REGISTRY  # SNP-01 and SNP-02 algorithms: the registry a consum
 
 
 def canonical(obj: Any) -> str:
-    """UTF-8 JSON with sorted keys, no whitespace, no ASCII escaping, and a trailing newline."""
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+    """UTF-8 JSON with sorted keys, no whitespace, no ASCII escaping, and a trailing newline. U+2028 and U+2029 are
+    written ``\\u2028`` and ``\\u2029``, as Go's encoder always writes them (they occur only inside strings)."""
+    out = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return out.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + "\n"
 
 
 def _rumor(d: Mapping[str, Any]) -> Event:
