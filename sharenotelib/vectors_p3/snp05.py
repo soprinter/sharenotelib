@@ -7,8 +7,9 @@ from typing import Any, Callable, Mapping, Optional, cast
 
 from .. import snp03, snp04, snp05
 from .._dec import is_dec
-from ..nostr import Event, EventError, is_hex64
-from . import HARNESS_DIGITS, harness_int
+from ..errors import SharenoteError
+from ..nostr import Event, EventError, is_hex64, read_event
+from . import HARNESS_DIGITS, RawJSON, harness_int
 
 Obj = dict[str, Any]
 
@@ -84,8 +85,13 @@ def _check_invoice(c: Mapping[str, Any]) -> Obj:
 
 def _payout_destination(c: Mapping[str, Any]) -> Obj:
     """P3F11-5: the one destination a payout to ``payee`` pays at, from its lightning Pay announcement (null: held).
-    An announcement that does not parse fails the file, as in Go's CLI."""
-    pay = None if c.get("pay") is None else snp03.Pay.from_event(_ev(c["pay"]))
+    An announcement that is not a valid SNP-03 Pay gives none (P3R12-MON-01): the payout is held."""
+    pay = None
+    if c.get("pay") is not None:
+        try:
+            pay = snp03.Pay.from_event(_ev(c["pay"]))
+        except (SharenoteError, EventError):
+            pay = None
     return {"destination": snp05.payout_destination(str(c["payee"]), pay)}
 
 
@@ -103,9 +109,14 @@ def _bolt11(c: Mapping[str, Any]) -> Obj:
 
 def _zap_receipt(c: Mapping[str, Any]) -> Obj:
     """P3F9-1: a kind:9735 read as a reader of payouts reads it; ``paid`` the payment in the form of a judge_payouts
-    zaps entry."""
+    zaps entry. The receipt is read from its text as a relay delivers it (SNP-01 §Reading an event, P3R12-ATT-03): a
+    text the strict reader refuses, or one past the created_at bound, is no receipt. The file is read with
+    :func:`~sharenotelib.vectors_p3.load`, which keeps that text."""
+    r = c.get("receipt")
+    if not isinstance(r, RawJSON):
+        raise ValueError("zap_receipt: the receipt's text is read (load the file with vectors_p3.load)")
     try:
-        pz = snp05.read_zap_receipt(_ev(c["receipt"]))
+        pz = snp05.read_zap_receipt(read_event(r.text))
     except (snp05.ReceiptError, EventError):
         return {"paid": None, "error": snp05.RECEIPT_INVALID}
     z = pz.zap

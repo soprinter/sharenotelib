@@ -7,12 +7,14 @@ Each file is ``{"snp", "about", "cases": [{"case", "kind", …inputs, "expect": 
 """
 from __future__ import annotations
 
+import json
 import re
+from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from ..errors import SharenoteError
 
-__all__ = ["KINDS", "run_case", "p3_file", "harness_int"]
+__all__ = ["KINDS", "run_case", "p3_file", "harness_int", "load", "RawJSON", "TEXT_KINDS"]
 
 HARNESS_DIGITS = 4000
 """The longest harness number a CLI reads (well under CPython's 4300-digit ``int()`` limit): a harness input is the
@@ -59,3 +61,92 @@ def run_case(c: Mapping[str, Any]) -> Obj:
 
 def p3_file(v: Mapping[str, Any]) -> Obj:
     return {"cases": [{**run_case(c), "case": c["case"], "kind": c["kind"]} for c in v["cases"]]}
+
+
+@dataclass(frozen=True)
+class RawJSON:
+    """A case input kept as the JSON text the file writes it as (go-sharenote ``json.RawMessage``): a kind read from
+    text (:data:`TEXT_KINDS`) reads it with the SDK's strict reader, as a relay delivers it. ``""`` when the case has
+    no such member."""
+
+    text: str
+
+
+#: The kinds whose named input is read from its text, never from the parsed object (P3R12-ATT-03, P3F12F-4): a
+#: ``zap_receipt`` case's ``receipt`` goes through the strict SNP-01 reader (go-sharenote ``snp01.ReadEvent``).
+TEXT_KINDS: dict[str, str] = {"zap_receipt": "receipt"}
+
+_WS = re.compile(r"[ \t\n\r]*")
+# Skips one JSON value without converting a number (never past CPython's int() limit).
+_SKIP = json.JSONDecoder(parse_int=str, parse_float=str, parse_constant=str)
+
+
+def _ws(text: str, i: int) -> int:
+    m = _WS.match(text, i)
+    assert m is not None
+    return m.end()
+
+
+def _expect(text: str, i: int, c: str) -> None:
+    if text[i:i + 1] != c:
+        raise ValueError(f"vector file: {c!r} expected at {i}")
+
+
+def _members(text: str, i: int) -> tuple[dict[str, tuple[int, int]], int]:
+    """The span of each member value of the object at ``text[i]`` (a repeated key: the last, as :func:`json.loads`)
+    and the index past the object."""
+    _expect(text, i, "{")
+    spans: dict[str, tuple[int, int]] = {}
+    i = _ws(text, i + 1)
+    if text[i:i + 1] == "}":
+        return spans, i + 1
+    while True:
+        _expect(text, i, '"')
+        key, i = json.decoder.scanstring(text, i + 1)  # type: ignore[attr-defined]
+        i = _ws(text, i)
+        _expect(text, i, ":")
+        i = _ws(text, i + 1)
+        _, end = _SKIP.raw_decode(text, i)
+        spans[key] = (i, end)
+        i = _ws(text, end)
+        if text[i:i + 1] == ",":
+            i = _ws(text, i + 1)
+            continue
+        _expect(text, i, "}")
+        return spans, i + 1
+
+
+def _case_spans(text: str) -> list[dict[str, tuple[int, int]]]:
+    top, _ = _members(text, _ws(text, 0))
+    if "cases" not in top:
+        return []
+    i, end = top["cases"]
+    _expect(text, i, "[")
+    out: list[dict[str, tuple[int, int]]] = []
+    i = _ws(text, i + 1)
+    while i < end and text[i] != "]":
+        spans, i = _members(text, i)
+        out.append(spans)
+        i = _ws(text, i)
+        if text[i:i + 1] == ",":
+            i = _ws(text, i + 1)
+    return out
+
+
+def load(text: str) -> Any:
+    """A vector file read for the CLI: its JSON (numbers by :func:`harness_int`), and in the P3 layout each
+    :data:`TEXT_KINDS` case's input replaced by its :class:`RawJSON` text."""
+    v = json.loads(text, parse_int=harness_int)
+    cases = v.get("cases") if isinstance(v, dict) else None
+    if not isinstance(cases, list) or not any(isinstance(c, dict) and c.get("kind") in TEXT_KINDS for c in cases):
+        return v
+    spans = _case_spans(text)
+    if len(spans) != len(cases):
+        raise ValueError("vector file: cases do not match their text")
+    for c, sp in zip(cases, spans):
+        kind = c.get("kind") if isinstance(c, dict) else None
+        name = TEXT_KINDS.get(kind) if isinstance(kind, str) else None
+        if name is not None:
+            a, b = sp.get(name, (0, 0))
+            c[name] = RawJSON(text[a:b])
+    return v

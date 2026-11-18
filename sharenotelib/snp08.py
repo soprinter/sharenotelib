@@ -30,7 +30,7 @@ from .errors import SharenoteError
 from .nostr import (CREATED_AT_RANGE, MAX_CREATED_AT, Event, created_at_in_range, is_hex64, is_lower_hex, make_event,
                     sign_event, verify_event)
 from .snp01 import Registry, Tally, ZBit
-from ._dec import MAX_AMOUNT_DIGITS, dec, number
+from ._dec import MAX_AMOUNT_DIGITS, MAX_DIGITS, dec, number
 from .snp03 import is_relay_url
 
 __all__ = [
@@ -314,7 +314,17 @@ class Status:
         return t
 
     def rumor(self, rig: str, created_at: int) -> Event:
-        return giftwrap.rumor(rig, STATUS_KIND, self.tags(), "", created_at)
+        """The status as a ``kind:1729`` rumor from ``rig``, checked as every owner reads it (P3F12-2, P3R12-UX-01;
+        go-sharenote ``Status.Rumor``): a status :meth:`from_rumor` refuses — a rate of more than 20 digits (SNP-01
+        §Decimals) among the rest — raises its :class:`~sharenotelib.errors.SharenoteError`, never a rumor no reader
+        reads."""
+        try:
+            tags = self.tags()
+        except ValueError:  # an int past CPython's str() limit: far past every SNP-01 bound
+            raise SharenoteError("malformed status: a number past SNP-01 §Decimals") from None
+        r = giftwrap.rumor(rig, STATUS_KIND, tags, "", created_at)
+        Status.from_rumor(r)
+        return r
 
     @classmethod
     def from_rumor(cls, r: Event) -> "Status":
@@ -694,6 +704,13 @@ def _is_reason(s: str) -> bool:
     return bool(s) and all("a" <= c <= "z" or "0" <= c <= "9" or c == "-" for c in s)
 
 
+def _digits_at_most(v: object, n: int) -> bool:
+    """Whether ``v`` is a number a reader reads: an int (not a bool), not negative, at most ``n`` decimal digits
+    (SNP-01 §Decimals; P3F12-2: the builders apply the readers' bounds, so no report a rig writes is one every reader
+    refuses). Compared, never converted to text (CPython's str() limit)."""
+    return _is_int(v) and 0 <= v < 10**n  # type: ignore[operator]
+
+
 def _check_balance(b: Balance) -> None:
     def bad(why: str) -> InvalidReport:
         return InvalidReport(f"malformed report: balance: {why}")
@@ -709,8 +726,8 @@ def _check_balance(b: Balance) -> None:
     else:
         raise bad("unit")
     for v in (b.earned, b.paid, b.unpaid):
-        if not _is_int(v) or v < 0:
-            raise bad("amounts are numbers")
+        if not _digits_at_most(v, MAX_AMOUNT_DIGITS):
+            raise bad("amounts are numbers of at most 40 digits")
     if b.paid + b.unpaid != b.earned:
         raise bad("unpaid is earned less paid")
     seen: set[str] = set()
@@ -871,13 +888,13 @@ class Report:
             raise bad("scope")
         algs: set[str] = set()
         for a, r in self.rates:
-            if not a or not snp01.valid_algorithm_id(a) or a in algs or not _is_int(r) or r < 0:
+            if not a or not snp01.valid_algorithm_id(a) or a in algs or not _digits_at_most(r, MAX_DIGITS):
                 raise bad("rate")
             algs.add(a)
         names: set[str] = set()
         for w in self.workers:
-            if (not w.name or w.name in names or not snp01.valid_algorithm_id(w.algorithm) or not _is_int(w.rate)
-                    or w.rate < 0 or not _number(w.last_share) or not _number(w.since)):
+            if (not w.name or w.name in names or not snp01.valid_algorithm_id(w.algorithm)
+                    or not _digits_at_most(w.rate, MAX_DIGITS) or not _number(w.last_share) or not _number(w.since)):
                 raise bad(f"worker {w.name!r}")
             names.add(w.name)
             reasons: set[str] = set()

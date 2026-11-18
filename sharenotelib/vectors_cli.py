@@ -20,6 +20,7 @@ from .errors import SharenoteError
 from .nostr import Event, EventError
 from .snp01 import ZBit
 from .vectors_p3 import harness_int
+from .vectors_p3 import load as load_vectors
 from .vectors_p3.snp08 import ask_valid, run_rig
 
 __all__ = ["run", "canonical", "main"]
@@ -859,7 +860,7 @@ def _p3_file(v: Mapping[str, Any]) -> Obj:
 def run(path: Union[str, pathlib.Path]) -> Obj:
     """The outcomes for one file, dispatched on its base name."""
     p = pathlib.Path(path)
-    v = json.loads(p.read_text(encoding="utf-8"), parse_int=harness_int)  # never past CPython's int() limit
+    v = load_vectors(p.read_text(encoding="utf-8"))  # never past CPython's int() limit; text-read inputs kept as text
     if _is_p3(v):
         # A file of cases with expectations (the P3 layout), whatever its name: snps may ship it as snpNN.json.
         return _p3_file(v)
