@@ -11,6 +11,36 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R2 fixes (go-sharenote p3/integration 0e1d8b8, snps fe5de96)
+
+- protos (EXT-03): the shared protos are generated under their canonical names into the `sharenote` namespace
+  package (`sharenote.types.v1.types_pb2`, `sharenote.snp07.v1.snp07_pb2` / `_grpc`), byte-identical to snps;
+  `sharenotelib.typesv1` and `sharenotelib.snp07.snp07_pb2` are gone (`snp07.pb` stays).
+- Strict reading (P3F2-1): `_strictjson` (one value, exact keys once, nesting ≤ 64, literal numbers, U+FFFD per bad
+  byte); `nostr.read_event` / `read_code` (SNP-01 §Reading an event; `created-at-range` saturated, no id);
+  `giftwrap.unwrap_with` reads seal and rumor with it; `_pjson` for protojson content.
+- snp03: every number an integer literal, uint32 a number or exact decimal string, enums by name only, canonical
+  padded base64 (ATT-05); `is_endpoint_url` is the byte grammar of SNP-03 (LDH host or RFC 5952 IPv6, ATT-08).
+- snp04: `rig=<secret>` without `!` is `rig-auth: not-critical`; unnamed errors answer `internal`; White_Space
+  before forbidden-char (explicit set); lone surrogates read as U+FFFD; one via check `event signed by the note's
+  identity`.
+- snp05: payout zaps signed by the issuer (`ZapRequest.signer`, `PayoutSignerError`); `plan_settles` folds the
+  run with the most owed periods; 0-msat periods only inside a range; `LnLedger` with exact `ln:` periods;
+  `Settled.received_msat` required, `received()` returns `(request, excess)`.
+- snp06: provider-wide `PaymentRecord`s by hash (`HASH_KEEP`, `refunded(hash, now)`, `held()`, `held_for()`,
+  `payment_of()`, `NotHeld`, store payment methods); unknown orders and excesses held; `max_msat` 0 refuses,
+  `over-own-limit`.
+- snp07: `coinbase-shape`, `height-push` (`height_push`); `Template.features` rules (`features`) and
+  `parse_feature_list`; `HELD_REASON_OVERPAID`; tip timer under churn; `template_digest` and false refusals
+  (`own_check`, `false_refusal`, `submit_reaction_of`, `false-refusal`, `receipt-version`); receipt keys per group;
+  strict report content, `false-refusal` claims, counting by (announcer, chain, block); credits by payment hash
+  (`duplicate`, `payment-horizon`, `received`, overpaid excess, a 0-s limit holds whole, price ≤ 2^64 − 1);
+  adjustment reasons decrease | transfer only; `ReplayGuard` ported from go (live-id quota and reserve,
+  `MemoryNearlyFullError`, time buckets, 256-id sweeps).
+- snp08: a created-at-range refusal names no rumor (no `e`); `found` reasons, `period-open`, issuer-wide balances.
+- vectors_cli: `event_read`, `rig_auth`, payout signer/issuer/`ln_owed`, payment script ops, found reasons, snp07
+  R2 inputs; byte-identical to go's CLI on all 23 parity files.
+
 ### P3 R1 fixes (go-sharenote p3/integration 7b6e673, snps 39c3718)
 
 - nostr (PAR-01/02): NIP-01 ids write controls without a short escape as `\u00XX`; an unpaired surrogate is U+FFFD
