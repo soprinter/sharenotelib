@@ -71,6 +71,7 @@ __all__ = [
     "Balance",
     "FoundBlock",
     "InvalidReport",
+    "ReportItemSize",
     "Report",
     "rumor_size",
     "authorize",
@@ -623,6 +624,11 @@ class InvalidReport(SharenoteError):
     """A report not valid for its reader (SNP-08 §The report), or one that cannot be written as SNP-08 defines it."""
 
 
+class ReportItemSize(InvalidReport):
+    """``report-item-size``: one worker (with its tags) or one found block does not fit in a part of ``max_bytes`` on
+    its own, wherever it stands — no part is ever sent above the limit."""
+
+
 def _is_int(n: object) -> bool:
     return isinstance(n, int) and not isinstance(n, bool)
 
@@ -736,8 +742,9 @@ class Report:
         workers, balance…, then each worker's tags (worker, since, shares, reject…, diff), then found…; ``count`` is
         set to the number of workers. When one rumor's JSON would exceed ``max_bytes`` (0: no limit), the workers and
         found blocks are spread over several reports with the same ``e``, each carrying ``["part", i, n]`` and the
-        other tags repeated, every tag of a worker in the part of its worker tag. The report is checked first
-        (:meth:`check`; :class:`InvalidReport`)."""
+        other tags repeated, every tag of a worker in the part of its worker tag; one that fits in no part alone raises
+        :class:`ReportItemSize`, and no part exceeds ``max_bytes``. The report is checked first (:meth:`check`;
+        :class:`InvalidReport`)."""
         rp = replace(self, count=len(self.workers))
         rp.check()
         items = [w.tags() for w in rp.workers] + [[f.tag()] for f in rp.found]
@@ -752,18 +759,28 @@ class Report:
         whole = build(items, 1, 1)
         if max_bytes <= 0 or rumor_size(whole) <= max_bytes:
             return [whole]
+        # Greedy packing; part numbers are written once the count is known (the trial's 99999 is never shorter).
+        def fits(group: list[list[list[str]]]) -> bool:
+            return rumor_size(build(group, 99999, 99999)) <= max_bytes
+
+        too_big = ReportItemSize(f"snp08: report-item-size: one worker or block does not fit in {max_bytes} bytes")
         groups: list[list[list[list[str]]]] = []
         cur: list[list[list[str]]] = []
         for it in items:
-            nxt = cur + [it]
-            if rumor_size(build(nxt, 99999, 99999)) > max_bytes:
-                if not cur:
-                    raise InvalidReport(f"snp08: one worker or block does not fit in {max_bytes} bytes")
+            if fits(cur + [it]):
+                cur = cur + [it]
+                continue
+            # it does not fit after cur: it starts a part of its own, which it must fit alone — in every position.
+            if not fits([it]):
+                raise too_big
+            if cur:
                 groups.append(cur)
-                nxt = [it]
-            cur = nxt
+            cur = [it]
         groups.append(cur)
-        return [build(g, i + 1, len(groups)) for i, g in enumerate(groups)]
+        out = [build(g, i + 1, len(groups)) for i, g in enumerate(groups)]
+        if any(rumor_size(r) > max_bytes for r in out):
+            raise too_big
+        return out
 
     def check(self) -> None:
         """Whether the report can be written as SNP-08 defines it for its scope: known state and work, ``d`` only for

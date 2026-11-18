@@ -1,5 +1,5 @@
 """P3 vector kinds of SNP-08 (see the package docstring; go-sharenote ``testdata/vectors-p3/snp08-reports.json``):
-report, report_request, authorize, interval, subscriptions, rig_report, found."""
+report, report_request, authorize, interval, subscriptions, rig_report, report_split, found."""
 from __future__ import annotations
 
 from typing import Any, Callable, Mapping, Optional
@@ -113,6 +113,16 @@ def rig_report(c: Mapping[str, Any]) -> Obj:
     return {"tags": [list(t) for t in rs[0].tags]}
 
 
+def report_split(c: Mapping[str, Any]) -> Obj:
+    rp = rig_view(c["rig"]).report(c["e"], c["requester"], _scope(c["scope"]))
+    try:
+        rs = rp.rumors(c["requester"], 0, c["max_bytes"])
+    except snp08.ReportItemSize:
+        return {"error": "report-item-size", "parts": None}
+    return {"error": None, "parts": [[t[1] if t[0] == "worker" else t[2] for t in r.tags if t[0] in ("worker", "found")]
+                                     for r in rs]}
+
+
 def found(c: Mapping[str, Any]) -> Obj:
     try:
         snp08.verify_found(Event.from_dict(c["event"]))
@@ -128,5 +138,6 @@ KINDS: dict[str, Callable[[Mapping[str, Any]], Obj]] = {
     "interval": interval,
     "subscriptions": subscriptions,
     "rig_report": rig_report,
+    "report_split": report_split,
     "found": found,
 }

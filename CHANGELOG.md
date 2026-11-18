@@ -16,7 +16,8 @@ reader's `Scope`; `Mining`, `Report.split`, `Rig(usual=…)`, `Rig.mining`, `Rig
 - Reports read in a scope (owner or guest): per-worker `since`, `shares`, `reject`, `diff`; guests' `balance` in
   sharenote.types.v1 units (`lightning-msat`, `chain-sat`, `chain-msat`) with `held` / `cap-reached`; `found` by
   ChainId; the extension rule (unknown tags and values skipped, kept in `Report.skipped`); at most 256 workers for a
-  guest. `Report.rumors` writes and splits them (`rumor_size` measures as Go does); `Report.check`.
+  guest. `Report.rumors` writes and splits them (`rumor_size` measures as Go does; an item that fits no part alone,
+  in any position, raises `ReportItemSize` — `report-item-size`; no part exceeds the limit); `Report.check`.
 - Rig side: `authorize` (guests request, never ask), `interval` (a guest's at most 300 s, never shorter than asked),
   `Subscriptions` (replacement, replay ignored, a guest's ends 10 minutes after its last connection), `RigView.report`.
 - `ReportRequest.from_rumor(r, now)` raises `RequestExpired`; `ReportRequest` carries `pubkey`, `id`, `created_at`

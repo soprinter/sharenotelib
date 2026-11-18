@@ -39,7 +39,7 @@ REG = registry()
 
 
 def test_vector_file_size():
-    assert len(P3) == 165
+    assert len(P3) == 171
 
 
 @pytest.mark.parametrize("case", P3, ids=lambda c: f"{c['kind']}: {c['case']}")
@@ -205,12 +205,24 @@ def test_rumors_round_trip_and_split():
                 assert t[1] in {w.name for w in q.workers}
         seen |= set(q.found)
     assert [w.name for w in got] == [w.worker.name for w in ws] and seen == {rp.found[0]}
-    with pytest.raises(InvalidReport):
+    with pytest.raises(snp08.ReportItemSize):
         rp.rumors(R, NOW, 200)  # one worker alone does not fit
     g = view.report(E, C, Scope.GUEST)
     assert g.count == 150 and all(w.name in {x.worker.name for x in ws if x.identity == C} for w in g.workers)
     big = RigView(RigState.MINING, NOW, Work.USUAL, workers=workers(300))
     assert big.report(E, C, Scope.GUEST).count == 256
+
+
+@pytest.mark.parametrize("at", [0, 5, 9])
+def test_split_oversized_item_any_position(at):
+    """A worker too big for a part alone is refused wherever it stands (first, middle, last): never a part above the
+    limit (go-sharenote c8acd30)."""
+    ws = [RigWorker(A, Worker(f"w{i}", "scrypt-aux", 1, NOW)) for i in range(10)]
+    ws[at] = RigWorker(A, Worker("x" * 900, "scrypt-aux", 1, NOW))
+    rp = RigView(RigState.MINING, NOW, Work.USUAL, workers=tuple(ws)).report(E, A, Scope.OWNER)
+    with pytest.raises(snp08.ReportItemSize):
+        rp.rumors(R, NOW, 700)
+    assert all(snp08.rumor_size(p) <= 2000 for p in rp.rumors(R, NOW, 2000))
 
 
 def test_rig_view_scopes():
@@ -478,8 +490,9 @@ def test_report_round_trip_property(ws, scope, requester, max_bytes):
         assert all(w in [x for i, x in ws if i == requester] for w in rp.workers)
     try:
         parts = rp.rumors(R, NOW, max_bytes)
-    except InvalidReport:
+    except snp08.ReportItemSize:
         return  # one worker does not fit
+    assert max_bytes == 0 or all(snp08.rumor_size(p) <= max_bytes for p in parts)  # never above the limit
     got = []
     for p in parts:
         q = Report.from_rumor(p, scope)
