@@ -80,6 +80,9 @@ message AuxEntry {
   }
 }
 
+// FROZEN under snp07-template-v1 (SNP-07 §Canonical protobuf, frozen messages): copied into CheckedTemplate and
+// BlockSubmission; never gains a field or enum value outside a feature bringing a new domain tag. A delivery-only
+// addition goes to Full, AuxEntry or AuxDelta.
 message AuxCommit {
   string chain = 1;
   sharenote.types.v1.MergeScheme scheme = 2;
@@ -133,6 +136,8 @@ message ChainEvent {
 
 // ---------------------------------------------------------------------------------------------------- blocks
 
+// FROZEN: its bytes are canonical and hashed into receipts (SNP-07 §Blocks step 1); a field comes only with a feature
+// that brings a new RPC or receipt tag.
 message BlockSubmission {
   bytes template_id = 1;
   string group = 2;
@@ -152,6 +157,8 @@ message BlockResult {
   SubmitReceipt receipt = 3;
 }
 
+// FROZEN under snp07-receipt-v1 (signed inside ReceiptBody): under that tag state is a v1 State (0-6) and reason a
+// v1 reason code or empty, otherwise the receipt has no encoding (receipt-shape).
 message ChainResult {
   string chain = 1;
   bytes block = 2;                    // the chain's block hash
@@ -202,6 +209,7 @@ message SubmitReceipt {
   string tag = 3;                     // the encoding sig is over: "" = snp07-receipt-v1; else that domain tag
 }
 
+// FROZEN under snp07-receipt-v1: new receipt content comes under a new tag (SNP-07 §Receipts).
 message ReceiptBody {
   string instance_id = 1;             // the answering server, opaque, at most 64 bytes
   bytes receipt_pubkey = 2;           // the key that signed
@@ -224,9 +232,11 @@ message BlockReport {
   repeated ChainHeader aux = 3;       // each aux chain of the receipt: its header
   CheckedTemplate template = 4;       // a false-refusal claim: the template the submission was checked against
   bytes submission = 5;               // a false-refusal claim: the BlockSubmission bytes as sent, at most 64 KiB
+  SubmitReceipt later_receipt = 6;    // a withheld or late claim: a receipt for the same submission, received >= 5 s later
 }
 
 // The parts of a template the NSP's block check reads (§Blocks steps 3-4); its digest is signed in receipts.
+// FROZEN under snp07-template-v1: a change to it, or to Blocks steps 3-4, needs a new template and receipt tag.
 message CheckedTemplate {
   string chain = 1;
   uint64 height = 2;
@@ -321,6 +331,7 @@ message SessionVersion {
 
 message FeeOnlyAccess {}
 
+// FROZEN: hashed in the state digest and in AdjustmentBody; a display addition goes to AccountInfo.
 message Prepaid {
   string announcement = 1;            // the version the paid time runs under
   uint64 paid_until = 2;
@@ -365,6 +376,7 @@ message AdjustmentCredit {
   bytes body = 4;                     // the canonical AdjustmentBody it signs
 }
 
+// FROZEN: its canonical protobuf is signed (SNP-07 §Crediting, adjustments).
 message AdjustmentBody {
   string adjust_id = 1;
   bytes key = 2;                      // the client key

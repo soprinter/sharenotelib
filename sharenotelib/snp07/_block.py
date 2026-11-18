@@ -47,6 +47,9 @@ __all__ = [
     "SubmissionFormError",
     "read_submission",
     "is_canonical_submission",
+    "MAX_SUBMISSION_AUX",
+    "MAX_SUBMISSION_BRANCH",
+    "canonical_submission_wire",
 ]
 
 MAX_SUBMISSION = 64 << 10
@@ -152,19 +155,14 @@ def _coinbase_matches(t: Template, cb: bytes) -> bool:
             and cb[ca + COMMITMENT_SIZE:ea] == t.coinbase_middle and cb[ea + t.extranonce_size:] == t.coinbase_tail)
 
 
-def _submitted_aux(m: pb.BlockSubmission, want: Optional[AuxCommit]) -> bool:
-    if want is None:
+def _submitted_aux(sent: Sequence[pb.AuxCommit], want: Optional[AuxCommit]) -> bool:
+    """Whether the submission's AuxCommits for ``want``'s chain are exactly one, equal field for field."""
+    if want is None or len(sent) != 1:
         return False
-    n, ok = 0, False
-    for a in m.aux:
-        if a.chain != want.chain:
-            continue
-        n += 1
-        try:
-            ok = AuxCommit.from_proto(a) == want
-        except Snp07Error:
-            ok = False
-    return n == 1 and ok
+    try:
+        return AuxCommit.from_proto(sent[0]) == want
+    except Snp07Error:
+        return False
 
 
 def _check_parent(t: Template, hdr: bytes, branch_hashes: Sequence[bytes], cb: bytes) -> Optional[tuple[str, str]]:
@@ -235,9 +233,15 @@ def check_block(t: Template, alg: str, m: pb.BlockSubmission,
     committed = cb[ca + 4:ca + 36][::-1]
     root_ok = root is not None and root == committed
     out = []
+    sent: Optional[dict[str, list[pb.AuxCommit]]] = None  # the submission's AuxCommits by chain, indexed once (P3F5-6)
     for c in bc.chains:
-        if c.chain != t.chain and (not root_ok or not _submitted_aux(m, t.aux_of(c.chain))):
-            c = replace(c, reason=REASON_AUX_ROOT_MISMATCH)
+        if c.chain != t.chain:
+            if sent is None:
+                sent = {}
+                for a in m.aux:
+                    sent.setdefault(a.chain, []).append(a)
+            if not root_ok or not _submitted_aux(sent.get(c.chain, ()), t.aux_of(c.chain)):
+                c = replace(c, reason=REASON_AUX_ROOT_MISMATCH)
         out.append(c)
     return BlockCheck(pw, tuple(out)), None
 
@@ -285,10 +289,13 @@ def read_submission(raw: bytes) -> tuple[Optional[pb.BlockSubmission], Optional[
     """Step 1 of the NSP's block check on the bytes as received — the protobuf message inside the gRPC frame,
     uncompressed, binary codec (SNP-07 §Blocks, P3F4-1; go-sharenote ``ReadSubmission``): at most MAX_SUBMISSION
     bytes, a BlockSubmission, and byte for byte that message's canonical protobuf — every field once and in number
-    order, minimal varints, no default value written, no unknown field or group at any depth. Anything else is
-    block-malformed, before the proof of work, so never signed: each submission has exactly one parse, the one every
-    reader of a report re-runs. Python's parser alone reads some non-canonical bytes (an overlong varint, a field
-    written twice) that Go's and JS's refuse (P3R4-ATT-01/04); the byte comparison refuses them all alike."""
+    order, minimal varints, no default value written, no unknown field or group at any depth — and its lists within
+    MAX_SUBMISSION_AUX and MAX_SUBMISSION_BRANCH (P3F5-6). Anything else is block-malformed, before the proof of work,
+    so never signed: each submission has exactly one parse, the one every reader of a report re-runs. The form is
+    checked on the wire before any message is built (:func:`canonical_submission_wire`), so 64 KiB of empty
+    AuxCommits costs one short scan, not 32 768 messages; Python's parser alone reads some non-canonical bytes (an
+    overlong varint, a field written twice) that Go's and JS's refuse (P3R4-ATT-01/04), and the wire pass refuses them
+    all alike."""
     big = check_submission_size(len(raw))
     if big is not None:
         return None, big
@@ -302,9 +309,123 @@ def _parse_submission(raw: bytes) -> Optional[pb.BlockSubmission]:
     """``raw`` as a BlockSubmission when it is that message's canonical protobuf, else None."""
     from google.protobuf.message import DecodeError
 
+    raw = bytes(raw)
+    if not canonical_submission_wire(raw):
+        return None
     m = pb.BlockSubmission()
     try:
-        m.ParseFromString(bytes(raw))
+        m.ParseFromString(raw)
     except (DecodeError, ValueError, RecursionError):
         return None
-    return m if is_canonical_submission(m, raw) else None
+    return m
+
+
+MAX_SUBMISSION_AUX = 255
+"""The most ``BlockSubmission.aux`` entries (SNP-07 §Blocks step 1, P3F5-6): a CheckedTemplate's own bound, so a
+submission past it can never match its template. Counted on the wire before any message is built."""
+MAX_SUBMISSION_BRANCH = 30
+"""The most hashes in ``BlockSubmission.coinbase_branch`` and in each ``AuxCommit.coinbase_branch`` (P3F5-6)."""
+
+_T_BYTES, _T_STRING, _T_MESSAGE = 12, 9, 11
+_T_UINT64, _T_UINT32, _T_INT32, _T_ENUM, _T_BOOL = 4, 13, 5, 14, 8
+_VARINT_KINDS = frozenset((_T_UINT64, _T_UINT32, _T_INT32, _T_ENUM, _T_BOOL))
+_LEN_KINDS = frozenset((_T_BYTES, _T_STRING, _T_MESSAGE))
+# A wire table per message: field number -> (kind, repeated, nested table, list cap or 0).
+_WireTable = dict[int, tuple[int, bool, Optional[dict], int]]
+
+
+def _wire_table(d: object, caps: dict[str, int]) -> _WireTable:
+    out: _WireTable = {}
+    for f in d.fields:  # type: ignore[attr-defined]
+        nested = _wire_table(f.message_type, caps) if f.type == _T_MESSAGE else None
+        out[f.number] = (f.type, f.is_repeated, nested, caps.get(f.full_name, 0))
+    return out
+
+
+_SUBMISSION_WIRE = _wire_table(pb.BlockSubmission.DESCRIPTOR, {
+    pb.BlockSubmission.DESCRIPTOR.fields_by_name["aux"].full_name: MAX_SUBMISSION_AUX,
+    pb.BlockSubmission.DESCRIPTOR.fields_by_name["coinbase_branch"].full_name: MAX_SUBMISSION_BRANCH,
+    pb.AuxCommit.DESCRIPTOR.fields_by_name["coinbase_branch"].full_name: MAX_SUBMISSION_BRANCH,
+})
+_MAX_WIRE_DEPTH = 4  # a BlockSubmission holds AuxCommits, which hold nothing
+
+
+def _varint(b: bytes, i: int, end: int) -> tuple[int, int]:
+    """A minimal varint at ``b[i:end]`` as protowire reads one (at most 10 bytes, the 10th at most 1): (value, next
+    index), or (-1, -1) when it is truncated, overlong or past 64 bits."""
+    v = shift = 0
+    j = i
+    while j < end and j - i < 10:
+        c = b[j]
+        j += 1
+        if j - i == 10 and c > 1:
+            return -1, -1
+        v |= (c & 0x7F) << shift
+        shift += 7
+        if c < 0x80:
+            if j - i > 1 and c == 0:  # a trailing zero group: not minimal
+                return -1, -1
+            return v, j
+    return -1, -1
+
+
+def _canonical_wire(b: bytes, i: int, end: int, table: _WireTable, depth: int) -> bool:
+    if depth > _MAX_WIRE_DEPTH:
+        return False
+    prev = count = 0
+    while i < end:
+        tag, i = _varint(b, i, end)
+        if tag < 0:
+            return False
+        num, typ = tag >> 3, tag & 7
+        f = table.get(num)
+        if num == 0 or f is None or num < prev:
+            return False
+        kind, repeated, nested, cap = f
+        if num == prev:
+            if not repeated:
+                return False
+            count += 1
+        else:
+            prev, count = num, 1
+        if cap and count > cap:
+            return False
+        if kind in _LEN_KINDS:
+            n, i = _varint(b, i, end)
+            if typ != 2 or n < 0 or n > end - i:
+                return False
+            j = i + n
+            if kind == _T_MESSAGE:
+                assert nested is not None
+                if not _canonical_wire(b, i, j, nested, depth + 1):
+                    return False
+            elif not repeated and n == 0:  # a default written
+                return False
+            elif kind == _T_STRING:
+                try:
+                    b[i:j].decode("utf-8")
+                except UnicodeDecodeError:
+                    return False
+            i = j
+        elif kind in _VARINT_KINDS:
+            v, i = _varint(b, i, end)
+            if typ != 0 or repeated or v <= 0:  # v == 0: a default written
+                return False
+            x = v - (1 << 64) if v >= 1 << 63 else v
+            if (kind == _T_UINT32 and v > 0xFFFFFFFF or kind in (_T_INT32, _T_ENUM) and not -(1 << 31) <= x < 1 << 31
+                    or kind == _T_BOOL and v != 1):
+                return False  # a value the decoder reads as another, which re-encodes differently
+        else:
+            return False
+    return True
+
+
+def canonical_submission_wire(raw: bytes) -> bool:
+    """Step 1's form check on the bytes as received (SNP-07 §Blocks, P3F4-1, P3F5-6; go-sharenote
+    ``CanonicalSubmissionWire``), in one linear pass over the wire that builds no message: every field known, in
+    number order and once (a repeated field's entries together), each tag, length and varint minimal, no default value
+    written, every string valid UTF-8, each nested AuxCommit canonical in turn, and the list bounds
+    (MAX_SUBMISSION_AUX, MAX_SUBMISSION_BRANCH). It accepts exactly the bytes that are the canonical protobuf of the
+    BlockSubmission they decode to (:func:`is_canonical_submission`, its oracle) and are within the bounds."""
+    b = bytes(raw)
+    return _canonical_wire(b, 0, len(b), _SUBMISSION_WIRE, 0)

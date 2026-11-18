@@ -322,13 +322,13 @@ def _unknown_bytes(n: int) -> bytes:
 
 
 def _auth(i: Mapping[str, Any]) -> Obj:
-    ev: Optional[Event]
+    ev: Optional[Event] = None
     if i.get("header"):
-        try:  # the authorization value as sent (P3F4-5): a header no SNP reader takes is no event, bad-sig
+        try:  # the authorization value as sent (P3F4-5): a header no SNP reader takes is no event, why header
             ev = snp07.read_auth_header(i["header"])
         except snp07.AuthHeaderError:
             ev = None
-    else:
+    elif i.get("event") is not None:  # neither a header nor an event: no value at all (P3F5S7-5)
         ev = _event(i["event"])
     pub = ev.pubkey if ev is not None else ""
     now = i["now"]
@@ -388,7 +388,18 @@ def _state_name(n: int) -> str:
         return str(n)
 
 
-def _report_outcome(ev: Any, versions: list[snp07.AnnouncedVersion]) -> tuple[Obj, Optional[snp07.VerifiedReport]]:
+def _chain_view(rows: Any) -> snp07.ChainView:
+    """The ChainView a reports input describes: ``chain_view`` rows ``{chain, block (raw hex), landed: yes|no}``; a
+    block not listed is unknown."""
+    m: dict[tuple[str, str], snp07.Landed] = {}
+    for row in rows or ():
+        m[(row["chain"], row["block"])] = {"yes": snp07.Landed.YES, "no": snp07.Landed.NO}.get(row["landed"],
+                                                                                          snp07.Landed.UNKNOWN)
+    return lambda chain, block: m.get((chain, block.hex()), snp07.Landed.UNKNOWN)
+
+
+def _report_outcome(ev: Any, versions: list[snp07.AnnouncedVersion],
+                    view: snp07.ChainView) -> tuple[Obj, Optional[snp07.VerifiedReport]]:
     o: Obj = {"valid": False, "why": None, "claim_backed": True, "claims": None, "unknown_claims": None,
               "receipt_digest": None, "author_is_submitter": None, "unknown_version": False}
     # the event as SNP-01 §Reading an event reads its text (go-sharenote snp01.ReadEvent)
@@ -405,7 +416,8 @@ def _report_outcome(ev: Any, versions: list[snp07.AnnouncedVersion]) -> tuple[Ob
         return [{"chain": c.chain, "block": c.block.hex(), "claim": c.claim} for c in cs]
 
     claims = [{"chain": c.chain, "block": c.block.hex(), "claim": c.claim, "state": _state_name(c.state),
-               "delivered": c.delivered, "counts": c.counts} for c in r.claims]
+               "delivered": c.delivered, "still_held": c.still_held, "standing": c.standing(view).value}
+              for c in r.claims]
     o.update(valid=True, claims=claims, unknown_claims=cl(r.unknown), receipt_digest=r.receipt_digest.hex(),
              author_is_submitter=r.author_is_submitter)
     return o, r
@@ -413,15 +425,19 @@ def _report_outcome(ev: Any, versions: list[snp07.AnnouncedVersion]) -> tuple[Ob
 
 def _report(i: Mapping[str, Any]) -> Obj:
     versions = _versions_from_json(i["versions"])
+    view = _chain_view(i.get("chain_view"))
     if i.get("events") is None:
-        return _report_outcome(i["event"], versions)[0]
+        return _report_outcome(i["event"], versions, view)[0]
     counter = snp07.ReportCounter()
     counted = []
     for e in i["events"]:
-        _, r = _report_outcome(e, versions)
-        counted.append(counter.add(r) if r is not None else 0)
+        _, r = _report_outcome(e, versions, view)
+        counted.append(counter.add(r, view) if r is not None else 0)
     an = _h(i["against"])
-    return {"counted": counted, "against": counter.against(an), "not_landed": counter.not_landed(an)}
+    S = snp07.Standing
+    return {"counted": counted, "against": counter.against(an), "not_landed": counter.count(an, S.NOT_LANDED),
+            "unconfirmed": counter.count(an, S.UNCONFIRMED), "unverified": counter.count(an, S.UNVERIFIED),
+            "landed": counter.count(an, S.LANDED)}
 
 
 def _u(s: str) -> int:

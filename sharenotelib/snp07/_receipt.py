@@ -11,7 +11,7 @@ from google.protobuf.unknown_fields import UnknownFieldSet
 
 from .. import secp256k1
 from sharenote.snp07.v1 import snp07_pb2 as pb
-from ._block import ChainBlock
+from ._block import ChainBlock, reason_known
 from ._errors import (FalseRefusalError, ReceiptKeyError, ReceiptOtherError, ReceiptShapeError, ReceiptSigError,
                       ReceiptTimeError, ReceiptVersionError)
 from ._falserefusal import refusal_reason
@@ -48,6 +48,9 @@ def _has_unknown(m: Message) -> bool:
     return len(UnknownFieldSet(m)) > 0
 
 
+_V1_STATE_MIN, _V1_STATE_MAX = pb.STATE_UNSPECIFIED, pb.STATE_ORPHANED  # the State values of snp07-receipt-v1 (0–6)
+
+
 def receipt_bytes(b: Optional[pb.ReceiptBody]) -> bytes:
     """A receipt body's canonical encoding: the domain tag, then each field in number order — strings and
     template_id as u16 length + bytes, keys and digests (template_digest and submission_digest included, after journal_seq) as 32 bytes,
@@ -55,11 +58,15 @@ def receipt_bytes(b: Optional[pb.ReceiptBody]) -> bytes:
     :class:`ReceiptShapeError` for a body without one.
 
     The body never gains a field under RECEIPT_TAG: one carrying an unknown field, at any depth, has no v1 encoding
-    and is refused. A chain's state is its enum number as an int32 sign-extended to 64 bits."""
+    and is refused, and so is a chain whose state is not a v1 State (0–6) or whose reason is neither empty nor a v1
+    reason code (P3F5-9): a value a feature adds comes under a new tag, never inside a v1 receipt. A chain's state is
+    its enum number as an int32 sign-extended to 64 bits."""
     if b is None or _has_unknown(b):
         raise ReceiptShapeError("no receipt body, or one with an unknown field")
     if any(_has_unknown(c) for c in b.chains):
         raise ReceiptShapeError("a chain result with an unknown field")
+    if any(not _V1_STATE_MIN <= c.state <= _V1_STATE_MAX or not reason_known(c.reason) for c in b.chains):
+        raise ReceiptShapeError("a chain state or reason not of snp07-receipt-v1")
     out = bytearray(RECEIPT_TAG)
 
     def string(s: bytes) -> None:

@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Mapping, Optional, Sequence
+from enum import Enum, IntEnum
+from typing import Callable, Mapping, Optional, Sequence
 
 from google.protobuf import json_format
 
@@ -21,7 +22,8 @@ from ._receipt import RECEIPT_TAG, AnnouncedVersion, receipt_digest, verify_rece
 from ._template import HEADER_SIZE, MAX_AUX_ENTRIES, display_hex, header_bits
 
 __all__ = ["KIND_BLOCK_REPORT", "CLAIM_WITHHELD", "CLAIM_LATE", "CLAIM_FALSE_REFUSAL", "MAX_REPORT_CONTENT",
-           "MAX_REPORT_CHAINS", "MAX_REPORT_BRANCH",
+           "MAX_REPORT_CHAINS", "MAX_REPORT_BRANCH", "LATER_RECEIPT_GAP",
+           "Landed", "ChainView", "Standing", "will_count",
            "ReportClaim", "VerifiedReport", "ReportCounter", "report_content", "decode_report_content",
            "new_block_report", "new_block_report_of", "verify_block_report", "receipt_digest_of"]
 
@@ -45,28 +47,112 @@ _REPORT_LIMITS = {
 
 
 
+LATER_RECEIPT_GAP = 5000
+"""How much later, in ms, a report's ``later_receipt`` must have been received than its receipt (SNP-07 §Block report,
+P3F5-3): the resubmit rule's 5 s, after which an NSP that has the block has delivered it."""
+
+
+class Landed(IntEnum):
+    """A reader's own main-chain view of a block (SNP-07 §Block report, Counting; P3F5-3)."""
+
+    UNKNOWN = 0  # the reader cannot tell yet (its node lags, the height not yet two blocks deep)
+    NO = 1  # another block holds its height in the reader's main chain
+    YES = 2  # the block is in the reader's main chain
+
+
+ChainView = Callable[[str, bytes], Landed]
+"""Answers, from the reader's own nodes or headers, whether a chain's block (raw byte order) landed in its main
+chain (P3F5S7-3). None answers :attr:`Landed.UNKNOWN` for every block."""
+
+
+class Standing(str, Enum):
+    """What a valid known claim is to a reader (SNP-07 §Block report, Counting; P3F5S7-1): only an accusation counts;
+    every other standing is shown beside the report, never counted."""
+
+    ACCUSATION = "accusation"
+    NOT_LANDED = "not-landed"
+    UNCONFIRMED = "unconfirmed"
+    UNVERIFIED = "unverified"
+    LANDED = "landed"
+
+
+_RANK = {Standing.LANDED: 1, Standing.NOT_LANDED: 2, Standing.UNCONFIRMED: 3, Standing.UNVERIFIED: 4,
+         Standing.ACCUSATION: 5}
+
+
 @dataclass(frozen=True)
 class ReportClaim:
-    """One chain a block report accuses: its block (raw byte order), the claim and the receipt's answer for that chain
+    """One chain a block report accuses: its block (raw byte order), the claim, the receipt's answer for that chain
     (P3F4-3) — its ``state`` (a ``pb.State`` number) and whether the NSP said it ``delivered`` the block — which a
-    reader shows beside the claim and counts by (:attr:`counts`)."""
+    reader shows beside the claim, and whether the report's ``later_receipt`` — the same submission, received at least
+    5 s later — answers the chain pending, not delivered, with no reason (``still_held``, P3F5-3).
+    :meth:`standing` judges it."""
 
     chain: str
     block: bytes
     claim: str
     state: int = pb.STATE_UNSPECIFIED
     delivered: bool = False
+    still_held: bool = False
 
-    @property
-    def counts(self) -> bool:
-        """Whether a valid claim counts as an accusation (SNP-07 §Block report, Counting; P3F4-3): withheld only on an
-        answer pending and not delivered — "the NSP received it and never sent it"; withheld on an accepted answer,
-        or on a pending one the NSP said it delivered, is shown "accepted, did not land" (or "said delivered") and
-        never counted, since an honest NSP's block lost in a race reads the same. late and false-refusal always
-        count."""
-        if self.claim == CLAIM_WITHHELD:
-            return self.state == pb.STATE_PENDING and not self.delivered
+    def standing(self, view: Optional[ChainView] = None) -> Standing:
+        """Judge a valid known claim under the reader's main-chain view (SNP-07 §Block report, Counting; P3F5-2,
+        P3F5-3, P3F5S7-1; go-sharenote ``ReportClaim.Standing``). A false-refusal is an accusation: its evidence is the
+        re-run, not the chain. A withheld or late claim is, in this order: landed when the view holds the block;
+        not-landed unless the receipt answered pending and not delivered; unconfirmed unless the later receipt still
+        answers so; unverified while the view cannot tell; else an accusation."""
+        if self.claim == CLAIM_FALSE_REFUSAL:
+            return Standing.ACCUSATION
+        landed = Landed.UNKNOWN if view is None else view(self.chain, bytes(self.block))
+        if landed == Landed.YES:
+            return Standing.LANDED
+        if self.state != pb.STATE_PENDING or self.delivered:
+            return Standing.NOT_LANDED
+        if not self.still_held:
+            return Standing.UNCONFIRMED
+        if landed == Landed.UNKNOWN:
+            return Standing.UNVERIFIED
+        return Standing.ACCUSATION
+
+    def text(self, view: Optional[ChainView] = None) -> str:
+        """The one text a reader shows for this claim under ``view`` (SNP-07 §Block report, the standings table;
+        P3F5-8), word for word."""
+        st = self.standing(view)
+        if st == Standing.ACCUSATION:
+            return {CLAIM_FALSE_REFUSAL: "refused a valid block", CLAIM_WITHHELD: "received it and never sent it"}.get(
+                self.claim, "sent it too late")
+        if st == Standing.NOT_LANDED:
+            return "said delivered, did not land" if self.state == pb.STATE_PENDING else "accepted, did not land"
+        return {Standing.LANDED: "the block is in the main chain",
+                Standing.UNCONFIRMED: "pending once, not shown undelivered 5 s later",
+                Standing.UNVERIFIED: "not yet seen out of the main chain"}[st]
+
+
+def _held(r: pb.SubmitReceipt, chain: str) -> bool:
+    for c in r.body.chains:
+        if c.chain == chain:
+            return c.state == pb.STATE_PENDING and not c.delivered and c.reason == ""
+    return False
+
+
+def will_count(receipt: pb.SubmitReceipt, later: Optional[pb.SubmitReceipt], chain: str, claim: str) -> bool:
+    """Before a client publishes, whether a withheld or late claim over the receipt's answer for ``chain`` can count
+    as an accusation (SNP-07 §Block report, Publish report; P3F5-8; go-sharenote ``WillCount``): the answer pending,
+    not delivered, and a later receipt (None: none) answering it so too. A client SHOULD warn the miner when it cannot
+    — the claim is then shown "did not land" or "unconfirmed", never counted — and SHOULD NOT offer it as an
+    accusation. A false-refusal claim always can (its backing is the re-run)."""
+    if claim == CLAIM_FALSE_REFUSAL:
         return True
+    return later is not None and _held(receipt, chain) and _held(later, chain)
+
+
+def _later_of(first: pb.ReceiptBody, later: pb.ReceiptBody) -> bool:
+    """Whether ``later`` is a receipt of the same submission as ``first``, received at least LATER_RECEIPT_GAP later
+    (SNP-07 §Block report, P3F5-3): the same announcer, group, submitter, template and submission digests. Another
+    endpoint of the group may have signed it."""
+    return (first.announcer == later.announcer and first.group == later.group and first.submitter == later.submitter
+            and first.template_digest == later.template_digest and first.submission_digest == later.submission_digest
+            and later.received_at >= first.received_at and later.received_at - first.received_at >= LATER_RECEIPT_GAP)
 
 
 @dataclass(frozen=True)
@@ -93,18 +179,19 @@ def report_content(m: pb.BlockReport) -> str:
 def decode_report_content(content: str) -> pb.BlockReport:
     """A block report's content read the one way every SDK reads it (SNP-07 §Block report; go-sharenote
     ``DecodeReportContent``): SNP-01 §Reading JSON and SNP-03 §Encoding's protojson form (:mod:`sharenotelib._pjson`).
-    A key or enum value the BlockReport descriptor lacks is ignored — except inside ``receipt``, whose subtree is
-    signed: a receipt whose tag this reader does not know is :class:`ReceiptVersionError` (a newer version: its fields
-    are not this reader's to judge); under a known tag an unknown inside the receipt (a lowerCamel spelling of a
-    receipt field included) makes the content invalid, so no unsigned value rides beside a valid signature. The lists
-    are bounded as cheap checks, before any entry is read (P3F4-8): ``aux`` and ``receipt.body.chains`` at most
-    MAX_REPORT_CHAINS entries, ``template.aux`` at most MAX_AUX_ENTRIES, every branch at most MAX_REPORT_BRANCH
+    A key or enum value the BlockReport descriptor lacks is ignored — except inside ``receipt`` and ``later_receipt``,
+    whose subtrees are signed: a receipt whose tag this reader does not know is :class:`ReceiptVersionError` (a newer
+    version: its fields are not this reader's to judge); under a known tag an unknown inside either (a lowerCamel
+    spelling of a receipt field included) makes the content invalid, so no unsigned value rides beside a valid
+    signature. The lists are bounded as cheap checks, before any entry is read (P3F4-8): ``aux`` and the receipts'
+    ``body.chains`` at most MAX_REPORT_CHAINS entries, ``template.aux`` at most MAX_AUX_ENTRIES, every branch at most MAX_REPORT_BRANCH
     hashes. Raises :class:`ReportError`."""
     rep = pb.BlockReport()
     in_receipt: list[str] = []
 
     def unknown(path: str) -> None:
-        if not in_receipt and (path.startswith("receipt.") or path.startswith("receipt[")):
+        if not in_receipt and any(path.startswith(f + ".") or path.startswith(f + "[")
+                                  for f in ("receipt", "later_receipt")):
             in_receipt.append(path)
         return None
 
@@ -112,8 +199,9 @@ def decode_report_content(content: str) -> pb.BlockReport:
         _pjson.decode(content, rep, unknown, _REPORT_LIMITS)
     except _pjson.ContentError as e:
         raise ReportError(f"content: {e}") from None
-    if rep.receipt.tag not in ("", RECEIPT_TAG.decode()):
-        raise _ReportVersionError("receipt signed under an encoding tag this reader does not know")
+    for r in (rep.receipt, rep.later_receipt):
+        if r.tag not in ("", RECEIPT_TAG.decode()):
+            raise _ReportVersionError("receipt signed under an encoding tag this reader does not know")
     if in_receipt:
         raise ReportError(f"content: {in_receipt[0]} is not a field of the signed receipt")
     return rep
@@ -154,7 +242,8 @@ def new_block_report(receipt: pb.SubmitReceipt, parent: pb.ChainHeader, aux: Seq
 def new_block_report_of(rep: pb.BlockReport, claims: Mapping[str, str], created_at: int, pubkey: str) -> Event:
     """:func:`new_block_report` over a whole BlockReport content: with ``template`` (:func:`checked_template_of`) and
     ``submission`` (the bytes the client sent, which the receipt's ``submission_digest`` hashes) set for a
-    false-refusal claim."""
+    false-refusal claim, and ``later_receipt`` — the receipt of the same submission resubmitted at least 5 s after
+    receipt — for a withheld or late claim to count (P3F5-3; check :func:`will_count` first, P3F5-8)."""
     if not claims:
         raise ReportError("no claim")
     receipt = rep.receipt
@@ -195,18 +284,21 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
     """Check a block report (SNP-07 §Block report), cheapest first — tags, content, the announcer and the receipt key
     before any signature, the signatures before any proof-of-work hash:
 
-    * a kind:1736 with content of at most 1 MiB and a submission of at most MAX_SUBMISSION bytes, exactly one p (the
-      receipt's announcer), x tags listing exactly the receipt's chains, and one or more claims of exactly three
-      elements (P3F4-9), at most one per chain, each on a chain of the receipt; a claim value this reader does not
+    * a kind:1736 with content of at most 1 MiB and a submission of at most MAX_SUBMISSION bytes, exactly one p of two
+      elements (the receipt's announcer), x tags of three elements listing exactly the receipt's chains (P3F5S7-7),
+      and one or more claims of exactly three elements (P3F4-9), at most one per chain, each on a chain of the receipt; a claim value this reader does not
       know is of a newer version (P3F3-9): not counted, its backing not judged, listed in
       :attr:`VerifiedReport.unknown` — and a report with no known claim is :class:`ClaimVersionError`
       (unknown-version);
     * the content read by :func:`decode_report_content` (strict, its lists capped; a receipt of an unknown tag is
       :class:`ReceiptVersionError`, unknown-version), and a template's chain the parent's (P3R4-ATT-05);
     * every claim's chain a chain of the receipt before any claim's backing is judged (P3F4S7-6);
-    * the receipt valid (:func:`verify_receipt`) and its answer backing each known claim (withheld only on a pending
-      or accepted answer with no reason at tip_height + 1; late on a chain not refused at tip_height + 1;
-      false-refusal only on a refused chain) — :class:`ReportClaimError` otherwise;
+    * the receipt's answer backing each known claim (withheld only on a pending or accepted answer with no reason at
+      tip_height + 1; late on a chain not refused at tip_height + 1; false-refusal only on a refused chain) —
+      :class:`ReportClaimError` otherwise; ``later_receipt``, if set, the same submission received at least
+      LATER_RECEIPT_GAP later (same announcer, group, submitter, template and submission digests, P3F5S7-2); the
+      receipt and ``later_receipt`` valid (:func:`verify_receipt`; a bad one gives its own code, e.g.
+      ``receipt-sig``);
     * the event signed;
     * each false-refusal disproved (:func:`refusal_disproved`: the submission and template the receipt binds, the
       NSP's check re-run on them once per report — hashes, so after the signatures);
@@ -215,8 +307,9 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
       header is the report's parent, linking the aux block to it, the parent's work meeting the aux header's bits.
 
     Readers count reports by distinct (announcer, chain, block) — :class:`ReportCounter` — never by event or receipt:
-    anyone can re-sign a published report, and one block resubmitted earns many receipts. Raises
-    :class:`ReportError`."""
+    anyone can re-sign a published report, and one block resubmitted earns many receipts. A valid claim is not an
+    accusation by itself: :meth:`ReportClaim.standing` judges it under the reader's chain view (P3F5-2, P3F5-3).
+    Raises :class:`ReportError`."""
     from ..snp08 import AuxPoW, AuxPoWError
 
     reg = registry or types.default()
@@ -232,7 +325,7 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
         if not t:
             continue
         if t[0] == "p":
-            if len(t) < 2:
+            if len(t) != 2:  # exactly two, as claim is exactly three (P3F5S7-7)
                 raise ReportError("p tag")
             p.append(t[1])
         elif t[0] == "claim":
@@ -242,7 +335,7 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
                 raise ReportError(f"two claims on {t[1]}")
             (claims if t[2] in _CLAIMS else unknown)[t[1]] = t[2]
         elif t[0] == "x":
-            if len(t) < 3:
+            if len(t) != 3:  # exactly three (P3F5S7-7)
                 raise ReportError("x tag")
             if t[1] in xs:
                 raise ReportError(f"x tag twice for {t[1]}")
@@ -277,11 +370,17 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
         claim = claims[chain]
         if not _backs(results[chain], claim):
             raise ReportClaimError(f"the receipt does not back the claim: {claim} {chain}")
-    # The receipt: its key listed, then its signature; then the event's.
-    try:
-        verify_receipt(rep.receipt, versions)
-    except Snp07Error as e:
-        raise _ReportReceiptError(e) from None
+    later = rep.later_receipt if rep.HasField("later_receipt") else None
+    if later is not None and not _later_of(b, later.body):
+        raise ReportError("later_receipt is not the same submission received at least 5 s later")
+    # The receipts: each key listed, then each signature; then the event's.
+    for r in (rep.receipt, later):
+        if r is None:
+            continue
+        try:
+            verify_receipt(r, versions)
+        except Snp07Error as e:
+            raise _ReportReceiptError(e) from None
     if not verify_event(ev):
         raise ReportError("event signature or id does not verify")
     # The headers and the proofs of work.
@@ -343,8 +442,16 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
             raise ReportError(f"the parent proof of work does not meet {c.chain}'s bits")
     if aux:
         raise ReportError("an aux header for a chain not in the receipt")
+    still_held: dict[str, bool] = {}
+    if later is not None:
+        for c in later.body.chains:
+            res = results.get(c.chain)
+            if res is not None and c.block == res.block:
+                still_held[c.chain] = c.state == pb.STATE_PENDING and not c.delivered and c.reason == ""
+
     def by_chain(m: dict[str, str]) -> tuple[ReportClaim, ...]:
-        out = (ReportClaim(ch, bytes(results[ch].block), cl, results[ch].state, results[ch].delivered)
+        out = (ReportClaim(ch, bytes(results[ch].block), cl, results[ch].state, results[ch].delivered,
+                           still_held.get(ch, False))
                for ch, cl in m.items())
         return tuple(sorted(out, key=lambda x: x.chain.encode("utf-8", "surrogatepass")))
 
@@ -357,43 +464,41 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
 class ReportCounter:
     """Counts valid block reports against NSPs by distinct (announcer, chain, block), never by event or receipt
     (SNP-07 §Block report, P3F2-4): the same receipt re-published under other keys counts once, and so do the many
-    receipts one block earns by resubmission, a joined duplicate or another endpoint. Only claims that count
-    (:attr:`ReportClaim.counts`, P3F4-3) are accusations; a withheld claim over an accepted or said-delivered answer
-    is tallied apart (:meth:`not_landed`) — shown "accepted, did not land", never an accusation. A block accused by
-    any counting claim is an accusation, whichever report came first (P3F4S7-1)."""
+    receipts one block earns by resubmission, a joined duplicate or another endpoint. Each block keeps the strongest
+    standing any of its claims has (:meth:`ReportClaim.standing`, accusation > unverified > unconfirmed > not-landed >
+    landed) under the reader's main-chain view, so the counts never depend on the order the reports were met: only
+    accusations count (:meth:`against`); the others are tallied apart (:meth:`count`) and shown, never counted
+    (P3F4-3, P3F5-2, P3F5-3, P3F5S7-1). A reader whose view changes adds the reports again."""
 
-    _seen: dict[tuple[bytes, str, bytes], bool] = field(default_factory=dict)  # True: accused; False: did not land
-    _by: dict[bytes, int] = field(default_factory=dict)
-    _not: dict[bytes, int] = field(default_factory=dict)
+    _seen: dict[tuple[bytes, str, bytes], Standing] = field(default_factory=dict)
+    _by: dict[bytes, dict[Standing, int]] = field(default_factory=dict)
 
-    def add(self, r: VerifiedReport) -> int:
-        """Count ``r``'s claims not counted before; returns how many new accusations it added."""
+    def add(self, r: VerifiedReport, view: Optional[ChainView] = None) -> int:
+        """Judge ``r``'s claims under ``view``; returns how many new accusations it added."""
         n = 0
         a = bytes(r.announcer)
+        tally = self._by.setdefault(a, {})
         for cl in r.claims:
             k = (a, cl.chain, bytes(cl.block))
-            accused = self._seen.get(k)
-            if accused:
+            st = cl.standing(view)
+            was = self._seen.get(k)
+            if was is not None and _RANK[was] >= _RANK[st]:
                 continue
-            if cl.counts:
-                if accused is not None:  # upgraded from "did not land"
-                    self._not[a] -= 1
-                self._seen[k] = True
-                self._by[a] = self._by.get(a, 0) + 1
+            if was is not None:
+                tally[was] -= 1
+            self._seen[k] = st
+            tally[st] = tally.get(st, 0) + 1
+            if st == Standing.ACCUSATION:
                 n += 1
-            elif accused is None:
-                self._seen[k] = False
-                self._not[a] = self._not.get(a, 0) + 1
         return n
 
     def against(self, announcer: bytes) -> int:
         """The number of distinct accused blocks counted against ``announcer``."""
-        return self._by.get(bytes(announcer), 0)
+        return self.count(announcer, Standing.ACCUSATION)
 
-    def not_landed(self, announcer: bytes) -> int:
-        """The number of distinct blocks reported withheld against ``announcer`` whose receipt said accepted or
-        delivered, and that no counting claim accuses: shown "accepted, did not land", never counted."""
-        return self._not.get(bytes(announcer), 0)
+    def count(self, announcer: bytes, standing: Standing) -> int:
+        """The number of distinct blocks reported against ``announcer`` whose strongest standing is ``standing``."""
+        return self._by.get(bytes(announcer), {}).get(standing, 0)
 
 
 def receipt_digest_of(r: pb.SubmitReceipt) -> bytes:

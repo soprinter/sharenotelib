@@ -348,18 +348,20 @@ class ReceiptBody(_message.Message):
     def __init__(self, instance_id: _Optional[str] = ..., receipt_pubkey: _Optional[bytes] = ..., announcer: _Optional[bytes] = ..., group: _Optional[str] = ..., submitter: _Optional[bytes] = ..., template_id: _Optional[bytes] = ..., token_digest: _Optional[bytes] = ..., received_at: _Optional[int] = ..., chains: _Optional[_Iterable[_Union[ChainResult, _Mapping]]] = ..., journal_seq: _Optional[int] = ..., template_digest: _Optional[bytes] = ..., submission_digest: _Optional[bytes] = ...) -> None: ...
 
 class BlockReport(_message.Message):
-    __slots__ = ("receipt", "parent", "aux", "template", "submission")
+    __slots__ = ("receipt", "parent", "aux", "template", "submission", "later_receipt")
     RECEIPT_FIELD_NUMBER: _ClassVar[int]
     PARENT_FIELD_NUMBER: _ClassVar[int]
     AUX_FIELD_NUMBER: _ClassVar[int]
     TEMPLATE_FIELD_NUMBER: _ClassVar[int]
     SUBMISSION_FIELD_NUMBER: _ClassVar[int]
+    LATER_RECEIPT_FIELD_NUMBER: _ClassVar[int]
     receipt: SubmitReceipt
     parent: ChainHeader
     aux: _containers.RepeatedCompositeFieldContainer[ChainHeader]
     template: CheckedTemplate
     submission: bytes
-    def __init__(self, receipt: _Optional[_Union[SubmitReceipt, _Mapping]] = ..., parent: _Optional[_Union[ChainHeader, _Mapping]] = ..., aux: _Optional[_Iterable[_Union[ChainHeader, _Mapping]]] = ..., template: _Optional[_Union[CheckedTemplate, _Mapping]] = ..., submission: _Optional[bytes] = ...) -> None: ...
+    later_receipt: SubmitReceipt
+    def __init__(self, receipt: _Optional[_Union[SubmitReceipt, _Mapping]] = ..., parent: _Optional[_Union[ChainHeader, _Mapping]] = ..., aux: _Optional[_Iterable[_Union[ChainHeader, _Mapping]]] = ..., template: _Optional[_Union[CheckedTemplate, _Mapping]] = ..., submission: _Optional[bytes] = ..., later_receipt: _Optional[_Union[SubmitReceipt, _Mapping]] = ...) -> None: ...
 
 class CheckedTemplate(_message.Message):
     __slots__ = ("chain", "height", "version", "prev_block", "time", "bits", "version_mask", "coinbase_head", "coinbase_middle", "coinbase_tail", "extranonce_size", "coinbase_branch", "tree_size", "merkle_nonce", "slot", "aux_branch", "aux")

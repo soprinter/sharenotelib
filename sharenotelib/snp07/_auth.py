@@ -14,8 +14,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Mapping, Optional, Sequence
 
-from ..nostr import (HTTP_AUTH_KIND, Event, EventError, HttpAuthError, authorization_header, read_event, sign_event,
-                     verify_event)
+from ..nostr import (HTTP_AUTH_KIND, Event, EventError, HttpAuthError, authorization_header, read_base64_event,
+                     sign_event, verify_event)
 from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._errors import Snp07Error
 from ._refusal import CODES, Refusal, parse_feature_list, parse_features
@@ -35,6 +35,7 @@ __all__ = [
     "WHY_CLOCK_SKEW",
     "WHY_PAYLOAD_MISMATCH",
     "WHY_BAD_SIG",
+    "WHY_HEADER",
     "WHY_URL",
     "WHY_METHOD",
     "call_url",
@@ -79,6 +80,8 @@ METHODS: Mapping[str, tuple[Any, Any, bool]] = {
 WHY_CLOCK_SKEW = "clock-skew"
 WHY_PAYLOAD_MISMATCH = "payload-mismatch"
 WHY_BAD_SIG = "bad-sig"
+#: The authorization value missing, or not ``"Nostr "`` + canonical padded base64 of an event text SNP-01 reads.
+WHY_HEADER = "header"
 WHY_URL = "url"
 WHY_METHOD = "method"
 
@@ -246,31 +249,23 @@ MAX_AUTH_HEADER = 16 << 10
 
 class AuthHeaderError(HttpAuthError):
     """An authorization value no SNP reader takes (go-sharenote ``snp07.ErrAuthHeader``): the call is auth-invalid,
-    why bad-sig."""
+    why header (P3F5-8) — the encoding is at fault, not a key or a signature."""
 
 
 def read_auth_header(v: str) -> Event:
     """Read a call's authorization value the one way every SDK reads it (SNP-01 §Reading JSON, P3F4-5; go-sharenote
     ``snp07.ReadAuthHeader``), in order: ``"Nostr "`` (case-sensitive); the whole at most MAX_AUTH_HEADER; the rest
     canonical padded standard base64 (no line break, no other alphabet, no non-zero padding bits); its bytes read as an
-    event text by :func:`~sharenotelib.nostr.read_event` (strict UTF-8, each key once and spelled exactly, the value
+    event text by :func:`~sharenotelib.nostr.read_base64_event` (the reader SNP-09's ``Sharenote-Auth`` shares, P3F5-1)
+    and :func:`~sharenotelib.nostr.read_event` (strict UTF-8, each key once and spelled exactly, the value
     budget) — never by a lenient decoder that folds key case, keeps the last of two keys or reads an invalid byte as
     U+FFFD. Anything else raises :class:`AuthHeaderError`."""
-    if not isinstance(v, str) or not v.startswith(AUTH_SCHEME) or len(v) == len(AUTH_SCHEME):
+    if not isinstance(v, str) or not v.startswith(AUTH_SCHEME):
         raise AuthHeaderError("not a Nostr authorization value")
-    if len(v.encode("utf-8", "surrogatepass")) > MAX_AUTH_HEADER:
-        raise AuthHeaderError(f"authorization value past {MAX_AUTH_HEADER} bytes")
-    enc = v[len(AUTH_SCHEME):]
     try:
-        raw = base64.b64decode(enc.encode("ascii"), validate=True)
-    except (ValueError, UnicodeEncodeError):
-        raise AuthHeaderError("not canonical padded standard base64") from None
-    if base64.b64encode(raw).decode("ascii") != enc:
-        raise AuthHeaderError("not canonical padded standard base64")
-    try:
-        return read_event(raw)
+        return read_base64_event(v[len(AUTH_SCHEME):], MAX_AUTH_HEADER - len(AUTH_SCHEME))
     except EventError as e:
-        raise AuthHeaderError(f"not an event text: {e}") from None
+        raise AuthHeaderError(f"not canonical padded base64 of an event text: {e}") from None
 
 
 @dataclass
@@ -292,10 +287,11 @@ class AuthCheck:
 
     def verify(self, ev: Optional[Event], full_method: str, received: bytes) -> tuple[Optional[str], Optional[Refusal]]:
         """Check one call's auth event over the exact request bytes received: the client key, or auth-invalid (why:
+        header for None — no authorization value, or one :func:`read_auth_header` does not read (P3F5-8, P3F5S7-5) —
         clock-skew, payload-mismatch, bad-sig, url, method) or auth-replayed — each with server_time in unix ms."""
         now = self.now()
-        if ev is None:
-            return None, self._refusal(CODES.AUTH_INVALID, WHY_BAD_SIG, now)
+        if ev is None:  # no authorization value, or one read_auth_header does not read
+            return None, self._refusal(CODES.AUTH_INVALID, WHY_HEADER, now)
         if self.started is not None and ev.created_at < self.started and ev.created_at <= 1 << 62:
             return None, self._refusal(CODES.AUTH_REPLAYED, "", now)
         # NIP-98, in nmilat's order: kind and key spelling, signature, window, u and method (tag order), payload.
