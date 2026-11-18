@@ -22,6 +22,7 @@ from enum import Enum, IntEnum
 from typing import Callable, Iterable, Literal, Mapping, MutableSet, Optional, Protocol, Union
 
 from . import giftwrap, secp256k1, snp01, snp02, snp03, snp05
+from ._dec import number, pos
 from .errors import SharenoteError
 from .nostr import CREATED_AT_RANGE, Event, created_at_in_range, event_id, is_hex64, is_lower_hex
 from .snp01 import Note, NoteKey, Registry, ZBit
@@ -107,10 +108,7 @@ MAX_RELAYS = snp03.MAX_RELAYS
 def parse_number(s: object) -> Optional[int]:
     """A ``count``, ``expiration`` or ``part`` value: a decimal without sign or leading zeros, at most
     :data:`MAX_NUMBER`; else None."""
-    if not isinstance(s, str) or not snp03.is_decimal(s) or len(s) > 16:  # 2^53 - 1 has 16 digits
-        return None
-    n = int(s)
-    return n if n <= MAX_NUMBER else None
+    return number(s)  # by its length first: 2^53 - 1 has 16 digits (SNP-01 §Decimals)
 
 
 def _one(r: Event, name: str) -> Optional[str]:
@@ -385,14 +383,15 @@ class Quote:
     @classmethod
     def from_rumor(cls, r: Event) -> "Quote":
         """Read a quote rumor: exactly one ``e`` (64 lowercase hex), one ``amount`` (a positive decimal of msat
-        without leading zeros, unbounded) and one valid ``expiration``. Raises :class:`InvalidQuote`."""
+        without leading zeros, at most 20 digits: SNP-01 §Decimals) and one valid ``expiration``. Raises
+        :class:`InvalidQuote`."""
         e, a, exp = _one(r, "e"), _one(r, "amount"), expiration(r)
         if not created_at_in_range(r):
             raise InvalidQuote(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
-        if (r.kind != QUOTE_KIND or e is None or not is_hex64(e) or a is None or not snp03.is_decimal(a) or a == "0"
-                or exp is None):
+        amount = pos(a)
+        if r.kind != QUOTE_KIND or e is None or not is_hex64(e) or amount is None or exp is None:
             raise InvalidQuote("a quote has one e, one positive amount in msat and one valid expiration")
-        return cls(r.pubkey, r.created_at, e, int(a), exp)
+        return cls(r.pubkey, r.created_at, e, amount, exp)
 
 
 class QuoteReason(str, Enum):

@@ -41,6 +41,7 @@ from .nostr import (
     sign_event,
     verify_event,
 )
+from ._dec import MAX_WEIGHT_DIGITS, U64_MAX, dec, number, pos
 from .snp01 import Note, NoteKey, Outcome, Recipient, Registry
 from .snp03 import MAX_RELAYS, is_relay_url
 from .snp04 import (
@@ -49,9 +50,6 @@ from .snp04 import (
     Contribution,
     Offer,
     Reward,
-    _is_decimal,
-    _is_positive,
-    _number,
     answer,
     part_amounts,
 )
@@ -95,6 +93,8 @@ __all__ = [
     "LnurlPay",
     "Invoice",
     "check_invoice",
+    "check_payout_request",
+    "check_payout_invoice",
     "Settled",
     "received",
     "payout_destination",
@@ -140,6 +140,7 @@ __all__ = [
     "read_bolt11",
     "MAX_BOLT11",
     "MAX_ZAP_MSAT",
+    "MAX_BOLT11_DIGITS",
     "ReceiptError",
     "SentState",
     "Sent",
@@ -271,23 +272,24 @@ class Receipt:
             if offer.reward is None:
                 raise bad("e is not a valid pot offer: no reward")
             rw = ev.all("reward")
-            if len(rw) != 1 or len(rw[0]) < 2 or not _is_positive(rw[0][0]) or rw[0][1] == "":
+            amount = pos(rw[0][0]) if len(rw) == 1 and len(rw[0]) >= 2 else None
+            if amount is None or rw[0][1] == "":
                 raise bad("reward is not exactly one [reward, amount, unit]")
-            reward = Reward(int(rw[0][0]), rw[0][1])
+            reward = Reward(amount, rw[0][1])
             cl = ev.all("closed")
             if cl:
                 if offer.closes is not None:
                     raise bad("closed while the offer has closes")
                 if len(cl) > 1:
                     raise bad("closed repeated")
-                if not cl[0] or not _is_decimal(cl[0][0]) or int(cl[0][0]) > MAX_CLOSED:
+                closed = number(cl[0][0]) if cl[0] else None
+                if closed is None or closed > MAX_CLOSED:
                     raise bad("closed is not a decimal of at most 2^53 - 1")
-                closed = int(cl[0][0])
         else:
             ps = ev.all("period")
             if len(ps) != 1 or len(ps[0]) < 2:
                 raise bad("period is not exactly one [period, start, end]")
-            start, end = _number(ps[0][0]), _number(ps[0][1])
+            start, end = number(ps[0][0]), number(ps[0][1])
             if start is None or end is None:
                 raise bad("period start or end is not a time")
             k = offer.is_period(start, end)
@@ -297,7 +299,7 @@ class Receipt:
             pt = ev.all("part")
             if len(pt) != 1 or len(pt[0]) < 1:
                 raise bad("part is not exactly one [part, i]")
-            i = _number(pt[0][0])
+            i = number(pt[0][0])
             if i is None or i < 1:
                 raise bad("part index is not a number from 1")
             part = i
@@ -306,14 +308,19 @@ class Receipt:
                 raise bad("final repeated")
             final = nf == 1
             ca = ev.all("cap_applied")
-            if len(ca) != 1 or len(ca[0]) < 1 or not _is_decimal(ca[0][0]):
+            if len(ca) != 1 or len(ca[0]) < 1:
                 raise bad("cap_applied is not exactly one decimal")
-            cap_applied = int(ca[0][0])
+            ca_v = dec(ca[0][0], MAX_WEIGHT_DIGITS)
+            if ca_v is None:
+                raise bad(f"cap_applied is not a decimal of at most {MAX_WEIGHT_DIGITS} digits")
+            cap_applied = ca_v
         pays: list[PayLine] = []
         ids: set[str] = set()
         min_hs: set[str] = set()
         for p in ev.all("pay"):
-            if len(p) < 4 or not _is_decimal(p[1]) or not _is_positive(p[2]) or not is_hex64(p[0]) or not is_hex64(p[3]):
+            # SNP-01 §Decimals: an amount at most 20 digits, a weight at most 160, by length before converting.
+            amount_v, weight_v = (dec(p[1]), pos(p[2], MAX_WEIGHT_DIGITS)) if len(p) >= 4 else (None, None)
+            if amount_v is None or weight_v is None or not is_hex64(p[0]) or not is_hex64(p[3]):
                 raise bad(f"pay tag not in form: {list(p)!r}")
             if not secp256k1.is_valid_xonly(bytes.fromhex(p[0])):
                 raise bad("pay identity is not a BIP-340 x-only key")
@@ -321,7 +328,7 @@ class Receipt:
                 raise bad("two pay tags share an identity or a min H")
             ids.add(p[0])
             min_hs.add(p[3])
-            pays.append(PayLine(p[0], int(p[1]), int(p[2]), p[3]))
+            pays.append(PayLine(p[0], amount_v, weight_v, p[3]))
         ns = ev.all("n")
         if len(ns) > MAX_NOTES:
             raise bad(f"{len(ns)} n tags, at most {MAX_NOTES}")
@@ -828,6 +835,9 @@ class ZapError(SharenoteError):
     PAYMENT_HASH = "a settled payment without its payment hash"
     RECEIVED = "received amount missing or below the invoice amount"
     CALLBACK = "the LNURL-pay callback is not an https URL"
+    # A payout zap request no reader would read the receipt of (SNP-05 §Settling, P3F11-4): the payer MUST NOT pay
+    # it, and the payout is held — still owed, paid by a request that reads (go-sharenote ``ErrPayoutUnreadable``).
+    PAYOUT_UNREADABLE = "payout-unreadable"
 
     def __init__(self, reason: str):
         super().__init__(reason)
@@ -899,8 +909,8 @@ class ZapRequest:
 
 def parse_zap_request(ev: Event) -> ZapRequest:
     """Read a zap request as a Sharenote payee counts it: a kind:9734 with a valid id and signature (any key may
-    sign), exactly one p (64 lowercase hex), exactly one amount (a positive decimal without leading zeros,
-    unbounded), one relays tag of 1 to 16 wss:// values, and a canonical serialization. Raises :class:`ZapError`."""
+    sign), exactly one p (64 lowercase hex), exactly one amount (a positive decimal without leading zeros, at most 20
+    digits: SNP-01 §Decimals), one relays tag of 1 to 16 wss:// values, and a canonical serialization. Raises :class:`ZapError`."""
     if ev.kind == ZAP_REQUEST_KIND and not created_at_in_range(ev):
         raise ZapError(ZapError.CREATED_AT)
     if ev.kind != ZAP_REQUEST_KIND or not verify_event(ev):
@@ -909,7 +919,8 @@ def parse_zap_request(ev: Event) -> ZapRequest:
     if len(ps) != 1 or len(ps[0]) < 1 or not is_hex64(ps[0][0]):
         raise ZapError(ZapError.PAYEE)
     am = ev.all("amount")
-    if len(am) != 1 or len(am[0]) < 1 or not _is_positive(am[0][0]):
+    amount = pos(am[0][0]) if len(am) == 1 and len(am[0]) >= 1 else None
+    if amount is None:
         raise ZapError(ZapError.AMOUNT)
     rs = ev.all("relays")
     if len(rs) != 1 or len(rs[0]) < 1 or len(rs[0]) > MAX_ZAP_RELAYS or not all(is_relay_url(r) for r in rs[0]):
@@ -919,7 +930,7 @@ def parse_zap_request(ev: Event) -> ZapRequest:
     except NoCanonical:
         raise ZapError(ZapError.CANONICAL) from None
     rest = tuple(tuple(t) for t in ev.tags if t and t[0] not in ("p", "amount", "relays"))
-    return ZapRequest(ps[0][0], int(am[0][0]), tuple(rs[0]), rest, ev.created_at, ev.content, ev.pubkey, ev.id)
+    return ZapRequest(ps[0][0], amount, tuple(rs[0]), rest, ev.created_at, ev.content, ev.pubkey, ev.id)
 
 
 @dataclass(frozen=True)
@@ -1014,8 +1025,45 @@ def check_invoice(zr: Event, server: LnurlPay, inv: Invoice, network: str,
     ``tried`` reports whether the payer's books hold a hash, for any zap request and any outcome (None: none; a
     predicate, so books kept in a database need no copy, P3F9P-7). Any failure raises :class:`ZapError`: the payer
     MUST NOT pay, and the payout is held. An amount that is not an ``int`` (a float such as ``1e3``, a bool, a string)
-    never matches."""
+    never matches. A payout is checked with :func:`check_payout_invoice`."""
+    _check_invoice(zr, parse_zap_request(zr), server, inv, network, tried)
+
+
+def check_payout_request(zr: Event) -> None:
+    """Whether a reader would read the receipt of payout zap request ``zr`` (SNP-05 §Settling, P3F11-4; go-sharenote
+    ``snp05.CheckPayoutRequest``): no ``lnurl`` and no ``nonce`` tag, exactly one ``e`` tag — 64 lowercase hex, the
+    offer it pays — and at most one ``P`` tag of 2 or more elements, 64 hex. Raises :class:`ZapError`
+    (:attr:`ZapError.PAYOUT_UNREADABLE`) otherwise. It is the payout's rule only: :func:`parse_zap_request`, which
+    order and access payments share (SNP-06/07, whose payers may be generic NIP-57 wallets writing ``lnurl``), never
+    applies it. :func:`payout_zap` and :func:`ln_guest_zap` always build a request that passes."""
+    err = ZapError(ZapError.PAYOUT_UNREADABLE)
+    if zr.count("lnurl") or zr.count("nonce"):
+        raise err
+    try:
+        _payout_offer(zr.tags)
+    except PayoutOfferError:
+        raise err from None
+    ps = 0
+    for t in zr.tags:
+        if len(t) >= 2 and t[0] == "P":
+            ps += 1
+            if ps > 1 or not _hex64_any(t[1]):
+                raise err
+
+
+def check_payout_invoice(zr: Event, server: LnurlPay, inv: Invoice, network: str,
+                         tried: Optional[Callable[[str], bool]]) -> None:
+    """:func:`check_invoice` for a payout (SNP-05 §Zaps, Paying, and §Settling; go-sharenote
+    ``snp05.CheckPayoutInvoice``): the request read as a payee counts it (:func:`parse_zap_request`), then one a
+    reader reads the receipt of (:func:`check_payout_request`, :attr:`ZapError.PAYOUT_UNREADABLE`), then every check
+    of :func:`check_invoice`. Any failure raises :class:`ZapError`: the payer MUST NOT pay, and the payout is held."""
     z = parse_zap_request(zr)
+    check_payout_request(zr)
+    _check_invoice(zr, z, server, inv, network, tried)
+
+
+def _check_invoice(zr: Event, z: ZapRequest, server: LnurlPay, inv: Invoice, network: str,
+                   tried: Optional[Callable[[str], bool]]) -> None:
     if not server.zappable:
         raise ZapError(ZapError.SERVER_NOSTR)
     if _exact_int(inv.amount_msat) is None or inv.amount_msat != z.amount_msat:
@@ -1081,17 +1129,17 @@ def received(zr: Event, s: Settled) -> tuple[ZapRequest, int]:
     return z, s.received_msat - s.amount_msat
 
 
-def payout_destination(payee: str, pay: Optional[snp03.Pay], zappable: Callable[[str], bool]) -> Optional[str]:
-    """Where a payout to ``payee`` is paid (SNP-05 §Zaps, Paying): the first lightning destination of its lightning
-    Pay announcement (``d`` = lightning, signed by the payee's key) whose server ``zappable`` reports usable. None
-    when it has no such announcement or none is usable: its amount is held — still owed, paid once it publishes a
-    usable one."""
+def payout_destination(payee: str, pay: Optional[snp03.Pay]) -> Optional[str]:
+    """Where a payout to ``payee`` is paid (SNP-05 §Zaps, Paying, P3F11-5; go-sharenote ``snp05.PayoutDestination``):
+    the first pay destination of method lightning of its lightning Pay announcement version (``d`` = lightning,
+    signed by the payee's key), and only that one — never a later one when it does not answer, so a reader learns
+    exactly one server key per announcement version, the one the payer used. None when the payee has no such
+    announcement or it has no lightning destination. When that destination's server is not zappable, or fails any
+    other check of Paying (:func:`check_callback`, :func:`check_payout_invoice`), the payout is held as well: still
+    owed, paid once the payee publishes a usable one."""
     if pay is None or pay.meta.pubkey != payee or pay.d != snp03.LIGHTNING:
         return None
-    for d in pay.destinations:
-        if d.method == snp03.LIGHTNING and zappable(d.destination):
-            return d.destination
-    return None
+    return next((d.destination for d in pay.destinations if d.method == snp03.LIGHTNING), None)
 
 
 # ------------------------------------------------------------------------------------------------ settling
@@ -1134,9 +1182,10 @@ def parse_settles(tags: Iterable[Sequence[str]], amount: Optional[int]) -> list[
     for t in tags:
         if not t or t[0] != "settles":
             continue
-        if len(t) < 3 or not is_hex64(t[1]) or not _is_decimal(t[2]) or (len(t) > 3 and not is_hex64(t[3])):
+        msat = dec(t[2]) if len(t) >= 3 else None  # at most 20 digits, by length first (SNP-01 §Decimals)
+        if msat is None or not is_hex64(t[1]) or (len(t) > 3 and not is_hex64(t[3])):
             raise SettlesError(f"{list(t)!r} not in form")
-        s = Settles(t[1], int(t[2]), t[3] if len(t) > 3 else "")
+        s = Settles(t[1], msat, t[3] if len(t) > 3 else "")
         if s.is_range:
             ranges += 1
         for rid in (s.first, s.last):
@@ -1327,9 +1376,12 @@ def payout_zap(payee: str, offer: str, settles: Sequence[Settles], relays: Seque
     one offer (:func:`plan_settles`; go-sharenote ``snp05.PayoutZap``): ``p`` the payee's key (NIP-57's recipient,
     P3F10-4), amount the tags' sum, one ``["payee", payee]``, one ``["e", offer]`` (P3F10-5: readers fetch
     ``{"kinds":[9735],"authors":[<server keys>],"#e":[offer]}``), then the settles tags. The issuer signs it
-    (:meth:`ZapRequest.sign` with the issuer's key). Raises :class:`SettlesError`."""
-    if not is_hex64(payee) or not is_hex64(offer):
-        raise PayoutOfferError("a payout zap names a 64-hex payee and offer")
+    (:meth:`ZapRequest.sign` with the issuer's key). Raises :class:`PayeeError` for a payee that is not 64 lowercase
+    hex, :class:`PayoutOfferError` for such an offer, else :class:`SettlesError`."""
+    if not is_hex64(payee):
+        raise PayeeError("a payout zap names a 64-hex payee")
+    if not is_hex64(offer):
+        raise PayoutOfferError("a payout zap names a 64-hex offer")
     tags: list[tuple[str, ...]] = [("payee", payee), ("e", offer)]
     amount = 0
     for st in settles:
@@ -1392,7 +1444,9 @@ MAX_BOLT11 = 7089  # the most characters of a bolt11 a reader reads (SNP-05 §Se
 # The largest invoice amount a reader reads: ⌊(2^63 − 1) / 10⌋ msat, so the digits of a pico amount (10 per msat)
 # always fit a signed 64-bit integer.
 MAX_ZAP_MSAT = 922337203685477580
-_U64_MAX = 2**64 - 1
+# The most digits of a bolt11 amount (SNP-05, P3F11-1; go-sharenote ``snp05.MaxBolt11Digits``): any longer amount
+# without leading zeros is past MAX_ZAP_MSAT under every multiplier.
+MAX_BOLT11_DIGITS = 19
 _HEX_ANY = frozenset("0123456789abcdefABCDEF")
 _BECH32_VAL = {c: i for i, c in enumerate("qpzry9x8gf2tvdw0s3jn54khce6mua7l")}
 # The bolt11 grammar's fixed widths, in 5-bit words (characters), and the msat of one unit of each multiplier.
@@ -1411,16 +1465,18 @@ class Bolt11:
 
 
 def _bolt11_amount(a: str) -> Optional[int]:
-    """The amount of a human-readable part after its currency: digits, then optionally m, u, n or p."""
+    """The amount of a human-readable part after its currency: 1 to 19 digits without leading zeros (``0`` alone is
+    one), by length before converting (P3F11-1), then optionally m, u, n or p."""
     digits, mult = (a[:-1], a[-1]) if not "0" <= a[-1] <= "9" else (a, "")
-    if digits == "" or not all("0" <= c <= "9" for c in digits):
+    d = dec(digits, MAX_BOLT11_DIGITS)
+    if d is None:
         return None
     if mult == "p":
         if digits[-1] != "0":
             return None
-        v = int(digits) // 10
+        v = d // 10
     elif mult in _B11_MULT:
-        v = int(digits) * _B11_MULT[mult]
+        v = d * _B11_MULT[mult]
     else:
         return None
     return v if v <= MAX_ZAP_MSAT else None
@@ -1430,7 +1486,7 @@ def read_bolt11(s: str) -> Optional[Bolt11]:
     """Read a bolt11 by SNP-05's grammar (§Settling, Reading the bolt11; P3F10-2; go-sharenote ``snp05.ReadBolt11``),
     and nothing more: at most :data:`MAX_BOLT11` characters of lowercase bech32 — a bech32 checksum, never bech32m —
     split at the last ``1``; the human-readable part ``ln``, a currency of one or more a–z, then nothing or an amount
-    of one or more digits (leading zeros allowed) with an optional multiplier m, u, n or p (× 10^11, 10^8, 10^5, 10^2
+    of 1 to 19 digits without leading zeros (:data:`MAX_BOLT11_DIGITS`) with an optional multiplier m, u, n or p (× 10^11, 10^8, 10^5, 10^2
     msat, or ÷ 10 for p, whose digits end in 0), at most :data:`MAX_ZAP_MSAT` msat; the data part a 7-character
     timestamp, tagged fields — each a type character, 2 length characters (big-endian) and that many data characters
     — ending exactly 104 characters (the signature) before the checksum; exactly one field of type p, of 52
@@ -1438,14 +1494,14 @@ def read_bolt11(s: str) -> Optional[Bolt11]:
     (d, h, x, n, 9 …) are not read. None for anything else."""
     if not isinstance(s, str) or len(s) > MAX_BOLT11:
         return None
-    pos = s.rfind("1")
-    if pos < 1 or len(s) - pos - 1 < 6:
+    sep = s.rfind("1")
+    if sep < 1 or len(s) - sep - 1 < 6:
         return None
-    hrp = s[:pos]
+    hrp = s[:sep]
     if any(not 33 <= ord(c) <= 126 or "A" <= c <= "Z" for c in hrp):
         return None
     words: list[int] = []
-    for c in s[pos + 1:]:
+    for c in s[sep + 1:]:
         v = _BECH32_VAL.get(c)
         if v is None:
             return None
@@ -1502,7 +1558,7 @@ def _receipt_signed(ev: Event) -> bool:
     hash and ``sig`` a valid BIP-340 signature of it by ``pubkey``."""
     try:
         c = ev.created_at
-        if not isinstance(c, int) or isinstance(c, bool) or not 0 <= c <= _U64_MAX:
+        if not isinstance(c, int) or isinstance(c, bool) or not 0 <= c <= U64_MAX:
             return False
         if not _shape_ok(ev) or not is_hex64(ev.id) or not is_hex64(ev.pubkey):
             return False
@@ -1532,6 +1588,13 @@ def _nip57_request_ok(req: Event) -> bool:
     return e <= 1 and pp <= 1
 
 
+def _one_e(ev: Event) -> Optional[str]:
+    """The value of ``ev``'s one ``e`` tag of 2 or more elements; None for none or more than one (shorter ``e`` tags
+    carry no value and are not counted, as NIP-57 readers skip them; go-sharenote ``oneE``)."""
+    es = [v[0] for v in ev.all("e") if v]
+    return es[0] if len(es) == 1 else None
+
+
 def read_zap_receipt(ev: Event) -> PaidZap:
     """Read a ``kind:9735`` as a reader of payouts does (SNP-05 §Settling, P3F9-1, P3F10; go-sharenote
     ``snp05.ReadZapReceipt``): a valid id and signature, as SNP-01 writes them (id and pubkey 64, ``sig`` 128
@@ -1539,7 +1602,9 @@ def read_zap_receipt(ev: Event) -> PaidZap:
     grammar (:func:`read_bolt11`, P3F10-2: its amount, which must be there and be the request's amount, and its one
     payment hash — never its signature, description hash, expiry or any other field); the description an event text
     SNP-01 reads (:func:`~sharenotelib.nostr.read_event`, the strict reader: P3F10-3) and a validly signed zap request
-    (NIP-57: at most one ``e`` and one ``P``) that a Sharenote payee counts (:func:`parse_zap_request`), written in its
+    (NIP-57: at most one ``P``, and exactly one ``e`` — of the tags of 2 or more elements, 64 hex — that the receipt
+    copies: the receipt's own ``e`` tags of 2 or more elements are exactly one, byte-equal to the request's, P3F11-3,
+    so every receipt that counts is one the ``#e`` filter of SNP-05/08 returns) that a Sharenote payee counts (:func:`parse_zap_request`), written in its
     canonical serialization byte for byte (:func:`canonical_zap_request`, P3F9P-5), with no ``lnurl`` tag (P3F10-1:
     no Sharenote payer writes one, so no URL is ever parsed); the receipt's ``p`` the request's ``p``; and neither the
     receipt nor the request carrying a ``nonce`` tag (NIP-13 is never taken on either, P3F9P-3). Anything else raises
@@ -1556,6 +1621,9 @@ def read_zap_receipt(ev: Event) -> PaidZap:
         raise bad
     if not ps[0] or not ps[0][0] or not bs[0] or not ds[0] or not ds[0][0]:
         raise bad  # nmilat ParseZapReceipt: a missing p, bolt11 or description
+    copied = _one_e(ev)
+    if copied is None:
+        raise bad
     inv = read_bolt11(bs[0][0])
     if inv is None or inv.amount_msat is None:
         raise bad
@@ -1564,7 +1632,7 @@ def read_zap_receipt(ev: Event) -> PaidZap:
         req = read_event(desc)
     except EventError:
         raise bad from None
-    if req.count("nonce") != 0 or req.count("lnurl") != 0 or not _nip57_request_ok(req):
+    if req.count("nonce") != 0 or req.count("lnurl") != 0 or not _nip57_request_ok(req) or _one_e(req) != copied:
         raise bad
     if not _receipt_signed(ev):
         raise bad
@@ -2027,9 +2095,10 @@ def parse_ln_periods(tags: Iterable[Sequence[str]], amount: Optional[int]) -> li
             raise SettlesError("an ln: payout carries no settles tag")
         if t[0] != "period":
             continue
-        if len(t) < 5 or not is_hex64(t[1]) or not _is_positive(t[4]):
+        m = pos(t[4]) if len(t) >= 5 else None  # at most 20 digits, by length first (SNP-01 §Decimals)
+        if m is None or not is_hex64(t[1]):
             raise SettlesError(f"{list(t)!r} not in form")
-        start, end = _number(t[2]), _number(t[3])
+        start, end = number(t[2]), number(t[3])
         if start is None or end is None or start >= end:
             raise SettlesError(f"{list(t)!r} not in form")
         if out and t[1] != out[0].offer:
@@ -2038,7 +2107,6 @@ def parse_ln_periods(tags: Iterable[Sequence[str]], amount: Optional[int]) -> li
         if k in seen:
             raise SettlesError(f"period {t[1]}:{t[2]} named twice")
         seen.add(k)
-        m = int(t[4])
         total += m
         out.append(LnPeriod(t[1], start, end, m))
     if not out or len(out) > MAX_SETTLES:

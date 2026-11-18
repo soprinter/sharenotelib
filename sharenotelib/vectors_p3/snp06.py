@@ -9,6 +9,7 @@ from typing import Any, Callable, Mapping, Optional
 from .. import snp03, snp05, snp06
 from ..giftwrap import rumor
 from ..nostr import Event, is_hex64
+from . import harness_int
 
 Obj = dict[str, Any]
 
@@ -49,7 +50,7 @@ def payment_script(c: Mapping[str, Any]) -> Obj:
     ann = _provider(c["announcement"])
     assert ann.meta.pubkey is not None
     prov = snp06.Provider(ann.meta.pubkey, {ann.d: snp06.Terms.of(ann)}, quote_ttl=600)
-    price = int(c["price"])
+    price = harness_int(c["price"])
     order = _rumor(c["order"])
     prov.receive(order, c["now"], lambda d: price)
     outcomes: list[Any] = []
@@ -84,8 +85,8 @@ def payment_script(c: Mapping[str, Any]) -> Obj:
             except snp05.ZapError:
                 h = bytes(32)
         ph = s.get("payment_hash") or ""
-        amount = int(s["amount"])
-        received = int(s["received"]) if s.get("received") else amount
+        amount = harness_int(s["amount"])
+        received = harness_int(s["received"]) if s.get("received") else amount
         settled = snp05.Settled(amount, s["settled_at"], h,
                                 bytes.fromhex(ph) if isinstance(ph, str) and is_hex64(ph.lower()) else b"", received)
         msgs, o = prov.payment(zr, settled, s["now"])

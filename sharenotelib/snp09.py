@@ -19,6 +19,7 @@ from enum import Enum
 from typing import Any, Iterable, Mapping, Optional, Protocol, Sequence, Union
 
 from . import _json, _uts46, snp01, snp02
+from ._dec import dec
 from ._json import JsonNumber
 from .errors import SharenoteError
 from .nostr import (Event, EventError, HttpAuthError, authorization_header, check_http_auth, http_auth_event,
@@ -236,16 +237,19 @@ def _read_price(kv: Mapping[str, str]) -> tuple[Price, Terms]:
     g = kv["g"]
     if not g or not snp01.valid_algorithm_id(g) or any(c in g for c in ",;="):
         raise PriceError("g is an algorithm id: lowercase ASCII, without ',', ';' or '='")
+    nums: dict[str, int] = {}
     for k in ("epoch", "until", "period", "max", "size", "session"):
-        # at most 16 digits (2^53 - 1 has 16), so a huge decimal is refused, not converted
-        if k in kv and (len(kv[k]) > 16 or not _NUM.fullmatch(kv[k])):
-            raise PriceError(f"{k} is a decimal without sign or leading zeros, at most 2^53 - 1")
+        # at most 16 digits (2^53 - 1 has 16), decided by its length before it is converted (SNP-01 §Decimals)
+        if k in kv:
+            n = dec(kv[k], 16)
+            if n is None:
+                raise PriceError(f"{k} is a decimal without sign or leading zeros, at most 2^53 - 1")
+            nums[k] = n
     if "keyed" in kv and kv["keyed"] != "1":
         raise PriceError("keyed is 1")
     terms = Terms(
-        int(kv["epoch"]), int(kv["until"]), int(kv["period"]), int(kv["max"]),
-        int(kv["size"]) if "size" in kv else DEFAULT_SIZE, "keyed" in kv,
-        int(kv["session"]) if "session" in kv else None,
+        nums["epoch"], nums["until"], nums["period"], nums["max"],
+        nums.get("size", DEFAULT_SIZE), "keyed" in kv, nums.get("session"),
     )
     try:
         return Price(g, ZBit.parse(kv["z"])), terms
@@ -323,10 +327,12 @@ def serialize_origin(url: str) -> str:
         raise SharenoteError("not payable: the host is an IPv4 address")
     origin = "https://" + a
     if port:
-        if not all(c in "0123456789" for c in port) or int(port) > 65535:
+        # leading zeros read as the URL parser reads them; the value by its length before converting (SNP-01 §Decimals)
+        n = dec(port.lstrip("0") or "0", 5) if all(c in "0123456789" for c in port) else None
+        if n is None or n > 65535:
             raise SharenoteError("not payable: the port is not a decimal number up to 65535")
-        if int(port) != 443:
-            origin += f":{int(port)}"
+        if n != 443:
+            origin += f":{n}"
     return origin
 
 

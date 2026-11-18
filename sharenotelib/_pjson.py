@@ -16,6 +16,7 @@ from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from . import _strictjson as sj
+from ._dec import MAX_DIGITS, json_int
 
 __all__ = ["ContentError", "Limits", "parse", "check_scalar", "decode"]
 
@@ -61,6 +62,10 @@ def check_scalar(fd: FieldDescriptor, v: Any, path: str) -> None:
     elif t in _UINT32 + _UINT64:
         if not sj.is_uint(lit):
             raise ContentError(f"{path} is not an unsigned integer literal")
+    # SNP-01 §Decimals: an integer of more than 20 digits is out of every field's range, refused by its length before
+    # protobuf converts it (P3F11-1).
+    if t in _INT32 + _INT64 + _UINT32 + _UINT64 and len(lit) - lit.startswith("-") > MAX_DIGITS:
+        raise ContentError(f"{path} is out of range")
     elif t == FieldDescriptor.TYPE_BYTES:
         ok = isinstance(v, str)
         if ok:
@@ -136,7 +141,7 @@ def _one(v: Any, fd: FieldDescriptor, path: str, unknown: Unknown, limits: Limit
             raise err
         return False, None
     check_scalar(fd, v, path)
-    return True, int(v.raw) if isinstance(v, sj.Num) else v
+    return True, json_int(v.raw) if isinstance(v, sj.Num) else v  # check_scalar: at most 20 digits
 
 
 def decode(raw: "str | bytes", m: Message, unknown: Unknown, limits: Optional[Limits] = None) -> None:

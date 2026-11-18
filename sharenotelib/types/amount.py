@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
+from .._dec import dec
 from .chain import Unit
 from .chainid import ChainID, valid_chain_id
 from .errors import AmountError, AmountMixedError, AmountRangeError
@@ -15,7 +16,6 @@ MAX_AMOUNT_DIGITS = 40
 MAX_AMOUNT = 10**MAX_AMOUNT_DIGITS - 1
 MSAT_PER_SAT = 1000
 
-_DIGITS = frozenset("0123456789")
 
 
 class AmountTag(NamedTuple):
@@ -151,10 +151,10 @@ def parse_amount(unit: Any, chain: Any, value: Any) -> Amount:
     """Decode an amount strictly: a supported unit (UNSPECIFIED or unknown refused, never guessed — D-a), a chain id
     for chain units and none for Lightning, and ``value`` a ``str`` of decimal ASCII digits without sign or leading
     zero, at most 40 of them (an ``int``, a float or bytes is refused)."""
-    if not isinstance(value, str) or not value or len(value) > MAX_AMOUNT_DIGITS \
-            or (len(value) > 1 and value[0] == "0") or not all(ch in _DIGITS for ch in value):
+    v = dec(value, MAX_AMOUNT_DIGITS)  # by its length first (SNP-01 §Decimals)
+    if v is None:
         raise AmountError(f"types: invalid amount: value {value!r} is not canonical decimal digits")
-    return Amount(unit, chain, int(value))
+    return Amount(unit, chain, v)
 
 
 def sat(chain: ChainID, v: int) -> Amount:

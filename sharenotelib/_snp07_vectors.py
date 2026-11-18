@@ -10,6 +10,8 @@ from typing import Any, Callable, Mapping, Optional
 from google.protobuf.message import DecodeError
 
 from . import snp01, snp02, snp07
+from ._dec import u64
+from .vectors_p3 import harness_int
 from .nostr import Event, EventError, read_event
 from .errors import SharenoteError
 from .snp07 import pb
@@ -99,7 +101,7 @@ class _StaticTips:
         t = self._tips.get(chain)
         if t is None or t.get("height") is None or prev.hex() != t["tip"]:
             return None
-        return int(t["height"]) + 1
+        return harness_int(t["height"]) + 1
 
 
 def terms_from_json(j: Mapping[str, Any]) -> snp07.Terms:
@@ -242,7 +244,7 @@ def _decode(i: Mapping[str, Any]) -> list[Obj]:
 
 
 def _outputs(i: Mapping[str, Any]) -> Obj:
-    outs = [snp02.TxOut(int(o["value"]), _h(o["script"])) for o in i["outputs"] or ()]
+    outs = [snp02.TxOut(harness_int(o["value"]), _h(o["script"])) for o in i["outputs"] or ()]
     rule = snp07.OutputRule(_h(i["payout"]), snp07.ChainFee(i["fee"]["ppm"], _h(i["fee"]["script"])), i["parent"],
                             i.get("segwit", False), _u(i.get("floor", "0")))
     try:
@@ -253,7 +255,7 @@ def _outputs(i: Mapping[str, Any]) -> Obj:
 
 
 def _fee_of(i: Mapping[str, Any]) -> Obj:
-    return {"fee": str(snp07.fee_of(int(i["value"]), i["ppm"]))}
+    return {"fee": str(snp07.fee_of(harness_int(i["value"]), i["ppm"]))}
 
 
 def _job(i: Mapping[str, Any]) -> Obj:
@@ -475,9 +477,10 @@ def _report(i: Mapping[str, Any]) -> Obj:
 
 def _u(s: str) -> int:
     """A uint64 written as a canonical decimal string (order_fit, credits)."""
-    if not isinstance(s, str) or not s.isdigit() or not s.isascii() or (len(s) > 1 and s[0] == "0") or int(s) > 2**64 - 1:
-        raise ValueError(f"{s!r} is not a canonical decimal uint64")
-    return int(s)
+    v = u64(s)
+    if v is None:
+        raise ValueError(f"{str(s)[:40]!r} is not a canonical decimal uint64")
+    return v
 
 
 def _order_fit(i: Mapping[str, Any]) -> Obj:

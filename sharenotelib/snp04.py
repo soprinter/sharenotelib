@@ -21,6 +21,7 @@ from enum import Enum
 from typing import Any, Iterable, Mapping, Optional, Sequence, Union
 
 from . import _hostrule, secp256k1, snp01, snp02, snp03
+from ._dec import dec, number, pos
 from .errors import SharenoteError
 from .nostr import Event, created_at_in_range, is_hex64, scalar_text, sign_event, verify_event
 from .snp01 import Note, Outcome, Recipient, Registry, Tally, ZBit
@@ -110,25 +111,6 @@ MIN_PERIOD = 3600  # the shortest per_note settlement period, seconds
 METHOD_LIGHTNING = "lightning"  # the one method SNP-04 defines; its unit is the Lightning msat
 PRICING_POT = "pot"
 PRICING_PER_NOTE = "per_note"
-_DECIMAL = re.compile(r"0|[1-9][0-9]*")
-_POSITIVE = re.compile(r"[1-9][0-9]*")
-
-
-def _is_decimal(s: object) -> bool:
-    """A base-10 integer without leading zeros (ASCII digits only: ``str.isdigit`` would take ``"١"``)."""
-    return isinstance(s, str) and _DECIMAL.fullmatch(s) is not None
-
-
-def _is_positive(s: object) -> bool:
-    return isinstance(s, str) and _POSITIVE.fullmatch(s) is not None
-
-
-def _number(s: object) -> Optional[int]:
-    """A decimal of at most 2^53 − 1, else None."""
-    if not isinstance(s, str) or not _is_decimal(s):
-        return None
-    v = int(s)
-    return v if v <= MAX_NUMBER else None
 
 
 def _nat(v: object, name: str) -> int:
@@ -233,19 +215,20 @@ class Pricing:
     @classmethod
     def parse(cls, t: Sequence[str]) -> "Pricing":
         """``["pricing", "pot"]``, ``["pricing", "per_note", <rate>, <cap>, <period>]`` — rate and cap positive
-        decimals without leading zeros, unbounded; period a number from 3600 to 2^53 − 1 — or another case. Raises
+        decimals without leading zeros, at most 20 digits (SNP-01 §Decimals); period a number from 3600 to 2^53 − 1 — or another case. Raises
         :class:`InvalidOffer` (``WELL_FORMED``)."""
         if len(t) < 2 or t[1] == "":
             raise InvalidOffer(Rule.WELL_FORMED, "pricing tag not in form")
         if t[1] == PRICING_POT:
             return cls(PRICING_POT)
         if t[1] == PRICING_PER_NOTE:
-            if len(t) < 5 or not _is_positive(t[2]) or not _is_positive(t[3]):
+            rate, cap = (pos(t[2]), pos(t[3])) if len(t) >= 5 else (None, None)
+            if rate is None or cap is None:
                 raise InvalidOffer(Rule.WELL_FORMED, "per_note rate and cap")
-            period = _number(t[4])
+            period = number(t[4])
             if period is None or period < MIN_PERIOD:
                 raise InvalidOffer(Rule.WELL_FORMED, "per_note period")
-            return cls(PRICING_PER_NOTE, int(t[2]), int(t[3]), period)
+            return cls(PRICING_PER_NOTE, rate, cap, period)
         return cls(t[1], rest=tuple(t[2:]))
 
 
@@ -412,9 +395,10 @@ class Offer:
                 if zbit is None:
                     raise bad()
             elif name == "reward":
-                if len(t) < 3 or not _is_positive(t[1]) or t[2] == "":
+                amount = pos(t[1]) if len(t) >= 3 else None
+                if amount is None or t[2] == "":
                     raise bad()
-                reward = Reward(int(t[1]), t[2])
+                reward = Reward(amount, t[2])
             elif name == "pricing":
                 pricing = Pricing.parse(t)
             elif name == "stratum":
@@ -431,7 +415,7 @@ class Offer:
                     raise InvalidOffer(Rule.ONE_PER_METHOD, t[1])
                 methods.append(t[1])
             elif name == "closes":
-                closes = _number(t[1]) if len(t) >= 2 else None
+                closes = number(t[1]) if len(t) >= 2 else None
                 if closes is None:
                     raise bad()
             elif name == "target":
@@ -439,11 +423,12 @@ class Offer:
                     raise bad()
                 target = t[1]
             elif name == "via":
-                if len(t) < 2 or not _is_decimal(t[1]) or int(t[1]) > MAX_VIA_KIND:
+                via = dec(t[1]) if len(t) >= 2 else None
+                if via is None or via > MAX_VIA_KIND:
                     raise bad()
-                if int(t[1]) in vias:
+                if via in vias:
                     raise InvalidOffer(Rule.ONE_PER_VIA, t[1])
-                vias.append(int(t[1]))
+                vias.append(via)
             elif name == "relay":
                 if len(t) < 2 or not is_relay_url(t[1]):
                     raise bad()

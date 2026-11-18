@@ -19,6 +19,7 @@ from . import _types_vectors, giftwrap, snp01, snp02, snp03, snp04, snp05, snp06
 from .errors import SharenoteError
 from .nostr import Event, EventError
 from .snp01 import ZBit
+from .vectors_p3 import harness_int
 from .vectors_p3.snp08 import ask_valid, run_rig
 
 __all__ = ["run", "canonical", "main"]
@@ -209,7 +210,7 @@ def _versions(addr: str, events: list) -> Obj:
 
 
 def _min_due(announcement: Mapping[str, Any], payment: list) -> str:
-    return snp03.Pay.from_event(_event(announcement)).due(int(payment[0]), payment[1]).value
+    return snp03.Pay.from_event(_event(announcement)).due(harness_int(payment[0]), payment[1]).value
 
 
 # ------------------------------------------------------------------------------------------------ snp04
@@ -363,7 +364,7 @@ def max_msat_of(s: object) -> Optional[int]:
     base-10 integer, else none)."""
     if not isinstance(s, str) or not re.fullmatch(r"[+-]?[0-9]+", s):
         return None
-    return int(s)
+    return harness_int(s)
 
 
 def _quote_out(check: Callable[[], Any]) -> Obj:
@@ -391,7 +392,7 @@ def script_payment(p: snp06.Provider, order: str, settled_at: int, now: int) -> 
 def _provider_step(p: snp06.Provider, i: Mapping[str, Any]) -> list:
     kind, now = i["kind"], i["now"]
     if kind == "order":
-        got = p.receive(_rumor(i["rumor"]), now, lambda d: int(i["amount"]))
+        got = p.receive(_rumor(i["rumor"]), now, lambda d: harness_int(i["amount"]))
     elif kind == "paid":
         got = script_payment(p, i["order"], i["settled_at"], now)
     elif kind == "start":
@@ -858,7 +859,7 @@ def _p3_file(v: Mapping[str, Any]) -> Obj:
 def run(path: Union[str, pathlib.Path]) -> Obj:
     """The outcomes for one file, dispatched on its base name."""
     p = pathlib.Path(path)
-    v = json.loads(p.read_text(encoding="utf-8"))
+    v = json.loads(p.read_text(encoding="utf-8"), parse_int=harness_int)  # never past CPython's int() limit
     if _is_p3(v):
         # A file of cases with expectations (the P3 layout), whatever its name: snps may ship it as snpNN.json.
         return _p3_file(v)

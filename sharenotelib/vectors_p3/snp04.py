@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import Any, Callable, Mapping
 
 from .. import snp04
+from .._dec import is_dec
 from ..errors import SharenoteError
 from ..nostr import Event
 from ..snp01 import ZBit
+from . import HARNESS_DIGITS, harness_int
 
 Obj = dict[str, Any]
 
@@ -16,9 +18,9 @@ def _int(s: str) -> int:
     """A vector amount: a decimal string ("" is 0, as the Go runner reads it)."""
     if s == "":
         return 0
-    if not snp04._is_decimal(s):
-        raise ValueError(f"not a decimal: {s!r}")
-    return int(s)
+    if not is_dec(s, HARNESS_DIGITS):
+        raise ValueError(f"not a decimal: {s[:40]!r}")
+    return harness_int(s)
 
 
 def _offer(c: Mapping[str, Any]) -> Obj:

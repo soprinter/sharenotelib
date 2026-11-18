@@ -20,6 +20,7 @@ from dataclasses import dataclass, fields
 from typing import Any, Optional, Union
 
 from . import _strictjson as _sj
+from ._dec import dec
 
 __all__ = [
     "TermsError",
@@ -400,8 +401,8 @@ def _uint(v: Any, bits: int) -> int:
     lit = v.raw if isinstance(v, Num) else v
     if not isinstance(lit, str) or not _sj.is_uint(lit):
         raise TermsError("not an unsigned integer literal")
-    n = int(lit)
-    if n >= 2**bits:
+    n = dec(lit)  # is_uint above; past 20 digits is past every uint (SNP-01 §Decimals)
+    if n is None or n >= 2**bits:
         raise TermsError("out of range")
     return n
 

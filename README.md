@@ -24,7 +24,7 @@ One module per SNP, named after it:
 | `snp02` | Z-Chain | `sha256d-aux`/`scrypt-aux`, z-chain hash, slot, commitment, coinbase, proof, merged-note build/verify |
 | `snp03` | Announcement | `Provider` (31724, no `url`), `Nsp` (31725), `Pay` (31726); expiration; `Withdrawal` (kind 5), `is_live` |
 | `snp04` | Work Offer | `Offer` (1726), `answer`, `contributions`, `reward_split` |
-| `snp05` | Payout Receipts | `Receipt` (1727) with `n` tags, `audit`, `equivocates`, destination requests, BOLT11 amounts |
+| `snp05` | Payout Receipts | `Receipt` (1727) with `n` tags, `audit`, `equivocates`; zaps: `parse_zap_request`, `check_invoice` / `check_payout_invoice`, `payout_destination`, `payout_zap`, `read_bolt11`, `read_zap_receipt`, `judge_payouts` |
 | `snp06` | Mining Providers | `Order`/`Quote`/`Status` rumors (1724/1725/1731), `decide`, `Provider` order book, `check_quote`, `Customer`, `Delivery` checks |
 | `snp07` | Node Service Providers | `Stream`/`Encoder` (Full, AuxRef, AuxDelta), `check` (client checks 1–7), `new_job`, `check_block`, receipts (`receipt_bytes`, `verify_receipt`), kind:1736 reports, refusals, access (`order_fit`, `credit`, adjustments, `canonical`, `StateDigest`), NIP-98 `Client`/`Verifier`; messages `sharenote.snp07.v1.snp07_pb2` |
 | `snp08` | Ask | `Ask`/`Status`/`Report` rumors, the `Rig` state machine |
@@ -77,6 +77,16 @@ are snps' `proto/` files byte for byte, generated under those canonical names in
 This wheel owns the `sharenote` namespace's generated files (`sharenote/types/v1`, `sharenote/snp07/v1`). A Python
 package whose protos import these (a `driver.v1` or `admin.v1` client, say) depends on sharenotelib and generates only
 its own files — never the imported ones, which pip would overwrite or delete (P3R4-EXT-05).
+
+### Decimals
+
+Every decimal read from an event, a tag, a content field or a bolt11 goes through one bounded reader,
+`sharenotelib._dec` (SNP-01 §Decimals): its length is checked before it is converted, so no reader calls `int()` on
+unbounded text — CPython refuses more than 4300 digits with a bare `ValueError`, which would escape a reader's own
+refusal. The bounds are 20 digits, 40 for an `Amount` and an SNP-08 `balance` amount, 160 for an SNP-05 `<weight>`
+and `cap_applied`, 19 for a bolt11 amount (no leading zeros); a longer value gets its field's own refusal. JSON is
+read with `parse_int` bounded the same way. `tests/test_p3r11.py` runs every vector file with `int()` limited to 640
+digits and fails on any `int(` outside the reader.
 
 ### Reading protobuf bytes
 

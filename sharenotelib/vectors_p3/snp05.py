@@ -5,8 +5,10 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Mapping, Optional, cast
 
-from .. import snp04, snp05
+from .. import snp03, snp04, snp05
+from .._dec import is_dec
 from ..nostr import Event, EventError, is_hex64
+from . import HARNESS_DIGITS, harness_int
 
 Obj = dict[str, Any]
 
@@ -14,18 +16,17 @@ Obj = dict[str, Any]
 def _int(s: str) -> int:
     if s == "":
         return 0
-    if not snp04._is_decimal(s):
-        raise ValueError(f"not a decimal: {s!r}")
-    return int(s)
+    if not is_dec(s, HARNESS_DIGITS):
+        raise ValueError(f"not a decimal: {s[:40]!r}")
+    return harness_int(s)
 
 
 def _harness_decimal(name: str, s: object) -> int:
     """A harness input number (not an SDK input): a canonical decimal — digits, no sign, no leading zero — else the
     file fails, as in every SDK's CLI (P3 R1 PAR-06)."""
-    if not snp04._is_decimal(s):
-        raise ValueError(f"{name}: not a canonical decimal: {s!r}")
-    assert isinstance(s, str)
-    return int(s)
+    if not is_dec(s, HARNESS_DIGITS):
+        raise ValueError(f"{name}: not a canonical decimal: {str(s)[:40]!r}")
+    return harness_int(s)
 
 
 def _ev(d: Mapping[str, Any]) -> Event:
@@ -72,11 +73,20 @@ def _check_invoice(c: Mapping[str, Any]) -> Obj:
         raise ValueError("description_hash: not 64 lowercase hex")
     inv = snp05.Invoice(amount, bytes.fromhex(i["description_hash"]), i["network"], str(i.get("payment_hash") or ""))
     tried = set(c.get("tried") or [])  # P3F9-2: the payment hashes the payer already paid or tried
+    # P3F11-4: "payout": true checks the invoice for a payout (check_payout_invoice).
+    check = snp05.check_payout_invoice if c.get("payout") is True else snp05.check_invoice
     try:
-        snp05.check_invoice(_ev(c["zap_request"]), srv, inv, c["network"], lambda h: h in tried)
+        check(_ev(c["zap_request"]), srv, inv, c["network"], lambda h: h in tried)
     except snp05.ZapError as e:
         return {"pay": False, "error": e.reason}
     return {"pay": True, "error": None}
+
+
+def _payout_destination(c: Mapping[str, Any]) -> Obj:
+    """P3F11-5: the one destination a payout to ``payee`` pays at, from its lightning Pay announcement (null: held).
+    An announcement that does not parse fails the file, as in Go's CLI."""
+    pay = None if c.get("pay") is None else snp03.Pay.from_event(_ev(c["pay"]))
+    return {"destination": snp05.payout_destination(str(c["payee"]), pay)}
 
 
 def _bolt11(c: Mapping[str, Any]) -> Obj:
@@ -137,7 +147,7 @@ def _sent(c: Mapping[str, Any]) -> list[snp05.Sent]:
         z = snp05.ZapRequest(str(s.get("p") or ""), _int(s["amount"]), tags=tuple(tuple(t) for t in s["tags"] or []),
                              created_at=s["created_at"], signer=str(s.get("signer") or ""), id=str(s.get("id") or ""))
         st = _STATES.get(s["state"], s["state"])  # an unknown state is passed as it is: the planner refuses it
-        out.append(snp05.Sent(z, str(s.get("payment_hash") or ""), cast(snp05.SentState, st), int(s.get("settled_at") or 0)))
+        out.append(snp05.Sent(z, str(s.get("payment_hash") or ""), cast(snp05.SentState, st), harness_int(s.get("settled_at") or 0)))
     return out
 
 
@@ -167,9 +177,9 @@ def _ln_due(d: Any) -> snp05.LnPeriod:
     if not isinstance(d, list) or len(d) != 4:
         raise ValueError(f"ln_due entry {d!r}")
     start, end, msat = (str(x) for x in d[1:])
-    if not (_UINT.fullmatch(start) and _UINT.fullmatch(end) and _BIG.fullmatch(msat)) or max(int(start), int(end)) >= 1 << 64:
+    if not (_UINT.fullmatch(start) and _UINT.fullmatch(end) and _BIG.fullmatch(msat)) or max(harness_int(start), harness_int(end)) >= 1 << 64:
         raise ValueError(f"ln_due entry {d!r}")
-    return snp05.LnPeriod(str(d[0]), int(start), int(end), int(msat))
+    return snp05.LnPeriod(str(d[0]), harness_int(start), harness_int(end), harness_int(msat))
 
 
 def _plan_ln_periods(c: Mapping[str, Any]) -> Obj:
@@ -215,7 +225,7 @@ class _Ledger:
     def owed(self, s: snp05.Span) -> int:
         if s.pot:
             return _int(self.c["pot_owed"])
-        return sum(_int(v) for k, v in (self.c["period_owed"] or {}).items() if s.from_ <= int(k) <= s.to)
+        return sum(_int(v) for k, v in (self.c["period_owed"] or {}).items() if s.from_ <= harness_int(k) <= s.to)
 
 
 def _zaps(c: Mapping[str, Any]) -> list[snp05.PaidZap]:
@@ -226,7 +236,7 @@ def _zaps(c: Mapping[str, Any]) -> list[snp05.PaidZap]:
                                            tags=tuple(tuple(t) for t in z["tags"] or []), created_at=z["created_at"],
                                            signer=str(z.get("signer") or ""), id=str(z.get("id") or "")),
                           str(z.get("payment_hash") or ""), str(z.get("receipt_id") or ""),
-                          str(z.get("receipt_pubkey") or ""), int(z.get("receipt_created_at") or 0))
+                          str(z.get("receipt_pubkey") or ""), harness_int(z.get("receipt_created_at") or 0))
             for z in c["zaps"] or []]
 
 
@@ -292,9 +302,10 @@ class _LnLedger:
     def owed(self, offer: str, start: int) -> Optional[tuple[int, int]]:
         for o in self.c.get("ln_owed") or []:
             if len(o) == 4 and o[0] == offer and str(o[1]) == str(start):
-                end = int(o[2]) if str(o[2]).isdigit() and str(o[2]).isascii() and int(o[2]) < 2**64 else 0
+                e = str(o[2])
+                end = harness_int(e) if e.isdigit() and e.isascii() and len(e) <= 20 and harness_int(e) < 2**64 else 0
                 m = str(o[3])
-                return end, int(m) if snp04._is_decimal(m) else -1  # an unreadable msat equals no pay
+                return end, harness_int(m) if is_dec(m, HARNESS_DIGITS) else -1  # an unreadable msat equals no pay
         return None
 
 
@@ -316,6 +327,7 @@ KINDS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "zap_request": _zap_request,
     "lnurl_callback": _lnurl_callback,
     "check_invoice": _check_invoice,
+    "payout_destination": _payout_destination,
     "bolt11": _bolt11,
     "zap_receipt": _zap_receipt,
     "part": _part,

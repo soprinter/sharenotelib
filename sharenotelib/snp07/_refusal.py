@@ -10,6 +10,7 @@ from google.protobuf import any_pb2
 from google.rpc import error_details_pb2, status_pb2
 
 from sharenote.snp07.v1 import snp07_pb2 as pb
+from .._dec import u64
 from ._errors import NotRefusalError
 
 __all__ = [
@@ -156,16 +157,6 @@ class RefusalReaction:
 MAX_STREAM_RETRY_AFTER = 60
 """Caps rate-limited's retry_after on WorkStream (and draining's everywhere), in seconds."""
 
-_U64 = (1 << 64) - 1
-
-
-def _parse_u64(s: Optional[str]) -> Optional[int]:
-    if not s or not all("0" <= c <= "9" for c in s):  # strconv.ParseUint(s, 10, 64): ASCII digits only
-        return None
-    n = int(s)
-    return n if n <= _U64 else None
-
-
 def reaction_of(method: str, code: str, metadata: Optional[Mapping[str, str]] = None) -> RefusalReaction:
     """The reaction to ``code`` with ``metadata`` on ``method`` — the full gRPC method name, or the bare method
     ("SubmitBlock") — by the class table and its per-method rules. An unknown code is a fault."""
@@ -176,7 +167,7 @@ def reaction_of(method: str, code: str, metadata: Optional[Mapping[str, str]] = 
         return RefusalReaction(c, resubmit=True)
     retry = 0
     if code in (CODES.RATE_LIMITED, CODES.DRAINING):
-        n = _parse_u64(md.get("retry_after"))
+        n = u64(md.get("retry_after"))  # SNP-01 §Decimals: by length first (P3F11-1)
         retry = 1 if n is None else n
         if method == "WorkStream" or code == CODES.DRAINING:
             retry = min(retry, MAX_STREAM_RETRY_AFTER)

@@ -22,6 +22,7 @@ from typing import Any, Collection, Iterable, Optional, Sequence, TypeVar, Union
 from urllib.parse import urljoin, urlsplit
 
 from . import _hostrule, secp256k1, snp02, types
+from ._dec import dec, is_dec, number
 from . import snp03_terms as nt
 from .errors import SharenoteError
 from .nostr import CREATED_AT_RANGE, Event, created_at_in_range, is_hex64, sign_event, verify_event
@@ -134,12 +135,9 @@ class AnnouncementError(SharenoteError):
 
 # ------------------------------------------------------------------------------------------------ value rules
 
-_DECIMAL = re.compile(r"0|[1-9][0-9]*")
-
-
 def is_decimal(s: object) -> bool:
-    """A decimal integer without sign or leading zeros."""
-    return isinstance(s, str) and _DECIMAL.fullmatch(s) is not None
+    """A decimal integer without sign or leading zeros, of at most 20 digits (SNP-01 §Decimals, P3F11-1)."""
+    return is_dec(s)
 
 
 def _is_url(s: object, scheme: str) -> bool:
@@ -215,8 +213,8 @@ def _percent_decoded_once(b: bytes) -> tuple[bytes, bool]:
     ``snp03.percentDecodedOnce``); and whether the result still holds a ``%HH`` escape."""
     if b"%" not in b:
         return b, False
-    dec = _ESCAPE.sub(lambda m: bytes([int(m.group(1), 16)]), b)
-    return dec, _ESCAPE.search(dec) is not None
+    out = _ESCAPE.sub(lambda m: bytes([int(m.group(1), 16)]), b)
+    return out, _ESCAPE.search(out) is not None
 
 
 def _nets(*cidrs: str) -> tuple:
@@ -512,8 +510,10 @@ def expiration(ev: Event) -> Optional[int]:
     t = _at_most_one(ev, "expiration")
     if t is None:
         return None
-    _check(len(t) >= 1 and is_decimal(t[0]) and int(t[0]) <= MAX_EXPIRATION, "expiration is a decimal of at most 2^53 - 1")
-    return int(t[0])
+    n = number(t[0]) if len(t) >= 1 else None  # by its length first (SNP-01 §Decimals)
+    _check(n is not None and n <= MAX_EXPIRATION, "expiration is a decimal of at most 2^53 - 1")
+    assert n is not None
+    return n
 
 
 def _check_expiration(at: Optional[int]) -> None:
@@ -638,18 +638,23 @@ class Provider:
         algs = [(g[0], _zbit(g[1], "g Z-bit")) for g in _values(ev, "g", 2, at_least=1)]
         for g in [a for a, _ in algs] + [p[2] for p in _values(ev, "price", 4)]:
             _check(g in registry, f"{g!r} is not a registry id")
-        mx = _one(ev, "max")[0]
-        _check(is_decimal(mx), "max is decimal without leading zeros")
+        mx = dec(_one(ev, "max")[0])
+        _check(mx is not None, "max is decimal without leading zeros")
         hz = _at_most_one(ev, "horizon")
+        horizon = None
         if hz is not None:
-            _check(len(hz) >= 1 and is_decimal(hz[0]), "horizon is decimal without leading zeros")
+            horizon = dec(hz[0]) if len(hz) >= 1 else None
+            _check(horizon is not None, "horizon is decimal without leading zeros")
         prices = []
         for p in _values(ev, "price", 4):
-            _check(is_decimal(p[0]), "price amount is a decimal integer")
-            prices.append(Price(int(p[0]), p[1], p[2], _zbit(p[3], "price Z-bit")))
+            amount = dec(p[0])
+            _check(amount is not None, "price amount is a decimal integer of at most 20 digits")
+            assert amount is not None
+            prices.append(Price(amount, p[1], p[2], _zbit(p[3], "price Z-bit")))
         payment = tuple(ProviderPayment.from_tag(t) for t in ev.all("payment"))
-        return cls(d, tuple(algs), int(mx), tuple(prices), ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev),
-                   int(hz[0]) if hz else None, payment)
+        assert mx is not None
+        return cls(d, tuple(algs), mx, tuple(prices), ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev),
+                   horizon, payment)
 
     @property
     def address(self) -> str:
@@ -1623,10 +1628,14 @@ class Pay:
             dests.append(Destination(v[0], v[1]))
         _check(len(pays) >= 1, "no pay tag")
         mn = _at_most_one(ev, "min")
+        min_ = None
         if mn is not None:
-            _check(len(mn) >= 2 and is_decimal(mn[0]), "min is a decimal amount and a unit")
+            m = dec(mn[0]) if len(mn) >= 2 else None
+            _check(m is not None, "min is a decimal amount of at most 20 digits and a unit")
+            assert m is not None
+            min_ = (m, mn[1])
         relays = tuple(r[0] for r in _values(ev, "relay", 1))
-        return cls(d, tuple(dests), (int(mn[0]), mn[1]) if mn else None, relays, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
+        return cls(d, tuple(dests), min_, relays, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
 
     @property
     def address(self) -> str:
@@ -1755,7 +1764,8 @@ def is_announcement_kind(kind: int) -> bool:
 def _own_announcement(a: str, pubkey: str) -> bool:
     """Whether ``a`` is the address ``<kind>:<pubkey>:<d>`` of an announcement of ``pubkey`` (``d`` may hold colons)."""
     parts = a.split(":", 2)
-    return len(parts) == 3 and is_decimal(parts[0]) and is_announcement_kind(int(parts[0])) and parts[1] == pubkey
+    k = dec(parts[0]) if len(parts) == 3 else None
+    return k is not None and is_announcement_kind(k) and parts[1] == pubkey
 
 
 @dataclass(frozen=True)

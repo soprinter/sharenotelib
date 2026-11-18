@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional, Sequence, Tuple
 
 from . import _strictjson, secp256k1
+from ._dec import dec
 from .errors import SharenoteError
 
 __all__ = [
@@ -314,9 +315,10 @@ def read_event(text: "str | bytes") -> Event:
     if not isinstance(content, str):
         raise bad("content")
     kind = o.vals["kind"]
-    if not isinstance(kind, _strictjson.Num) or not _strictjson.is_uint(kind.raw) or len(kind.raw) > 5:
+    kv = dec(kind.raw, 5) if isinstance(kind, _strictjson.Num) else None  # by its length first (SNP-01 §Decimals)
+    if kv is None:
         raise bad("kind")
-    if int(kind.raw) > MAX_KIND:
+    if kv > MAX_KIND:
         raise bad(f"kind above {MAX_KIND}")
     tags = o.vals["tags"]
     if not isinstance(tags, list):
@@ -330,9 +332,11 @@ def read_event(text: "str | bytes") -> Event:
     at = o.vals["created_at"]
     if not isinstance(at, _strictjson.Num) or not _strictjson.is_uint(at.raw):
         raise bad("created_at")
-    n = int(at.raw) if len(at.raw) <= 20 else _U64_MAX + 1
-    n = min(n, _U64_MAX)
-    ev = Event(pubkey, n, int(kind.raw), _freeze_tags(tags), content, eid, sig or None)
+    # SNP-01 §Decimals: a literal longer than 2^53 − 1's 16 digits is past the bound, decided by its length alone; it
+    # is never converted (P3F11-1, go-sharenote evt.Read).
+    n = dec(at.raw, 16) if len(at.raw) <= 16 else _U64_MAX
+    assert n is not None
+    ev = Event(pubkey, n, kv, _freeze_tags(tags), content, eid, sig or None)
     if n > MAX_CREATED_AT:
         raise CreatedAtRangeError(ev)
     return ev

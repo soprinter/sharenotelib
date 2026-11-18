@@ -30,7 +30,8 @@ from .errors import SharenoteError
 from .nostr import (CREATED_AT_RANGE, MAX_CREATED_AT, Event, created_at_in_range, is_hex64, is_lower_hex, make_event,
                     sign_event, verify_event)
 from .snp01 import Registry, Tally, ZBit
-from .snp03 import is_decimal, is_relay_url
+from ._dec import MAX_AMOUNT_DIGITS, dec, number
+from .snp03 import is_relay_url
 
 __all__ = [
     "ASK_KIND",
@@ -116,17 +117,14 @@ MAX_EXPIRATION = 2**53 - 1
 §Expiration)."""
 MAX_NUMBER = 2**53 - 1
 """The largest number SNP-08 allows (an expiration, priority, every, queue, workers, last share, part, progress
-notes): exact in every common integer type. Rates are unbounded."""
+notes): exact in every common integer type. Rates are at most 20 digits (SNP-01 §Decimals)."""
 MAX_BINDING = 65535
 """The largest ``b`` of an ask, in bytes (the record's binding length is two bytes)."""
 
 
 def parse_number(s: Optional[str]) -> Optional[int]:
     """An SNP-08 number: a decimal without sign or leading zeros, at most :data:`MAX_NUMBER`; else None."""
-    if s is None or not is_decimal(s) or len(s) > 16:  # 2^53 - 1 has 16 digits; longer is never parsed
-        return None
-    n = int(s)
-    return n if n <= MAX_NUMBER else None
+    return number(s)  # 2^53 - 1 has 16 digits; longer is never converted (SNP-01 §Decimals)
 
 
 def parse_expiration(s: Optional[str]) -> Optional[int]:
@@ -260,21 +258,22 @@ class Ask:
         if parse_expiration(exp) is None:
             raise InvalidAsk("expiration is decimal Unix seconds, at most 2^53 - 1")
         prio = _single(r, "priority", False)
-        if prio is not None and parse_number(prio) is None:
+        priority = parse_number(prio) if prio is not None else 0
+        if priority is None:
             raise InvalidAsk("priority is a number: a decimal without sign or leading zeros, at most 2^53 - 1")
         relays = tuple(v[0] for v in r.all("relay") if v)
         if len(relays) != r.count("relay"):
             raise InvalidAsk("relay needs a value")
         return cls(
             d,  # type: ignore[arg-type]
-            int(exp),  # type: ignore[arg-type]
+            parse_expiration(exp),  # type: ignore[arg-type]
             b,  # type: ignore[arg-type]
             relays,
             _zbit(_single(r, "want", False)),
             _zbit(_single(r, "z", False)),
             _single(r, "g", False),
             _single(r, "identity", False),
-            int(prio) if prio is not None else 0,
+            priority,
         )
 
 
@@ -372,23 +371,26 @@ class Status:
         q = one("queue")
         if (q is not None) != (state is State.QUEUED):
             raise bad("queue is sent exactly while queued")
-        if q is not None and (parse_number(q) or 0) < 1:
+        queue = parse_number(q) if q is not None else None
+        if q is not None and (queue or 0) < 1:
             raise bad("queue")
         progress = None
         prog = r.all("progress")
         if prog:
             if len(prog[0]) < 2:
                 raise bad("progress")
-            if (parse_number(prog[0][0]) or 0) < 1:
+            notes = parse_number(prog[0][0])
+            if notes is None or notes < 1:
                 raise bad("progress: at least one note, a number")
             try:
-                progress = (int(prog[0][0]), ZBit.parse(prog[0][1]))
+                progress = (notes, ZBit.parse(prog[0][1]))
             except ValueError:
                 raise bad("progress Z-bit") from None
         if r.count("rate") and state is not State.RUNNING:
             raise bad("rate is sent only while running")
         rate = one("rate")
-        if rate is not None and not is_decimal(rate):
+        rate_v = dec(rate) if rate is not None else None  # at most 20 digits, by length first (SNP-01 §Decimals)
+        if rate is not None and rate_v is None:
             raise bad("rate")
         rs = one("reason")
         if (rs is not None) != (state in (State.REFUSED, State.FAILED)):
@@ -406,7 +408,7 @@ class Status:
             raise bad("e")
         if e is None:
             e = ""
-        return cls(d, e, state, g, z, int(q) if q is not None else None, progress, int(rate) if rate is not None else None, reason)
+        return cls(d, e, state, g, z, queue, progress, rate_v, reason)
 
     def to_dict(self) -> dict:
         """A plain dict of the fields that are set (``z`` and ``progress`` as text)."""
@@ -736,9 +738,11 @@ def _parse_balance(t: Sequence[str]) -> Optional[Balance]:
         flags.append(Flag(f))
     amounts = []
     for s in t[4:7]:
-        if not is_decimal(s):
-            raise InvalidReport("malformed report: balance: amounts are numbers")
-        amounts.append(int(s))
+        # SNP-08: an amount is at most the 40 digits of a sharenote.types.v1 Amount (SNP-01 §Decimals, P3F11-1)
+        v = dec(s, MAX_AMOUNT_DIGITS)
+        if v is None:
+            raise InvalidReport("malformed report: balance: amounts are numbers of at most 40 digits")
+        amounts.append(v)
     b = Balance(t[1], unit, t[3], amounts[0], amounts[1], amounts[2], tuple(flags))
     _check_balance(b)
     return b
@@ -979,17 +983,19 @@ class Report:
                     raise bad("queue")
                 queue = q
             elif name == "rate":
-                if len(t) < 3 or not t[1] or not snp01.valid_algorithm_id(t[1]) or not is_decimal(t[2]) or t[1] in algs:
+                rv = dec(t[2]) if len(t) >= 3 else None  # at most 20 digits, by length first (SNP-01 §Decimals)
+                if rv is None or not t[1] or not snp01.valid_algorithm_id(t[1]) or t[1] in algs:
                     raise bad("rate")
                 algs.add(t[1])
-                rates.append((t[1], int(t[2])))
+                rates.append((t[1], rv))
             elif name == "workers":
                 n = parse_number(_at(t, 1))
                 if n is None:
                     raise bad("workers")
                 n_workers = n
             elif name == "worker":
-                if len(t) < 5 or not t[1] or not snp01.valid_algorithm_id(t[2]) or not is_decimal(t[3]):
+                wr = dec(t[3]) if len(t) >= 5 else None  # at most 20 digits, by length first (SNP-01 §Decimals)
+                if wr is None or not t[1] or not snp01.valid_algorithm_id(t[2]):
                     raise bad("worker")
                 if t[1] in worker_at:
                     raise bad("two workers of one name")
@@ -997,7 +1003,7 @@ class Report:
                 if last is None:
                     raise bad("worker last share")
                 worker_at[t[1]] = len(workers)
-                workers.append({"name": t[1], "algorithm": t[2], "rate": int(t[3]), "last_share": last})
+                workers.append({"name": t[1], "algorithm": t[2], "rate": wr, "last_share": last})
             elif name in ("since", "shares", "reject", "diff"):
                 per_worker.append(t)
             elif name == "balance":

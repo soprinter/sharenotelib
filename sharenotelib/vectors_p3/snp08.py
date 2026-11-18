@@ -11,6 +11,7 @@ from ..errors import SharenoteError
 from ..giftwrap import rumor
 from ..nostr import CreatedAtRangeError, Event, read_event
 from ..snp01 import ZBit
+from . import harness_int
 
 Obj = dict[str, Any]
 
@@ -80,7 +81,7 @@ def run_rig(rig_cfg: Mapping[str, Any], steps: list) -> list:
         elif kind == "tick":
             got = rig.tick(i["now"])
         elif kind == "mined":
-            got = rig.mined(int(i["weight"]), i["now"])
+            got = rig.mined(harness_int(i["weight"]), i["now"])
         elif kind == "stop":
             got = rig.stop(i["owner"], i["d"], i["now"])
         elif kind == "forget":
@@ -171,7 +172,7 @@ def _balance(t: list) -> snp08.Balance:
     unit = snp08.parse_unit_name(t[1])
     if unit is None:
         raise SharenoteError(f"balance {t}")
-    return snp08.Balance(t[0], unit, t[2], int(t[3]), int(t[4]), int(t[5]), tuple(snp08.Flag(f) for f in t[6:]))
+    return snp08.Balance(t[0], unit, t[2], harness_int(t[3]), harness_int(t[4]), harness_int(t[5]), tuple(snp08.Flag(f) for f in t[6:]))
 
 
 def rig_view(d: Mapping[str, Any]) -> snp08.RigView:
@@ -183,7 +184,7 @@ def rig_view(d: Mapping[str, Any]) -> snp08.RigView:
         sh = w.get("shares") or []
         diff: Optional[ZBit] = ZBit.parse(w["diff"]) if w.get("diff") else None
         workers.append(snp08.RigWorker(w.get("identity", ""), snp08.Worker(
-            w["name"], w["algorithm"], int(w["rate"]), w.get("last_share", 0), w.get("since", 0),
+            w["name"], w["algorithm"], harness_int(w["rate"]), w.get("last_share", 0), w.get("since", 0),
             snp08.Shares(*sh) if len(sh) == 3 else None,
             tuple(snp08.Reject(r[0], r[1]) for r in w.get("reject") or []), diff)))
     found = [snp08.RigFound(snp08.FoundBlock(f["chain"], f["hash"], snp08.BlockState(f["state"]), f.get("reason") or ""), tuple(f.get("identities") or []))

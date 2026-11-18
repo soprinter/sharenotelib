@@ -17,6 +17,7 @@ from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping, NamedTuple, Optional, Sequence, Union
 
 from . import secp256k1
+from ._dec import dec
 from .errors import SharenoteError
 from .nostr import Event, EventError, created_at_in_range, event_id, is_lower_hex, make_event
 
@@ -135,10 +136,11 @@ class ZBit:
     @classmethod
     def parse(cls, s: str) -> "ZBit":
         """Parse the canonical form: ``z`` in decimal without leading zeros, ``z``, two digits of ``cc``."""
-        m = _ZBIT_RE.fullmatch(s) if isinstance(s, str) else None
-        if not m or int(m.group(1)) > 255:
+        m = _ZBIT_RE.fullmatch(s) if isinstance(s, str) and len(s) <= 6 else None  # by length first (SNP-01 §Decimals)
+        z = dec(m.group(1), 3) if m else None
+        if m is None or z is None or z > 255:
             raise ValueError(f"not a canonical Z-bit: {s!r}")
-        return cls(int(m.group(1)), int(m.group(2)))
+        return cls(z, int(m.group(2)))
 
     def __str__(self) -> str:
         return f"{self.z}z{self.cc:02d}"

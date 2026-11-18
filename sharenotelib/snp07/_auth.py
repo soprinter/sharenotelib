@@ -303,6 +303,11 @@ class AuthCheck:
             return None, self._refusal(CODES.AUTH_INVALID, WHY_HEADER, now)
         if not _auth_shape(ev):
             return None, self._refusal(CODES.AUTH_INVALID, WHY_SHAPE, now)
+        # SNP-01's forms (P3F11-2, go-sharenote AuthCheck.Verify): an event handed in as a struct, not read by
+        # read_auth_header, has its id, pubkey and sig checked as lowercase hex first, before the replay check.
+        if not (isinstance(ev.id, str) and _lower_hex64(ev.id) and isinstance(ev.pubkey, str) and _lower_hex64(ev.pubkey)
+                and isinstance(ev.sig, str) and len(ev.sig) == 128 and _lower_hex64(ev.sig[:64]) and _lower_hex64(ev.sig[64:])):
+            return None, self._refusal(CODES.AUTH_INVALID, WHY_BAD_SIG, now)
         if self.started is not None and ev.created_at < self.started and ev.created_at <= 1 << 62:
             return None, self._refusal(CODES.AUTH_REPLAYED, "", now)
         # NIP-98, in nmilat's order: kind and key spelling, signature, window, u and method (tag order), payload.

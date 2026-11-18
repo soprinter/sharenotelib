@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import ipaddress
 
+from ._dec import dec
+
 _DIGITS = frozenset("0123456789")
 _HEX = frozenset("0123456789abcdef")
 _HEX_ANY = frozenset("0123456789abcdefABCDEF")
@@ -93,8 +95,7 @@ def is_dotted_quad(h: str) -> bool:
     the same address."""
     parts = h.split(".")
     return len(parts) == 4 and all(
-        p != "" and len(p) <= 3 and all(c in _DIGITS for c in p) and (p == "0" or p[0] != "0") and int(p) <= 255
-        for p in parts)
+        (o := dec(p, 3)) is not None and o <= 255 for p in parts)
 
 
 def is_ldh_name(h: str) -> bool:
@@ -123,9 +124,8 @@ def is_canonical_ipv6(h: str) -> bool:
 
 def is_port(p: str) -> bool:
     """1 to 65535 in decimal, no sign or leading zero."""
-    if p == "" or len(p) > 5 or p[0] == "0" or any(c not in _DIGITS for c in p):
-        return False
-    return int(p) <= 65535
+    n = dec(p, 5)
+    return n is not None and 1 <= n <= 65535
 
 
 _BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
