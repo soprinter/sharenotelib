@@ -11,6 +11,23 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### N2 SDK fix 3 (go-sharenote n2/sdk-fix3 4fe34ab, snps n2/sdk-fix3 a83713c)
+
+- Vectors: `tests/vectors` = snps `vectors/` a83713c byte for byte (`snp05.json` changed: `books-behind` cases).
+- **Breaking** (SNPS-0062, SNPS-0063, N2SF-32, deletion) `plan_settles` and `plan_ln_periods` refuse books they
+  cannot read with `BooksBehindError` (a sibling of `SentError` / `SettlesError`, never one), naming the receipt ids
+  the ledger lacks (`receipts`) and the payment hashes whose tags in form do not add up to their zap's amount
+  (`payments`), each ascending, each once, collected over every non-failed payment. Order of the refusals:
+  `SentError`, then `BooksBehindError`, then `SettlesError`. Deleted: the whole-offer block (`_whole_offer`,
+  `_MAX_U64`, the `e`-tag offers), which missed a zap with no `e` tag (double pay) and stopped a payee silently for
+  ever. A failed payment still names and reads nothing.
+- (F3-2) `_read_settles` / `_read_ln_period`: one per-tag form shared by `parse_settles` / `parse_ln_periods` and the
+  books; the books' `period` tag now needs its positive `<msat>`, as readers do.
+- CLI: `{"error": "books-behind", "receipts": [...], "payments": [...]}`.
+- Attack tests: `tests/test_n2_fix3.py` (no `e` tag, a range end not 64-hex, lists across payments, refusal order,
+  ln: tags not in form, one form for parsers and books); `tests/test_n2_fix2.py` ledger-behind, newer-form (settles2,
+  period2, bonus) and `test_property_named` rewritten; `test_disjoint_whole_offer` → `test_disjoint_at_the_bounds`.
+
 ### N2 SDK fix 2 (go-sharenote n2/sdk-fix2 37e6164, snps n2/sdk-fix2 c36710e)
 
 - Vectors: `tests/vectors` = snps `vectors/` c36710e byte for byte (`snp05.json` changed; `sent[]` carries no

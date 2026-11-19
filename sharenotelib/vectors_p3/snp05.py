@@ -173,8 +173,14 @@ def _sendable(c: Mapping[str, Any]) -> tuple[Optional[int], Optional[int]]:
 
 def _plan_error(e: Exception) -> Obj:
     """A planner's refusal of its input (P3F9-5): ``{"error": "sent"}`` for books that are not a wallet's,
-    ``{"error": "settles"}`` for a due list that is not the ledger's. Nothing owed is no error."""
-    return {"error": "sent" if isinstance(e, snp05.SentError) else "settles"}
+    ``{"error": "books-behind", "receipts": [...], "payments": [...]}`` for books the ledger cannot read (N2SF-32: the
+    receipt ids it lacks and the payment hashes read short, each ascending), ``{"error": "settles"}`` for a due list
+    that is not the ledger's. Nothing owed is no error."""
+    if isinstance(e, snp05.SentError):
+        return {"error": "sent"}
+    if isinstance(e, snp05.BooksBehindError):
+        return {"error": "books-behind", "receipts": list(e.receipts), "payments": list(e.payments)}
+    return {"error": "settles"}
 
 
 def _plan_settles(c: Mapping[str, Any]) -> Obj:
@@ -183,7 +189,7 @@ def _plan_settles(c: Mapping[str, Any]) -> Obj:
     sent = _sent(c)
     try:
         ss, rest, held, carried = snp05.plan_settles(owed, sent, _Ledger(c), *_sendable(c))
-    except (snp05.SentError, snp05.SettlesError) as e:
+    except (snp05.SentError, snp05.BooksBehindError, snp05.SettlesError) as e:
         return _plan_error(e)
 
     def ks(ds: list[snp05.Due]) -> list[int]:
@@ -211,7 +217,7 @@ def _plan_ln_periods(c: Mapping[str, Any]) -> Obj:
     due = [_ln_due(d) for d in c.get("ln_due") or []]
     try:
         ps, rest, held, carried = snp05.plan_ln_periods(due, sent, c["guest"], _LnLedger(c), *_sendable(c))
-    except (snp05.SentError, snp05.SettlesError) as e:
+    except (snp05.SentError, snp05.BooksBehindError, snp05.SettlesError) as e:
         return _plan_error(e)
 
     def rows(xs: list[snp05.LnPeriod]) -> list[list[Any]]:

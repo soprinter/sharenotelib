@@ -1,6 +1,6 @@
-"""N2 SDK fix 2 (go-sharenote ``snp05/n2sf_fix2_test.go``): the issuer's settles books never judge its own payments
-(SNPS-0057; N2SF-29), each tag is read on its own whatever the zap level (SNPS-0058), and the pot is planned alone
-(SNPS-0061)."""
+"""N2 SDK fix 2 and fix 3 (go-sharenote ``snp05/n2sf_fix2_test.go``): the issuer's settles books never judge its own
+payments (SNPS-0057; N2SF-29), each tag in form is read on its own whatever the zap level (SNPS-0058), the pot is
+planned alone (SNPS-0061), and books the ledger cannot read refuse the plan (SNPS-0062, SNPS-0063; N2SF-32)."""
 
 from __future__ import annotations
 
@@ -45,9 +45,10 @@ BOOKS = (snp05.SentState.SETTLED, snp05.SentState.PENDING)
 
 
 def test_attack_settles_ledger_behind_its_receipts():
-    """SNPS-0057: 40 periods of 100 paid by one settled (or pending) range 0..39; the ledger then falls behind (the
-    final parts of 30..39 missing) and due is 0..29: the range's last receipt is unknown, so the books keep the whole
-    offer out until the ledger holds it — 0..29 are never paid twice. Caught up, only period 40 is planned."""
+    """SNPS-0062 (N2SF-32): 40 periods of 100 paid by one settled (or pending) range 0..39; the ledger then falls behind
+    (the final parts of 30..39 missing) and due is 0..29: the range's last receipt is unknown, so the plan is refused
+    naming it (:class:`BooksBehindError`), never empty like a paid-up payee — 0..29 are never paid twice and the
+    operator is told. Caught up, only period 40 is planned."""
     led, due = owing({k: 100 for k in range(40)})
     tags, _, _, _ = snp05.plan_settles(due, [], led, None, MX)
     assert [t.tag() for t in tags] == [["settles", RID[0], "4000", RID[39]]]
@@ -55,17 +56,31 @@ def test_attack_settles_ledger_behind_its_receipts():
         sent = [sent_of(zap_of(tags), state)]
         assert snp05.plan_settles(due, sent, led, None, MX) == ([], [], [], [])
         behind, _ = owing({k: 100 for k in range(30)})
-        assert snp05.plan_settles(due[:30], sent, behind, None, MX) == ([], [], [], []), state
+        must_behind(lambda: snp05.plan_settles(due[:30], sent, behind, None, MX), [RID[39]], [])
         ahead, all41 = owing({k: 100 for k in range(41)})
         again, rest, _, _ = snp05.plan_settles(all41, sent, ahead, None, MX)
         assert [t.tag() for t in again] == [["settles", RID[40], "100"]] and rest == []
-    # a receipt the ledger never learns keeps its zap's offer out, and only it: another offer is planned as ever
+    # a receipt that never returns (a restore re-minted the part under a new id): refused every run, for every offer
+    # of the payee — never a silent stop, never a period paid twice; a failed payment names nothing
     led.refs[POT] = snp05.ReceiptRef(OTHER, False, 0, True)
-    gone = own([["settles", "%064x" % 0xDEAD, "100"]], 100, 2)
-    tags, _, _, _ = snp05.plan_settles([snp05.Due(POT, 0)], [sent_of(gone, snp05.SentState.SETTLED)], led, None, MX)
-    assert len(tags) == 1
-    assert snp05.plan_settles(due[:3], [sent_of(gone, snp05.SentState.SETTLED)], led, None, MX) == ([], [], [], [])
+    gone_id = "%064x" % 0xDEAD
+    gone = own([["settles", gone_id, "100"]], 100, 2)
+    for _ in range(2):
+        must_behind(lambda: snp05.plan_settles([snp05.Due(POT, 0)], [sent_of(gone, snp05.SentState.SETTLED)], led,
+                                               None, MX), [gone_id], [])
+        must_behind(lambda: snp05.plan_settles(due[:3], [sent_of(gone, snp05.SentState.SETTLED)], led, None, MX),
+                    [gone_id], [])
+    assert len(snp05.plan_settles([snp05.Due(POT, 0)], [sent_of(gone, snp05.SentState.FAILED)], led, None, MX)[0]) == 1
     assert len(snp05.plan_settles(due[:3], [sent_of(gone, snp05.SentState.FAILED)], led, None, MX)[0]) == 3
+
+
+def must_behind(plan, receipts: list[str], payments: list[str]) -> None:
+    """``plan()`` raises a :class:`BooksBehindError` (never a SettlesError or SentError) naming exactly ``receipts``
+    and the payment hashes ``payments``."""
+    with pytest.raises(snp05.BooksBehindError) as ei:
+        plan()
+    assert not isinstance(ei.value, (snp05.SettlesError, snp05.SentError))
+    assert (ei.value.receipts, ei.value.payments) == (receipts, payments)
 
 
 def test_attack_settles_own_range_never_rejudged():
@@ -86,30 +101,44 @@ def test_attack_settles_own_range_never_rejudged():
 
 
 def test_attack_own_zap_of_a_newer_form_blocks():
-    """SNPS-0058: the issuer's zap whose zap level this SDK does not read (a later version's tag and a sum that is not
-    its amount, 25 tags, no e tag) still names each tag in form on its own; a reader settles nothing of it. The same
-    for an ln: zap; a failed one, or a tag not in form on its own, names nothing."""
+    """SNPS-0058, SNPS-0063 (N2SF-29, N2SF-32): the issuer's zap whose zap level this SDK does not read still names
+    each tag in form on its own — 25 tags, no e tag —, settled or pending. When its tags in form do not add up to its
+    amount (a later version's tag such as settles2 or period2 carrying msat, a bonus tag) the books cannot know what it
+    paid: the plan is refused naming the payment, never planned again; a reader settles nothing of such a zap. A failed
+    one names and reads nothing."""
     led, due = owing({k: 100 for k in range(30)})
-    z = own([["settles", RID[0], "100"], ["settles", RID[1], "300", RID[3]], ["bonus", "50"]], 450, 1)
-    assert verdict(z, led).err is not None
     wide = own([["settles", RID[k], "100"] for k in range(4, 29)], 2500, 2)
     no_e = own([["settles", RID[29], "100"]], 100, 3, e=False)
     for state in BOOKS:
-        sent = [sent_of(z, state, 1), sent_of(wide, state, 2), sent_of(no_e, state, 3)]
+        sent = [sent_of(own([["settles", RID[0], "100"], ["settles", RID[1], "300", RID[3]]], 400, 1), state, 1),
+                sent_of(wide, state, 2), sent_of(no_e, state, 3)]
         assert snp05.plan_settles(due, sent, led, None, MX) == ([], [], [], []), state
+    bonus = own([["settles", RID[0], "100"], ["settles", RID[1], "300", RID[3]], ["bonus", "50"]], 450, 4)
+    settles2 = own([["settles", RID[0], "100"], ["settles2", RID[1], "200", RID[2]]], 300, 5)
+    only2 = dataclasses.replace(own([], 300, 6), tags=(("payee", PAYEE), ("settles2", RID[0], "300", RID[2])))
+    for z in (bonus, settles2, only2):
+        v = verdict(z, led)
+        assert v.err is not None or not v.spans
+        for state in BOOKS:
+            s = sent_of(z, state, 7)
+            must_behind(lambda: snp05.plan_settles(due, [s, sent_of(no_e, state, 3)], led, None, MX), [],
+                        [s.payment_hash])
+        assert snp05.plan_settles(due, [sent_of(z, snp05.SentState.FAILED)], led, None, MX)[0]
     g = hour_grid(2, 100)
     lz = ln_zap([snp05.LnPeriod(g.offer, 0, H, 100)])
     lz = dataclasses.replace(lz, tags=lz.tags + (("bonus", "50"),), amount_msat=150)
     assert ln_verdict(lz, g).err is not None
-    for state in BOOKS:
-        ps, rest, _, _ = snp05.plan_ln_periods(starts(0, 2), [sent_of(lz, state)], GUEST, g, None, MX)
-        assert hours(ps) == [1] and rest == []
+    l2 = ln_zap([snp05.LnPeriod(g.offer, 0, H, 100)], 2)
+    l2 = dataclasses.replace(l2, tags=tuple(("period2",) + t[1:] if t[0] == "period" else t for t in l2.tags))
+    for z in (lz, l2):
+        for state in BOOKS:
+            s = sent_of(z, state)
+            must_behind(lambda: snp05.plan_ln_periods(starts(0, 2), [s], GUEST, g, None, MX), [], [s.payment_hash])
     ps, _, _, _ = snp05.plan_ln_periods(starts(0, 2), [sent_of(lz, snp05.SentState.FAILED)], GUEST, g, None, MX)
     assert len(ps) == 2
-    bad = dataclasses.replace(lz, tags=(("payee", "ln:" + GUEST), ("period", g.offer, "3600", "3600", "100"),
-                                        ("period", "OFFER", "0", "3600", "100"), ("period", g.offer, "0", "9" * 17, "1")))
-    ps, _, _, _ = snp05.plan_ln_periods(starts(0, 2), [sent_of(bad, snp05.SentState.SETTLED)], GUEST, g, None, MX)
-    assert len(ps) == 2  # start not below end, an offer not hex, an end past 2^53 − 1: each names nothing
+    good = ln_zap([snp05.LnPeriod(g.offer, 0, H, 100)], 3)
+    ps, rest, _, _ = snp05.plan_ln_periods(starts(0, 2), [sent_of(good, snp05.SentState.SETTLED)], GUEST, g, None, MX)
+    assert hours(ps) == [1] and rest == []
 
 
 def test_another_signer_or_payee_names_nothing():
@@ -117,7 +146,8 @@ def test_another_signer_or_payee_names_nothing():
     for z in (own([["settles", RID[0], "100"]], 100, signer=STRANGER),
               dataclasses.replace(own([["settles", RID[0], "100"]], 100), tags=(("payee", STRANGER), ("e", OF),
                                                                                  ("settles", RID[0], "100")))):
-        assert snp05._named(z, led) == []
+        b = snp05._Behind()
+        assert snp05._named(sent_of(z, snp05.SentState.SETTLED), led, b) == [] and not b.receipts | b.payments
         assert len(snp05.plan_settles(due, [sent_of(z, snp05.SentState.SETTLED)], led, None, MX)[0]) == 3
 
 
@@ -142,12 +172,16 @@ def _all(s, offer=OF) -> list[snp05.Span]:
     return [x for b in s.spans[offer].blocks for x in b]
 
 
+ALL = snp05.Span(OF, False, 0, U64)
+
+
 @pytest.mark.parametrize("spans", [
-    [snp05._whole_offer(OF)],
-    [snp05.Span(OF, False, 3, 7), snp05._whole_offer(OF), snp05.Span(OF, False, U64, U64)],
+    [ALL],
+    [snp05.Span(OF, False, 3, 7), ALL, snp05.Span(OF, False, U64, U64)],
     [snp05.Span(OF, False, 0, 0), snp05.Span(OF, False, 1, U64 - 1), snp05.Span(OF, False, U64, U64)],
 ])
-def test_disjoint_whole_offer(spans):
+def test_disjoint_at_the_bounds(spans):
+    """Span merge up to the last 64-bit period: a span 0..2^64 − 1 beside any other span is one span."""
     s = snp05._Settled.disjoint(spans)
     assert _all(s) == [snp05.Span(OF, False, 0, U64)]
     for p in (0, 1, 1 << 40, U64):
@@ -158,26 +192,44 @@ def test_disjoint_whole_offer(spans):
 
 
 @settings(max_examples=300, deadline=None)
-@given(st.lists(st.tuples(st.integers(0, 3), st.integers(0, 255)), max_size=30))
-def test_property_named(ops):
-    """FuzzNamed: for any tags of its own zap the books name spans whose periods the ledger holds or a whole offer,
-    never raise, and name nothing for another signer."""
+@given(st.lists(st.tuples(st.integers(0, 4), st.integers(0, 255)), max_size=30), st.integers(0, 2000))
+def test_property_named(ops, amount):
+    """FuzzNamed: for any tags of its own zap the books name spans whose periods the ledger holds, never raise, list
+    every receipt id a tag in form names that the ledger does not hold, list the payment iff its tags in form do not
+    add up to its amount, and name and list nothing for another signer."""
     led, _ = owing({k: 100 for k in range(12)})
     led.refs[POT] = snp05.ReceiptRef(OF, True)
     tags: list[tuple[str, ...]] = [("payee", PAYEE)]
+    lacks: set[str] = set()
+    total = 0
+
+    def ref(k: int) -> str:
+        if led.receipt(RID[k]) is None:
+            lacks.add(RID[k])
+        return RID[k]
+
     for kind, b in ops:
         if kind == 0:
-            tags.append(("settles", RID[b % 64], "1"))
+            tags.append(("settles", ref(b % 64), "1"))
+            total += 1
         elif kind == 1:
-            tags.append(("settles", RID[b % 16], "1", RID[b // 16]))
+            tags.append(("settles", ref(b % 16), "1", ref(b // 16)))
+            total += 1
         elif kind == 2:
             tags.append(("e", "%064x" % (0xF00 + b % 2)))
+        elif kind == 3:
+            tags.append(("settles2", RID[b % 64], "1"))
         else:
             tags.append(("settles", POT, str(b)))
-    z = snp05.ZapRequest(PAYEE, 1, tags=tuple(tags), signer=ISSUER_PK)
-    for sp in snp05._named(z, led):
-        assert sp.pot or (sp.from_ <= sp.to and (sp.to < 12 or (sp.from_, sp.to) == (0, U64)))
-    assert snp05._named(dataclasses.replace(z, signer=STRANGER), led) == []
+            total += b
+    s = sent_of(snp05.ZapRequest(PAYEE, amount, tags=tuple(tags), signer=ISSUER_PK), snp05.SentState.SETTLED)
+    bh = snp05._Behind()
+    for sp in snp05._named(s, led, bh):
+        assert sp.pot or (sp.from_ <= sp.to < 12)
+    assert bh.receipts == lacks and bh.payments == ({s.payment_hash} if total != amount else set())
+    bh = snp05._Behind()
+    assert snp05._named(dataclasses.replace(s, zap=dataclasses.replace(s.zap, signer=STRANGER)), led, bh) == []
+    assert not bh.receipts | bh.payments
 
 
 @settings(max_examples=200, deadline=None)
