@@ -159,7 +159,7 @@ def _pay(ev: Mapping[str, Any]) -> Obj:
     except snp03.AnnouncementError:
         return {"valid": False}
     return {"valid": True, "address": p.address, "pay": [[x.method, x.destination] for x in p.destinations],
-            "min": [str(p.min[0]), p.min[1]] if p.min else None, "relays": list(p.relays), "content": p.content}
+            "relays": list(p.relays), "content": p.content}
 
 
 _ANNOUNCEMENTS: dict[int, Callable[[Event], Any]] = {snp03.PROVIDER_KIND: snp03.Provider.from_event, snp03.NSP_KIND: snp03.Nsp.from_event}
@@ -190,8 +190,7 @@ def snp03_file(v: Mapping[str, Any]) -> Obj:
             "expiration_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["expiration_edges"]],
             "provider_url": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["provider_url"]],
             "tag_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v.get("tag_edges", [])],
-            "versions": [{"case": c["case"], **_versions(c["address"], c["events"])} for c in v.get("versions", [])],
-            "min_payments": [{"case": c["case"], "due": _min_due(c["announcement"], c["payment_msat"])} for c in v.get("min_payments", [])]}
+            "versions": [{"case": c["case"], **_versions(c["address"], c["events"])} for c in v.get("versions", [])]}
 
 
 def _versions(addr: str, events: list) -> Obj:
@@ -208,11 +207,6 @@ def _versions(addr: str, events: list) -> Obj:
     except snp03.AnnouncementError:
         valid = False
     return {"newest": new.id if new else None, "valid": valid}
-
-
-def _min_due(announcement: Mapping[str, Any], payment_msat: str) -> str:
-    """What a payer does with ``payment_msat`` (a decimal: a zap's msat, P3R14-EXT-01) by the Pay announcement."""
-    return snp03.Pay.from_event(_event(announcement)).due(harness_int(payment_msat)).value
 
 
 # ------------------------------------------------------------------------------------------------ snp04
@@ -809,8 +803,6 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
         return {"max": mx, "clamped": clamped}
     if kind == "versions":
         return _versions(c["address"], c["events"])
-    if kind == "min_due":
-        return {"due": _min_due(c["announcement"], c["payment_msat"])}
     if kind == "time_roll":
         try:
             _time_only_template(c["template_time"]).check_time(c["time"])

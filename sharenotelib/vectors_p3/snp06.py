@@ -58,7 +58,12 @@ def payment_script(c: Mapping[str, Any]) -> Obj:
     prov = snp06.Provider(ann.meta.pubkey, {ann.d: snp06.Terms.of(ann)}, quote_ttl=600)
     price = harness_int(c["price"])
     order = _rumor(c["order"])
-    prov.receive(order, c["now"], lambda d: price)
+    try:
+        prov.receive(order, c["now"], lambda d: price)
+    except snp06.AskRefused:
+        # N2SF-2: a price the provider refuses (not positive, over the announced cap, past MAX_ZAP_MSAT) sends nothing
+        # and holds nothing: the outcome is the refusal and whether the order is kept.
+        return {"refused": "ask", "kept": prov.get(order.id) is not None}
     outcomes: list[Any] = []
     for s in c["steps"]:
         op = s.get("op") or ""

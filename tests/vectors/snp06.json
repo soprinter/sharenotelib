@@ -2928,6 +2928,160 @@
   },
   {
    "announcement": {
+    "id": "b40a054e1420d006fecd863f7227d94fc0fe15c196dd32a383beef0eb5ebdf53",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1730999900,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ]
+    ],
+    "content": "",
+    "sig": "435fe890ec313328486faa3cf76ce4ff295d9e7eac71c03c3b02fa4ffdabda1708c4b2a764c6362f32f79adc542f578f911555ebe37b10b8e894d30ce3e64a3d"
+   },
+   "case": "payments: an unpriced service's price one past MaxZapMsat: refused, not held",
+   "expect": {
+    "kept": false,
+    "refused": "ask"
+   },
+   "kind": "payment_script",
+   "now": 1731000000,
+   "order": {
+    "id": "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731003600"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "price": "922337203685477581",
+   "steps": []
+  },
+  {
+   "announcement": {
+    "id": "b40a054e1420d006fecd863f7227d94fc0fe15c196dd32a383beef0eb5ebdf53",
+    "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
+    "created_at": 1730999900,
+    "kind": 31724,
+    "tags": [
+     [
+      "d",
+      "main"
+     ],
+     [
+      "g",
+      "sha256d",
+      "24z00"
+     ],
+     [
+      "max",
+      "100"
+     ]
+    ],
+    "content": "",
+    "sig": "435fe890ec313328486faa3cf76ce4ff295d9e7eac71c03c3b02fa4ffdabda1708c4b2a764c6362f32f79adc542f578f911555ebe37b10b8e894d30ce3e64a3d"
+   },
+   "case": "payments: an unpriced service's price at MaxZapMsat: quoted",
+   "expect": {
+    "held": 0,
+    "held_msat": [],
+    "outcomes": [],
+    "paid": false
+   },
+   "kind": "payment_script",
+   "now": 1731000000,
+   "order": {
+    "id": "82e28a049e130bded354c0035d4c1902ddd37aa18c4196c96ab02f4afea238d1",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 1724,
+    "tags": [
+     [
+      "a",
+      "31724:ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7:main"
+     ],
+     [
+      "e",
+      "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f"
+     ],
+     [
+      "g",
+      "sha256d"
+     ],
+     [
+      "z",
+      "12z00"
+     ],
+     [
+      "identity",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "b",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "count",
+      "3"
+     ],
+     [
+      "expiration",
+      "1731003600"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "price": "922337203685477580",
+   "steps": []
+  },
+  {
+   "announcement": {
     "id": "f44d55d5b95a6fd279a78174752673ac14d168b219cfc337acda75cc126e654f",
     "pubkey": "ab9bff441ca232e62f6efea11d971b239b895e5c1b5c6fcb218552fdba7e17c7",
     "created_at": 1730999900,

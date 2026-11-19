@@ -365,7 +365,7 @@ class InvalidQuote(SharenoteError):
 @dataclass(frozen=True)
 class Quote:
     """A quote (``kind:1725``): the provider's one quote for the order ``order`` (its id) — its price in
-    millisatoshis (positive, unbounded) and the quote's expiration. It carries no invoice: the customer pays it by zap
+    millisatoshis (positive, at most :data:`snp05.MAX_ZAP_MSAT`) and the quote's expiration. It carries no invoice: the customer pays it by zap
     (SNP-05 §Zaps, :func:`order_zap`)."""
 
     provider: str
@@ -378,6 +378,12 @@ class Quote:
         return [["e", self.order], ["amount", str(self.amount_msat)], ["expiration", str(self.expiration)]]
 
     def rumor(self) -> Event:
+        """The quote's rumor. Raises :class:`InvalidQuote` for an amount that is not a positive int or is past
+        :data:`snp05.MAX_ZAP_MSAT`: :meth:`from_rumor` would read it as not valid (SNP-06 step 1, N2SF-2), so no such
+        quote is ever written."""
+        a = self.amount_msat
+        if not isinstance(a, int) or isinstance(a, bool) or not 0 < a <= snp05.MAX_ZAP_MSAT:
+            raise InvalidQuote("a quote's amount is a positive msat of at most MAX_ZAP_MSAT")
         return giftwrap.rumor(self.provider, QUOTE_KIND, self.tags(), "", self.created_at)
 
     @classmethod
@@ -888,8 +894,9 @@ class PriceError(SharenoteError):
 
 
 class AskRefused(SharenoteError):
-    """A price that is not a positive integer, or above the announced cap: no quote is sent and the order is not held
-    (SNP-06 §Pricing: a provider MUST NOT ask more)."""
+    """A price that is not a positive integer, above the announced cap, or past :data:`snp05.MAX_ZAP_MSAT` (no zap can
+    pay it, so the quote would not be valid, N2SF-2): no quote is sent and the order is not held (SNP-06 §Pricing: a
+    provider MUST NOT ask more)."""
 
 
 def _decision_cap_msat(d: Decision) -> Optional[int]:
@@ -989,7 +996,8 @@ class Provider:
     def receive(self, r: Event, now: int, price: Callable[[Decision], int]) -> list[Message]:
         """A received order rumor (already unwrapped, its seal author checked) at ``now``. When a quote is due,
         ``price`` sets its amount in msat; if it raises, :class:`PriceError` is raised, and for a price that is not a
-        positive integer or is above the cap, :class:`AskRefused`: nothing is sent and the order is not held."""
+        positive integer, is above the cap or is past :data:`snp05.MAX_ZAP_MSAT` (N2SF-2), :class:`AskRefused`: nothing
+        is sent and the order is not held."""
         oid = _rumor_id(r)
         held = self._orders.get(oid)
         d = decide(r, now, self.pubkey, self.services, held is not None, self.open_orders, self.max_open)
@@ -1019,6 +1027,8 @@ class Provider:
             raise PriceError(x) from x
         if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
             raise AskRefused("the price is not a positive integer of msat")
+        if amount > snp05.MAX_ZAP_MSAT:
+            raise AskRefused("the price is past the most one zap carries")
         ceiling = _decision_cap_msat(d)
         if ceiling is not None and amount > ceiling:
             raise AskRefused("the price is above the announced cap")

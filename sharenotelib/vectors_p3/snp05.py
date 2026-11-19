@@ -162,6 +162,15 @@ def _sent(c: Mapping[str, Any]) -> list[snp05.Sent]:
     return out
 
 
+def _sendable(c: Mapping[str, Any]) -> tuple[Optional[int], Optional[int]]:
+    """A plan's server bounds (P3R14-MON-01, N2SF-1/4): ``min_sendable`` and ``max_sendable``, each a canonical decimal
+    of any length, or absent (None: minSendable 1 msat, maxSendable none — everything held)."""
+    def one(k: str) -> Optional[int]:
+        v = c.get(k)
+        return None if v is None or v == "" else _harness_decimal(k, v)
+    return one("min_sendable"), one("max_sendable")
+
+
 def _plan_error(e: Exception) -> Obj:
     """A planner's refusal of its input (P3F9-5): ``{"error": "sent"}`` for books that are not a wallet's,
     ``{"error": "settles"}`` for a due list that is not the ledger's. Nothing owed is no error."""
@@ -173,10 +182,10 @@ def _plan_settles(c: Mapping[str, Any]) -> Obj:
     owed = [snp05.Due(d["receipt"], d["period"]) for d in c["owed"] or []]
     sent = _sent(c)
     try:
-        ss, rest = snp05.plan_settles(owed, sent, _Ledger(c), _harness_decimal("max_sendable", c.get("max_sendable")))
+        ss, rest, held = snp05.plan_settles(owed, sent, _Ledger(c), *_sendable(c))
     except (snp05.SentError, snp05.SettlesError) as e:
         return _plan_error(e)
-    return {"tags": [s.tag() for s in ss], "rest": [d.period for d in rest]}
+    return {"tags": [s.tag() for s in ss], "rest": [d.period for d in rest], "held": [d.period for d in held]}
 
 
 _UINT = re.compile(r"[0-9]+")
@@ -197,15 +206,14 @@ def _plan_ln_periods(c: Mapping[str, Any]) -> Obj:
     sent = _sent(c)
     due = [_ln_due(d) for d in c.get("ln_due") or []]
     try:
-        ps, rest = snp05.plan_ln_periods(due, sent, c["guest"], _LnLedger(c),
-                                         _harness_decimal("max_sendable", c.get("max_sendable")))
+        ps, rest, held = snp05.plan_ln_periods(due, sent, c["guest"], _LnLedger(c), *_sendable(c))
     except (snp05.SentError, snp05.SettlesError) as e:
         return _plan_error(e)
 
     def rows(xs: list[snp05.LnPeriod]) -> list[list[Any]]:
         return [[p.offer, p.start, p.end, str(p.msat)] for p in xs]
 
-    return {"periods": rows(ps), "rest": rows(rest)}
+    return {"periods": rows(ps), "rest": rows(rest), "held": rows(held)}
 
 
 class _Ledger:

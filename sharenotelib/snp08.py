@@ -538,8 +538,9 @@ class Work(str, Enum):
 class Flag(str, Enum):
     """Why some of a balance is not paid yet (SNP-08 §Amounts)."""
 
-    #: Every payout SNP-05 §Zaps, Paying holds at the guest's destination (P3F13-2): no lightning Pay announcement,
-    #: or its first lightning destination fails a check of Paying — the server (or a maxSendable below a period owed),
+    #: Every payout SNP-05 §Zaps, Paying holds at the guest's destination (P3F13-2): no lightning Pay announcement
+    #: that is valid, or its first lightning destination fails a check of Paying — the server (or one taking no zap of
+    #: a period owed on its own: the held list of :func:`snp05.plan_settles` / :func:`snp05.plan_ln_periods`, N2SF-4),
     #: the callback or the invoice it answers (amount, range, description hash, network, a payment hash answered
     #: again). Its pay waits until its destination answers a usable invoice — its announcement, its address or its
     #: server fixed: an action of the guest's, unlike an SNP-07 held payment. Only a request the payer itself refuses —
@@ -547,7 +548,8 @@ class Flag(str, Enum):
     NO_PAY_ADDRESS = "no-pay-address"
     #: The current period's cap is spent; notes until its end are not paid (SNP-04 §Per note).
     CAP_REACHED = "cap-reached"
-    #: Some unpaid amount is below the guest's Pay min (SNP-03) and carried to a later zap (SNP-05).
+    #: Some unpaid amount is carried because no zap the payer can plan reaches the guest server's minSendable (SNP-05
+    #: §Settling, N2SF-1: the rest of a plan with no tags); a later zap pays it once more is owed.
     BELOW_MIN = "below-min"
     #: Some unpaid amount is from a period not yet ended, or whose final part is not yet published: it is paid after
     #: that part (SNP-05 §Settling) — routine settlement lag, never money owed late (P3R2-UX-02).

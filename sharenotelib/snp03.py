@@ -17,7 +17,6 @@ import ssl
 import threading
 import time
 from dataclasses import dataclass, field
-from enum import Enum
 from typing import Any, Collection, Iterable, Optional, Sequence, TypeVar, Union
 from urllib.parse import urljoin, urlsplit
 
@@ -97,7 +96,6 @@ __all__ = [
     "Nsp",
     "Destination",
     "Pay",
-    "Due",
     "Announcement",
     "address",
     "latest",
@@ -1527,26 +1525,12 @@ def _check_pay_element(e: str) -> None:
     _check(not is_secret_destination(e), "a destination carrying a secret must not be announced")
 
 
-class Due(str, Enum):
-    """What a payer does with a payment to a pay announcement, by its ``min`` (SNP-03 §Pay)."""
-
-    PAY = "pay"  # the payment reaches min, or there is none
-    CARRY = "carry"  # below min: carried over to the next payment
-    NONE = "none"  # the payment is 0 (or none): nothing to pay — no zap of 0 msat is sent
-
-
-# The msat in one of each unit a min is written in (1 sat = 1000 msat): a min is in msat or sat, nothing else
-# (P3R14-EXT-01: a payment by a Pay announcement is a zap, in msat).
-_MSAT_PER = {"sat": 1000, "msat": 1}
-
-
 @dataclass(frozen=True)
 class Pay:
     """A pay announcement (``kind:31726``): where its author is paid over Lightning, for anything. Its ``d`` is always
     ``lightning`` (P3F13-3): an announcement with any other ``d`` is not valid in v1, so the class has no ``d``."""
 
     destinations: tuple[Destination, ...]
-    min: Optional[tuple[int, str]] = None
     relays: tuple[str, ...] = ()
     content: str = ""
     meta: _Meta = field(default_factory=_Meta, compare=False)
@@ -1556,10 +1540,6 @@ class Pay:
         _check_expiration(self.expiration)
         object.__setattr__(self, "destinations", tuple(self.destinations))
         object.__setattr__(self, "relays", tuple(self.relays))
-        if self.min is not None:
-            _check(isinstance(self.min[0], int) and self.min[0] >= 0 and isinstance(self.min[1], str)
-                   and self.min[1] in _MSAT_PER,
-                   "min is an amount and the unit msat or sat")
         check_relays(self.relays)
 
     def lightning(self) -> Optional[Destination]:
@@ -1567,22 +1547,8 @@ class Pay:
         nothing)."""
         return next((x for x in self.destinations if x.method == LIGHTNING), None)
 
-    def due(self, msat: int) -> "Due":
-        """What a payer does with a payment of ``msat`` (SNP-03 §Pay; go-sharenote ``snp03.Pay.Due``): every payment
-        by a Pay announcement is a zap, in msat, and ``min`` is in msat or sat (1 sat = 1000 msat; any other unit is
-        no valid announcement, P3R14-EXT-01). A zero or negative payment is nothing to pay: :attr:`Due.NONE` (a zap's
-        amount is positive)."""
-        if msat <= 0:
-            return Due.NONE
-        if self.min is None:
-            return Due.PAY
-        m, u = self.min
-        return Due.CARRY if msat < m * _MSAT_PER[u] else Due.PAY
-
     def tags(self) -> list[list[str]]:
         t = [["d", LIGHTNING]] + [["pay", x.method, x.destination] for x in self.destinations]
-        if self.min is not None:
-            t.append(["min", str(self.min[0]), self.min[1]])
         return _with_expiration(t + [["relay", r] for r in self.relays], self.expiration)
 
     def is_expired(self, now: int) -> bool:
@@ -1599,7 +1565,9 @@ class Pay:
         at most :data:`MAX_PAY_DESTINATION` bytes and carries no secret, under any method, checked first (P3F7-1,
         P3F7O-5). A ``lightning`` tag names a lightning destination; a tag of another method is skipped whatever its
         shape (P3R7-EXT-01, P3F7O-6: kept when it has a method and a destination). "No pay tag" counts tags, so an
-        announcement of another method only is valid and pays nothing."""
+        announcement of another method only is valid and pays nothing. A Pay has no ``min`` (N2SF-1: the smallest
+        payment is the payee server's minSendable, SNP-05 §Settling): a ``min`` tag is ignored, as any tag of another
+        name."""
         _signed(ev, PAY_KIND)
         _check(_one(ev, "d")[0] == LIGHTNING, "d is lightning")  # P3F13-3: the only v1 d, byte for byte
         pays = ev.all("pay")
@@ -1615,15 +1583,8 @@ class Pay:
                    "a lightning destination is a Lightning address or an https LNURL under the host rule")
             dests.append(Destination(v[0], v[1]))
         _check(len(pays) >= 1, "no pay tag")
-        mn = _at_most_one(ev, "min")
-        min_ = None
-        if mn is not None:
-            m = dec(mn[0]) if len(mn) >= 2 and mn[1] in _MSAT_PER else None  # byte compare: SAT is not sat
-            _check(m is not None, "at most one min, a decimal amount of at most 20 digits in msat or sat")
-            assert m is not None
-            min_ = (m, mn[1])
         relays = tuple(r[0] for r in _values(ev, "relay", 1))
-        return cls(tuple(dests), min_, relays, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
+        return cls(tuple(dests), relays, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
 
     @property
     def address(self) -> str:
