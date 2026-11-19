@@ -182,10 +182,14 @@ def _plan_settles(c: Mapping[str, Any]) -> Obj:
     owed = [snp05.Due(d["receipt"], d["period"]) for d in c["owed"] or []]
     sent = _sent(c)
     try:
-        ss, rest, held = snp05.plan_settles(owed, sent, _Ledger(c), *_sendable(c))
+        ss, rest, held, carried = snp05.plan_settles(owed, sent, _Ledger(c), *_sendable(c))
     except (snp05.SentError, snp05.SettlesError) as e:
         return _plan_error(e)
-    return {"tags": [s.tag() for s in ss], "rest": [d.period for d in rest], "held": [d.period for d in held]}
+
+    def ks(ds: list[snp05.Due]) -> list[int]:
+        return [d.period for d in ds]
+
+    return {"tags": [s.tag() for s in ss], "rest": ks(rest), "held": ks(held), "carried": ks(carried)}
 
 
 _UINT = re.compile(r"[0-9]+")
@@ -206,14 +210,14 @@ def _plan_ln_periods(c: Mapping[str, Any]) -> Obj:
     sent = _sent(c)
     due = [_ln_due(d) for d in c.get("ln_due") or []]
     try:
-        ps, rest, held = snp05.plan_ln_periods(due, sent, c["guest"], _LnLedger(c), *_sendable(c))
+        ps, rest, held, carried = snp05.plan_ln_periods(due, sent, c["guest"], _LnLedger(c), *_sendable(c))
     except (snp05.SentError, snp05.SettlesError) as e:
         return _plan_error(e)
 
     def rows(xs: list[snp05.LnPeriod]) -> list[list[Any]]:
         return [[p.offer, p.start, p.end, str(p.msat)] for p in xs]
 
-    return {"periods": rows(ps), "rest": rows(rest), "held": rows(held)}
+    return {"periods": rows(ps), "rest": rows(rest), "held": rows(held), "carried": rows(carried)}
 
 
 class _Ledger:

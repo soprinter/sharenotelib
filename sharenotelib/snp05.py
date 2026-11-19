@@ -1251,52 +1251,68 @@ class Due:
     period: int
 
 
-def _plan_owed(owed: Sequence[tuple[Due, int]], zap_max: int) -> tuple[list[Settles], int, list[tuple[Due, int]]]:
-    """The settles tags of one payout zap over ``owed`` — the payee's periods of one offer the issuer may pay, oldest
-    first, ascending, each with the msat the ledger says it owes, at most ``zap_max`` — their sum, and the owed periods
-    left for a later zap (SNP-05 §Settling; go-sharenote ``snp05.planOwed``). :func:`_plan_bounded` gives it the
-    periods the wallet-judged books leave open minus those held (owing more than ``zap_max`` on their own: a gap,
-    N2SF-3), and ``zap_max``, the most one zap to the payee carries (:func:`_zap_bounds`, P3R14-MON-01); nothing owed
-    something plans no tag. A period with nothing owed to the payee (msat 0) may be listed to join two runs; it is
-    only ever named inside a range, never by a single tag or as a range end (P3F2M-6), and is never left over. Past 24
-    periods owed something, one range folds a contiguous run (periods k, k+1, …: a range never spans a gap): the run
-    with the most periods owed something, the oldest on a tie, trimmed to ends owed something (P3F2M-5: one zap
-    carries as much as one zap can), then cut after its last period that keeps its msat within ``zap_max``; a run left
-    with fewer than two periods owed something is no range. The other periods owed something follow one tag each,
-    oldest first, each one that keeps the zap within 24 tags and ``zap_max`` msat; the rest are left."""
-    some = [i for i, (_, m) in enumerate(owed) if m > 0]
-    tags: list[Settles] = []
-    rest: list[tuple[Due, int]] = []
-    total = 0
-    a, b = _fold_run(owed, zap_max) if len(some) > MAX_SETTLES else (-1, -1)
-    if a >= 0:
-        total = sum(m for _, m in owed[a:b + 1])
-        tags.append(Settles(owed[a][0].receipt, total, owed[b][0].receipt))
-    for i in some:
-        if a >= 0 and a <= i <= b:
+_T = TypeVar("_T")
+
+
+@dataclass
+class _ZapPlan:
+    """One payout zap planned over a list of open periods (SNP-05 §Settling; go-sharenote ``snp05.zapPlan``): the
+    range ``[a, b]`` (indices into the list, ``a`` = -1 for none), the indices named by one tag each, oldest first, the
+    zap's sum, and the indices owing something it leaves for a later zap."""
+
+    a: int = -1
+    b: int = -1
+    singles: list[int] = field(default_factory=list)
+    total: int = 0
+    left: list[int] = field(default_factory=list)
+
+
+def _plan_owed(xs: Sequence[_T], msat: Callable[[_T], int], nxt: Callable[[_T, _T], bool], zap_max: int,
+               fold: bool) -> _ZapPlan:
+    """Plan one payout zap over ``xs`` — the payee's open periods of one offer, oldest first, each owing at most
+    ``zap_max`` (:func:`_plan_bounded` holds the others) — where ``msat`` is what a period owes and ``nxt(prev, cur)``
+    whether ``cur`` directly follows ``prev`` (a range settles every period between its ends, so it never spans a gap:
+    a period paid already, held, or not open; go-sharenote ``snp05.planOwed``). ``zap_max`` is the most one zap to the
+    payee carries (:func:`_zap_bounds`). A period owing nothing (msat 0) may be listed to join two runs; it is only
+    ever named inside a range, never by a single tag or as a range end (P3F2M-6), and never left over. With ``fold``,
+    past 24 periods owed something, one range folds a contiguous run: the run with the most periods owed something,
+    the oldest on a tie, trimmed to ends owed something (P3F2M-5), then cut after its last period that keeps its msat
+    within ``zap_max``; a run left with fewer than two periods owed something is no range. The other periods owed
+    something follow one tag each, oldest first, each one that keeps the zap within 24 tags and ``zap_max`` msat; the
+    rest are left. Without ``fold`` there is no range."""
+    p = _ZapPlan()
+    if fold and sum(1 for x in xs if msat(x) > 0) > MAX_SETTLES:
+        p.a, p.b = _fold_run(xs, msat, nxt, zap_max)
+    if p.a >= 0:
+        p.total = sum(msat(x) for x in xs[p.a:p.b + 1])
+    tags = 1 if p.a >= 0 else 0
+    for i, x in enumerate(xs):
+        m = msat(x)
+        if m == 0 or p.a <= i <= p.b:
             continue
-        m = owed[i][1]
-        if len(tags) < MAX_SETTLES and total + m <= zap_max:
-            tags.append(Settles(owed[i][0].receipt, m))
-            total += m
+        if tags < MAX_SETTLES and p.total + m <= zap_max:
+            p.singles.append(i)
+            p.total += m
+            tags += 1
         else:
-            rest.append(owed[i])
-    return tags, total, rest
+            p.left.append(i)
+    return p
 
 
-def _fold_run(owed: Sequence[tuple[Due, int]], zap_max: int) -> tuple[int, int]:
-    """The range :func:`_plan_owed` folds, as indices ``(a, b)`` into ``owed``, or ``(-1, -1)`` for none
+def _fold_run(xs: Sequence[_T], msat: Callable[[_T], int], nxt: Callable[[_T, _T], bool],
+              zap_max: int) -> tuple[int, int]:
+    """The range :func:`_plan_owed` folds, as indices ``(a, b)`` into ``xs``, or ``(-1, -1)`` for none
     (go-sharenote ``snp05.foldRun``): the contiguous run with the most periods owed something (the oldest on a tie),
     from its first period owed something to its last one whose running msat is within ``zap_max``, when that holds at
-    least two periods owed something. No period of ``owed`` owes more than ``zap_max`` on its own
+    least two periods owed something. No period of ``xs`` owes more than ``zap_max`` on its own
     (:func:`_plan_bounded` holds those), so the cut keeps the run's first period."""
     best_a, best_n = -1, 0
     start = 0
-    while start < len(owed):
+    while start < len(xs):
         end = start
-        while end + 1 < len(owed) and owed[end + 1][0].period == owed[end][0].period + 1:
+        while end + 1 < len(xs) and nxt(xs[end], xs[end + 1]):
             end += 1
-        nz = [i for i in range(start, end + 1) if owed[i][1] > 0]
+        nz = [i for i in range(start, end + 1) if msat(xs[i]) > 0]
         if len(nz) >= 2 and len(nz) > best_n:
             best_a, best_n = nz[0], len(nz)
         start = end + 1
@@ -1304,11 +1320,11 @@ def _fold_run(owed: Sequence[tuple[Due, int]], zap_max: int) -> tuple[int, int]:
         return -1, -1
     acc, last, n = 0, -1, 0
     i = best_a
-    while i < len(owed) and (i == best_a or owed[i][0].period == owed[i - 1][0].period + 1):
-        acc += owed[i][1]
+    while i < len(xs) and (i == best_a or nxt(xs[i - 1], xs[i])):
+        acc += msat(xs[i])
         if acc > zap_max:
             break
-        if owed[i][1] > 0:
+        if msat(xs[i]) > 0:
             last, n = i, n + 1
         i += 1
     return (best_a, last) if n >= 2 else (-1, -1)
@@ -1326,34 +1342,66 @@ def _zap_bounds(min_sendable: object, max_sendable: object) -> tuple[int, int]:
     return (lo, hi) if lo <= hi else (lo, 0)
 
 
-_T = TypeVar("_T")
-_R = TypeVar("_R")
+@dataclass
+class _Bounded:
+    """The outcome of :func:`_plan_bounded` over a list of open periods, as indices into it (go-sharenote
+    ``snp05.bounded``): the zap's range ``[a, b]`` (``a`` = -1 for none) and its periods named one tag each (none:
+    nothing is sent), and the periods owing something it leaves for a later zap (``rest``), holds at the destination
+    (``held``) or carries below the least (``carried``), each ascending."""
+
+    a: int = -1
+    b: int = -1
+    singles: list[int] = field(default_factory=list)
+    rest: list[int] = field(default_factory=list)
+    held: list[int] = field(default_factory=list)
+    carried: list[int] = field(default_factory=list)
 
 
-def _plan_bounded(items: Sequence[_T], msat: Callable[[_T], int], lo: int, hi: int,
-                  plan: Callable[[Sequence[_T]], tuple[_R, int, list[_T]]],
-                  empty: _R) -> tuple[_R, list[_T], list[_T]]:
-    """SNP-05 §Settling's frame around one zap's plan (N2SF-1, N2SF-3, N2SF-4; go-sharenote ``snp05.planBounded``):
-    ``(planned, rest, held)``. ``items`` are the open periods, ascending; ``msat`` is what each owes. An item owing
-    more than ``hi`` on its own is held: no zap to this destination can carry it, so it is left out before planning (a
-    gap, as a paid period) and returned in ``held``. ``plan`` plans the others, oldest first, within ``hi``, and
-    returns its result, its sum and the items it leaves. When the sum is below ``lo``, planning restarts after the
-    oldest item owing something, until a plan reaches ``lo``; when none can (what is owed from there on is below
-    ``lo``), nothing is planned (``empty``) and every item owing something is left in ``rest``, to be carried (SNP-08
-    below-min). ``rest`` holds no item owing nothing. What is owed from a start on bounds the restarts."""
-    held = [it for it in items if msat(it) > hi]
-    cand = [it for it in items if msat(it) <= hi]
-    some = [k for k, it in enumerate(cand) if msat(it) > 0]
-    suffix = [0] * (len(cand) + 1)
-    for k in range(len(cand) - 1, -1, -1):
-        suffix[k] = suffix[k + 1] + msat(cand[k])
-    for j, k in enumerate(some):
-        if suffix[k] < lo:
-            break
-        got, total, left = plan(cand[k:])
-        if total >= lo:
-            return got, [cand[q] for q in some[:j]] + left, held
-    return empty, [cand[q] for q in some], held
+def _plan_bounded(xs: Sequence[_T], msat: Callable[[_T], int], nxt: Callable[[_T, _T], bool], lo: int,
+                  hi: int) -> _Bounded:
+    """SNP-05 §Settling's frame around one zap's plan (N2SF-3, N2SF-10, N2SF-14; go-sharenote ``snp05.planBounded``):
+    one linear pass, at most two plans. ``xs`` are the open periods, ascending; ``msat`` is what each owes, ``nxt``
+    whether one directly follows another. A period owing more than ``hi`` on its own is held — no zap to this
+    destination carries it — and left out before planning (a gap, as a paid period). Of the others: when all they owe
+    is below ``lo``, nothing is sent and every one owing something is carried (SNP-08 below-min: a later zap pays it
+    once more is owed). Else the zap is planned oldest first (:func:`_plan_owed`, folding past 24); a plan reaching
+    ``lo`` is sent, and what it leaves waits (``rest``). A plan below ``lo`` is planned again, without a range, from
+    the oldest period owing at least ``lo`` on its own (it fits: none owes more than ``hi``), the periods before it
+    held; with no such period nothing is sent and every period owing something is held (SNP-08 no-pay-address: enough
+    is owed, but no zap within the server's range carries it — the payee's action). A period owing nothing is never in
+    ``rest``, ``held`` or ``carried``."""
+    cand = [i for i, x in enumerate(xs) if msat(x) <= hi]
+    total = sum(msat(xs[i]) for i in cand)
+    start = -1  # the position in cand the sent zap is planned from
+    p = _ZapPlan()
+    if total >= lo:
+        sub = [xs[i] for i in cand]
+        p = _plan_owed(sub, msat, nxt, hi, True)
+        if p.total >= lo:
+            start = 0
+        else:
+            k = next((k for k, i in enumerate(cand) if msat(xs[i]) >= lo), -1)
+            if k >= 0:
+                start, p = k, _plan_owed(sub[k:], msat, nxt, hi, False)
+    pos = {i: k for k, i in enumerate(cand)}
+    out = _Bounded()
+    left: set[int] = set()
+    if start >= 0:
+        if p.a >= 0:
+            out.a, out.b = cand[start + p.a], cand[start + p.b]
+        out.singles = [cand[start + j] for j in p.singles]
+        left = {cand[start + j] for j in p.left}
+    for i, x in enumerate(xs):
+        k = pos.get(i, -1)
+        if msat(x) == 0:
+            continue
+        if k < 0 or (total >= lo and (start < 0 or k < start)):
+            out.held.append(i)
+        elif total < lo:
+            out.carried.append(i)
+        elif i in left:
+            out.rest.append(i)
+    return out
 
 
 @dataclass(frozen=True)
@@ -2105,13 +2153,18 @@ def _check_range(ledger: Ledger, done: _Settled, offer: str, first: Optional[Rec
 
 @dataclass(frozen=True)
 class LnPeriod:
-    """One period an ln: guest's payout zap pays (SNP-05 §Settling, P3R1-MON-04): the offer, the period's bounds
-    [``start``, ``end``) and the msat paid for it."""
+    """What one period tag of an ln: guest's payout zap pays (SNP-05 §Settling, P3R1-MON-04): the offer, the bounds
+    [``start``, ``end``) — one period's, or from the start of one period to the end of a later one, a range of
+    consecutive periods (N2SF-11) — and the msat paid for them."""
 
     offer: str
     start: int
     end: int
     msat: int
+
+    def _span(self) -> Span:
+        """The time the tag names as a :class:`Span` (``from_`` the start, ``to`` the last second before the end)."""
+        return Span(self.offer, False, self.start, self.end - 1)
 
     def tag(self) -> list[str]:
         """``["period", <offer id>, <start>, <end>, <msat>]``."""
@@ -2122,7 +2175,8 @@ def ln_guest_zap(guest: str, server_key: str, periods: Sequence[LnPeriod], relay
                  created_at: int) -> ZapRequest:
     """The payout zap request to an ln: guest at Lightning address ``guest`` (SNP-04 §Lightning-address guests):
     ``p`` the LNURL server's nostrPubkey, amount the periods' sum, one ``["payee", "ln:<guest>"]``, one ``["e", <offer
-    id>]`` (P3F10-5) and one period tag per period paid (1 to 24, each (offer, start) once, each a positive msat, the
+    id>]`` (P3F10-5) and one period tag per period or range of consecutive periods paid (1 to 24, no two sharing a
+    second, N2SF-11, each a positive msat, the
     sum at most :data:`MAX_ZAP_MSAT`, else :class:`ZapError` :attr:`ZapError.AMOUNT`, P3R14-AUD-01). The offers'
     issuer signs it (:meth:`ZapRequest.sign` with the issuer's key): a zap request any other key signs pays nothing
     (P3F2M-7). Raises :class:`SettlesError` otherwise."""
@@ -2144,13 +2198,12 @@ def ln_guest_zap(guest: str, server_key: str, periods: Sequence[LnPeriod], relay
 def parse_ln_periods(tags: Iterable[Sequence[str]], amount: Optional[int]) -> list[LnPeriod]:
     """An ln: guest payout's period tags: each ``["period", <offer id>, <start>, <end>, <msat>]``, 64-hex offer,
     ``start`` < ``end`` decimals of at most 2^53 − 1, msat a positive decimal (P3F2M-6); 1 to 24 of them, all of one
-    offer (P3F5-5, as settles tags name receipts of one offer), no (offer, start) twice, adding
-    up to ``amount`` (a positive zap amount), no settles tag beside them, and exactly one ``e`` tag naming that offer
+    offer (P3F5-5, as settles tags name receipts of one offer), no two overlapping in time (N2SF-11: a tag may name a
+    range of consecutive periods, so two tags sharing a second would name one period twice), adding up to ``amount`` (a positive zap amount), no settles tag beside them, and exactly one ``e`` tag naming that offer
     (P3F10-5, :class:`PayoutOfferError`). Raises :class:`SettlesError`."""
     tags = list(tags)
     out: list[LnPeriod] = []
     total = 0
-    seen: set[tuple[str, str]] = set()
     for t in tags:
         if not t:
             continue
@@ -2166,16 +2219,16 @@ def parse_ln_periods(tags: Iterable[Sequence[str]], amount: Optional[int]) -> li
             raise SettlesError(f"{list(t)!r} not in form")
         if out and t[1] != out[0].offer:
             raise SettlesError("period tags of two offers (an ln: payout names one offer, P3F5-5)")
-        k = (t[1], t[2])
-        if k in seen:
-            raise SettlesError(f"period {t[1]}:{t[2]} named twice")
-        seen.add(k)
         total += m
         out.append(LnPeriod(t[1], start, end, m))
     if not out or len(out) > MAX_SETTLES:
         raise SettlesError(f"{len(out)} period tags, want 1 to {MAX_SETTLES}")
     if _exact_int(amount) is None or amount is None or amount <= 0 or total != amount:
         raise SettlesError(f"periods add up to {total} msat, the zap's amount is {amount!r}")
+    by_start = sorted(out, key=lambda p: p.start)
+    for a, b in zip(by_start, by_start[1:]):
+        if b.start < a.end:
+            raise SettlesError(f"period tags {a.start}..{a.end} and {b.start}..{b.end} overlap")
     if _payout_offer(tags) != out[0].offer:
         raise PayoutOfferError("the e tag names another offer than the periods'")
     return out
@@ -2196,7 +2249,7 @@ class LnLedger(Protocol):
 
     def owed(self, offer: str, start: int) -> Optional[tuple[int, int]]:
         """For the issuer's ``offer`` and a period starting at ``start``: the period's end (SNP-04 §Per note: the
-        offer's period grid) and the guest's pay for it in msat; None when the offer is not the issuer's or ``start``
+        offer's period grid, whose next period starts at that end) and the guest's pay for it in msat; None when the offer is not the issuer's or ``start``
         is not one of its periods' starts."""
         ...
 
@@ -2220,15 +2273,35 @@ class LnPayoutVerdict:
         return self.err is None
 
 
+def _ln_owed(ledger: LnLedger, p: LnPeriod) -> tuple[bool, Optional[int]]:
+    """The guest's pay over the periods an ln: period tag names, walked period by period from its start (each next
+    period starting at the previous one's end, SNP-04 §Per note), and whether its bounds are those of one period or of
+    a range of consecutive ones (N2SF-11; go-sharenote ``snp05.lnOwed``). A None pay is a period the ledger gives no
+    int pay for."""
+    total: Optional[int] = 0
+    s = p.start
+    while True:
+        o = ledger.owed(p.offer, s)
+        if o is None or o[0] <= s or o[0] > p.end:
+            return False, None
+        if total is None or _exact_int(o[1]) is None:
+            total = None
+        else:
+            total += o[1]
+        if o[0] == p.end:
+            return True, total
+        s = o[0]
+
+
 def _judge_ln_in_order(zaps: Iterable[ZapRequest], guest: str, ledger: LnLedger,
-                       paid: set[tuple[str, int]]) -> list[tuple[Optional[SettlesError], tuple[LnPeriod, ...], tuple[TagRefusal, ...]]]:
-    """Judge ln: payout zaps in the order given, adding every period a good tag settles to ``paid`` (go-sharenote
+                       paid: _Settled) -> list[tuple[Optional[SettlesError], tuple[LnPeriod, ...], tuple[TagRefusal, ...]]]:
+    """Judge ln: payout zaps in the order given, adding the time every good tag settles to ``paid`` (go-sharenote
     ``snp05.judgeLnInOrder``)."""
     out = []
     for z in zaps:
         j = _judge_ln_payout(z, guest, ledger, paid)
         for p in j[1]:
-            paid.add((p.offer, p.start))
+            paid.add(p._span())
         out.append(j)
     return out
 
@@ -2241,11 +2314,13 @@ def judge_ln_payouts(payments: Sequence[PaidZap], guest: str, ledger: LnLedger) 
     verdicts in that order. Zap level — any failure is the verdict's ``err``: its zap request signed by the offers'
     issuer (:class:`PayoutSignerError`); its payee tag ``"ln:<guest>"`` (:class:`PayeeError`); its period tags in form
     for its amount, all of one offer (:func:`parse_ln_periods`, P3F5-5). Tag level, each period tag on its own, the
-    first reason that applies: :data:`TAG_UNKNOWN` when it is not one of the issuer's periods by its exact bounds (a
-    wrong end included), :data:`TAG_ALREADY_PAID` when a good tag of a zap earlier in the judging order paid it,
-    :data:`TAG_AMOUNT` when its msat is not the guest's pay for it. The issuer does not judge its own books with it
+    first reason that applies: :data:`TAG_UNKNOWN` when its bounds are not those of one of the issuer's periods or of
+    a range of its consecutive periods (a wrong end included, N2SF-11), :data:`TAG_ALREADY_PAID` when a good tag of a
+    zap earlier in the judging order paid one of its periods, :data:`TAG_AMOUNT` when its msat is not the guest's pay
+    over its periods. A range is checked period by period (:func:`_ln_owed`): an ln: guest's periods are the ledger's
+    own, no receipt names them. The issuer does not judge its own books with it
     (:func:`plan_ln_periods`, P3F8-1)."""
-    paid: set[tuple[str, int]] = set()  # (offer, start) settled by a good tag
+    paid = _Settled()  # the time of each offer a good tag settled
     idx, reasons = _reader_order(payments, ledger)
     out: list[LnPayoutVerdict] = []
     for i in idx:
@@ -2259,7 +2334,7 @@ def judge_ln_payouts(payments: Sequence[PaidZap], guest: str, ledger: LnLedger) 
 
 
 def _judge_ln_payout(z: ZapRequest, guest: str, ledger: LnLedger,
-                     paid: set[tuple[str, int]]) -> tuple[Optional[SettlesError], tuple[LnPeriod, ...], tuple[TagRefusal, ...]]:
+                     paid: _Settled) -> tuple[Optional[SettlesError], tuple[LnPeriod, ...], tuple[TagRefusal, ...]]:
     if not z.signer or z.signer != ledger.issuer():
         return PayoutSignerError("a payout zap request is signed by the issuer"), (), ()
     try:
@@ -2271,13 +2346,13 @@ def _judge_ln_payout(z: ZapRequest, guest: str, ledger: LnLedger,
     good: list[LnPeriod] = []
     refused: list[TagRefusal] = []
     for i, p in enumerate(ps):
-        owed = ledger.owed(p.offer, p.start)
+        ok, owed = _ln_owed(ledger, p)
         reason = ""
-        if owed is None or owed[0] != p.end:
+        if not ok:
             reason = TAG_UNKNOWN
-        elif (p.offer, p.start) in paid:
+        elif paid.has(p._span()):
             reason = TAG_ALREADY_PAID
-        elif owed[1] != p.msat:
+        elif owed is None or owed != p.msat:
             reason = TAG_AMOUNT
         if reason:
             refused.append(TagRefusal(i, reason))
@@ -2383,9 +2458,9 @@ def _named(z: ZapRequest, ledger: Ledger) -> list[Span]:
 
 
 def plan_settles(due: Sequence[Due], sent: Sequence[Sent], ledger: Ledger, min_sendable: Optional[int],
-                 max_sendable: Optional[int]) -> tuple[list[Settles], list[Due], list[Due]]:
-    """The settles tags of the issuer's next payout zap to the ledger's payee, the periods left for a later zap, and
-    the periods held at the destination (SNP-05 §Settling, P3F8-1; go-sharenote ``snp05.PlanSettles``). ``due`` is what the issuer owes the payee under one
+                 max_sendable: Optional[int]) -> tuple[list[Settles], list[Due], list[Due], list[Due]]:
+    """The settles tags of the issuer's next payout zap to the ledger's payee, the periods left for a later zap, the
+    periods held at the destination and the periods carried below the least (SNP-05 §Settling, P3F8-1; go-sharenote ``snp05.PlanSettles``). ``due`` is what the issuer owes the payee under one
     offer: the pot receipt, or the periods whose final part is published (each a final part the ledger holds),
     ascending. ``sent`` is every payout payment to the payee its own wallet made — the issuer's books are its wallet,
     never zap receipts. The periods the issuer must treat as paid are left out of ``due`` before planning:
@@ -2405,15 +2480,17 @@ def plan_settles(due: Sequence[Due], sent: Sequence[Sent], ledger: Ledger, min_s
     tags in all, the rest left (:func:`_plan_owed`). ``min_sendable`` and ``max_sendable`` are the payee's LNURL-pay
     server's (:func:`_zap_bounds`: one zap carries at least ``min_sendable`` and at most ``max_sendable`` and
     :data:`MAX_ZAP_MSAT`, P3R14-MON-01, N2SF-1): a period owing more than the most on its own is held — no zap to this
-    destination carries it, it is left out before folding, as a gap (N2SF-3), and returned in ``held``: SNP-08
-    no-pay-address, the payee's action (N2SF-4; a missing or non-positive ``max_sendable`` holds every period); the
-    range is cut and the other periods join only while the sum stays within the most, and what does not fit waits for
-    a later zap; a plan whose sum is below ``min_sendable`` restarts after its oldest period, and when no plan reaches
-    it nothing is planned and every open period waits in ``rest`` (SNP-08 below-min). A period owing nothing is only
-    ever named inside the range and never left. Each due
-    entry pays what the ledger says the payee is owed for it (:meth:`Ledger.owed`, P3F9-4: the amount the judges
-    compare the tag with). Nothing open owed something is no error (P3F9-5): no tags, nothing left or held — a paid-up
-    payee. An error is always the caller's input: :class:`SentError` for books that are not a wallet's, and
+    destination carries it, it is left out before folding, as a gap (N2SF-3): SNP-08 no-pay-address, the payee's
+    action (N2SF-4; a missing or non-positive ``max_sendable`` holds every period); the range is cut and the other
+    periods join only while the sum stays within the most, and what does not fit waits for a later zap (``rest``). One
+    linear pass, at most two plans (:func:`_plan_bounded`, N2SF-10, N2SF-14): when all the open periods owe is below
+    ``min_sendable``, nothing is planned and every one is ``carried`` (SNP-08 below-min); a plan below
+    ``min_sendable`` is planned again without a range from the oldest period owing at least ``min_sendable`` on its
+    own, the periods before it ``held``; with none, every open period is held (SNP-08 no-pay-address: no zap within
+    the server's range carries what is owed). A period owing nothing is only ever named inside the range and never in
+    ``rest``, ``held`` or ``carried``. Each due entry pays what the ledger says the payee is owed for it
+    (:meth:`Ledger.owed`, P3F9-4: the amount the judges compare the tag with). Nothing open owed something is no error
+    (P3F9-5): no tags, nothing left, held or carried — a paid-up payee. An error is always the caller's input: :class:`SentError` for books that are not a wallet's, and
     :class:`SettlesError` for a due list that is not the ledger's — a due receipt that is not a held pot receipt or
     final part of its period, due receipts of two offers, due periods not ascending, a ledger amount that is not a
     non-negative int, or a pot owing no msat (a pot in a unit not settled by zap, SNP-04; P3F9P-9)."""
@@ -2447,9 +2524,16 @@ def plan_settles(due: Sequence[Due], sent: Sequence[Sent], ledger: Ledger, min_s
         if not paid.has(sp):
             open_.append((d, m))
     lo, hi = _zap_bounds(min_sendable, max_sendable)
-    no_tags: list[Settles] = []
-    tags, rest, held = _plan_bounded(open_, lambda o: o[1], lo, hi, lambda xs: _plan_owed(xs, hi), no_tags)
-    return list(tags), [o[0] for o in rest], [o[0] for o in held]
+    pb = _plan_bounded(open_, lambda o: o[1], lambda a, b: b[0].period == a[0].period + 1, lo, hi)
+    tags: list[Settles] = []
+    if pb.a >= 0:
+        tags.append(Settles(open_[pb.a][0].receipt, sum(m for _, m in open_[pb.a:pb.b + 1]), open_[pb.b][0].receipt))
+    tags += [Settles(open_[i][0].receipt, open_[i][1]) for i in pb.singles]
+
+    def dues(idx: list[int]) -> list[Due]:
+        return [open_[i][0] for i in idx]
+
+    return tags, dues(pb.rest), dues(pb.held), dues(pb.carried)
 
 
 @dataclass(frozen=True)
@@ -2462,26 +2546,26 @@ class LnDue:
 
 
 def plan_ln_periods(due: Sequence[LnDue], sent: Sequence[Sent], guest: str, ledger: LnLedger,
-                    min_sendable: Optional[int],
-                    max_sendable: Optional[int]) -> tuple[list[LnPeriod], list[LnPeriod], list[LnPeriod]]:
-    """The periods of the issuer's next payout zap to an ln: guest (for :func:`ln_guest_zap`), the periods left for a
-    later zap, and the periods held at the destination (SNP-05 §Settling, P3F8-1, P3F8P-2; go-sharenote ``snp05.PlanLnPeriods``). ``due`` is what the
-    issuer owes the guest under one offer: periods of the ledger by offer and start, ascending by start, each once;
-    each pays the ledger's end and msat, and a period the ledger owes the guest nothing for is dropped, as
-    :func:`plan_settles` drops it (P3R10-MON-02). ``sent`` is every payout payment to the guest its own wallet made.
-    Left out of ``due``: the periods the settled payments' good tags pay, judged as :func:`judge_ln_payouts` judges
-    them but in the wallet's settlement order, and every period a pending payment's zap request names; a period tag
-    refused for its amount or bounds names nothing paid and its period is owed again; a failed payment names nothing.
-    Of the open periods, those owing more than the most one zap carries are held (:func:`_zap_bounds`: the guest
-    server's maxSendable, at most :data:`MAX_ZAP_MSAT`; SNP-08 no-pay-address, N2SF-4), and of the others, oldest
-    first, each joins the zap while it keeps the zap within 24 periods and that most; the rest wait. A zap whose sum is
-    below the server's ``min_sendable`` restarts after its oldest period, and when none reaches it nothing is planned
-    and every open period waits (as :func:`plan_settles`, N2SF-1). Nothing open is no error (P3F9-5): no periods,
-    nothing left or held. Raises :class:`SentError` for books that are not a wallet's and :class:`SettlesError` for a
-    due period that is not the ledger's or periods not of one offer ascending."""
+                    min_sendable: Optional[int], max_sendable: Optional[int]
+                    ) -> tuple[list[LnPeriod], list[LnPeriod], list[LnPeriod], list[LnPeriod]]:
+    """The period tags of the issuer's next payout zap to an ln: guest (for :func:`ln_guest_zap`), the periods left
+    for a later zap, the periods held at the destination and the periods carried below the least (SNP-05 §Settling,
+    P3F8-1, P3F8P-2; go-sharenote ``snp05.PlanLnPeriods``). ``due`` is what the issuer owes the guest under one offer:
+    periods of the ledger by offer and start, ascending by start, each once; each pays the ledger's end and msat
+    (P3R10-MON-02). ``sent`` is every payout payment to the guest its own wallet made. Left out of ``due``: the periods
+    the settled payments' good tags pay, judged as :func:`judge_ln_payouts` judges them but in the wallet's settlement
+    order, and every period a pending payment's zap request names; a period tag refused for its amount or bounds names
+    nothing paid and its periods are owed again; a failed payment names nothing. The open periods are planned as
+    :func:`plan_settles` plans them (:func:`_plan_bounded`, N2SF-10, N2SF-14): one tag each, and past 24 owing
+    something one tag folds the contiguous run with the most periods owing something into a range (N2SF-11:
+    ``["period", <offer>, <first start>, <last end>, <sum>]``, first in the list); a period owing nothing joins a run
+    and is never in rest, held or carried. Nothing open is no error (P3F9-5): no periods, nothing left, held or
+    carried. Raises :class:`SentError` for books that are not a wallet's and :class:`SettlesError` for a due period
+    that is not the ledger's or periods not of one offer ascending."""
     order = _wallet_order(sent)
-    paid: set[tuple[str, int]] = set()
+    paid = _Settled()
     _judge_ln_in_order((sent[i].zap for i in order), guest, ledger, paid)
+    blocked: list[Span] = [sp for xs in paid.spans.values() for blk in xs.blocks for sp in blk]
     for s in sent:
         z = s.zap
         if s.state is not SentState.PENDING or not z.signer or z.signer != ledger.issuer():
@@ -2492,34 +2576,29 @@ def plan_ln_periods(due: Sequence[LnDue], sent: Sequence[Sent], guest: str, ledg
             ps = parse_ln_periods(z.tags, z.amount_msat)
         except SettlesError:
             continue
-        paid.update((p.offer, p.start) for p in ps)
+        blocked.extend(p._span() for p in ps)
+    out = _Settled.disjoint(blocked)
     open_: list[LnPeriod] = []
     prev = 0
     for i, d in enumerate(due):
         o = ledger.owed(d.offer, d.start)
-        if o is None or _exact_int(o[1]) is None or o[1] < 0:
+        if o is None or _exact_int(o[1]) is None or o[1] < 0 or _exact_int(o[0]) is None or o[0] <= d.start:
             raise SettlesError(f"due period {d.offer}:{d.start} is not one of the issuer's periods")
         if i > 0 and (d.offer != due[0].offer or d.start <= prev):
             raise SettlesError("due periods not of one offer, ascending")
         prev = d.start
-        end, msat = o
-        if msat == 0 or (d.offer, d.start) in paid:
-            continue
-        open_.append(LnPeriod(d.offer, d.start, end, msat))
+        p = LnPeriod(d.offer, d.start, o[0], o[1])
+        if not out.has(p._span()):
+            open_.append(p)  # a period owing 0 stays: it may join a run (N2SF-11)
     lo, hi = _zap_bounds(min_sendable, max_sendable)
+    pb = _plan_bounded(open_, lambda p: p.msat, lambda a, b: b.start == a.end, lo, hi)
+    periods: list[LnPeriod] = []
+    if pb.a >= 0:
+        periods.append(LnPeriod(open_[pb.a].offer, open_[pb.a].start, open_[pb.b].end,
+                                sum(p.msat for p in open_[pb.a:pb.b + 1])))
+    periods += [open_[i] for i in pb.singles]
 
-    def greedy(xs: Sequence[LnPeriod]) -> tuple[list[LnPeriod], int, list[LnPeriod]]:
-        got: list[LnPeriod] = []
-        left: list[LnPeriod] = []
-        total = 0
-        for p in xs:
-            if len(got) < MAX_SETTLES and total + p.msat <= hi:
-                got.append(p)
-                total += p.msat
-            else:
-                left.append(p)
-        return got, total, left
+    def pick(idx: list[int]) -> list[LnPeriod]:
+        return [open_[i] for i in idx]
 
-    no_periods: list[LnPeriod] = []
-    periods, rest, held = _plan_bounded(open_, lambda p: p.msat, lo, hi, greedy, no_periods)
-    return list(periods), rest, held
+    return periods, pick(pb.rest), pick(pb.held), pick(pb.carried)

@@ -381,10 +381,17 @@ SERVER_OPTIONS: tuple[tuple[str, int], ...] = (("grpc.max_receive_message_length
 MAX_SUBMISSION — a larger request is refused by gRPC before any byte of it is parsed."""
 
 
+_SIGNED_MEMORY = 5
+"""How long a :class:`Client` remembers the created_at it signed a call at (seconds): past it the clock has moved on."""
+
+
 @dataclass
 class Client:
     """Calls an NSP endpoint's Templates service over a ``grpc.Channel``, signing every call over the exact bytes it
-    sends (deterministic encoding; a submission its canonical protobuf, :func:`submission_bytes`); features go in snp-features on every call but WorkStream (which signs them)."""
+    sends (deterministic encoding; a submission its canonical protobuf, :func:`submission_bytes`); features go in snp-features on every call but WorkStream (which signs them).
+    A call identical to an earlier one (the same method and request bytes: the same auth event but for its
+    created_at) is signed at a created_at past the earlier one's, so the NSP never answers it auth-replayed (SNP-07
+    §Auth, N2SF-13; go-sharenote ``snp07.Client``)."""
 
     channel: Any
     sk: "int | bytes"
@@ -393,10 +400,34 @@ class Client:
     clock: Callable[[], float] = _time.time
     offset: float = 0.0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _signed: dict[bytes, int] = field(default_factory=dict, repr=False)  # the created_at each call was last signed at
+    _swept: int = field(default=0, repr=False)  # the second _signed was last swept at
+
+    def _stamp(self, method: str, b: bytes) -> int:
+        """The created_at to sign a call to ``method`` with request bytes ``b`` at: now, or one second past the
+        created_at the same call was last signed at when that is not earlier (an event id covers created_at in whole
+        seconds, so two identical calls in one second would be one event, the second refused auth-replayed). Entries
+        older than :data:`_SIGNED_MEMORY` seconds are swept at most once a second."""
+        k = hashlib.sha256(method.encode() + b"\x00" + b).digest()
+        with self._lock:
+            at = int(self.clock() + self.offset)
+            last = self._signed.get(k)
+            if last is not None and last >= at:
+                at = last + 1
+            if at > self._swept:
+                self._swept = at
+                for q in [q for q, t in self._signed.items() if t < at - _SIGNED_MEMORY]:
+                    del self._signed[q]
+            self._signed[k] = at
+            return at
 
     def set_clock_offset(self, d: float) -> None:
+        """Set the endpoint's clock offset (:func:`clock_offset`). The created_at signed so far were on the old clock
+        and are forgotten: a client ahead of the NSP, refused clock-skew, would otherwise sign its retry of the same
+        call one second past the refused one — ahead again, for ever (GO-SHARENOTE-0017)."""
         with self._lock:
             self.offset = d
+            self._signed.clear()
 
     def _prepare(self, method: str, req: Any) -> tuple[bytes, list[tuple[str, str]]]:
         if isinstance(req, pb.BlockSubmission):
@@ -405,9 +436,7 @@ class Client:
             b = submission_bytes(req)  # the canonical protobuf an NSP takes (P3F4-1)
         else:
             b = req.SerializeToString(deterministic=True)
-        with self._lock:
-            now = self.clock() + self.offset
-        ev = auth_event(self.sk, self.endpoint_url, method, b, int(now))
+        ev = auth_event(self.sk, self.endpoint_url, method, b, self._stamp(method, b))
         md = [(METADATA_AUTH, authorization_header(ev))]
         if method != f"/{SERVICE}/WorkStream" and self.features:
             md.append((METADATA_FEATURES, ",".join(self.features)))
