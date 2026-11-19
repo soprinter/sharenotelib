@@ -121,7 +121,7 @@ def test_p3f8_3_a_request_paid_twice_with_a_retry_between():
     assert [x.paid_msat for x in v] == [0, 100, 0]
     sent = [_sent([["settles", R[0], "90"]], H[1], at=1), _sent([["settles", R[0], "100"]], H[2], at=2),
             _sent([["settles", R[0], "90"]], H[3], at=3)]
-    assert snp05.plan_settles(_due(1), sent, led, None, MAX_SENDABLE) == ([], [], [])  # nothing owed: no tag, no error (P3F9-5)
+    assert snp05.plan_settles(_due(1), sent, led, None, MAX_SENDABLE) == ([], [], [], [])  # nothing owed: no tag, no error (P3F9-5)
 
 
 def test_pending_names_every_held_receipt_and_a_range_end_to_end():
@@ -177,7 +177,7 @@ def test_wallet_order_not_receipt_order_nor_list_order():
     x = _sent([["settles", R[0], "100"], ["settles", R[1], "100"]], H[5], at=7)
     y = _sent([["settles", R[0], "100"]], H[4], at=7)  # lower hash on the tie: judged first
     for sent in ([x, y], [y, x]):
-        assert snp05.plan_settles(_due(2), sent, led, None, MAX_SENDABLE) == ([], [], [])
+        assert snp05.plan_settles(_due(2), sent, led, None, MAX_SENDABLE) == ([], [], [], [])
 
 
 @settings(max_examples=150, deadline=None)
@@ -241,10 +241,17 @@ def _ln_sent(periods, h, state=snp05.SentState.SETTLED, at=0):
     return snp05.Sent(_ln_zap(periods), h, state, at)
 
 
-def test_ln_plan_24_oldest_and_the_rest_wait():
+def test_ln_plan_26_open_periods_one_range_tag():
+    # N2 R2 (N2SF-11): past 24 periods owing something, the contiguous run folds into one range tag (was: 24 oldest,
+    # the rest waiting); at 24 or fewer, one tag each
     owed, due = _ln()
-    ps, rest, _ = snp05.plan_ln_periods(_d(due), [], "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
-    assert ps == due[:24] and rest == due[24:]
+    ps, rest, held, carried = snp05.plan_ln_periods(_d(due), [], "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
+    assert ps == [snp05.LnPeriod(OFF, 0, 26 * 3600, 26 * 1200)] and rest == held == carried == []
+    z = _ln_zap(ps)
+    assert z.amount_msat == 26 * 1200
+    owed, due = _ln(24)
+    ps, rest, _, _ = snp05.plan_ln_periods(_d(due), [], "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
+    assert ps == due and rest == []
 
 
 def test_ln_one_msat_short_owed_again_pending_held_failed_nothing():
@@ -252,12 +259,12 @@ def test_ln_one_msat_short_owed_again_pending_held_failed_nothing():
     short = dataclasses.replace(due[0], msat=1199)
     sent = [_ln_sent([short], H[0]), _ln_sent([due[1]], H[1]), _ln_sent([due[2]], H[2], snp05.SentState.PENDING),
             _ln_sent([due[3]], H[3], snp05.SentState.FAILED)]
-    ps, rest, _ = snp05.plan_ln_periods(_d(due), sent, "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
+    ps, rest, _, _ = snp05.plan_ln_periods(_d(due), sent, "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
     assert ps == [due[0], due[3]] and rest == []
     with pytest.raises(snp05.SentError):
         snp05.plan_ln_periods(_d(due), sent + [_ln_sent([due[3]], H[3])], "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
     # another guest's payments name nothing of alice's
-    ps, _, _ = snp05.plan_ln_periods(_d(due), sent, "bob@ln.example", LnLedger(owed), None, MAX_SENDABLE)
+    ps, _, _, _ = snp05.plan_ln_periods(_d(due), sent, "bob@ln.example", LnLedger(owed), None, MAX_SENDABLE)
     assert ps == due
 
 

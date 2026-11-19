@@ -92,7 +92,7 @@ def test_one_helper_before_every_int():
         ("_descriptors.py", "_snp03"),  # field numbers of the built-in descriptors
         ("types/amount.py", "__init__"), ("types/amount.py", "proto"),  # an int value, an IntEnum unit
         ("types/registry.py", "__init__"),  # an IntEnum network
-        ("snp07/_auth.py", "verify"), ("snp07/_auth.py", "_refusal"), ("snp07/_auth.py", "_prepare"),  # the clock
+        ("snp07/_auth.py", "verify"), ("snp07/_auth.py", "_refusal"), ("snp07/_auth.py", "_stamp"),  # the clock
         ("snp08.py", "tag_key"), ("snp08.py", "key"),  # an IntEnum unit
     }
     found = set()

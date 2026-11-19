@@ -11,6 +11,30 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### N2 SDK follow-up R2 fixes (go-sharenote n2/sdk-followup b5a79f1, snps n2/sdk-followup 35118ae)
+
+- Vectors: `tests/vectors` = snps `vectors/` 35118ae byte for byte (`snp05.json` changed). Parity: 23 files,
+  go = js = py; `fuzz-receipts.sh` go = js = py.
+- **Breaking** (SNPS-0043/0044/0046, N2SF-10, N2SF-14, deletion of the restart): `plan_settles` and
+  `plan_ln_periods` return a 4-tuple `(tags|periods, rest, held, carried)`. One linear pass, at most two plans: all
+  owed within the bound below `min_sendable` → `carried` (SNP-08 `below-min`); else the oldest-first plan is sent when
+  it reaches the least; else it is planned once more without a range from the oldest period owing the least alone,
+  the periods before it `held`; with none, everything held (`no-pay-address`). A period owing 0 is in no list.
+- **Breaking** (SNPS-0045, N2SF-11): an `ln:` `period` tag may name a range of consecutive periods.
+  `plan_ln_periods` folds a run past 24 periods like `plan_settles` (a period owing 0 joins a run, the range first);
+  `parse_ln_periods` refuses two tags sharing a second (replaces "a start twice"); `judge_ln_payouts` sums a range
+  from `LnLedger.owed`, period by period, and keeps paid time as spans. `LnLedger` is unchanged.
+- (SNPS-0042, N2SF-13) `snp07.Client` signs a call identical to an earlier one (one method, one request bytes) one
+  second past the earlier one's `created_at`; other calls keep the clock's second. `set_clock_offset` forgets those
+  seconds (GO-SHARENOTE-0017: a client ahead of the NSP would otherwise sign its retry ahead again, for ever).
+- CLI: `plan_settles` / `plan_ln_periods` output `carried`. SNP-08 `Flag.NO_PAY_ADDRESS` / `BELOW_MIN` docs: the
+  planners' `held` / `carried` lists.
+- Tests: `tests/test_n2_r2.py` (a range pushing out a period that pays alone, min = max cases, the 10 000-period
+  tight-bounds attack on both planners, a property test of the four lists, `ln:` range judging and refusals,
+  overlapping period tags, ranges in the issuer's books, an `ln:` plan property test judged clean, identical SNP-07
+  calls on a frozen clock, distinct calls on the clock's second, the stamp sweep, an identical-call flood bounded by
+  clock-skew, a client ahead retrying after its offset); the R1 tests re-expected for the linear frame.
+
 ### N2 SDK follow-up R1 fixes (go-sharenote n2/sdk-followup 4e33475, snps n2/sdk-followup d603d89)
 
 - Vectors: `tests/vectors` = snps `vectors/` d603d89 byte for byte (`snp03.json`, `snp05.json`, `snp06.json`

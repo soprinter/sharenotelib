@@ -54,21 +54,21 @@ def total(tags) -> int:
 
 def test_two_periods_past_max_zap_msat_one_planned_one_left():
     led, due = owing({0: 5 * 10**17, 1: 5 * 10**17})
-    tags, rest, held = snp05.plan_settles(due, [], led, None, MX)
+    tags, rest, held, _ = snp05.plan_settles(due, [], led, None, MX)
     assert [t.tag() for t in tags] == [["settles", RID[0], str(5 * 10**17)]] and rest == [due[1]] and held == []
     snp05.payout_zap(PAYEE, OF, tags, RELAYS, 1)  # the planned zap builds
     # a maxSendable past MAX_ZAP_MSAT is capped at it
-    assert snp05.plan_settles(due, [], led, None, 1 << 200) == (tags, rest, [])
+    assert snp05.plan_settles(due, [], led, None, 1 << 200) == (tags, rest, [], [])
 
 
 @pytest.mark.parametrize("max_sendable, planned", [(100_000_000, 20), (99_999_999, 19), (5_000_000, 1)])
 def test_24_periods_at_a_server_bound(max_sendable, planned):
     led, due = owing({p: 5_000_000 for p in range(24)})
-    tags, rest, held = snp05.plan_settles(due, [], led, None, max_sendable)
+    tags, rest, held, _ = snp05.plan_settles(due, [], led, None, max_sendable)
     assert len(tags) == planned and total(tags) <= max_sendable and len(rest) == 24 - planned and held == []
     assert [d.period for d in rest] == list(range(planned, 24))
     # one msat below a period: every period held at the destination (SNP-08 no-pay-address, N2SF-4), none waits
-    tags, rest, held = snp05.plan_settles(due, [], led, None, 4_999_999)
+    tags, rest, held, _ = snp05.plan_settles(due, [], led, None, 4_999_999)
     assert tags == [] and rest == [] and held == due
 
 
@@ -77,11 +77,11 @@ def test_max_sendable_not_a_positive_int_holds_everything(bad):
     """N2SF-4: a missing or non-positive maxSendable is a server no zap can pay — every open period held, no error;
     a paid-up payee still plans nothing."""
     led, due = owing({0: 100, 1: 0, 2: 7})
-    assert snp05.plan_settles(due, [], led, None, bad) == ([], [], [due[0], due[2]])
+    assert snp05.plan_settles(due, [], led, None, bad) == ([], [], [due[0], due[2]], [])
     ln = LnLedger({(LN_OFFER, 0): (3600, 1)})
     assert snp05.plan_ln_periods([snp05.LnDue(LN_OFFER, 0)], [], "alice@ln.example", ln, None, bad) == (
-        [], [], [snp05.LnPeriod(LN_OFFER, 0, 3600, 1)])
-    assert snp05.plan_settles([], [], led, None, bad) == ([], [], [])
+        [], [], [snp05.LnPeriod(LN_OFFER, 0, 3600, 1)], [])
+    assert snp05.plan_settles([], [], led, None, bad) == ([], [], [], [])
     # the due list is still checked: not the ledger's is the settles error
     with pytest.raises(snp05.SettlesError):
         snp05.plan_settles([due[2], due[0]], [], led, None, bad)
@@ -91,13 +91,13 @@ def test_the_range_is_cut_at_the_cap():
     """72 hourly periods of 2·10^16: the range folds 46 (9.2·10^17 ≤ MAX_ZAP_MSAT), the other 26 wait, and the zap
     judges clean."""
     led, due = owing({p: 2 * 10**16 for p in range(72)})
-    tags, rest, _ = snp05.plan_settles(due, [], led, None, MX)
+    tags, rest, _, _ = snp05.plan_settles(due, [], led, None, MX)
     assert [t.tag() for t in tags] == [["settles", RID[0], "920000000000000000", RID[45]]]
     assert [d.period for d in rest] == list(range(46, 72))
     v = judged(dataclasses.replace(snp05.payout_zap(PAYEE, OF, tags, RELAYS, 1), signer=ISSUER_PK), led)
     assert v.err is None and v.refused == ()
     # too small for two periods of the run: no range, the singles that fit
-    tags, rest, _ = snp05.plan_settles(due, [], led, None, 3 * 10**16)
+    tags, rest, _, _ = snp05.plan_settles(due, [], led, None, 3 * 10**16)
     assert len(tags) == 1 and not tags[0].is_range and len(rest) == 71
 
 
@@ -106,22 +106,22 @@ def test_a_range_cut_to_one_period_is_no_range_and_zeros_never_end_it():
     owing something (zeros in between) leaves no range: singles only, never a zero named alone."""
     msat = {p: (0 if p % 2 else 10) for p in range(60)}
     led, due = owing(msat)
-    tags, rest, _ = snp05.plan_settles(due, [], led, None, 15)
+    tags, rest, _, _ = snp05.plan_settles(due, [], led, None, 15)
     assert [t.tag() for t in tags] == [["settles", RID[0], "10"]] and len(rest) == 29
-    tags, _, _ = snp05.plan_settles(due, [], led, None, 20)  # two periods owed something fit: a range 0..2, ends owing
+    tags, _, _, _ = snp05.plan_settles(due, [], led, None, 20)  # two periods owed something fit: a range 0..2, ends owing
     assert [t.tag() for t in tags] == [["settles", RID[0], "20", RID[2]]]
 
 
 def test_the_oldest_past_the_cap_is_left_and_never_blocks_the_rest():
     led, due = owing({0: 1000, 1: 10, 2: 10, 3: 10})
-    tags, rest, held = snp05.plan_settles(due, [], led, None, 500)
+    tags, rest, held, _ = snp05.plan_settles(due, [], led, None, 500)
     assert [t.first for t in tags] == [RID[1], RID[2], RID[3]] and rest == [] and held == [due[0]]
 
 
 def test_a_later_smaller_period_still_joins():
     """The plan does not stop at the first period that does not fit: a later, smaller one joins."""
     led, due = owing({0: 60, 1: 50, 2: 30})
-    tags, rest, _ = snp05.plan_settles(due, [], led, None, 100)
+    tags, rest, _, _ = snp05.plan_settles(due, [], led, None, 100)
     assert [t.first for t in tags] == [RID[0], RID[2]] and [d.period for d in rest] == [1]
 
 
@@ -135,7 +135,7 @@ def test_retrying_after_each_payout_pays_everything_that_fits_never_twice():
     sent: list[snp05.Sent] = []
     paid: set[int] = set()
     for rnd in range(200):
-        tags, rest, held = snp05.plan_settles(due, sent, led, None, cap)
+        tags, rest, held, _ = snp05.plan_settles(due, sent, led, None, cap)
         assert [d.period for d in held] == [50]
         if not tags:
             assert rest == [] and len(paid) == 99
@@ -158,7 +158,7 @@ def test_property_plan_within_the_cap(amounts, cap, gaps):
     owing nothing never left nor named alone, and an empty plan only when no period fits on its own."""
     msat = {p: m for p, m in enumerate(amounts) if p not in gaps}
     led, due = owing(msat)
-    tags, rest, held = snp05.plan_settles(due, [], led, None, cap)
+    tags, rest, held, _ = snp05.plan_settles(due, [], led, None, cap)
     zap_max = min(cap, MX)
     assert total(tags) <= zap_max and len(tags) <= snp05.MAX_SETTLES
     named = covered(tags, led)
@@ -209,18 +209,18 @@ def test_ln_plan_reads_end_and_msat_from_the_ledger_and_drops_zero():
     owed = _ln_ledger()
     owed[(LN_OFFER, 3 * 3600)] = (4 * 3600, 0)  # owes nothing: dropped, no error
     due = [snp05.LnDue(LN_OFFER, 3600 * k) for k in range(24)]
-    ps, rest, _ = snp05.plan_ln_periods(due, [], "alice@ln.example", LnLedger(owed), None, 100_000_000)
+    ps, rest, _, _ = snp05.plan_ln_periods(due, [], "alice@ln.example", LnLedger(owed), None, 100_000_000)
     assert len(ps) == 20 and len(rest) == 3 and ps[3].start == 4 * 3600
     assert ps[0] == snp05.LnPeriod(LN_OFFER, 0, 3600, 5_000_000)
     assert all(p.start != 3 * 3600 for p in ps + rest)
     snp05.ln_guest_zap("alice@ln.example", SERVER, ps, RELAYS, 1)
     # the oldest past the bound on its own waits; the others go
     owed[(LN_OFFER, 0)] = (3600, 2 * 10**8)
-    ps, rest, held = snp05.plan_ln_periods(due, [], "alice@ln.example", LnLedger(owed), None, 100_000_000)
+    ps, rest, held, _ = snp05.plan_ln_periods(due, [], "alice@ln.example", LnLedger(owed), None, 100_000_000)
     assert len(ps) == 20 and ps[0].start == 3600 and len(rest) == 2 and held == [snp05.LnPeriod(LN_OFFER, 0, 3600, 2 * 10**8)]
     # two periods of 5·10^17 at no server bound: one planned, one left
     two = {(LN_OFFER, 0): (3600, 5 * 10**17), (LN_OFFER, 3600): (7200, 5 * 10**17)}
-    ps, rest, _ = snp05.plan_ln_periods([snp05.LnDue(LN_OFFER, 0), snp05.LnDue(LN_OFFER, 3600)], [], "alice@ln.example",
+    ps, rest, _, _ = snp05.plan_ln_periods([snp05.LnDue(LN_OFFER, 0), snp05.LnDue(LN_OFFER, 3600)], [], "alice@ln.example",
                                      LnLedger(two), None, MX)
     assert len(ps) == 1 and len(rest) == 1
 
