@@ -40,8 +40,9 @@ from .nostr import (
 )
 from ._dec import MAX_WEIGHT_DIGITS, dec, number, pos
 from .snp01 import Note, NoteKey, Outcome, Recipient, Registry
-from .snp03 import MAX_RELAYS, is_relay_url
+from .snp03 import MAX_RELAYS, is_lightning_address, is_relay_url
 from .snp04 import (
+    MAX_IDENTITY,
     PRICING_PER_NOTE,
     PRICING_POT,
     Contribution,
@@ -122,7 +123,8 @@ __all__ = [
     "PayoutOfferError",
     "payout_zap",
     "LnLedger",
-    "parse_payee",
+    "read_payee",
+    "split_sent",
     "LnDue",
     "LnPeriod",
     "ln_guest_zap",
@@ -1058,13 +1060,11 @@ def check_payout_request(zr: Event) -> ZapRequest:
 def payout_read(z: ZapRequest) -> None:
     """The zap level of a payout judgement that needs no ledger (SNP-05 §Settling, P3F12-3; go-sharenote
     ``snp05.PayoutRead``), the same functions :func:`judge_payouts` and :func:`judge_ln_payouts` run: exactly one
-    payee tag in form (:func:`_read_payee`: 64 lowercase hex, or an ln: guest's ``ln:<address>`` in lower case; else
-    :class:`PayeeError`); for a key payee its settles tags (:func:`parse_settles`), each single tag of a positive msat,
+    payee tag in form (:func:`read_payee`: 64 lowercase hex, or an ln: guest's ``ln:<address>`` as SNP-04 row 3
+    writes it; else :class:`PayeeError`); for a key payee its settles tags (:func:`parse_settles`), each single tag of a positive msat,
     and exactly one ``e`` tag (:class:`PayoutOfferError`); for an ln: guest its period tags and their one ``e``
     (:func:`parse_ln_periods`). A zap that fails it settles nothing for any reader. Raises :class:`SettlesError`."""
-    p = _read_payee(z.tags)
-    if p is None:
-        raise PayeeError("a payout zap names one payee: 64 lowercase hex, or ln: and a lower-case address")
+    p = read_payee(z.tags)
     if p.startswith("ln:"):
         parse_ln_periods(z.tags, z.amount_msat)
         return
@@ -1472,7 +1472,9 @@ class Ledger(Protocol):
 
 
 class PayeeError(SettlesError):
-    """A payout zap without exactly one payee tag naming the ledger's payee (P3R1-AUD-07)."""
+    """A payout zap without exactly one payee tag in form naming the ledger's payee (:func:`read_payee`,
+    P3R1-AUD-07), or an ln: guest address :func:`read_payee` does not read given to a builder (:func:`ln_guest_zap`,
+    N2SF-39)."""
 
 
 class PayoutSignerError(SettlesError):
@@ -1480,32 +1482,40 @@ class PayoutSignerError(SettlesError):
     nothing (SNP-05 §Settling, P3F2M-7)."""
 
 
-def parse_payee(tags: Iterable[Sequence[str]]) -> str:
-    """A payout zap's one ``["payee", <identity>]`` tag: a 64-hex key, or for an ln: guest ``"ln:<address>"``.
-    Raises :class:`PayeeError`."""
-    out: list[str] = []
+def read_payee(tags: Iterable[Sequence[str]]) -> str:
+    """A payout zap's one ``["payee", <identity>]`` tag in form — the one payee reader of the planners, the builders,
+    the judges and the payer's check (SNP-05 §Settling, N2SF-34, N2SF-36, N2SF-39; go-sharenote ``snp05.ReadPayee``):
+    exactly one payee tag whose value is a 64 lowercase hex key, or ``"ln:"`` and a Lightning address as SNP-04 row 3
+    writes it — ASCII, no byte A–Z, ``<name>@<domain>`` with a name of a-z 0-9 ``- _ . +`` and a lower-case DNS name
+    (:func:`snp03.is_lightning_address`), at most :data:`snp04.MAX_IDENTITY` bytes in all (the value
+    :func:`snp04.parse_username` returns for that username, never a runtime's Unicode case tables). Elements after the
+    2nd are ignored. Any other — none, two, empty, renamed (``payee2``), mis-cased, not an address — raises
+    :class:`PayeeError`: no reader or the issuer's books can read it."""
+    out: list[object] = []
     for t in tags:
         if t and t[0] == "payee":
-            if len(t) < 2 or not isinstance(t[1], str) or t[1] == "":
+            if len(t) < 2:
                 raise PayeeError("payee tag without an identity")
             out.append(t[1])
     if len(out) != 1:
         raise PayeeError(f"{len(out)} payee tags, want exactly 1")
-    return out[0]
-
-
-def _read_payee(tags: Iterable[Sequence[str]]) -> Optional[str]:
-    """A payout zap's one payee tag in form (SNP-05 §Settling, N2SF-34; go-sharenote ``snp05.readPayee``): a 64
-    lowercase hex key, or ``"ln:"`` and a Lightning address in lower case (SNP-04 row 3 lowercases it). Any other —
-    none, two, empty, renamed (``payee2``), mis-cased — is no payee any reader or the issuer's books can read: None."""
-    try:
-        p = parse_payee(tags)
-    except PayeeError:
-        return None
+    p = out[0]
+    if not isinstance(p, str):
+        raise PayeeError("payee identity not a string")
     if p.startswith("ln:"):
-        a = p[3:]
-        return p if a != "" and a == a.lower() else None
-    return p if is_hex64(p) else None
+        if len(p.encode("utf-8", "surrogatepass")) > MAX_IDENTITY or not is_lightning_address(p[3:]):
+            raise PayeeError("an ln: payee is ln: and a Lightning address as SNP-04 row 3 writes it")
+        return p
+    if not is_hex64(p):
+        raise PayeeError("a key payee is 64 lowercase hex")
+    return p
+
+
+def _ln_payee(guest: str) -> str:
+    """The payee tag value of an ln: guest at address ``guest`` (go-sharenote ``snp05.lnPayee``; N2SF-39: a guest the
+    readers cannot read is refused at the call, never paid or planned under a payee no reader counts). Raises
+    :class:`PayeeError`."""
+    return read_payee([("payee", "ln:" + guest)])
 
 
 class PayoutOfferError(SettlesError):
@@ -2040,7 +2050,8 @@ def _judge_payout(z: ZapRequest, ledger: Ledger, done: _Settled) -> _Judged:
     if not z.signer or z.signer != ledger.issuer():
         return _Judged(PayoutSignerError("a payout zap request is signed by the issuer"))
     try:
-        if parse_payee(z.tags) != ledger.payee():
+        p = read_payee(z.tags)
+        if p != ledger.payee() or not is_hex64(p):  # a key payee: ln: is judge_ln_payouts'
             raise PayeeError("the payee tag names another payee")
     except PayeeError as e:
         return _Judged(e)
@@ -2179,8 +2190,9 @@ def ln_guest_zap(guest: str, server_key: str, periods: Sequence[LnPeriod], relay
     second, N2SF-11, each a positive msat, the
     sum at most :data:`MAX_ZAP_MSAT`, else :class:`ZapError` :attr:`ZapError.AMOUNT`, P3R14-AUD-01). The offers'
     issuer signs it (:meth:`ZapRequest.sign` with the issuer's key): a zap request any other key signs pays nothing
-    (P3F2M-7). Raises :class:`SettlesError` otherwise."""
-    tags: list[tuple[str, ...]] = [("payee", "ln:" + guest)]
+    (P3F2M-7). A guest whose ``"ln:<guest>"`` :func:`read_payee` does not read (mis-cased, not SNP-04 row 3's address)
+    raises :class:`PayeeError` (N2SF-39): every reader would refuse the zap. Raises :class:`SettlesError` otherwise."""
+    tags: list[tuple[str, ...]] = [("payee", _ln_payee(guest))]
     if periods:
         tags.append(("e", periods[0].offer))
     amount = 0
@@ -2344,7 +2356,7 @@ def _judge_ln_payout(z: ZapRequest, guest: str, ledger: LnLedger, paid: _Settled
     if not z.signer or z.signer != ledger.issuer():
         return PayoutSignerError("a payout zap request is signed by the issuer"), (), ()
     try:
-        if parse_payee(z.tags) != "ln:" + guest:
+        if read_payee(z.tags) != "ln:" + guest:
             raise PayeeError("the payee tag names another guest")
         ps = parse_ln_periods(z.tags, z.amount_msat)
     except SettlesError as e:
@@ -2401,8 +2413,10 @@ class Sent:
 
 class SentError(SharenoteError):
     """A list of the issuer's payments that is not a wallet's (go-sharenote ``snp05.ErrSent``): a payment without a
-    zap request or without its signer (N2SF-34: the books tell the issuer's own payments by it, so a :class:`Sent`
-    built from wallet rows carries it), a payment hash that is not 64 lowercase hex or listed twice, or an unknown state. A sibling of :class:`SettlesError`, never one (P3R9-UX-L03): books that are not a wallet's are not a
+    zap request or whose signer is not 64 lowercase hex (N2SF-34, N2SF-38: the books tell the issuer's own payments by
+    it, so a :class:`Sent` built from wallet rows carries it in that form — an npub, upper case or an empty column
+    would make every own payment name nothing), a payment hash that is not 64 lowercase hex or listed twice, an unknown
+    state — or an issuer key (:meth:`Ledger.issuer`, :meth:`LnLedger.issuer`) that is not 64 lowercase hex. A sibling of :class:`SettlesError`, never one (P3R9-UX-L03): books that are not a wallet's are not a
     refused due list."""
 
 
@@ -2413,8 +2427,8 @@ def _check_sent(sent: Sequence[Sent]) -> None:
     for i, s in enumerate(sent):
         if not isinstance(s.zap, ZapRequest):
             raise SentError(f"payment {i} has no zap request")
-        if not s.zap.signer:
-            raise SentError(f"payment {i}: zap request without its signer")
+        if not is_hex64(s.zap.signer):
+            raise SentError(f"payment {i}: zap request signer not 64 lowercase hex")
         if not is_hex64(s.payment_hash):
             raise SentError(f"payment {i}: payment hash not 64 lowercase hex")
         if s.payment_hash in seen:
@@ -2424,27 +2438,15 @@ def _check_sent(sent: Sequence[Sent]) -> None:
         seen.add(s.payment_hash)
 
 
-def _issuers_own(s: Sent, issuer: str, payee: str, b: _Behind) -> bool:
-    """Whether ``s`` is a payment of a zap request the issuer signed for ``payee`` (its one payee tag; go-sharenote
-    ``snp05.issuersOwn``). An issuer-signed payment whose payee tag the books cannot read (:func:`_read_payee`: none,
-    two, renamed, mis-cased) may have paid this payee, so it goes to ``b`` (N2SF-34) and the plan is refused; one
-    naming another payee names nothing."""
-    if s.zap.signer != issuer:
-        return False
-    p = _read_payee(s.zap.tags)
-    if p is None:
-        b.payments.add(s.payment_hash)
-    return p is not None and p == payee
-
-
 class BooksBehindError(SharenoteError):
     """A plan refused because the issuer's books cannot read one of its own payments (SNP-05 §Settling, N2SF-32;
     N2SF-34; go-sharenote ``snp05.ErrBooksBehind`` / ``*BooksBehindError``): a settled or pending payout zap it signed
     names a receipt its ledger does not hold (a replica or a restore behind its own receipts), its payee tag cannot be
     read (none, two, renamed, mis-cased: it may have paid this payee), or the msat of the tags its books read does not
     add up to the zap's amount (a tag of a later version, such as ``settles2``, or one not in form). Planning then
-    could pay a period that payment paid, so nothing is planned for the payee — any offer — until it clears; the
-    caller alerts its operator. Receipts clear when the ledger holds them (re-fetch the receipt from the relays it was
+    could pay a period that payment paid, so nothing is planned until it clears — an own payment whose payee tag cannot
+    be read refuses every payee's plan (:func:`split_sent`: the books cannot tell whose it was), the others the
+    payee's, on any offer; the caller alerts its operator. Receipts clear when the ledger holds them (re-fetch the receipt from the relays it was
     published to); payments clear only when an SDK reads that zap, so a payment whose tags no version reads (the
     issuer's own bug) stays books-behind for good (N2SF-35). The operator MUST NOT mark a payment failed, or leave it
     out of ``sent``, unless its wallet shows it failed: either names nothing, so the next plan pays its periods again.
@@ -2470,16 +2472,45 @@ class _Behind:
             raise BooksBehindError(self.receipts, self.payments)
 
 
+def split_sent(sent: Sequence[Sent], issuer: str) -> dict[str, list[Sent]]:
+    """The issuer's wallet read once for a payout round (SNP-05 §Settling, N2SF-37; go-sharenote
+    ``snp05.SplitSent``). ``sent`` is every payout payment the issuer's wallet made — to any payee, never filtered by
+    the caller: the payee tag is the only thing a payment carries that says whose it is, so a caller filtering by it
+    would drop exactly the payments whose tag cannot be read. A non-payout payment (a tip, an order, an access
+    payment) is never listed. Returns the issuer's own payments that are not failed by payee (:func:`read_payee`: the
+    64-hex key, or ``"ln:<address>"``), each in ``sent``'s order: :func:`plan_settles` takes the bucket of its
+    ledger's payee, :func:`plan_ln_periods` the bucket of ``"ln:<guest>"`` (a missing bucket is a payee never paid),
+    so a round costs one pass over the wallet. A payment another key signed, and a failed one, names nothing and is in
+    no bucket. Raises :class:`SentError` for books that are not a wallet's or an issuer not 64 lowercase hex, and
+    :class:`BooksBehindError` naming every own payment that is not failed and whose payee tag :func:`read_payee`
+    cannot read (none, two, renamed, mis-cased): it may have paid any payee, so the whole round — every payee, every
+    offer — is refused until it clears."""
+    _check_sent(sent)
+    if not is_hex64(issuer):
+        raise SentError("issuer key not 64 lowercase hex")
+    out: dict[str, list[Sent]] = {}
+    b = _Behind()
+    for s in sent:
+        if s.state is SentState.FAILED or s.zap.signer != issuer:
+            continue
+        try:
+            p = read_payee(s.zap.tags)
+        except PayeeError:
+            b.payments.add(s.payment_hash)
+            continue
+        out.setdefault(p, []).append(s)
+    b.check()
+    return out
+
+
 def _named(s: Sent, ledger: Ledger, b: _Behind) -> list[Span]:
-    """Every span the issuer's own payment ``s`` to the ledger's payee names, for its books (SNP-05 §Settling, N2SF-29;
+    """Every span the issuer's own payment ``s`` to the ledger's payee (its :func:`split_sent` bucket) names, for its
+    books (SNP-05 §Settling, N2SF-29;
     go-sharenote ``snp05.named``): each settles tag in form (:func:`_read_settles`) on its own, whatever the rest of
     the zap (its count, its ``e`` tag) — a single tag its receipt's pot or period, a range its periods from one end's
     to the other's (ends of another shape: each end alone). What the books cannot read goes to ``b`` (N2SF-32): a
-    receipt id the ledger does not hold, and the payment when its payee tag cannot be read (:func:`_issuers_own`,
-    N2SF-34) or its tags in form do not add up to its zap's amount."""
+    receipt id the ledger does not hold, and the payment when its tags in form do not add up to its zap's amount."""
     z = s.zap
-    if not _issuers_own(s, ledger.issuer(), ledger.payee(), b):
-        return []
     out: list[Span] = []
     total = 0
 
@@ -2520,8 +2551,11 @@ def plan_settles(due: Sequence[Due], sent: Sequence[Sent], ledger: Ledger, min_s
     and periods together (:class:`SettlesError`, N2SF-29: a pot is no period, and no range ends at it). A run spans the
     periods between two due ones that the ledger answers as all final, owing the payee nothing and unpaid (N2SF-27:
     a constant number of ledger calls per pair of neighbours), so a payee owed in alternate periods folds like one
-    owed in every period; a period owing nothing may also be listed. ``sent`` is every payout payment to the payee its
-    own wallet made — the issuer's books are its wallet, never zap receipts (P3F8-1). The issuer never judges its own
+    owed in every period; a period owing nothing may also be listed. ``sent`` is the issuer's wallet — every payout
+    payment it made, to any payee, never filtered by the caller — or the ledger's payee's bucket of :func:`split_sent`
+    (one pass over the wallet per round, N2SF-37); the planner reads it with :func:`split_sent` and keeps the payee's
+    own: the issuer's books are its wallet, never zap receipts (P3F8-1). The ledger's payee is 64 lowercase hex (else
+    :class:`SettlesError`) and its issuer too (else :class:`SentError`). The issuer never judges its own
     payments (N2SF-29, as N2SF-24 for ln:): every period and pot named by a zap request it signed for the payee whose
     payment the wallet does not show failed — settled or pending — is left out of ``due``, each settles tag on its own
     in form whatever the rest of its zap (:func:`_named`), so a ledger that answers otherwise later never makes it pay
@@ -2544,17 +2578,19 @@ def plan_settles(due: Sequence[Due], sent: Sequence[Sent], ledger: Ledger, min_s
     ``rest``, ``held`` or ``carried``. Each due entry pays what the ledger says the payee is owed for it
     (:meth:`Ledger.owed`, P3F9-4: the amount the judges compare the tag with). Nothing open owed something is no error
     (P3F9-5): no tags, nothing left, held or carried — a paid-up payee. An error is always the caller's input, in this
-    order: :class:`SentError` for books that are not a wallet's, :class:`BooksBehindError` for books its ledger
-    cannot read, and :class:`SettlesError` for a due list that is not the ledger's — a due receipt that is not a held pot receipt or
+    order: :class:`SentError` for books that are not a wallet's, :class:`BooksBehindError` for books it cannot read
+    (:func:`split_sent`'s, then the payee's own), and :class:`SettlesError` for a due list or payee that is not the
+    ledger's — a ledger payee not 64 lowercase hex, a due receipt that is not a held pot receipt or
     final part of its period, a pot beside other due receipts, due receipts of two offers, due periods not ascending, a ledger amount that is not a
     non-negative int, or a pot owing no msat (a pot in a unit not settled by zap, SNP-04; P3F9P-9)."""
-    _check_sent(sent)
+    own = split_sent(sent, ledger.issuer())
     blocked: list[Span] = []
     b = _Behind()
-    for s in sent:
-        if s.state is not SentState.FAILED:
-            blocked.extend(_named(s, ledger, b))
+    for s in own.get(ledger.payee(), ()):
+        blocked.extend(_named(s, ledger, b))
     b.check()
+    if not is_hex64(ledger.payee()):  # read_payee's key form: plan_settles pays a receipt's 64-hex pay identity
+        raise SettlesError("the ledger's payee is not 64 lowercase hex")
     paid = _Settled.disjoint(blocked)
     open_: list[tuple[Due, int]] = []
     offer = ""
@@ -2621,8 +2657,10 @@ def plan_ln_periods(due: Sequence[LnDue], sent: Sequence[Sent], guest: str, ledg
     guest and owing it something, by their starts, ascending; each pays the ledger's msat (P3R10-MON-02). A run spans
     the periods between two due ones that the ledger answers as owing the guest nothing and that no payment names
     (N2SF-27: one :meth:`LnLedger.owed` call per pair of neighbours), so a guest owed in alternate periods folds like
-    one owed in every period; a period owing nothing may also be listed. ``sent`` is every payout payment to the guest
-    its own wallet made. The issuer never re-judges its own payments against its ledger (N2SF-24): every period named
+    one owed in every period; a period owing nothing may also be listed. ``sent`` is the issuer's wallet, every payout
+    payment to any payee, or the bucket of ``"ln:<guest>"`` of :func:`split_sent` (N2SF-37), as for
+    :func:`plan_settles`. A guest whose ``"ln:<guest>"`` :func:`read_payee` does not read is :class:`SettlesError`
+    (N2SF-39). The issuer never re-judges its own payments against its ledger (N2SF-24): every period named
     by a zap request it signed for the guest whose payment the wallet does not show failed — settled or pending —,
     each period tag on its own whatever the rest of its zap (:func:`_ln_named`, N2SF-29), is left out of ``due``,
     whatever a judge would answer for that tag now; a payment whose payee tag cannot be read or whose tags in form do
@@ -2634,16 +2672,21 @@ def plan_ln_periods(due: Sequence[LnDue], sent: Sequence[Sent], guest: str, ledg
     ``["period", <offer>, <first start>, <last end>, <sum>]``, first in the list); a period owing nothing joins a run
     and is never in rest, held or carried. Nothing open is no error (P3F9-5): no periods, nothing left, held or
     carried. An error is always the caller's input, in this order: :class:`SentError` for books that are not a
-    wallet's, :class:`BooksBehindError` for books it cannot read, and :class:`SettlesError` for a due list that is
-    not the ledger's (a start that is not one of the offer's ended
+    wallet's, :class:`BooksBehindError` for books it cannot read, and :class:`SettlesError` for a guest or due list
+    that is not the ledger's (a guest :func:`read_payee` does not read, a start that is not one of the offer's ended
     periods, two offers, not ascending)."""
-    _check_sent(sent)
+    own = split_sent(sent, ledger.issuer())
+    try:
+        payee: Optional[str] = _ln_payee(guest)
+    except PayeeError:
+        payee = None
     named: list[Span] = []
     b = _Behind()
-    for s in sent:
-        if s.state is not SentState.FAILED and _issuers_own(s, ledger.issuer(), "ln:" + guest, b):
-            named.extend(_ln_named(s, b))
+    for s in own.get(payee or "", ()):
+        named.extend(_ln_named(s, b))
     b.check()
+    if payee is None:  # N2SF-39: a guest the readers cannot read (mis-cased) — its own payments would name nothing
+        raise SettlesError(f"guest {guest!r} is not an ln: address read_payee reads")
     out = _Settled.disjoint(named)
     open_: list[LnPeriod] = []
     prev = 0

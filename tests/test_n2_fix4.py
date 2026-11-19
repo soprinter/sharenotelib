@@ -110,10 +110,16 @@ def test_attack_sent_without_its_signer(state):
     ("alice", False), ("", False),
 ])
 def test_read_payee(payee, ok):
-    """``_read_payee`` (go-sharenote ``readPayee``): one payee tag, 64 lowercase hex or ln: and a lower-case address."""
-    assert snp05._read_payee([("payee", payee)]) == (payee if ok else None)
-    assert snp05._read_payee([("payee", payee), ("payee", payee)]) is None
-    assert snp05._read_payee([("payee2", payee)]) is None
+    """:func:`read_payee` (go-sharenote ``ReadPayee``): one payee tag, 64 lowercase hex or ln: and SNP-04 row 3's
+    address."""
+    if ok:
+        assert snp05.read_payee([("payee", payee)]) == payee
+    else:
+        with pytest.raises(snp05.PayeeError):
+            snp05.read_payee([("payee", payee)])
+    for tags in ([("payee", payee), ("payee", payee)], [("payee2", payee)]):
+        with pytest.raises(snp05.PayeeError):
+            snp05.read_payee(tags)
 
 
 _FORMS = [None, (("payee", STRANGER),), (), (("payee", PAYEE), ("payee", PAYEE)), (("payee", PAYEE.upper()),),
@@ -124,8 +130,9 @@ _FORMS = [None, (("payee", STRANGER),), (), (("payee", PAYEE), ("payee", PAYEE))
 @given(st.lists(st.tuples(st.integers(0, 1), st.integers(0, 255)), max_size=20), st.integers(0, 50),
        st.integers(0, len(_FORMS) - 1))
 def test_property_named_payee_forms(ops, amount, form):
-    """FuzzNamed's payee input: an own zap whose payee tag is not the good one names nothing and lists no receipt; it
-    lists the payment iff the payee is unreadable (not for another payee's readable one)."""
+    """FuzzNamed's payee input, read once by :func:`split_sent` (N2SF-37): an own zap whose payee tag is not the good
+    one is in no bucket of the payee; it is books-behind naming the payment iff the payee is unreadable (not for
+    another payee's readable one)."""
     led, _ = owing({k: 100 for k in range(12)})
     tags: list[tuple[str, ...]] = [("payee", PAYEE)]
     for kind, b in ops:
@@ -134,9 +141,11 @@ def test_property_named_payee_forms(ops, amount, form):
     if pt is not None:
         tags = list(pt) + tags[1:]
     s = sent_of(snp05.ZapRequest(PAYEE, amount, tags=tuple(tags), signer=ISSUER_PK), snp05.SentState.SETTLED)
-    bh = snp05._Behind()
-    got = snp05._named(s, led, bh)
     if pt is None:
         return  # the good payee: test_n2_fix2.test_property_named
-    assert got == [] and bh.receipts == set()
-    assert (s.payment_hash in bh.payments) is (form != 1)
+    if form == 1:
+        assert PAYEE not in snp05.split_sent([s], ISSUER_PK)
+        return
+    with pytest.raises(snp05.BooksBehindError) as e:
+        snp05.split_sent([s], ISSUER_PK)
+    assert e.value.receipts == [] and e.value.payments == [s.payment_hash]

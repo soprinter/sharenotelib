@@ -940,11 +940,11 @@ def test_check_payout_payee_tag(ptags):
     assert check_payout(payout(tags), ledger_for(2)).spans == (snp05.Span(OF, False, 0, 0),)
 
 
-def test_parse_payee():
-    assert snp05.parse_payee([["payee", "ln:alice@x.example"], ["p", PAYEE]]) == "ln:alice@x.example"
-    for tags in ([], [["payee"]], [["payee", ""]], [["payee", "a"], ["payee", "b"]]):
+def test_read_payee_count():
+    assert snp05.read_payee([["payee", "ln:alice@x.example"], ["p", PAYEE]]) == "ln:alice@x.example"
+    for tags in ([], [["payee"]], [["payee", ""]], [["payee", PAYEE], ["payee", PAYEE]]):
         with pytest.raises(snp05.PayeeError):
-            snp05.parse_payee(tags)
+            snp05.read_payee(tags)
 
 
 def test_check_payout_range_over_a_period_not_final():

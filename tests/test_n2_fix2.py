@@ -146,8 +146,7 @@ def test_another_signer_or_payee_names_nothing():
     for z in (own([["settles", RID[0], "100"]], 100, signer=STRANGER),
               dataclasses.replace(own([["settles", RID[0], "100"]], 100), tags=(("payee", STRANGER), ("e", OF),
                                                                                  ("settles", RID[0], "100")))):
-        b = snp05._Behind()
-        assert snp05._named(sent_of(z, snp05.SentState.SETTLED), led, b) == [] and not b.receipts | b.payments
+        assert PAYEE not in snp05.split_sent([sent_of(z, snp05.SentState.SETTLED)], ISSUER_PK)
         assert len(snp05.plan_settles(due, [sent_of(z, snp05.SentState.SETTLED)], led, None, MX)[0]) == 3
 
 
@@ -227,9 +226,7 @@ def test_property_named(ops, amount):
     for sp in snp05._named(s, led, bh):
         assert sp.pot or (sp.from_ <= sp.to < 12)
     assert bh.receipts == lacks and bh.payments == ({s.payment_hash} if total != amount else set())
-    bh = snp05._Behind()
-    assert snp05._named(dataclasses.replace(s, zap=dataclasses.replace(s.zap, signer=STRANGER)), led, bh) == []
-    assert not bh.receipts | bh.payments
+    assert snp05.split_sent([dataclasses.replace(s, zap=dataclasses.replace(s.zap, signer=STRANGER))], ISSUER_PK) == {}
 
 
 @settings(max_examples=200, deadline=None)

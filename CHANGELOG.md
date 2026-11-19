@@ -11,6 +11,23 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### N2 SDK fix 5 (go-sharenote n2/sdk-fix4 a14d61d, snps n2/sdk-fix4 c2aeba2)
+
+- Vectors: `tests/vectors` = snps `vectors/` c2aeba2 byte for byte (`snp05.json`: 600 cases).
+- **Breaking** (SNPS-0067, SNPS-0070; N2SF-36, N2SF-39) `parse_payee` and `_read_payee` deleted; the one payee reader
+  is public `read_payee(tags) -> str` (raises `PayeeError`): 64 lowercase hex, or `ln:` and a Lightning address as
+  SNP-04 row 3 writes it (`snp03.is_lightning_address`, at most `snp04.MAX_IDENTITY` bytes in all), never `.lower()`
+  — `ln:Ɤ@…`, the Kelvin sign, `ln:é@…`, `ln:alice`, an IP or one-label domain are refused. `payout_read`, both
+  judges, both planners and `ln_guest_zap` read through it: a guest it does not read is `SettlesError` in
+  `plan_ln_periods` and `PayeeError` in `ln_guest_zap`; a ledger payee not 64 lowercase hex is `SettlesError` in
+  `plan_settles` and `PayeeError` in `judge_payouts`.
+- (SNPS-0068, N2SF-37) New `split_sent(sent, issuer) -> dict[str, list[Sent]]`: the whole wallet read once per round
+  into per-payee buckets; an own non-failed payment whose payee it cannot read is `BooksBehindError` naming only those
+  payments and refuses every payee's plan. Both planners read `sent` through it (`_issuers_own` deleted).
+- (SNPS-0069, N2SF-38) A `Sent` signer, or the ledger's issuer key, not 64 lowercase hex is `SentError`.
+- Attack tests `tests/test_n2_fix5.py` (ASCII reader table, `read_payee` ≡ SNP-04 `parse_username` property, signer
+  and issuer forms, `split_sent`, one reader for guests and ledger payees).
+
 ### N2 SDK fix 4 (go-sharenote n2/sdk-fix4 cea7d5e, snps n2/sdk-fix4 f0ae1d6)
 
 - Vectors: `tests/vectors` = snps `vectors/` f0ae1d6 byte for byte (`snp05.json` changed: unreadable own payee, no
