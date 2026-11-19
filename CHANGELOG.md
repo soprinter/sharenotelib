@@ -11,6 +11,26 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### N2 SDK follow-up R4 fixes (go-sharenote n2/sdk-followup f192991, snps n2/sdk-followup 0165dbe)
+
+- Vectors: `tests/vectors` = snps `vectors/` 0165dbe byte for byte (`snp05.json` changed). Parity: 23 files,
+  go = js = py; `fuzz-receipts.sh` go = js = py.
+- (SNPS-0053, N2SF-24, deletion) The issuer's `ln:` books never re-judge their own payments: `plan_ln_periods` leaves
+  out every period named, in form, by a settled or pending zap request the issuer signed for the guest, whatever a
+  judge would answer for it now. The `ln:` gift plumbing is deleted (`_judge_ln_payout` returns no gifts).
+  `LnLedger.owed` doc: an ended period's pay is fixed.
+- **Breaking** (SNPS-0054, N2SF-25, deletion): `LnDue` is `(offer, start)`; new `LnLedger.period_end(offer, start)`
+  gives the end of the ended period starting there. Due starts of one offer strictly ascending, else `SettlesError`.
+- (SNPS-0056, N2SF-27) `plan_settles` / `plan_ln_periods` fold across a gap between two due periods that the ledger
+  answers as final (ended), owing nothing and unpaid — one ledger call per pair of neighbours; the N2SF-19 caller
+  rule ("list every 0-owing period") is deleted from the docs.
+- (SNPS-0055, N2SF-26) SNP-08 `BELOW_MIN` doc: a lower minSendable pays it sooner.
+- CLI: `ln_due` entries `[offer, start]`; the vector ledger's `period_end` is the end of the listed period.
+- Tests: `tests/test_n2_r4.py` (a settled `ln:` range never re-judged after a late share or a ledger behind the clock,
+  one-period due, the planners fold across gaps with a bounded number of ledger calls, an isolated oldest period
+  folding across a final zero gap); the R3 `ln:` gift test re-expected; test ledgers gain `period_end`, and a gap
+  period with no final part never folds.
+
 ### N2 SDK follow-up R3 fixes (go-sharenote n2/sdk-followup 56cbc57, snps n2/sdk-followup 1f1c5de)
 
 - Vectors: `tests/vectors` = snps `vectors/` 1f1c5de byte for byte (`snp05.json` changed). Parity: 23 files,

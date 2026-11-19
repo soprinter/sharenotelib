@@ -145,7 +145,7 @@ def test_ln_plan_bounds_held_and_carried():
     starts = [0, 3600, 7200, 10800, 14400, 18000, 21600, 25200]
     amounts = [90_000, 20_000, 20_000, 20_000, 20_000, 20_000, 5 * 10**8, 96_000]
     led = LnLedger({(LN_OFFER, s): (s + 3600, m) for s, m in zip(starts, amounts)})
-    due = [snp05.LnDue(LN_OFFER, s, s + 3600) for s in starts]
+    due = [snp05.LnDue(LN_OFFER, s) for s in starts]
     # N2 R3 (N2SF-21): the oldest-first plan [90 000] is below the least; 25200 owes 96 000 alone, so the zap pays it
     # and every older period owing something is carried; 21600 is held over the most
     ps, rest, held, carried = snp05.plan_ln_periods(due, [], "alice@ln.example", led, 95_000, 100_000)

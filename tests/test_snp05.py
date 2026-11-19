@@ -646,7 +646,7 @@ SERVER_KEYS = frozenset({PAYEE, "ab" * 32})  # the payee's (and the ln: guest's)
 
 class _DueLedger:
     """The ledger of a plan over ``owed`` alone: each due receipt the final part of its period, of one offer, owing
-    its msat."""
+    its msat; a period not listed has no final part (so no run spans it, N2SF-27)."""
 
     def __init__(self, owed):
         self.refs = {d.receipt: snp05.ReceiptRef(OF, False, d.period, True) for d in owed}
@@ -665,7 +665,7 @@ class _DueLedger:
         return self.refs.get(rid)
 
     def all_final(self, s):
-        return True
+        return all(p in self.msat for p in range(s.from_, s.to + 1))
 
     def owed(self, s):
         return sum(m for p, m in self.msat.items() if s.from_ <= p <= s.to)
@@ -1047,6 +1047,11 @@ class LnLedger:
     def period(self, offer, start):
         """The ended period starting at ``start``: ``(end, msat)``, or None."""
         return self.owed_p.get((offer, start))
+
+    def period_end(self, offer, start):
+        """The end of the ended period starting at ``start`` (N2SF-25), or None."""
+        o = self.owed_p.get((offer, start))
+        return None if o is None else o[0]
 
     def owed(self, offer, start, end):
         """The pay over ``[start, end)`` of consecutive ended periods (N2SF-17), walked over the listed periods (a

@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 
 from sharenotelib import snp05, snp07
 from sharenotelib.snp07 import pb
-from test_n2_followup import LN_OFFER, RELAYS, RID, SERVER, owing, total
+from test_n2_followup import LN_OFFER, RELAYS, RID, SERVER, owing, sparse, total
 from test_snp05 import ISSUER_PK, OF, PAYEE, Ledger, LnLedger, judged, paid_zap
 from test_snp07_receipts import CLIENT, server  # noqa: F401  (the gRPC fixture)
 
@@ -40,7 +40,7 @@ class FastLedger(Ledger):
 
 
 def ln_due(n: int, offer: str = LN_OFFER) -> list[snp05.LnDue]:
-    return [snp05.LnDue(offer, k * H, (k + 1) * H) for k in range(n)]
+    return [snp05.LnDue(offer, k * H) for k in range(n)]
 
 
 def ln_zap(ps, n: int = 1) -> snp05.ZapRequest:
@@ -60,8 +60,9 @@ def ln_verdict(z, led, before=()):
 
 def test_range_pushes_out_an_older_period_that_pays_alone():
     """N2SDKR2-ATT-02 (SNPS-0044): past 24 periods the range is planned first and pushes out period 1 (950) that fits
-    the bounds alone; the plan below the least is planned again, without a range, from period 1: 950 + five × 10."""
-    led, due = owing({1: 950, **{k: 10 for k in range(3, 33)}})
+    the bounds alone; the plan below the least is planned again, without a range, from period 1: 950 + five × 10.
+    Period 2 is not final yet, so 950 is no part of the run (N2SF-27)."""
+    led, due = sparse({1: 950, **{k: 10 for k in range(3, 33)}})
     tags, rest, held, carried = snp05.plan_settles(due, [], led, 900, 1000)
     assert len(tags) == 6 and tags[0].first == RID[1] and total(tags) == 1000
     assert len(rest) == 25 and held == [] and carried == []
@@ -223,7 +224,7 @@ def test_property_ln_plan_judged_clean_and_covering(owed, cap, mn):
     held and carried lists cover exactly the due periods owing something."""
     msat = [(1 << 20) if b >= 0xF0 else b for b in owed]
     led = ln_ledger(msat)
-    due = [snp05.LnDue(LN_OFFER, k * H, (k + 1) * H) for k, b in enumerate(owed) if b % 7 != 3]
+    due = [snp05.LnDue(LN_OFFER, k * H) for k, b in enumerate(owed) if b % 7 != 3]
     some = sum(1 for d in due if msat[d.start // H] > 0)
     hi = cap or snp05.MAX_ZAP_MSAT
     ps, rest, held, carried = snp05.plan_ln_periods(due, [], GUEST, led, mn, hi)

@@ -41,6 +41,12 @@ class GridLedger:
         j = bisect.bisect_left(starts, end)
         return sum(self.pay[s] for s in starts[i:j])
 
+    def period_end(self, offer: str, start: int) -> int | None:
+        if (offer != self.offer or start < self.created or (start - self.created) % self.length
+                or start + self.length > self.ended):
+            return None
+        return start + self.length
+
 
 def sent_of(z: snp05.ZapRequest, state: snp05.SentState, at: int) -> snp05.Sent:
     return snp05.Sent(z, "%064x" % (0xC000 + at), state, at)
@@ -63,34 +69,20 @@ def test_attack_ln_range_of_2_40_periods_never_walks():
     v = ln_verdict(past, g)
     assert v.err is None and v.refused == () and v.paid_msat == 70
     g.pay[far * H - H] = 0  # the issuer's books: that settled range keeps its periods out
-    due = [snp05.LnDue(LN_OFFER, 0, H), snp05.LnDue(LN_OFFER, 5 * H, 6 * H), snp05.LnDue(LN_OFFER, far * H - H, far * H)]
+    due = [snp05.LnDue(LN_OFFER, 0), snp05.LnDue(LN_OFFER, 5 * H), snp05.LnDue(LN_OFFER, far * H - H)]
     assert snp05.plan_ln_periods(due, [sent_of(past, snp05.SentState.SETTLED, 1)], GUEST, g, None,
                                  snp05.MAX_ZAP_MSAT) == ([], [], [], [])
     assert time.monotonic() - t0 < 1.0
 
 
-def test_ln_due_must_be_ended_periods_of_the_ledger():
-    """A due period off the grid, overlapping the previous one, empty, not ended or of another offer is the settles
-    error (the caller's input); bounds of a range of ended periods are one due entry."""
-    led = ln_ledger([10, 20, 30])
-    for bad in ([snp05.LnDue(LN_OFFER, 1, H)], [snp05.LnDue(LN_OFFER, 0, H), snp05.LnDue(LN_OFFER, H // 2, H)],
-                [snp05.LnDue(LN_OFFER, H, H)], [snp05.LnDue(LN_OFFER, 3 * H, 4 * H)],
-                [snp05.LnDue(LN_OFFER, 0, H), snp05.LnDue("%064x" % 0x501, H, 2 * H)],
-                [snp05.LnDue(LN_OFFER, H, 2 * H), snp05.LnDue(LN_OFFER, 0, H)]):
-        with pytest.raises(snp05.SettlesError):
-            snp05.plan_ln_periods(bad, [], GUEST, led, None, snp05.MAX_ZAP_MSAT)
-    ps, _, _, _ = snp05.plan_ln_periods([snp05.LnDue(LN_OFFER, 0, 3 * H)], [], GUEST, led, None, snp05.MAX_ZAP_MSAT)
-    assert ps == [snp05.LnPeriod(LN_OFFER, 0, 3 * H, 60)]
+# ------------------------------------------------------------------------------------------------ ln: gift (N2SF-18, N2SF-24)
 
 
-# ------------------------------------------------------------------------------------------------ ln: gift (N2SF-18)
-
-
-@pytest.mark.parametrize("msat, open_", [(300, []), (299, [0, 2 * H]), (301, [0, 2 * H])])
+@pytest.mark.parametrize("msat, open_", [(300, []), (299, []), (301, [])])
 def test_ln_range_gift(msat, open_):
-    """A wallet that paid B alone, then settled a range A..C, sent the guest A, B and C's pay and B's again: the range
-    is refused already-paid, and the books keep A and C paid — never paid a third time. A range short or over its
-    periods' pay names nothing paid."""
+    """A wallet that paid B alone, then settled a range A..C, sent the guest A, B and C's pay and B's again: readers
+    refuse the range already-paid, and the books keep A and C paid — never paid a third time. A settled range short or
+    over its periods' pay keeps them out too: the issuer never re-judges its own settled payment (N2SF-24)."""
     led = ln_ledger([100, 100, 100])
     b = ln_zap([snp05.LnPeriod(LN_OFFER, H, 2 * H, 100)], 1)
     ac = ln_zap([snp05.LnPeriod(LN_OFFER, 0, 3 * H, msat)], 2)
@@ -100,12 +92,12 @@ def test_ln_range_gift(msat, open_):
     assert [p.start for p in ps + rest] == open_
 
 
-# ------------------------------------------------------------------------------------------------ due lists 0-owing (N2SF-19)
+# ------------------------------------------------------------------------------------------------ alternate periods fold (N2SF-19, N2SF-27)
 
 
-def test_alternate_periods_fold_when_due_lists_the_zero_owing_ones():
-    """30 periods of 40 msat in the odd periods 1..59 at [1000, 10^8]: listed with the even ones owing 0, one range of
-    1200 that judges clean; listed without them no run reaches the least — every period carried."""
+def test_alternate_periods_fold():
+    """30 periods of 40 msat in the odd periods 1..59 at [1000, 10^8]: one range of 1200 that judges clean, whether
+    due lists the even ones owing 0 or not — the planner asks the ledger about the gap between two due periods."""
     h = {k: 40 * (k % 2) for k in range(1, 60)}
     led, due = owing(h)
     tags, rest, held, carried = snp05.plan_settles(due, [], led, 1000, 10**8)
@@ -113,11 +105,13 @@ def test_alternate_periods_fold_when_due_lists_the_zero_owing_ones():
     v = judged(dataclasses.replace(snp05.payout_zap(PAYEE, OF, tags, RELAYS, 1), signer=ISSUER_PK), led)
     assert v.err is None and v.refused == ()
     odd = [d for d in due if h[d.period] > 0]
-    tags, _, _, carried = snp05.plan_settles(odd, [], led, 1000, 10**8)
-    assert tags == [] and len(carried) == 30
+    tags2, rest, held, carried = snp05.plan_settles(odd, [], led, 1000, 10**8)
+    assert tags2 == tags and rest == held == carried == []
     lnl = ln_ledger([0] + [h[k] for k in range(1, 60)])
     ps, rest, held, carried = snp05.plan_ln_periods(ln_due(60)[1:], [], GUEST, lnl, 1000, 10**8)
     assert ps == [snp05.LnPeriod(LN_OFFER, H, 60 * H, 1200)] and rest == held == carried == []
+    lodd = [d for d in ln_due(60) if h.get(d.start // H, 0) > 0]
+    assert snp05.plan_ln_periods(lodd, [], GUEST, lnl, 1000, 10**8) == (ps, [], [], [])
 
 
 # ------------------------------------------------------------------------------------------------ held (N2SF-21)

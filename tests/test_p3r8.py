@@ -229,7 +229,7 @@ def _ln(n=26, msat=1200):
 
 def _d(periods):
     """The due list of ``periods``: offer and start only (P3R10-MON-02: end and msat are the ledger's)."""
-    return [snp05.LnDue(p.offer, p.start, p.end) for p in periods]
+    return [snp05.LnDue(p.offer, p.start) for p in periods]
 
 
 def _ln_zap(periods):
@@ -254,13 +254,14 @@ def test_ln_plan_26_open_periods_one_range_tag():
     assert ps == due and rest == []
 
 
-def test_ln_one_msat_short_owed_again_pending_held_failed_nothing():
+def test_ln_one_msat_short_settled_stays_paid_pending_held_failed_nothing():
+    # N2SF-24: the issuer never re-judges its own settled payment — a tag 1 msat short keeps its period paid
     owed, due = _ln(4)
     short = dataclasses.replace(due[0], msat=1199)
     sent = [_ln_sent([short], H[0]), _ln_sent([due[1]], H[1]), _ln_sent([due[2]], H[2], snp05.SentState.PENDING),
             _ln_sent([due[3]], H[3], snp05.SentState.FAILED)]
     ps, rest, _, _ = snp05.plan_ln_periods(_d(due), sent, "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
-    assert ps == [due[0], due[3]] and rest == []
+    assert ps == [due[3]] and rest == []
     with pytest.raises(snp05.SentError):
         snp05.plan_ln_periods(_d(due), sent + [_ln_sent([due[3]], H[3])], "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
     # another guest's payments name nothing of alice's

@@ -196,14 +196,14 @@ _UINT = re.compile(r"[0-9]+")
 
 
 def _ln_due(d: Any) -> snp05.LnDue:
-    """An ln_due entry ``[offer, start, end]`` (P3R10-MON-02: the msat is the ledger's; a harness input: else the file
-    fails, as in Go's CLI)."""
-    if not isinstance(d, list) or len(d) != 3:
+    """An ln_due entry ``[offer, start]`` (P3R10-MON-02: the msat is the ledger's; N2SF-25: so is the end; a harness
+    input: else the file fails, as in Go's CLI)."""
+    if not isinstance(d, list) or len(d) != 2:
         raise ValueError(f"ln_due entry {d!r}")
-    start, end = str(d[1]), str(d[2])
-    if not all(_UINT.fullmatch(x) and harness_int(x) < 1 << 64 for x in (start, end)):
+    start = str(d[1])
+    if not (_UINT.fullmatch(start) and harness_int(start) < 1 << 64):
         raise ValueError(f"ln_due entry {d!r}")
-    return snp05.LnDue(str(d[0]), harness_int(start), harness_int(end))
+    return snp05.LnDue(str(d[0]), harness_int(start))
 
 
 def _plan_ln_periods(c: Mapping[str, Any]) -> Obj:
@@ -342,6 +342,14 @@ class _LnLedger:
             at = e_
             if at == end:
                 return total if total >= 0 else -1
+        return None
+
+    def period_end(self, offer: str, start: int) -> Optional[int]:
+        """The end of the period ln_owed lists starting at ``start`` (go-sharenote CLI ``p3LnLedger.PeriodEnd``,
+        N2SF-25)."""
+        for o in self.c.get("ln_owed") or []:
+            if len(o) == 4 and o[0] == offer and str(o[1]) == str(start):
+                return _u64(o[2])
         return None
 
 
