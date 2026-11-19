@@ -33,8 +33,8 @@ H = ["%064x" % (0xC0FFEE00 + i) for i in range(80)]  # payment hashes
 MAX_SENDABLE = snp05.MAX_ZAP_MSAT  # the payee server takes any zap (P3R14-MON-01)
 
 
-def _sent(tags, h, state=snp05.SentState.SETTLED, at=0):
-    return snp05.Sent(payout(tags), h, state, at)
+def _sent(tags, h, state=snp05.SentState.SETTLED):
+    return snp05.Sent(payout(tags), h, state)
 
 
 def _tags(plan):
@@ -65,27 +65,27 @@ def test_att01_a_payee_reordering_receipts_never_gets_a_range_paid_twice():
     led = ledger_for(8)
     z1 = [["settles", R[3], "100"]]
     z2 = [["settles", R[1], "500", R[5]]]
-    sent = [_sent(z1, H[1], snp05.SentState.FAILED), _sent(z2, H[2], at=50)]
+    sent = [_sent(z1, H[1], snp05.SentState.FAILED), _sent(z2, H[2])]
     tags, rest = _tags(snp05.plan_settles(_due(8), sent, led, None, MAX_SENDABLE))
     assert tags == [["settles", R[0], "100"], ["settles", R[6], "100"], ["settles", R[7], "100"]] and rest == []
     # the readers' view, with Z1's receipt back-dated before Z2's: Z1 settles 3, Z2 is refused already-paid
     v = snp05.judge_payouts([paid_zap(payout(z2), "%064x" % 2, 10), paid_zap(payout(z1), "%064x" % 1, 5)], led)
     assert v[0].spans == (snp05.Span(OF, False, 3, 3),)
     assert v[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),)
-    # the issuer, whose wallet shows Z2 settled first, sees the same refusal as a gift: 1..5 stay out of the plan
-    sent = [_sent(z2, H[2], at=1), _sent(z1, H[1], at=2)]
+    # the issuer never judges its own payments (N2SF-29): Z2's 1..5 stay out of the plan, whatever the list order
+    sent = [_sent(z2, H[2]), _sent(z1, H[1])]
     assert _tags(snp05.plan_settles(_due(8), sent, led, None, MAX_SENDABLE))[0] == [["settles", R[i], "100"] for i in (0, 6, 7)]
 
 
-@pytest.mark.parametrize("reason, tags, reopens", [
+@pytest.mark.parametrize("reason, tags, named", [
     (snp05.TAG_AMOUNT, [["settles", R[2], "99"]], {2}),
     (snp05.TAG_NOT_FINAL, [["settles", R[60], "100"]], {2}),  # R[60]: a part of period 2 that is not final
     (snp05.TAG_AMOUNT, [["settles", R[1], "299", R[3]]], {1, 2, 3}),
-    (snp05.TAG_NOT_FINAL, [["settles", R[1], "300", R[3]], ["settles", R[0], "100"]], {1, 2, 3}),
+    (snp05.TAG_NOT_FINAL, [["settles", R[1], "300", R[3]], ["settles", R[0], "100"]], {0, 1, 2, 3}),
 ])
-def test_reopen_rule_order_free_refusals_owe_again(reason, tags, reopens):
-    """P3F8-1: a tag refused for an order-free reason names nothing paid: its periods are owed again in full, while
-    the zap's good tags stay paid."""
+def test_own_payments_never_judged(reason, tags, named):
+    """N2SF-29 (was the P3F8-1 reopen rule): a judge refuses these tags for an order-free reason, yet the issuer never
+    judges its own settled payment — every period its tags name stays out of the plan, never paid twice."""
     led = ledger_for(4)
     led.refs[R[60]] = snp05.ReceiptRef(OF, False, 2, False)
     due = _due(4)
@@ -94,17 +94,17 @@ def test_reopen_rule_order_free_refusals_owe_again(reason, tags, reopens):
     v = snp05.judge_payouts([paid_zap(payout(tags), "%064x" % 1, 1)], led)
     assert v[0].refused == (snp05.TagRefusal(0, reason),)
     planned = {R.index(t[1]) for t in _tags(snp05.plan_settles(due, [_sent(tags, H[0])], led, None, MAX_SENDABLE))[0]}
-    assert reopens - led.not_final <= planned and (len(tags) == 1 or 0 not in planned)
+    assert not planned & named and planned == {0, 1, 2, 3} - named - led.not_final
 
 
 def test_already_paid_is_never_repaid_but_a_zap_refused_whole_is():
     led = ledger_for(3)
     a = [["settles", R[0], "100"]]
     b = [["settles", R[0], "100"], ["settles", R[1], "100"]]  # its tag for 0 refused already-paid
-    sent = [_sent(a, H[0], at=1), _sent(b, H[1], at=2)]
+    sent = [_sent(a, H[0]), _sent(b, H[1])]
     assert _tags(snp05.plan_settles(_due(3), sent, led, None, MAX_SENDABLE))[0] == [["settles", R[2], "100"]]
     # the same zap signed by a stranger is refused whole: it names nothing paid
-    stranger = snp05.Sent(dataclasses.replace(payout(a), signer=pk(BOB).hex()), H[2], snp05.SentState.SETTLED, 1)
+    stranger = snp05.Sent(dataclasses.replace(payout(a), signer=pk(BOB).hex()), H[2], snp05.SentState.SETTLED)
     assert _tags(snp05.plan_settles(_due(3), [stranger], led, None, MAX_SENDABLE))[0] == [["settles", R[i], "100"] for i in range(3)]
 
 
@@ -119,8 +119,8 @@ def test_p3f8_3_a_request_paid_twice_with_a_retry_between():
     assert [x.refused for x in v] == [(snp05.TagRefusal(0, snp05.TAG_AMOUNT),), (),
                                       (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),)]
     assert [x.paid_msat for x in v] == [0, 100, 0]
-    sent = [_sent([["settles", R[0], "90"]], H[1], at=1), _sent([["settles", R[0], "100"]], H[2], at=2),
-            _sent([["settles", R[0], "90"]], H[3], at=3)]
+    sent = [_sent([["settles", R[0], "90"]], H[1]), _sent([["settles", R[0], "100"]], H[2]),
+            _sent([["settles", R[0], "90"]], H[3])]
     assert snp05.plan_settles(_due(1), sent, led, None, MAX_SENDABLE) == ([], [], [], [])  # nothing owed: no tag, no error (P3F9-5)
 
 
@@ -141,9 +141,6 @@ def test_pending_names_every_held_receipt_and_a_range_end_to_end():
     [_sent([["settles", R[0], "100"]], H[0]), _sent([["settles", R[1], "100"]], H[0], snp05.SentState.FAILED)],
     [_sent([["settles", R[0], "100"]], H[0].upper())],
     [_sent([["settles", R[0], "100"]], H[0][:-1])],
-    [_sent([["settles", R[0], "100"]], H[0], at=MAX_CREATED_AT + 1)],
-    [_sent([["settles", R[0], "100"]], H[0], at=-1)],
-    [_sent([["settles", R[0], "100"]], H[0], at=True)],  # a bool is no settle time (Python-specific)
     [snp05.Sent(payout([["settles", R[0], "100"]]), H[0], "settled")],  # type: ignore[arg-type]  # a str, not a state
     [snp05.Sent(None, H[0], snp05.SentState.SETTLED)],  # type: ignore[arg-type]
 ])
@@ -151,12 +148,6 @@ def test_err_sent_books_that_are_not_a_wallets(sent):
     with pytest.raises(snp05.SentError):
         snp05.plan_settles(_due(2), sent, ledger_for(2), None, MAX_SENDABLE)
     assert not issubclass(snp05.SentError, snp05.SettlesError)  # siblings (P3R9-UX-L03)
-
-
-def test_a_pending_or_failed_settle_time_is_not_read():
-    led = ledger_for(2)
-    sent = [_sent([["settles", R[0], "100"]], H[0], snp05.SentState.PENDING, MAX_CREATED_AT + 9)]
-    assert _tags(snp05.plan_settles(_due(2), sent, led, None, MAX_SENDABLE))[0] == [["settles", R[1], "100"]]
 
 
 def test_err_settles_due_not_held_final_or_two_offers():
@@ -171,25 +162,25 @@ def test_err_settles_due_not_held_final_or_two_offers():
         snp05.plan_settles(_due(2), [], led, None, MAX_SENDABLE)
 
 
-def test_wallet_order_not_receipt_order_nor_list_order():
-    """Settled payments are judged by settled_at then payment hash, whatever order the list has."""
+def test_list_order_never_matters():
+    """N2SF-29: settled payments are never judged, so the books' order never matters."""
     led = ledger_for(2)
-    x = _sent([["settles", R[0], "100"], ["settles", R[1], "100"]], H[5], at=7)
-    y = _sent([["settles", R[0], "100"]], H[4], at=7)  # lower hash on the tie: judged first
+    x = _sent([["settles", R[0], "100"], ["settles", R[1], "100"]], H[5])
+    y = _sent([["settles", R[0], "100"]], H[4])
     for sent in ([x, y], [y, x]):
         assert snp05.plan_settles(_due(2), sent, led, None, MAX_SENDABLE) == ([], [], [], [])
 
 
 @settings(max_examples=150, deadline=None)
 @given(st.lists(st.tuples(st.integers(0, 9), st.integers(1, 3), st.sampled_from(list(snp05.SentState)),
-                          st.integers(0, 5)), max_size=8), st.randoms())
+                          ), max_size=8), st.randoms())
 def test_property_plan_never_names_a_period_a_settled_good_tag_or_pending_zap_names(zs, rnd):
     led = ledger_for(10)
     sent = []
-    for i, (first, n, state, at) in enumerate(zs):
+    for i, (first, n, state) in enumerate(zs):
         last = min(first + n - 1, 9)
         t = [["settles", R[first], "100"]] if first == last else [["settles", R[first], str(100 * (last - first + 1)), R[last]]]
-        sent.append(_sent(t, H[i], state, at))
+        sent.append(_sent(t, H[i], state))
     order = list(sent)
     rnd.shuffle(order)
     try:
@@ -200,7 +191,7 @@ def test_property_plan_never_names_a_period_a_settled_good_tag_or_pending_zap_na
         b = snp05.plan_settles(_due(10), order, led, None, MAX_SENDABLE)
     except snp05.SettlesError:
         b = None
-    assert a == b  # the wallet's order, never the list's
+    assert a == b  # the list's order never matters
     if a is None:
         return
     blocked = set()
@@ -237,8 +228,8 @@ def _ln_zap(periods):
     return dataclasses.replace(z, signer=ISSUER_PK)
 
 
-def _ln_sent(periods, h, state=snp05.SentState.SETTLED, at=0):
-    return snp05.Sent(_ln_zap(periods), h, state, at)
+def _ln_sent(periods, h, state=snp05.SentState.SETTLED):
+    return snp05.Sent(_ln_zap(periods), h, state)
 
 
 def test_ln_plan_26_open_periods_one_range_tag():

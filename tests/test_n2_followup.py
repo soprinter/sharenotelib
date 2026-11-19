@@ -154,7 +154,7 @@ def test_retrying_after_each_payout_pays_everything_that_fits_never_twice():
         paid |= set(got)
         z = snp05.payout_zap(PAYEE, OF, tags, RELAYS, 1)
         z = dataclasses.replace(z, signer=ISSUER_PK, id="%064x" % (0xC000 + rnd))
-        sent.append(snp05.Sent(z, HASH[rnd], snp05.SentState.SETTLED, rnd + 1))
+        sent.append(snp05.Sent(z, HASH[rnd], snp05.SentState.SETTLED))
     pytest.fail("no end")
 
 

@@ -109,7 +109,7 @@ def test_retrying_within_tight_bounds_pays_each_period_once_and_ends(bounds):
         assert not paid & set(got), "a period planned twice"
         paid |= set(got)
         z = dataclasses.replace(snp05.payout_zap(PAYEE, OF, tags, RELAYS, 1), signer=ISSUER_PK, id="%064x" % (0xD000 + rnd))
-        sent.append(snp05.Sent(z, "%064x" % (0xF0000 + rnd), snp05.SentState.SETTLED, rnd + 1))
+        sent.append(snp05.Sent(z, "%064x" % (0xF0000 + rnd), snp05.SentState.SETTLED))
     pytest.fail("no end")
 
 

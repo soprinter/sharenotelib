@@ -42,7 +42,7 @@ def test_attack_ln_settled_never_rejudged():
     later is planned alone. A failed payment, a stranger's zap or another guest's names nothing."""
     g = hour_grid(24, 30)
     paid = ln_zap([snp05.LnPeriod(LN_OFFER, 0, 24 * H, 720)], 1)
-    sent = [sent_of(paid, snp05.SentState.SETTLED, 1)]
+    sent = [sent_of(paid, snp05.SentState.SETTLED)]
     due = starts(0, 24)
 
     def nothing(d: list[snp05.LnDue]) -> None:
@@ -62,11 +62,11 @@ def test_attack_ln_settled_never_rejudged():
     ps, rest, _, _ = snp05.plan_ln_periods(starts(0, 25), sent, GUEST, g, None, MX)
     assert hours(ps) == [24] and rest == []
     # the same zap failed: all 24 periods owed again
-    ps, _, _, _ = snp05.plan_ln_periods(due, [sent_of(paid, snp05.SentState.FAILED, 0)], GUEST, g, None, MX)
+    ps, _, _, _ = snp05.plan_ln_periods(due, [sent_of(paid, snp05.SentState.FAILED)], GUEST, g, None, MX)
     assert len(ps) == 24
     # signed by a stranger, or for another guest: blocks nothing
     stranger = dataclasses.replace(paid, signer=sorted(SERVER_KEYS)[0], id="%064x" % 0xE0FF)
-    ps, _, _, _ = snp05.plan_ln_periods(due, [sent_of(stranger, snp05.SentState.SETTLED, 1)], GUEST, g, None, MX)
+    ps, _, _, _ = snp05.plan_ln_periods(due, [sent_of(stranger, snp05.SentState.SETTLED)], GUEST, g, None, MX)
     assert len(ps) == 24
     ps, _, _, _ = snp05.plan_ln_periods(due, sent, "bob@ln.example", g, None, MX)
     assert len(ps) == 24
@@ -87,7 +87,7 @@ def test_attack_ln_due_is_one_period():
     inside a period, past the last ended one, of another offer, twice or descending is the settles error."""
     g = hour_grid(3, 100)
     b = ln_zap([snp05.LnPeriod(LN_OFFER, H, 2 * H, 100)], 1)
-    ps, rest, held, carried = snp05.plan_ln_periods(starts(0, 3), [sent_of(b, snp05.SentState.SETTLED, 1)], GUEST, g,
+    ps, rest, held, carried = snp05.plan_ln_periods(starts(0, 3), [sent_of(b, snp05.SentState.SETTLED)], GUEST, g,
                                                     None, MX)
     assert hours(ps) == [0, 2] and rest == held == carried == []
     # nothing paid, max 250: each fits alone, none held; two go, one waits
@@ -160,7 +160,7 @@ def test_attack_planners_fold_across_gaps():
     # a period owing nothing that a pending zap names (its outcome unknown) is no fold either
     led.refs[RID[30]] = snp05.ReceiptRef(OF, False, 30, True)
     pend = dataclasses.replace(snp05.payout_zap(PAYEE, OF, [snp05.Settles(RID[30], 5)], RELAYS, 1), signer=ISSUER_PK)
-    assert not over30(snp05.plan_settles(due, [snp05.Sent(pend, "%064x" % 0xD0, snp05.SentState.PENDING, 0)], led,
+    assert not over30(snp05.plan_settles(due, [snp05.Sent(pend, "%064x" % 0xD0, snp05.SentState.PENDING)], led,
                                          1000, MX)[0])
 
 

@@ -11,6 +11,30 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### N2 SDK fix 2 (go-sharenote n2/sdk-fix2 37e6164, snps n2/sdk-fix2 c36710e)
+
+- Vectors: `tests/vectors` = snps `vectors/` c36710e byte for byte (`snp05.json` changed; `sent[]` carries no
+  `settled_at`).
+- (SNPS-0057, N2SF-29, N2FX2-1, deletion) The issuer's settles books never judge its own payments: `plan_settles`
+  leaves out every pot and period named by a settled **or** pending zap request the issuer signed for the payee (one
+  rule for both). The wallet-order judging and the gift plumbing are deleted (`_wallet_order`, `_judge_in_order`,
+  `_Judged.gifts`; a range refused already-paid returns no spans). A tag naming a receipt the ledger does not hold
+  keeps the whole of each offer the zap names (each `e` tag's, each held receipt's) out until the ledger holds it.
+- (SNPS-0058, N2SF-29, N2FX2-3) Each tag is read on its own whatever the zap level: `_named` keeps only the signer
+  and payee checks (no `parse_settles`, no `e`/offer check; a range with both ends held periods of one offer names
+  `min..max`, else each held end alone); `plan_ln_periods` reads each `period` tag alone (`_ln_named`, no
+  `parse_ln_periods`).
+- (SNPS-0061, N2SF-29) `plan_settles` refuses a due list holding the pot beside other receipts (`SettlesError`); the
+  fold's pot test is deleted.
+- **Breaking** (N2FX2-2, deletion): `Sent.settled_at` is deleted, with its "settle time past 2^53 − 1" `SentError`;
+  the CLI no longer reads `sent[].settled_at`.
+- (SNPS-0059) `LnLedger.owed` doc: a share's acceptance time is the time the ledger records it; a period has ended
+  once no share accepted inside it can still be recorded.
+- Tests: `tests/test_n2_fix2.py` (a ledger behind its own receipts, an own range never re-judged, a newer-form own zap
+  blocks, the pot planned alone, the whole-offer span merge, property tests for `_named` and the books); the reopen /
+  gift / wallet-order tests re-expected (`test_own_payments_never_judged`, `test_own_range_over_a_paid_period_never_repaid`,
+  `test_issuer_books_without_e`, `test_list_order_never_matters`).
+
 ### N2 SDK follow-up R4 fixes (go-sharenote n2/sdk-followup f192991, snps n2/sdk-followup 0165dbe)
 
 - Vectors: `tests/vectors` = snps `vectors/` 0165dbe byte for byte (`snp05.json` changed). Parity: 23 files,

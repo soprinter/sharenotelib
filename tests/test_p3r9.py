@@ -387,22 +387,20 @@ def test_sent_error_is_a_sibling_of_settles_error():
             pytest.fail("SentError caught as SettlesError")
 
 
-def test_cor03_a_wrong_msat_tag_over_a_paid_period_reopens():
-    """P3R9-COR-03: a tag refused already-paid is a gift only when its msat is what its periods owe; a short one over a
-    paid period reopens nothing paid and its periods stay out only while a good tag paid them."""
+def test_own_range_over_a_paid_period_never_repaid():
+    """N2SF-29 (was P3R9-COR-03's gift rule): the issuer's own range over a paid period keeps every period it names out
+    of the plan, at whatever msat — the issuer never judges its own payments."""
     led = ledger_for(3)
-    # A pays 0 and 1; B's range over 0..2 is refused already-paid at the right msat (a gift: 2 is kept out), C's at a
-    # wrong msat (no gift: 2 is owed again)
-    a = _sent([["settles", R[0], "100"], ["settles", R[1], "100"]], H[0], at=1)
-    gift = _sent([["settles", R[0], "300", R[2]]], H[1], at=2)
-    short = _sent([["settles", R[0], "250", R[2]]], H[1], at=2)
-    assert snp05.plan_settles(_due(3), [a, gift], led, None, MAX_SENDABLE) == ([], [], [], [])
-    assert [t.tag() for t in snp05.plan_settles(_due(3), [a, short], led, None, MAX_SENDABLE)[0]] == [["settles", R[2], "100"]]
-    # the same for a single: already paid at another msat reopens nothing of others, and is no gift
-    b = _sent([["settles", R[0], "100"]], H[0], at=1)
-    single_short = _sent([["settles", R[0], "99"], ["settles", R[1], "100"]], H[1], at=2)
+    a = _sent([["settles", R[0], "100"], ["settles", R[1], "100"]], H[0])
+    full = _sent([["settles", R[0], "300", R[2]]], H[1])
+    short = _sent([["settles", R[0], "250", R[2]]], H[1])
+    for b in (full, short):
+        assert snp05.plan_settles(_due(3), [a, b], led, None, MAX_SENDABLE) == ([], [], [], [])
+    # a single at another msat names its period alone
+    b = _sent([["settles", R[0], "100"]], H[0])
+    single_short = _sent([["settles", R[0], "99"], ["settles", R[1], "100"]], H[1])
     assert [t.tag() for t in snp05.plan_settles(_due(3), [b, single_short], led, None, MAX_SENDABLE)[0]] == [["settles", R[2], "100"]]
-    # readers agree: the short range is refused already-paid and settles nothing
+    # readers still judge: the short range is refused already-paid and settles nothing
     v = snp05.judge_payouts([paid_zap(a.zap, "%064x" % 1, 1, payment_hash=H[0]),
                              paid_zap(short.zap, "%064x" % 2, 2, payment_hash=H[1])], led)
     assert v[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),) and v[1].spans == ()
@@ -415,7 +413,7 @@ def test_p3f9_3_a_timed_out_pay_stays_pending():
     t = [["settles", R[0], "100"]]
     assert [x.tag() for x in snp05.plan_settles(_due(2), [_sent(t, H[0], snp05.SentState.PENDING)], led, None, MAX_SENDABLE)[0]] == [
         ["settles", R[1], "100"]]
-    assert [x.tag() for x in snp05.plan_settles(_due(2), [_sent(t, H[0], at=99)], led, None, MAX_SENDABLE)[0]] == [["settles", R[1], "100"]]
+    assert [x.tag() for x in snp05.plan_settles(_due(2), [_sent(t, H[0])], led, None, MAX_SENDABLE)[0]] == [["settles", R[1], "100"]]
     assert len(snp05.plan_settles(_due(2), [_sent(t, H[0], snp05.SentState.FAILED)], led, None, MAX_SENDABLE)[0]) == 2
 
 
@@ -448,7 +446,7 @@ def test_plan_settles_20k_payments_scale():
             return 0 if s.pot else 100 * (s.to - s.from_ + 1)
 
     sent = [snp05.Sent(snp05.ZapRequest(PAYEE, 100, tags=(("payee", PAYEE), ("e", OF), ("settles", rids[i], "100")), signer=ISSUER_PK),
-                       "%064x" % (0x900000 + i), snp05.SentState.SETTLED, i) for i in range(n)]
+                       "%064x" % (0x900000 + i), snp05.SentState.SETTLED) for i in range(n)]
     due = [snp05.Due(rids[i], i) for i in range(n + 1)]
     t0 = time.perf_counter()
     tags, rest, _, _ = snp05.plan_settles(due, sent, Big(), None, MAX_SENDABLE)

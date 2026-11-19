@@ -196,10 +196,10 @@ def test_ln_plan_folds_tiny_periods_into_one_range():
     ps, _, _, carried = snp05.plan_ln_periods(ln_due(24), [], GUEST, led, 1000, snp05.MAX_ZAP_MSAT)
     assert ps == [] and len(carried) == 24
     # the issuer's books: after that range is paid nothing is owed; a pending range keeps all of its periods out
-    paid = snp05.Sent(ln_zap([snp05.LnPeriod(LN_OFFER, 0, 40 * H, 1200)], 6), "%064x" % 6, snp05.SentState.SETTLED, 1)
+    paid = snp05.Sent(ln_zap([snp05.LnPeriod(LN_OFFER, 0, 40 * H, 1200)], 6), "%064x" % 6, snp05.SentState.SETTLED)
     ps, rest, _, _ = snp05.plan_ln_periods(ln_due(40), [paid], GUEST, led, 1000, snp05.MAX_ZAP_MSAT)
     assert ps == rest == []
-    pend = snp05.Sent(ln_zap([snp05.LnPeriod(LN_OFFER, 0, 30 * H, 900)], 7), "%064x" % 7, snp05.SentState.PENDING, 0)
+    pend = snp05.Sent(ln_zap([snp05.LnPeriod(LN_OFFER, 0, 30 * H, 900)], 7), "%064x" % 7, snp05.SentState.PENDING)
     ps, _, _, carried = snp05.plan_ln_periods(ln_due(40), [pend], GUEST, led, 1000, snp05.MAX_ZAP_MSAT)
     assert ps == [] and len(carried) == 10 and carried[0].start == 30 * H
 
@@ -208,7 +208,7 @@ def test_ln_plan_27_open_periods_one_range_two_singles():
     """Periods 0, 1 and 4 paid before; 27 open (2, 3, 5..29): the run 5..29 folds into one range, 2 and 3 single."""
     led = ln_ledger([100] * 30)
     before = [snp05.Sent(ln_zap([snp05.LnPeriod(LN_OFFER, k * H, (k + 1) * H, 100)], 10 + k), "%064x" % (0x100 + k),
-                         snp05.SentState.SETTLED, k) for k in (0, 1, 4)]
+                         snp05.SentState.SETTLED) for k in (0, 1, 4)]
     ps, rest, held, carried = snp05.plan_ln_periods(ln_due(30), before, GUEST, led, None, snp05.MAX_ZAP_MSAT)
     assert ps == [snp05.LnPeriod(LN_OFFER, 5 * H, 30 * H, 2500), snp05.LnPeriod(LN_OFFER, 2 * H, 3 * H, 100),
                   snp05.LnPeriod(LN_OFFER, 3 * H, 4 * H, 100)]

@@ -271,19 +271,16 @@ def test_e_of_another_offer():
 
 
 def test_issuer_books_without_e():
+    """N2SF-29: the issuer's own zap names its tags' periods whatever its e tag — none, or another offer's."""
     led = ledger_for(2)
     no_e = payout([["settles", R[0], "100"]], offer=None)
-    for state in (snp05.SentState.PENDING, snp05.SentState.SETTLED):
-        tags, rest, _, _ = snp05.plan_settles(_due(2), [snp05.Sent(no_e, H[0], state, 0)], led, None, MAX_SENDABLE)
-        assert [t.tag() for t in tags] == [["settles", R[0], "100"], ["settles", R[1], "100"]] and rest == []
-    # the same zap with its e: period 0 is named (pending) or paid (settled)
-    for state in (snp05.SentState.PENDING, snp05.SentState.SETTLED):
-        tags, _, _, _ = snp05.plan_settles(_due(2), [_sent([["settles", R[0], "100"]], H[0], state)], led, None, MAX_SENDABLE)
-        assert [t.tag() for t in tags] == [["settles", R[1], "100"]]
-    # a pending zap whose e names another offer than a receipt it settles names nothing
     other = payout([["settles", R[0], "100"]], offer="%064x" % 0xF01)
-    tags, _, _, _ = snp05.plan_settles(_due(2), [snp05.Sent(other, H[0], snp05.SentState.PENDING, 0)], led, None, MAX_SENDABLE)
-    assert len(tags) == 2
+    for z in (no_e, other, payout([["settles", R[0], "100"]])):
+        for state in (snp05.SentState.PENDING, snp05.SentState.SETTLED):
+            tags, rest, _, _ = snp05.plan_settles(_due(2), [snp05.Sent(z, H[0], state)], led, None, MAX_SENDABLE)
+            assert [t.tag() for t in tags] == [["settles", R[1], "100"]] and rest == []
+        tags, _, _, _ = snp05.plan_settles(_due(2), [snp05.Sent(z, H[0], snp05.SentState.FAILED)], led, None, MAX_SENDABLE)
+        assert len(tags) == 2
 
 
 def test_ln_payout_e():

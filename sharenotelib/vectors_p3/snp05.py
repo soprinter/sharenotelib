@@ -152,13 +152,13 @@ _STATES = {s.value: s for s in snp05.SentState}
 
 def _sent(c: Mapping[str, Any]) -> list[snp05.Sent]:
     """A plan case's sent payments (P3F8-1): the issuer's own wallet's, each its zap request, payment hash, state
-    ("settled", "pending", "failed"; any other text an unknown state, which the planner refuses) and settle time."""
+    ("settled", "pending", "failed"; any other text an unknown state, which the planner refuses)."""
     out = []
     for s in c.get("sent") or []:
         z = snp05.ZapRequest(str(s.get("p") or ""), _int(s["amount"]), tags=tuple(tuple(t) for t in s["tags"] or []),
                              created_at=s["created_at"], signer=str(s.get("signer") or ""), id=str(s.get("id") or ""))
         st = _STATES.get(s["state"], s["state"])  # an unknown state is passed as it is: the planner refuses it
-        out.append(snp05.Sent(z, str(s.get("payment_hash") or ""), cast(snp05.SentState, st), harness_int(s.get("settled_at") or 0)))
+        out.append(snp05.Sent(z, str(s.get("payment_hash") or ""), cast(snp05.SentState, st)))
     return out
 
 

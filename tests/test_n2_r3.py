@@ -48,8 +48,8 @@ class GridLedger:
         return start + self.length
 
 
-def sent_of(z: snp05.ZapRequest, state: snp05.SentState, at: int) -> snp05.Sent:
-    return snp05.Sent(z, "%064x" % (0xC000 + at), state, at)
+def sent_of(z: snp05.ZapRequest, state: snp05.SentState, at: int = 0) -> snp05.Sent:
+    return snp05.Sent(z, "%064x" % (0xC000 + at), state)
 
 
 # ------------------------------------------------------------------------------------------------ ln: one step (N2SF-17)
@@ -70,7 +70,7 @@ def test_attack_ln_range_of_2_40_periods_never_walks():
     assert v.err is None and v.refused == () and v.paid_msat == 70
     g.pay[far * H - H] = 0  # the issuer's books: that settled range keeps its periods out
     due = [snp05.LnDue(LN_OFFER, 0), snp05.LnDue(LN_OFFER, 5 * H), snp05.LnDue(LN_OFFER, far * H - H)]
-    assert snp05.plan_ln_periods(due, [sent_of(past, snp05.SentState.SETTLED, 1)], GUEST, g, None,
+    assert snp05.plan_ln_periods(due, [sent_of(past, snp05.SentState.SETTLED)], GUEST, g, None,
                                  snp05.MAX_ZAP_MSAT) == ([], [], [], [])
     assert time.monotonic() - t0 < 1.0
 
