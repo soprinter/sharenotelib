@@ -151,6 +151,7 @@ _KEY = (("payee", PAYEE), ("e", OF))
     ((("payee", PAYEE), ("payee", PAYEE), ("e", OF), ("settles", R[0], "100000")), 100_000),
     ((("payee", "alice"), ("e", OF), ("settles", R[0], "100000")), 100_000),  # not a key
     ((("payee", "ln:"), ("e", OF), ("period", OF, "0", "3600", "100000")), 100_000),  # ln: without an address
+    ((("payee", "ln:A@ln.example"), ("e", OF), ("period", OF, "0", "3600", "100000")), 100_000),  # mis-cased, N2SF-34
     (_KEY, 100_000),  # no settles
     (_KEY + (("settles", R[0], "0100000"),), 100_000),
     (_KEY + (("settles", R[0], "1" + "0" * 20),), 100_000),

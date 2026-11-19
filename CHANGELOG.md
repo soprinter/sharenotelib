@@ -11,6 +11,20 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### N2 SDK fix 4 (go-sharenote n2/sdk-fix4 cea7d5e, snps n2/sdk-fix4 f0ae1d6)
+
+- Vectors: `tests/vectors` = snps `vectors/` f0ae1d6 byte for byte (`snp05.json` changed: unreadable own payee, no
+  signer).
+- (SNPS-0065, N2SF-34) `plan_settles` / `plan_ln_periods`: an issuer-signed, non-failed payment whose payee tag the
+  books cannot read (none, two, renamed `payee2`, empty, mis-cased) goes to `BooksBehindError.payments`, never
+  "another payee's" — the payee stops on every offer. A `Sent` whose zap request has no `signer` is `SentError`.
+  One payee reader `_read_payee` (64 lowercase hex, or `ln:` and a lower-case address) for `payout_read` and the
+  books: `check_payout_request` now holds `ln:Alice@…` (`payout-unreadable`).
+- (SNPS-0066, N2SF-35) `BooksBehindError` doc: how each list clears, the stop covers every offer of the payee, and the
+  operator MUST NOT mark a payment failed or drop it unless the wallet shows it failed.
+- Attack tests `tests/test_n2_fix4.py` (unreadable key and ln: payees, every offer stops, no signer, `_read_payee`,
+  FuzzNamed's payee forms); `test_p3r12` zap level gains a mis-cased `ln:` payee.
+
 ### N2 SDK fix 3 (go-sharenote n2/sdk-fix3 4fe34ab, snps n2/sdk-fix3 a83713c)
 
 - Vectors: `tests/vectors` = snps `vectors/` a83713c byte for byte (`snp05.json` changed: `books-behind` cases).
