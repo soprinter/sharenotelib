@@ -191,7 +191,7 @@ def snp03_file(v: Mapping[str, Any]) -> Obj:
             "provider_url": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["provider_url"]],
             "tag_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v.get("tag_edges", [])],
             "versions": [{"case": c["case"], **_versions(c["address"], c["events"])} for c in v.get("versions", [])],
-            "min_payments": [{"case": c["case"], "due": _min_due(c["announcement"], c["payment"])} for c in v.get("min_payments", [])]}
+            "min_payments": [{"case": c["case"], "due": _min_due(c["announcement"], c["payment_msat"])} for c in v.get("min_payments", [])]}
 
 
 def _versions(addr: str, events: list) -> Obj:
@@ -210,8 +210,9 @@ def _versions(addr: str, events: list) -> Obj:
     return {"newest": new.id if new else None, "valid": valid}
 
 
-def _min_due(announcement: Mapping[str, Any], payment: list) -> str:
-    return snp03.Pay.from_event(_event(announcement)).due(harness_int(payment[0]), payment[1]).value
+def _min_due(announcement: Mapping[str, Any], payment_msat: str) -> str:
+    """What a payer does with ``payment_msat`` (a decimal: a zap's msat, P3R14-EXT-01) by the Pay announcement."""
+    return snp03.Pay.from_event(_event(announcement)).due(harness_int(payment_msat)).value
 
 
 # ------------------------------------------------------------------------------------------------ snp04
@@ -809,7 +810,7 @@ def _extra_case(c: Mapping[str, Any]) -> Obj:
     if kind == "versions":
         return _versions(c["address"], c["events"])
     if kind == "min_due":
-        return {"due": _min_due(c["announcement"], c["payment"])}
+        return {"due": _min_due(c["announcement"], c["payment_msat"])}
     if kind == "time_roll":
         try:
             _time_only_template(c["template_time"]).check_time(c["time"])

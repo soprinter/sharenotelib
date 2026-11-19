@@ -78,6 +78,7 @@ __all__ = [
     "ReportItemSize",
     "Report",
     "rumor_size",
+    "tag_size",
     "authorize",
     "interval",
     "Subscription",
@@ -538,10 +539,11 @@ class Flag(str, Enum):
     """Why some of a balance is not paid yet (SNP-08 §Amounts)."""
 
     #: Every payout SNP-05 §Zaps, Paying holds at the guest's destination (P3F13-2): no lightning Pay announcement,
-    #: or its first lightning destination fails a check of Paying — the server, the callback or the invoice it answers
-    #: (amount, range, description hash, network, a payment hash answered again). Its pay waits until it publishes a
-    #: usable one — an action of the guest's, unlike an SNP-07 held payment. Only a request the payer refuses as
-    #: ``payout-unreadable`` carries no flag.
+    #: or its first lightning destination fails a check of Paying — the server (or a maxSendable below a period owed),
+    #: the callback or the invoice it answers (amount, range, description hash, network, a payment hash answered
+    #: again). Its pay waits until its destination answers a usable invoice — its announcement, its address or its
+    #: server fixed: an action of the guest's, unlike an SNP-07 held payment. Only a request the payer itself refuses —
+    #: not valid by SNP-05 §Zaps, or ``payout-unreadable`` — carries no flag (P3R14-COR-03).
     NO_PAY_ADDRESS = "no-pay-address"
     #: The current period's cap is spent; notes until its end are not paid (SNP-04 §Per note).
     CAP_REACHED = "cap-reached"
@@ -733,6 +735,11 @@ def _written(tags: Callable[[], list[list[str]]]) -> list[list[str]]:
     return out
 
 
+def _found_tags(f: "FoundBlock") -> Callable[[], list[list[str]]]:
+    """A found block's one tag, for :func:`_written`."""
+    return lambda: [f.tag()]
+
+
 def _reads_back(r: Event, scope: Scope) -> None:
     """Nothing when ``r`` reads by :meth:`Report.from_rumor` for ``scope`` with no tag skipped (go-sharenote
     ``readsBack``), else :class:`InvalidReport`."""
@@ -848,42 +855,42 @@ class Report:
         set to the number of workers. When one rumor's JSON would exceed ``max_bytes`` (0: no limit), the workers and
         found blocks are spread over several reports with the same ``e``, each carrying ``["part", i, n]`` and the
         other tags repeated, every tag of a worker in the part of its worker tag; one that fits in no part alone raises
-        :class:`ReportItemSize`, and no part exceeds ``max_bytes``. The report is checked first (:meth:`check`;
-        :class:`InvalidReport`), and every rumor written reads back by :meth:`from_rumor` (P3R13-UX-L03), its
-        ``created_at`` too, which :meth:`check` does not write."""
+        :class:`ReportItemSize`, and no part exceeds ``max_bytes``. The report is checked first (:meth:`check`'s
+        pre-checks; :class:`InvalidReport`), and every rumor written reads back by :meth:`from_rumor` (P3R13-UX-L03),
+        its ``created_at`` too: a report that fits is built and read back once (P3R14-LAT-02); a split one is read back
+        whole, then each part. Packing is linear (P3R14-LAT-01; go-sharenote ``Report.Rumors``): a rumor's JSON size
+        is the size of its envelope plus each tag's JSON and its comma (:func:`tag_size`), so each item is sized once
+        and parts are filled by a running sum, never by trial builds."""
         rp = replace(self, count=len(self.workers))
-        rp.check()
-        items = [w.tags() for w in rp.workers] + [[f.tag()] for f in rp.found]
-        glob = rp._global_tags()
+        rp._precheck()
+        items = [_written(w.tags) for w in rp.workers] + [_written(_found_tags(f)) for f in rp.found]
+        glob = _written(rp._global_tags)
 
-        def build(group: list[list[list[str]]], part: int, parts: int) -> Event:
+        def build(group: Sequence[list[list[str]]], part: int, parts: int) -> Event:
             tags = list(glob) + [t for it in group for t in it]
             if parts > 1:
                 tags.append(["part", str(part), str(parts)])
             return giftwrap.rumor(rig, REPORT_KIND, tags, "", created_at)
 
         whole = build(items, 1, 1)
+        _reads_back(whole, rp.scope)  # split or not, a value no reader reads is InvalidReport before any size question
         if max_bytes <= 0 or rumor_size(whole) <= max_bytes:
-            _reads_back(whole, rp.scope)
             return [whole]
-        # Greedy packing; part numbers are written once the count is known (the trial's 99999 is never shorter).
-        def fits(group: list[list[list[str]]]) -> bool:
-            return rumor_size(build(group, 99999, 99999)) <= max_bytes
-
+        # The envelope: the global tags and the widest part tag (part numbers are written once the count is known, and
+        # the 99999 sized here is never shorter); every item adds its tags' JSON and one comma each.
+        base = rumor_size(build([], 99999, 99999))
         too_big = ReportItemSize(f"snp08: report-item-size: one worker or block does not fit in {max_bytes} bytes")
         groups: list[list[list[list[str]]]] = []
-        cur: list[list[list[str]]] = []
-        for it in items:
-            if fits(cur + [it]):
-                cur = cur + [it]
-                continue
-            # it does not fit after cur: it starts a part of its own, which it must fit alone — in every position.
-            if not fits([it]):
+        start, total = 0, base
+        for i, it in enumerate(items):
+            size = sum(tag_size(t) + 1 for t in it)
+            if base + size > max_bytes:  # it fits in no part, wherever it stands
                 raise too_big
-            if cur:
-                groups.append(cur)
-            cur = [it]
-        groups.append(cur)
+            if total + size > max_bytes:
+                groups.append(items[start:i])
+                start, total = i, base
+            total += size
+        groups.append(items[start:])
         out = [build(g, i + 1, len(groups)) for i, g in enumerate(groups)]
         if any(rumor_size(r) > max_bytes for r in out):
             raise too_big
@@ -893,12 +900,24 @@ class Report:
 
     def check(self) -> None:
         """Whether the report can be written as SNP-08 defines it for its scope (P3R13-UX-L03, COR-02; go-sharenote
-        ``Report.Check``: one list of bounds, the reader's): what the written rumor cannot show — a workers count below
-        the workers listed; for a guest no work, ``d`` or queue; for an owner no balance; no negative worker since; no
-        found reason that is not a code — then the whole report, written as one rumor, must read back by
-        :meth:`from_rumor` for its scope with nothing skipped (every value one a reader knows: a builder writes only
-        what every reader reads, so no report a rig writes is one a reader refuses or drops a tag of). Raises
-        :class:`InvalidReport`."""
+        ``Report.Check``: one list of bounds, the reader's): its pre-checks (:meth:`_precheck`), then the whole report,
+        written as one rumor, must read back by :meth:`from_rumor` for its scope with nothing skipped (every value one
+        a reader knows: a builder writes only what every reader reads, so no report a rig writes is one a reader
+        refuses or drops a tag of). Raises :class:`InvalidReport`."""
+        self._precheck()
+        items: list[list[str]] = []
+        for w in self.workers:
+            items += _written(w.tags)
+        for f in self.found:
+            items += _written(_found_tags(f))
+        _reads_back(make_event("", REPORT_KIND, _written(self._global_tags) + items, "", 0), self.scope)
+
+    def _precheck(self) -> None:
+        """What a written rumor cannot show, and what no single part of a split report shows (P3R14-LAT-02: so
+        :meth:`rumors` reads back only the rumors it writes; go-sharenote ``Report.precheck``): a workers count below
+        the workers listed; for a guest no work, ``d`` or queue; for an owner no balance; no negative worker since;
+        no found reason that is not a code; no worker name and no found block (chain, hash) twice across the whole
+        report. Raises :class:`InvalidReport`."""
         def bad(why: str) -> InvalidReport:
             return InvalidReport(f"malformed report: {why}")
 
@@ -910,16 +929,22 @@ class Report:
             raise bad("a guest's report: no work, d or queue")
         if self.scope is Scope.OWNER and self.balances:
             raise bad("an owner's report: no balance")
-        items: list[list[str]] = []
+        names: set[str] = set()
         for w in self.workers:
             if not _is_int(w.since) or w.since < 0:  # a since of 0 is not written: a negative one would vanish
                 raise bad(f"worker {w.name!r}: since")
-            items += _written(w.tags)
+            if isinstance(w.name, str):  # another type is no tag value (_written)
+                if w.name in names:
+                    raise bad("two workers of one name")
+                names.add(w.name)
+        blocks: set[tuple[str, str]] = set()
         for f in self.found:
             if f.reason and not (isinstance(f.reason, str) and _is_reason(f.reason)):  # a reader drops it silently
                 raise bad("found: reason")
-            items += _written(lambda: [f.tag()])
-        _reads_back(make_event("", REPORT_KIND, _written(self._global_tags) + items, "", 0), self.scope)
+            if isinstance(f.chain, str) and isinstance(f.hash, str):
+                if (f.chain, f.hash) in blocks:
+                    raise bad("a block found twice")
+                blocks.add((f.chain, f.hash))
 
     # -- reading
     @classmethod
@@ -1112,14 +1137,27 @@ class Report:
                    tuple(Worker(**w) for w in workers), tuple(balances), tuple(found), tuple(skipped), part)
 
 
+def _json_size(v: Any) -> int:
+    """The length in bytes of ``v``'s JSON as go-sharenote writes it (Go's ``encoding/json``: ``<``, ``>``, ``&``,
+    U+2028 and U+2029 escaped)."""
+    s = json.dumps(v, separators=(",", ":"), ensure_ascii=False)
+    extra = 5 * (s.count("<") + s.count(">") + s.count("&")) + 3 * (s.count("\u2028") + s.count("\u2029"))
+    return len(s.encode("utf-8", "surrogatepass")) + extra
+
+
 def rumor_size(r: Event) -> int:
-    """The length in bytes of ``r``'s JSON as an unsigned rumor (no ``sig``), as go-sharenote writes it (Go's
-    ``encoding/json``: ``<``, ``>``, ``&``, U+2028 and U+2029 escaped): what SNP rumor size limits measure."""
+    """The length in bytes of ``r``'s JSON as an unsigned rumor (no ``sig``), as go-sharenote writes it: what SNP
+    rumor size limits measure."""
     d = r.to_dict()
     d.pop("sig", None)
-    s = json.dumps(d, separators=(",", ":"), ensure_ascii=False)
-    extra = 5 * (s.count("<") + s.count(">") + s.count("&")) + 3 * (s.count(" ") + s.count(" "))
-    return len(s.encode("utf-8", "surrogatepass")) + extra
+    return _json_size(d)
+
+
+def tag_size(tag: Sequence[str]) -> int:
+    """The length in bytes of one tag's JSON as :func:`rumor_size` writes it inside a rumor's tags (go-sharenote
+    ``evt.TagSize``): a rumor's size is its size without those tags plus each tag's size and one comma between tags
+    (P3R14-LAT-01: sizes add)."""
+    return _json_size(list(tag))
 
 
 # ------------------------------------------------------------------------------------------------ guests (rig side)

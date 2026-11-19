@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 from hypothesis import given, strategies as st
 
-from sharenotelib import giftwrap, snp01, snp06
+from sharenotelib import giftwrap, snp01, snp05, snp06
 from sharenotelib.nostr import Event
 from sharenotelib.snp01 import Record, ZBit
 from sharenotelib.snp03 import Price, Provider as Announcement
@@ -392,7 +392,11 @@ def test_provider_keeps_taken_orders_until_ended():
 def test_quote_round_trip_and_cap_units():
     q = Quote(P, NOW, ORDER.id, 1000, NOW + 600)
     assert Quote.from_rumor(q.rumor()) == q and ["amount", "1000"] in [list(t) for t in q.rumor().tags]
-    assert Quote.from_rumor(Quote(P, NOW, ORDER.id, 10**20 - 1, NOW + 600).rumor()).amount_msat == 10**20 - 1  # 20 digits
+    mx = snp05.MAX_ZAP_MSAT  # P3R14-COR-01: a quote no zap can pay is not valid
+    assert Quote.from_rumor(Quote(P, NOW, ORDER.id, mx, NOW + 600).rumor()).amount_msat == mx
+    for a in (mx + 1, 1 << 64, 10**20 - 1):
+        with pytest.raises(snp06.InvalidQuote):
+            Quote.from_rumor(Quote(P, NOW, ORDER.id, a, NOW + 600).rumor())
     for tags in ([["e", ORDER.id], ["amount", "0"], ["expiration", "1"]], [["e", ORDER.id], ["amount", "01"], ["expiration", "1"]],
                  [["e", ORDER.id], ["amount", "-1"], ["expiration", "1"]], [["e", ORDER.id], ["amount", "1.0"], ["expiration", "1"]],
                  [["e", ORDER.id], ["amount", "1e3"], ["expiration", "1"]], [["e", ORDER.id], ["amount", "\u0661"], ["expiration", "1"]],

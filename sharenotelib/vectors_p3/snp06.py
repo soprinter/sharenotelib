@@ -8,7 +8,8 @@ from typing import Any, Callable, Mapping, Optional
 
 from .. import snp03, snp05, snp06
 from ..giftwrap import rumor
-from ..nostr import Event, is_hex64
+from ..errors import SharenoteError
+from ..nostr import Event, EventError, is_hex64
 from . import harness_int
 
 Obj = dict[str, Any]
@@ -38,7 +39,12 @@ def quote(c: Mapping[str, Any]) -> Obj:
 
 def where_to_pay(c: Mapping[str, Any]) -> Obj:
     ann = _provider(c["announcement"])
-    pay = snp03.Pay.from_event(Event.from_dict(c["pay"])) if c.get("pay") is not None else None
+    pay = None
+    if c.get("pay") is not None:
+        try:
+            pay = snp03.Pay.from_event(Event.from_dict(c["pay"]))
+        except (SharenoteError, EventError):
+            pass  # P3R14-PAR-L04: a Pay announcement that is not valid is none, as payout_destination reads it
     try:
         to = snp06.where_to_pay(ann, pay)
     except snp06.NoPayTo:

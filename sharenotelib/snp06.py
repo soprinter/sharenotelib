@@ -383,13 +383,14 @@ class Quote:
     @classmethod
     def from_rumor(cls, r: Event) -> "Quote":
         """Read a quote rumor: exactly one ``e`` (64 lowercase hex), one ``amount`` (a positive decimal of msat
-        without leading zeros, at most 20 digits: SNP-01 §Decimals) and one valid ``expiration``. Raises
-        :class:`InvalidQuote`."""
+        without leading zeros, at most :data:`snp05.MAX_ZAP_MSAT`: a quote no zap can pay is not valid,
+        P3R14-COR-01) and one valid ``expiration``. Raises :class:`InvalidQuote`."""
         e, a, exp = _one(r, "e"), _one(r, "amount"), expiration(r)
         if not created_at_in_range(r):
             raise InvalidQuote(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
         amount = pos(a)
-        if r.kind != QUOTE_KIND or e is None or not is_hex64(e) or amount is None or exp is None:
+        if (r.kind != QUOTE_KIND or e is None or not is_hex64(e) or amount is None or amount > snp05.MAX_ZAP_MSAT
+                or exp is None):
             raise InvalidQuote("a quote has one e, one positive amount in msat and one valid expiration")
         return cls(r.pubkey, r.created_at, e, amount, exp)
 

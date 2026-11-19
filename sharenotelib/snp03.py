@@ -1506,7 +1506,8 @@ class Destination:
     """``["pay", method, destination]``. v1 has the ``lightning`` method (a Lightning address or an LNURL under
     :func:`is_lightning_destination`, P3F5-10 — anything else makes the whole announcement not valid, P3F5O-1 — never
     a destination carrying a secret such as a wallet connection); a tag of another method is kept and skipped by
-    payers."""
+    payers. A Lightning address is lower case as written: a mining ``ln:`` value is lowercased, a Pay destination
+    never is (an upper-case one is not valid)."""
 
     method: str
     destination: str
@@ -1531,9 +1532,11 @@ class Due(str, Enum):
 
     PAY = "pay"  # the payment reaches min, or there is none
     CARRY = "carry"  # below min: carried over to the next payment
-    NONE = "none"  # min in a unit the payer cannot compare: it does not pay by this announcement
+    NONE = "none"  # the payment is 0 (or none): nothing to pay — no zap of 0 msat is sent
 
 
+# The msat in one of each unit a min is written in (1 sat = 1000 msat): a min is in msat or sat, nothing else
+# (P3R14-EXT-01: a payment by a Pay announcement is a zap, in msat).
 _MSAT_PER = {"sat": 1000, "msat": 1}
 
 
@@ -1554,7 +1557,9 @@ class Pay:
         object.__setattr__(self, "destinations", tuple(self.destinations))
         object.__setattr__(self, "relays", tuple(self.relays))
         if self.min is not None:
-            _check(isinstance(self.min[0], int) and self.min[0] >= 0 and bool(self.min[1]), "min is an amount and a unit")
+            _check(isinstance(self.min[0], int) and self.min[0] >= 0 and isinstance(self.min[1], str)
+                   and self.min[1] in _MSAT_PER,
+                   "min is an amount and the unit msat or sat")
         check_relays(self.relays)
 
     def lightning(self) -> Optional[Destination]:
@@ -1562,22 +1567,17 @@ class Pay:
         nothing)."""
         return next((x for x in self.destinations if x.method == LIGHTNING), None)
 
-    def due(self, amount: int, unit: str) -> "Due":
-        """What a payer does with a payment of ``amount`` in ``unit`` (SNP-03 §Pay): ``min`` is compared only in the
-        same unit, or between ``sat`` and ``msat`` (1 sat = 1000 msat); a ``min`` in any other unit is
-        :attr:`Due.NONE` — the payer does not pay by this announcement. Units are compared exactly (``SAT`` is not
-        ``sat``). A zero or negative amount is nothing to pay: :attr:`Due.NONE` (a zap's amount is positive)."""
-        if amount <= 0:
+    def due(self, msat: int) -> "Due":
+        """What a payer does with a payment of ``msat`` (SNP-03 §Pay; go-sharenote ``snp03.Pay.Due``): every payment
+        by a Pay announcement is a zap, in msat, and ``min`` is in msat or sat (1 sat = 1000 msat; any other unit is
+        no valid announcement, P3R14-EXT-01). A zero or negative payment is nothing to pay: :attr:`Due.NONE` (a zap's
+        amount is positive)."""
+        if msat <= 0:
             return Due.NONE
         if self.min is None:
             return Due.PAY
         m, u = self.min
-        a = amount
-        if u != unit:
-            if u not in _MSAT_PER or unit not in _MSAT_PER:
-                return Due.NONE
-            m, a = m * _MSAT_PER[u], amount * _MSAT_PER[unit]
-        return Due.CARRY if a < m else Due.PAY
+        return Due.CARRY if msat < m * _MSAT_PER[u] else Due.PAY
 
     def tags(self) -> list[list[str]]:
         t = [["d", LIGHTNING]] + [["pay", x.method, x.destination] for x in self.destinations]
@@ -1618,8 +1618,8 @@ class Pay:
         mn = _at_most_one(ev, "min")
         min_ = None
         if mn is not None:
-            m = dec(mn[0]) if len(mn) >= 2 else None
-            _check(m is not None, "min is a decimal amount of at most 20 digits and a unit")
+            m = dec(mn[0]) if len(mn) >= 2 and mn[1] in _MSAT_PER else None  # byte compare: SAT is not sat
+            _check(m is not None, "at most one min, a decimal amount of at most 20 digits in msat or sat")
             assert m is not None
             min_ = (m, mn[1])
         relays = tuple(r[0] for r in _values(ev, "relay", 1))

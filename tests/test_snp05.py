@@ -23,6 +23,8 @@ POT = {"pricing": snp04.Pricing("pot"), "methods": ("lightning",)}
 OFFER = Offer.from_event(Event.from_dict(V["offer"]))
 NOTES = [bytes.fromhex(n) for n in V["relay_notes"]]
 
+MAX_SENDABLE = snp05.MAX_ZAP_MSAT  # the payee server takes any zap (P3R14-MON-01)
+
 
 def found_at(shown):
     """The relay notes, each shown on the offer's relays at shown[i] (None: unknown)."""
@@ -672,7 +674,7 @@ class _DueLedger:
 def plan(owed, sent=()):
     """:func:`snp05.plan_settles` over ``owed`` (:class:`D`) with the issuer's wallet payments ``sent`` (none by
     default)."""
-    return snp05.plan_settles([d.due() for d in owed], list(sent), _DueLedger(owed))
+    return snp05.plan_settles([d.due() for d in owed], list(sent), _DueLedger(owed), MAX_SENDABLE)
 
 
 def test_plan_settles_72_hourly():

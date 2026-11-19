@@ -24,6 +24,8 @@ from conftest import ISSUER, NOW
 
 P = b"\x11" * 32  # the default invoice's payment hash
 
+MAX_SENDABLE = snp05.MAX_ZAP_MSAT  # the payee server takes any zap (P3R14-MON-01)
+
 
 def rb(s):
     return snp05.read_bolt11(s)
@@ -272,15 +274,15 @@ def test_issuer_books_without_e():
     led = ledger_for(2)
     no_e = payout([["settles", R[0], "100"]], offer=None)
     for state in (snp05.SentState.PENDING, snp05.SentState.SETTLED):
-        tags, rest = snp05.plan_settles(_due(2), [snp05.Sent(no_e, H[0], state, 0)], led)
+        tags, rest = snp05.plan_settles(_due(2), [snp05.Sent(no_e, H[0], state, 0)], led, MAX_SENDABLE)
         assert [t.tag() for t in tags] == [["settles", R[0], "100"], ["settles", R[1], "100"]] and rest == []
     # the same zap with its e: period 0 is named (pending) or paid (settled)
     for state in (snp05.SentState.PENDING, snp05.SentState.SETTLED):
-        tags, _ = snp05.plan_settles(_due(2), [_sent([["settles", R[0], "100"]], H[0], state)], led)
+        tags, _ = snp05.plan_settles(_due(2), [_sent([["settles", R[0], "100"]], H[0], state)], led, MAX_SENDABLE)
         assert [t.tag() for t in tags] == [["settles", R[1], "100"]]
     # a pending zap whose e names another offer than a receipt it settles names nothing
     other = payout([["settles", R[0], "100"]], offer="%064x" % 0xF01)
-    tags, _ = snp05.plan_settles(_due(2), [snp05.Sent(other, H[0], snp05.SentState.PENDING, 0)], led)
+    tags, _ = snp05.plan_settles(_due(2), [snp05.Sent(other, H[0], snp05.SentState.PENDING, 0)], led, MAX_SENDABLE)
     assert len(tags) == 2
 
 

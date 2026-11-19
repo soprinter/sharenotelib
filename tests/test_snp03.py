@@ -213,8 +213,8 @@ PAY = [["d", "lightning"], ["pay", "lightning", "alice@ln.example"]]
         (PAY[:1] + [["pay", "onchain", "NOSTR+WalletConnect:abc"]], "secret"),  # a secret under any method
         (PAY[:1] + [["pay", "paypal", "x?a=1&secret=2"]], "secret"),
         (PAY + [["min", "1", "sat"], ["min", "2", "sat"]], "at most one min"),
-        (PAY + [["min", "1"]], "min is a decimal"),
-        (PAY + [["min", "1.5", "sat"]], "min is a decimal"),
+        (PAY + [["min", "1"]], "in msat or sat"),
+        (PAY + [["min", "1.5", "sat"]], "a decimal amount"),
         (PAY + [["relay", "https://r.example"]], "wss"),
     ],
 )
@@ -309,8 +309,8 @@ def test_vector_versions_and_min():
         assert ok == c["valid"], c["case"]
     for c in v["min_payments"]:
         p = Pay.from_event(Event.from_dict(c["announcement"]))
-        assert p.due(int(c["payment"][0]), c["payment"][1]).value == c["expect"], c["case"]
-    assert Pay([Destination("lightning", "a@b.example")], (1, "sat")).due(-1, "sat") is snp03.Due.NONE
+        assert p.due(int(c["payment_msat"])).value == c["expect"], c["case"]
+    assert Pay([Destination("lightning", "a@b.example")], (1, "sat")).due(-1) is snp03.Due.NONE
 
 
 def test_latest_version_wins():

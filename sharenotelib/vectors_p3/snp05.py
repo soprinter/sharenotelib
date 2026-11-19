@@ -173,31 +173,32 @@ def _plan_settles(c: Mapping[str, Any]) -> Obj:
     owed = [snp05.Due(d["receipt"], d["period"]) for d in c["owed"] or []]
     sent = _sent(c)
     try:
-        ss, rest = snp05.plan_settles(owed, sent, _Ledger(c))
+        ss, rest = snp05.plan_settles(owed, sent, _Ledger(c), _harness_decimal("max_sendable", c.get("max_sendable")))
     except (snp05.SentError, snp05.SettlesError) as e:
         return _plan_error(e)
     return {"tags": [s.tag() for s in ss], "rest": [d.period for d in rest]}
 
 
 _UINT = re.compile(r"[0-9]+")
-_BIG = re.compile(r"[+-]?[0-9]+")
 
 
-def _ln_due(d: Any) -> snp05.LnPeriod:
-    """An ln_due entry ``[offer, start, end, msat]`` (a harness input: else the file fails, as in Go's CLI)."""
-    if not isinstance(d, list) or len(d) != 4:
+def _ln_due(d: Any) -> snp05.LnDue:
+    """An ln_due entry ``[offer, start]`` (P3R10-MON-02: end and msat are the ledger's; a harness input: else the file
+    fails, as in Go's CLI)."""
+    if not isinstance(d, list) or len(d) != 2:
         raise ValueError(f"ln_due entry {d!r}")
-    start, end, msat = (str(x) for x in d[1:])
-    if not (_UINT.fullmatch(start) and _UINT.fullmatch(end) and _BIG.fullmatch(msat)) or max(harness_int(start), harness_int(end)) >= 1 << 64:
+    start = str(d[1])
+    if not _UINT.fullmatch(start) or harness_int(start) >= 1 << 64:
         raise ValueError(f"ln_due entry {d!r}")
-    return snp05.LnPeriod(str(d[0]), harness_int(start), harness_int(end), harness_int(msat))
+    return snp05.LnDue(str(d[0]), harness_int(start))
 
 
 def _plan_ln_periods(c: Mapping[str, Any]) -> Obj:
     sent = _sent(c)
     due = [_ln_due(d) for d in c.get("ln_due") or []]
     try:
-        ps, rest = snp05.plan_ln_periods(due, sent, c["guest"], _LnLedger(c))
+        ps, rest = snp05.plan_ln_periods(due, sent, c["guest"], _LnLedger(c),
+                                         _harness_decimal("max_sendable", c.get("max_sendable")))
     except (snp05.SentError, snp05.SettlesError) as e:
         return _plan_error(e)
 

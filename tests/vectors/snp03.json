@@ -3516,6 +3516,229 @@
    "valid": false
   },
   {
+   "case": "pay: min in msat",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "relay",
+      "wss://alice.example"
+     ],
+     [
+      "min",
+      "1",
+      "msat"
+     ]
+    ],
+    "content": "",
+    "id": "258029633ac1afab1530c7816e2c0f1dcbdcb2e6508c3adb15289308b8e4ec45",
+    "sig": "a3b56596f65c945328709618e0f13a1e25b440dc1e51da77756fee7f60fa93002194bb07327935ec505cf3752de4ebd101f534d29bf6bda15a202e9baaa298d6"
+   },
+   "valid": true
+  },
+  {
+   "case": "pay: min in usd: not valid (P3R14-EXT-01: msat or sat only)",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "relay",
+      "wss://alice.example"
+     ],
+     [
+      "min",
+      "1",
+      "usd"
+     ]
+    ],
+    "content": "",
+    "id": "195d6e40618da12ec6161368b8fde1a92b77c9a6cdb9ff749614abed79552d30",
+    "sig": "dd27e011c58a32f0f1e4aa326009f06c734b9e33c8ad5ad11808a9cc9c284950e593768bb2036675d3d801a7b261a4fe0cecf34f594c8e37584e823e163c7c51"
+   },
+   "valid": false
+  },
+  {
+   "case": "pay: min in btc: not valid (P3R14-EXT-01: msat or sat only)",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "relay",
+      "wss://alice.example"
+     ],
+     [
+      "min",
+      "1",
+      "btc"
+     ]
+    ],
+    "content": "",
+    "id": "254b3f18c5a14e71439e3017d2f83c85f2612aaedb4add0615cfbeba86b19655",
+    "sig": "054e35707654ab8d972cc4e5fc3a58422149b86683493a4ade87a1c0b23cac0a42dfdc720e674c24343a32a7d9e3234a3fb917efcaccf7144c61f62be8ba6fd2"
+   },
+   "valid": false
+  },
+  {
+   "case": "pay: min in SAT (units compared exactly): not valid (P3R14-EXT-01: msat or sat only)",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "relay",
+      "wss://alice.example"
+     ],
+     [
+      "min",
+      "1",
+      "SAT"
+     ]
+    ],
+    "content": "",
+    "id": "e4ade400eaaf73e92dcd5bb9fe9596d112cc855246e2fd34c854e108b8c3de92",
+    "sig": "820c872befd360d62b14596515aceeac7ac4f2de100b2f1c86666c01897b27ecc571ce65483c76f645eda0b564b7894ead698a10ed627f5c68bc6ddab47b4af0"
+   },
+   "valid": false
+  },
+  {
+   "case": "pay: min in lightning-msat (a sharenote.types.v1 unit): not valid (P3R14-EXT-01: msat or sat only)",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "relay",
+      "wss://alice.example"
+     ],
+     [
+      "min",
+      "1",
+      "lightning-msat"
+     ]
+    ],
+    "content": "",
+    "id": "8655e30b0cdcdc33f4b4bf316f45e6112c42b0437ae31e1fa2cf40d63bf9e344",
+    "sig": "136a718cfccc54328a3461c338b4f8cf65b0165693d4156ad03eb18e7b80b3f505018666931cfd591fc1740c0e449f60d47147e8564bf133697b169da4cb49ea"
+   },
+   "valid": false
+  },
+  {
+   "case": "pay: min in an empty unit: not valid (P3R14-EXT-01: msat or sat only)",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "relay",
+      "wss://alice.example"
+     ],
+     [
+      "min",
+      "1",
+      ""
+     ]
+    ],
+    "content": "",
+    "id": "d972ec580dba08b6e79c1658c1d9f7d9f5e94d071fa20d750c335f692f452d4d",
+    "sig": "a2adc2bf019536840d04ea20965a7cb533dbcd218f8e0924f0e479788f7b27c0e31d26c5fcaf7aed9cd1ba80a5cb55e2e3b6f25debbc4289a85c83e1aeb3f216"
+   },
+   "valid": false
+  },
+  {
+   "case": "pay: min without a unit",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "relay",
+      "wss://alice.example"
+     ],
+     [
+      "min",
+      "1"
+     ]
+    ],
+    "content": "",
+    "id": "d3eaef90d3d1ffc03eeb4c9a460cd5ea4a77b9a54d7313b343b48872f57545f9",
+    "sig": "82a3a4abe4286bd10a60c297680d03d85dd99c8ce87bf098a436952ab4aab266131833501a164f65fca364e85a82f80b03bd95fc81c3253f2d0a5bc70062eef4"
+   },
+   "valid": false
+  },
+  {
    "case": "pay: 8 relays, the most",
    "announcement": {
     "kind": 31726,
@@ -4566,75 +4789,8 @@
     "id": "824cafe1b67553ce64311882ed63cb8467f7a95b229330a0d7710e4ec4245e63",
     "sig": "d028b0f9f216f1afea9b9ccb1f3781a0a3f5d182f9e1da4164a7d0aaa8b892adc9ac705e852b2596c5b4a96f6e83cb87425b4c878c8b896d21fff9c61a9f9e74"
    },
-   "payment": [
-    "1",
-    "sat"
-   ],
+   "payment_msat": "1",
    "expect": "pay"
-  },
-  {
-   "case": "min 100 sat, 100 sat",
-   "announcement": {
-    "kind": 31726,
-    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "lightning"
-     ],
-     [
-      "pay",
-      "lightning",
-      "alice@ln.example"
-     ],
-     [
-      "min",
-      "100",
-      "sat"
-     ]
-    ],
-    "content": "",
-    "id": "e1952671d40108a98d6fa2ad0e5fbf86fd125e15525ab1c03207b9af6ffb3b5a",
-    "sig": "6d74dcd6b77ee317b846c9e41f026f6861d0370b449521aaf706e1b5e0a4d7f06e93018878384eb03d0c73b777b58c4b53d60e3efa09e955b5df6cfe02388134"
-   },
-   "payment": [
-    "100",
-    "sat"
-   ],
-   "expect": "pay"
-  },
-  {
-   "case": "min 100 sat, 99 sat: carried over",
-   "announcement": {
-    "kind": 31726,
-    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "lightning"
-     ],
-     [
-      "pay",
-      "lightning",
-      "alice@ln.example"
-     ],
-     [
-      "min",
-      "100",
-      "sat"
-     ]
-    ],
-    "content": "",
-    "id": "e1952671d40108a98d6fa2ad0e5fbf86fd125e15525ab1c03207b9af6ffb3b5a",
-    "sig": "6d74dcd6b77ee317b846c9e41f026f6861d0370b449521aaf706e1b5e0a4d7f06e93018878384eb03d0c73b777b58c4b53d60e3efa09e955b5df6cfe02388134"
-   },
-   "payment": [
-    "99",
-    "sat"
-   ],
-   "expect": "carry"
   },
   {
    "case": "min 100 sat, 100000 msat",
@@ -4662,10 +4818,7 @@
     "id": "e1952671d40108a98d6fa2ad0e5fbf86fd125e15525ab1c03207b9af6ffb3b5a",
     "sig": "6d74dcd6b77ee317b846c9e41f026f6861d0370b449521aaf706e1b5e0a4d7f06e93018878384eb03d0c73b777b58c4b53d60e3efa09e955b5df6cfe02388134"
    },
-   "payment": [
-    "100000",
-    "msat"
-   ],
+   "payment_msat": "100000",
    "expect": "pay"
   },
   {
@@ -4694,14 +4847,11 @@
     "id": "e1952671d40108a98d6fa2ad0e5fbf86fd125e15525ab1c03207b9af6ffb3b5a",
     "sig": "6d74dcd6b77ee317b846c9e41f026f6861d0370b449521aaf706e1b5e0a4d7f06e93018878384eb03d0c73b777b58c4b53d60e3efa09e955b5df6cfe02388134"
    },
-   "payment": [
-    "99999",
-    "msat"
-   ],
+   "payment_msat": "99999",
    "expect": "carry"
   },
   {
-   "case": "min 1500 msat, 1 sat: carried over",
+   "case": "min 1500 msat, 1500 msat",
    "announcement": {
     "kind": 31726,
     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
@@ -4726,43 +4876,37 @@
     "id": "9b237fa7eff021029d7392c8c5bb54a953b2879aecdd2f25114fe3a219d931a3",
     "sig": "384eadc30e81e3b99c72e2940855b7a055d296108e2a856086052b049a48c02a32070547c1c7e4c65347c5fc6d7950edbedb7082e6bddd39f22e0ba0478cd71c"
    },
-   "payment": [
-    "1",
-    "sat"
-   ],
-   "expect": "carry"
-  },
-  {
-   "case": "min 1500 msat, 2 sat",
-   "announcement": {
-    "kind": 31726,
-    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "lightning"
-     ],
-     [
-      "pay",
-      "lightning",
-      "alice@ln.example"
-     ],
-     [
-      "min",
-      "1500",
-      "msat"
-     ]
-    ],
-    "content": "",
-    "id": "9b237fa7eff021029d7392c8c5bb54a953b2879aecdd2f25114fe3a219d931a3",
-    "sig": "384eadc30e81e3b99c72e2940855b7a055d296108e2a856086052b049a48c02a32070547c1c7e4c65347c5fc6d7950edbedb7082e6bddd39f22e0ba0478cd71c"
-   },
-   "payment": [
-    "2",
-    "sat"
-   ],
+   "payment_msat": "1500",
    "expect": "pay"
+  },
+  {
+   "case": "min 1500 msat, 1499 msat: carried over",
+   "announcement": {
+    "kind": 31726,
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ],
+     [
+      "min",
+      "1500",
+      "msat"
+     ]
+    ],
+    "content": "",
+    "id": "9b237fa7eff021029d7392c8c5bb54a953b2879aecdd2f25114fe3a219d931a3",
+    "sig": "384eadc30e81e3b99c72e2940855b7a055d296108e2a856086052b049a48c02a32070547c1c7e4c65347c5fc6d7950edbedb7082e6bddd39f22e0ba0478cd71c"
+   },
+   "payment_msat": "1499",
+   "expect": "carry"
   },
   {
    "case": "min 0 sat, 1 msat",
@@ -4790,14 +4934,11 @@
     "id": "f08167f63c66b419468cc1be7bcae4e61f22089b61eb5630ca45cb2dc2b61918",
     "sig": "2d12889d001c28f32f8feac5a2f4003a9b2edeb38b84c51655ce3e4412245d0d78a23e0ae95d20e9d0fcc2d1771c405361031e7cc9a8a530f8384697af2ea67f"
    },
-   "payment": [
-    "1",
-    "msat"
-   ],
+   "payment_msat": "1",
    "expect": "pay"
   },
   {
-   "case": "no min, 0 sat: nothing to pay",
+   "case": "no min, 0 msat: nothing to pay",
    "announcement": {
     "kind": 31726,
     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
@@ -4817,10 +4958,7 @@
     "id": "824cafe1b67553ce64311882ed63cb8467f7a95b229330a0d7710e4ec4245e63",
     "sig": "d028b0f9f216f1afea9b9ccb1f3781a0a3f5d182f9e1da4164a7d0aaa8b892adc9ac705e852b2596c5b4a96f6e83cb87425b4c878c8b896d21fff9c61a9f9e74"
    },
-   "payment": [
-    "0",
-    "sat"
-   ],
+   "payment_msat": "0",
    "expect": "none"
   },
   {
@@ -4849,14 +4987,11 @@
     "id": "f08167f63c66b419468cc1be7bcae4e61f22089b61eb5630ca45cb2dc2b61918",
     "sig": "2d12889d001c28f32f8feac5a2f4003a9b2edeb38b84c51655ce3e4412245d0d78a23e0ae95d20e9d0fcc2d1771c405361031e7cc9a8a530f8384697af2ea67f"
    },
-   "payment": [
-    "0",
-    "msat"
-   ],
+   "payment_msat": "0",
    "expect": "none"
   },
   {
-   "case": "min of 20 digits in msat, the same in sat",
+   "case": "min of 20 digits in sat, the same in msat",
    "announcement": {
     "kind": 31726,
     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
@@ -4874,17 +5009,14 @@
      [
       "min",
       "10000000000000000000",
-      "msat"
+      "sat"
      ]
     ],
     "content": "",
-    "id": "9c495af9eee919a447772d62d40c4bea1f38a24029490152c2cdcdbdc354cbb5",
-    "sig": "5efbf65763859f1e8319ebbb7075af18c086aee874d531f120d30323749ea1b1340d8d13a874f7e40f53da4eb4bbae2355d9dc7f7b3a1a9848681e033c51fea7"
+    "id": "3abe0af9be8c9d02bde24961cadd71b02a32f9caba3cfac215c0745e5c4bf62d",
+    "sig": "74ce9ce0a68afe4ae15244f7efccdef505abed0a262075f0ef7cf258709886bb2f2f0871410ba035ae3cc2da5c4614201398c804e65746fe02c1762f2207cd9e"
    },
-   "payment": [
-    "10000000000000000",
-    "sat"
-   ],
+   "payment_msat": "10000000000000000000000",
    "expect": "pay"
   },
   {
@@ -4913,205 +5045,10 @@
     "id": "9c495af9eee919a447772d62d40c4bea1f38a24029490152c2cdcdbdc354cbb5",
     "sig": "5efbf65763859f1e8319ebbb7075af18c086aee874d531f120d30323749ea1b1340d8d13a874f7e40f53da4eb4bbae2355d9dc7f7b3a1a9848681e033c51fea7"
    },
-   "payment": [
-    "9999999999999999999",
-    "msat"
-   ],
+   "payment_msat": "9999999999999999999",
    "expect": "carry"
-  },
-  {
-   "case": "min 5 usd, 5 usd: the same unit",
-   "announcement": {
-    "kind": 31726,
-    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "lightning"
-     ],
-     [
-      "pay",
-      "lightning",
-      "alice@ln.example"
-     ],
-     [
-      "min",
-      "5",
-      "usd"
-     ]
-    ],
-    "content": "",
-    "id": "6439d322aa2096fadcdfee4d9a6a7608678f5829d38a66ced19ac0a2a9d031f0",
-    "sig": "c96da5dab4b3b87d336b815525272f7365f49aa4793687217dd4e00038bd470662de647a1ba3db9b0c6a450cabbaeaea6469d8f588b0e2f3e3f48bb0ffd741cb"
-   },
-   "payment": [
-    "5",
-    "usd"
-   ],
-   "expect": "pay"
-  },
-  {
-   "case": "min 5 usd, 4 usd: carried over",
-   "announcement": {
-    "kind": 31726,
-    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "lightning"
-     ],
-     [
-      "pay",
-      "lightning",
-      "alice@ln.example"
-     ],
-     [
-      "min",
-      "5",
-      "usd"
-     ]
-    ],
-    "content": "",
-    "id": "6439d322aa2096fadcdfee4d9a6a7608678f5829d38a66ced19ac0a2a9d031f0",
-    "sig": "c96da5dab4b3b87d336b815525272f7365f49aa4793687217dd4e00038bd470662de647a1ba3db9b0c6a450cabbaeaea6469d8f588b0e2f3e3f48bb0ffd741cb"
-   },
-   "payment": [
-    "4",
-    "usd"
-   ],
-   "expect": "carry"
-  },
-  {
-   "case": "min 5 usd, 100000 sat: not comparable, not paid by it",
-   "announcement": {
-    "kind": 31726,
-    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "lightning"
-     ],
-     [
-      "pay",
-      "lightning",
-      "alice@ln.example"
-     ],
-     [
-      "min",
-      "5",
-      "usd"
-     ]
-    ],
-    "content": "",
-    "id": "6439d322aa2096fadcdfee4d9a6a7608678f5829d38a66ced19ac0a2a9d031f0",
-    "sig": "c96da5dab4b3b87d336b815525272f7365f49aa4793687217dd4e00038bd470662de647a1ba3db9b0c6a450cabbaeaea6469d8f588b0e2f3e3f48bb0ffd741cb"
-   },
-   "payment": [
-    "100000",
-    "sat"
-   ],
-   "expect": "none"
-  },
-  {
-   "case": "min 1 btc, 100000000 sat: not comparable, not paid by it",
-   "announcement": {
-    "kind": 31726,
-    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "lightning"
-     ],
-     [
-      "pay",
-      "lightning",
-      "alice@ln.example"
-     ],
-     [
-      "min",
-      "1",
-      "btc"
-     ]
-    ],
-    "content": "",
-    "id": "4a34912fe3d29c382848fadd9795f6139dea29adba762a6bce80e16346d9b42d",
-    "sig": "c97491ffcfa3e3d37d8e2016833ca8dbfb784422f60eac38071eb7736a70eed76d5e639e3e410d91a4f39b7a519231b7fcfcd36e725f0b2d9fc54c26aa2ee8b2"
-   },
-   "payment": [
-    "100000000",
-    "sat"
-   ],
-   "expect": "none"
-  },
-  {
-   "case": "min 1 SAT, 1000 sat: units are compared exactly",
-   "announcement": {
-    "kind": 31726,
-    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "lightning"
-     ],
-     [
-      "pay",
-      "lightning",
-      "alice@ln.example"
-     ],
-     [
-      "min",
-      "1",
-      "SAT"
-     ]
-    ],
-    "content": "",
-    "id": "a559e3cde581462467909ca57e0daef3d3d7db1ee95c49cca8727660bc4cf595",
-    "sig": "d47ab818913159d6d55f694917b07e5e268128b1559d85aeb9162d2f11c1b722b34574702f47c34e9ac569201b0e9b4946d4723a472abb6b730b99ffec744102"
-   },
-   "payment": [
-    "1000",
-    "sat"
-   ],
-   "expect": "none"
-  },
-  {
-   "case": "min 1 sat, 1 usd: not comparable",
-   "announcement": {
-    "kind": 31726,
-    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-    "created_at": 1731000000,
-    "tags": [
-     [
-      "d",
-      "lightning"
-     ],
-     [
-      "pay",
-      "lightning",
-      "alice@ln.example"
-     ],
-     [
-      "min",
-      "1",
-      "sat"
-     ]
-    ],
-    "content": "",
-    "id": "7e563e5c99b52c7fc43b5f91e8da21fec480021421e5e9ce55d538e555f4df8a",
-    "sig": "99e4268cb3a96f1c9315140e7050ddf97b7ae07dafc76bc3e56b58d107da6a71928813e4c988ffb68e4f6629714c08fd25ce1aab14d712cc47c9c3137a2149dc"
-   },
-   "payment": [
-    "1",
-    "usd"
-   ],
-   "expect": "none"
   }
  ],
- "min_payments_note": "a Pay announcement and a payment (amount, unit): pay when the payment reaches min (or there is none), carry when it is below; a payment of 0 is nothing to pay (none); min is compared only in the same unit, or between sat and msat (1 sat = 1000 msat), and otherwise the payer does not pay by the announcement (none)",
+ "min_payments_note": "a Pay announcement and a payment in msat (payment_msat; every payment by a Pay announcement is a zap): pay when the payment reaches min (or there is none), carry when it is below; a payment of 0 is nothing to pay (none); min is in msat or sat (1 sat = 1000 msat) \u2014 another unit makes the announcement not valid (tag_edges)",
  "tag_edges_note": "announcements with one tag at the edge of its rule (a number counting seconds or items: a decimal without sign or leading zeros, at most 2^53 - 1; an amount: the same, at most 20 digits (SNP-01 \u00a7Decimals); max and horizon at least 1; g and price at most one per algorithm, price only for an algorithm in g; max, horizon and min at most once; the NSP's rules are in snp03-nsp.json; a Pay announcement's relay at most 8 times), each valid or not"
 }
