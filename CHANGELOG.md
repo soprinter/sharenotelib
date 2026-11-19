@@ -11,6 +11,19 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### N2 SDK fix 6 (go-sharenote n2/sdk-fix6 96833ae, snps n2/sdk-fix6 ea94efe)
+
+- Vectors: `tests/vectors` = snps `vectors/` ea94efe byte for byte (`snp05.json`: 604 cases).
+- (SNPS-0074, N2SF-44) `plan_settles` / `plan_ln_periods` check the ledger payee / guest form before the books: the
+  error order is `SentError`, `SettlesError` (payee form), `BooksBehindError`, `SettlesError` (due list). A ledger
+  payee `ln:alice@…` with its own good `ln:` payout is no longer reported books-behind. Internally `_split_sent`
+  returns the unreadable own payments instead of raising; `split_sent` is unchanged.
+- (SNPS-0071, SNPS-0073) `Sent` / `split_sent` / planner docs: a payout payment is one the payout path recorded
+  before its pay call, never recognised from tags; `split_sent` is called once per round and each planner gets its
+  payee's bucket (the planners' own split only guards).
+- (SNPS-0072) `SentState.FAILED` doc: a payment hash the wallet does not know, once its invoice has expired, is failed.
+- Attack tests `tests/test_n2_fix6.py` (error order in both planners, one split per round).
+
 ### N2 SDK fix 5 (go-sharenote n2/sdk-fix4 a14d61d, snps n2/sdk-fix4 c2aeba2)
 
 - Vectors: `tests/vectors` = snps `vectors/` c2aeba2 byte for byte (`snp05.json`: 600 cases).
