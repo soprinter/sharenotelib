@@ -25,7 +25,7 @@ from . import _hostrule, secp256k1, snp02, types
 from ._dec import dec, is_dec, number
 from . import snp03_terms as nt
 from .errors import SharenoteError
-from .nostr import CREATED_AT_RANGE, Event, created_at_in_range, is_hex64, sign_event, verify_event
+from .nostr import CREATED_AT_RANGE, Event, created_at_in_range, sign_event, verify_event
 from .snp01 import Registry, ZBit
 from .types.errors import error_code as types_error_code
 
@@ -43,7 +43,6 @@ __all__ = [
     "is_relay_url",
     "MAX_RELAYS",
     "check_relays",
-    "is_genesis_id",
     "is_lightning_address",
     "is_domain",
     "is_group_id",
@@ -174,12 +173,6 @@ def check_relays(relays: Sequence[str]) -> None:
     breaks it is not valid: refuse it, never truncate the list."""
     _check(len(relays) <= MAX_RELAYS, f"at most {MAX_RELAYS} relay tags")
     _check(all(is_relay_url(r) for r in relays), "relay is a wss:// URL")
-
-
-def is_genesis_id(s: object) -> bool:
-    """A chain named as a pay announcement names it: its genesis block id, 64 lowercase hex characters. An NSP
-    announcement names chains by registry ChainId instead (:mod:`sharenotelib.types`)."""
-    return is_hex64(s)
 
 
 def is_secret_destination(s: object) -> bool:
@@ -1546,9 +1539,9 @@ _MSAT_PER = {"sat": 1000, "msat": 1}
 
 @dataclass(frozen=True)
 class Pay:
-    """A pay announcement (``kind:31726``): where its author is paid, for one chain or over Lightning."""
+    """A pay announcement (``kind:31726``): where its author is paid over Lightning, for anything. Its ``d`` is always
+    ``lightning`` (P3F13-3): an announcement with any other ``d`` is not valid in v1, so the class has no ``d``."""
 
-    d: str
     destinations: tuple[Destination, ...]
     min: Optional[tuple[int, str]] = None
     relays: tuple[str, ...] = ()
@@ -1560,14 +1553,9 @@ class Pay:
         _check_expiration(self.expiration)
         object.__setattr__(self, "destinations", tuple(self.destinations))
         object.__setattr__(self, "relays", tuple(self.relays))
-        _check(self.d == LIGHTNING or is_genesis_id(self.d), "d is a chain genesis id or lightning")
         if self.min is not None:
             _check(isinstance(self.min[0], int) and self.min[0] >= 0 and bool(self.min[1]), "min is an amount and a unit")
         check_relays(self.relays)
-
-    @property
-    def is_lightning(self) -> bool:
-        return self.d == LIGHTNING
 
     def lightning(self) -> Optional[Destination]:
         """The first lightning destination: where a payer pays by this announcement; None when it has none (it pays
@@ -1592,7 +1580,7 @@ class Pay:
         return Due.CARRY if a < m else Due.PAY
 
     def tags(self) -> list[list[str]]:
-        t = [["d", self.d]] + [["pay", x.method, x.destination] for x in self.destinations]
+        t = [["d", LIGHTNING]] + [["pay", x.method, x.destination] for x in self.destinations]
         if self.min is not None:
             t.append(["min", str(self.min[0]), self.min[1]])
         return _with_expiration(t + [["relay", r] for r in self.relays], self.expiration)
@@ -1613,7 +1601,7 @@ class Pay:
         shape (P3R7-EXT-01, P3F7O-6: kept when it has a method and a destination). "No pay tag" counts tags, so an
         announcement of another method only is valid and pays nothing."""
         _signed(ev, PAY_KIND)
-        d = _one(ev, "d")[0]
+        _check(_one(ev, "d")[0] == LIGHTNING, "d is lightning")  # P3F13-3: the only v1 d, byte for byte
         pays = ev.all("pay")
         dests: list[Destination] = []
         for v in pays:
@@ -1635,11 +1623,11 @@ class Pay:
             assert m is not None
             min_ = (m, mn[1])
         relays = tuple(r[0] for r in _values(ev, "relay", 1))
-        return cls(d, tuple(dests), min_, relays, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
+        return cls(tuple(dests), min_, relays, ev.content, _Meta(ev.pubkey, ev.created_at, ev.id), expiration(ev))
 
     @property
     def address(self) -> str:
-        return _address(PAY_KIND, self.meta, self.d)
+        return _address(PAY_KIND, self.meta, LIGHTNING)
 
 
 # ------------------------------------------------------------------------------------------------ addressing, lookup
@@ -1686,8 +1674,9 @@ def nsp_filter(chain: str) -> dict:
     return {"kinds": [NSP_KIND], "#c": [chain]}
 
 
-def pay_filter(identity: str, chain: Optional[str] = None) -> dict:
-    return {"kinds": [PAY_KIND], "authors": [identity], "#d": ([chain] if chain else []) + [LIGHTNING]}
+def pay_filter(identity: str) -> dict:
+    """The query a payer uses to find where to pay ``identity``: its lightning announcement (SNP-03 §Pay)."""
+    return {"kinds": [PAY_KIND], "authors": [identity], "#d": [LIGHTNING]}
 
 
 Announcement = Union[Provider, Nsp, Pay]
@@ -1731,26 +1720,18 @@ def current_announcement(events: Iterable[Event], addr: str) -> Optional[Announc
     return None if ev is None else parse_announcement(ev)
 
 
-def choose_destination(
-    events: Iterable[Event], identity: str, supported: Collection[str], chain: Optional[str] = None
-) -> Optional[tuple[Pay, Destination]]:
-    """Where a payer pays ``identity``, from the pay announcement events it holds: for work on ``chain``, that chain's
-    announcement first, then the ``lightning`` one; for anything not tied to a chain, the ``lightning`` one. Each is
-    the address's :func:`current_announcement` — events by another key or forged are no version, and an address
-    whose newest version is invalid has none (no older version stands in). In each, the first destination whose
-    method the payer supports."""
-    held = list(events)
-    for d in ([chain] if chain else []) + [LIGHTNING]:
-        try:
-            a = current_announcement(held, f"{PAY_KIND}:{identity}:{d}")
-        except AnnouncementError:
-            continue
-        if not isinstance(a, Pay):
-            continue
-        for x in a.destinations:
-            if x.method in supported:
-                return a, x
-    return None
+def choose_destination(events: Iterable[Event], identity: str, supported: Collection[str]) -> Optional[tuple[Pay, Destination]]:
+    """Where a payer pays ``identity``, from the pay announcement events it holds: its ``lightning`` announcement (the
+    only v1 Pay, P3F13-3), the address's :func:`current_announcement` — events by another key or forged are no
+    version, and an address whose newest version is invalid has none (no older version stands in) — and in it the
+    first destination whose method the payer supports."""
+    try:
+        a = current_announcement(list(events), f"{PAY_KIND}:{identity}:{LIGHTNING}")
+    except AnnouncementError:
+        return None
+    if not isinstance(a, Pay):
+        return None
+    return next(((a, x) for x in a.destinations if x.method in supported), None)
 
 
 # ------------------------------------------------------------------------------------------------ withdrawal

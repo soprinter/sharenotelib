@@ -127,7 +127,6 @@ __all__ = [
     "ln_guest_zap",
     "parse_ln_periods",
     "judge_ln_payouts",
-    "RECEIPT_PAYMENT_HASH",
     "RECEIPT_SIGNER",
     "RECEIPT_DUPLICATE",
     "RECEIPT_INVALID",
@@ -817,7 +816,7 @@ class ZapError(SharenoteError):
     NOT_SIGNED = "not a validly signed kind:9734"
     CREATED_AT = "created-at-range"  # created_at above 2^53 − 1 (JS-1)
     PAYEE = "not exactly one p, a 64 lowercase hex key"
-    AMOUNT = "not exactly one amount, a positive number of msat"
+    AMOUNT = "not exactly one amount, a positive number of msat at most 922337203685477580"  # MAX_ZAP_MSAT, P3F13-1
     RELAYS = "relays tag missing or out of bounds"
     CANONICAL = "no canonical serialization"
     INVOICE_AMOUNT = "invoice amount is not the zap request's amount"
@@ -906,8 +905,9 @@ class ZapRequest:
 
 def parse_zap_request(ev: Event) -> ZapRequest:
     """Read a zap request as a Sharenote payee counts it: a kind:9734 with a valid id and signature (any key may
-    sign), exactly one p (64 lowercase hex), exactly one amount (a positive decimal without leading zeros, at most 20
-    digits: SNP-01 §Decimals), one relays tag of 1 to 16 wss:// values, and a canonical serialization. Raises :class:`ZapError`."""
+    sign), exactly one p (64 lowercase hex), exactly one amount (a positive decimal without leading zeros, at most
+    :data:`MAX_ZAP_MSAT`, the most a bolt11 a reader reads carries, P3F13-1: a request past it is one whose receipt no
+    reader reads, so it is never paid nor counted), one relays tag of 1 to 16 wss:// values, and a canonical serialization. Raises :class:`ZapError`."""
     if ev.kind == ZAP_REQUEST_KIND and not created_at_in_range(ev):
         raise ZapError(ZapError.CREATED_AT)
     if ev.kind != ZAP_REQUEST_KIND or not verify_event(ev):
@@ -917,7 +917,7 @@ def parse_zap_request(ev: Event) -> ZapRequest:
         raise ZapError(ZapError.PAYEE)
     am = ev.all("amount")
     amount = pos(am[0][0]) if len(am) == 1 and len(am[0]) >= 1 else None
-    if amount is None:
+    if amount is None or amount > MAX_ZAP_MSAT:  # pos: an exact int, compared as one (never through a float)
         raise ZapError(ZapError.AMOUNT)
     rs = ev.all("relays")
     if len(rs) != 1 or len(rs[0]) < 1 or len(rs[0]) > MAX_ZAP_RELAYS or not all(is_relay_url(r) for r in rs[0]):
@@ -1084,7 +1084,10 @@ def check_payout_invoice(zr: Event, server: LnurlPay, inv: Invoice, network: str
     """:func:`check_invoice` for a payout (SNP-05 §Zaps, Paying, and §Settling; go-sharenote
     ``snp05.CheckPayoutInvoice``): a request every reader counts (:func:`check_payout_request`: the
     :func:`parse_zap_request` error, then :attr:`ZapError.PAYOUT_UNREADABLE`), then every check of
-    :func:`check_invoice`. Any failure raises :class:`ZapError`: the payer MUST NOT pay, and the payout is held."""
+    :func:`check_invoice`. Any failure raises :class:`ZapError`: the payer MUST NOT pay, and the payout is held. A
+    failure of :func:`check_invoice`'s checks is a hold at the payee's destination, shown as SNP-08 ``no-pay-address``;
+    only ``payout-unreadable`` (and :func:`parse_zap_request`'s errors), the payer's own refusal, carries no flag
+    (P3F13-2)."""
     _check_invoice(zr, check_payout_request(zr), server, inv, network, tried)
 
 
@@ -1157,16 +1160,18 @@ def received(zr: Event, s: Settled) -> tuple[ZapRequest, int]:
 
 def payout_destination(payee: str, pay: Optional[snp03.Pay]) -> Optional[str]:
     """Where a payout to ``payee`` is paid (SNP-05 §Zaps, Paying, P3F11-5; go-sharenote ``snp05.PayoutDestination``):
-    the first pay destination of method lightning of its lightning Pay announcement version (``d`` = lightning,
-    signed by the payee's key), and only that one — never a later one when it does not answer, so a reader learns
-    exactly one server key per announcement version, the one the payer used. None when the payee has no such
-    announcement or it has no lightning destination. When that destination's server is not zappable, or fails any
-    other check of Paying (:func:`check_callback`, :func:`check_payout_invoice`), the payout is held as well: still
-    owed, paid once the payee publishes a usable one. ``pay`` is the payee's current valid version (SNP-03: the newest
-    version at the address, not expired, not withdrawn — :mod:`sharenotelib.snp03` resolves it), which this function
-    does not check (P3R12-COR-03); an older, expired or withdrawn one is never paid by, so pass None and the payout is
-    held."""
-    if pay is None or pay.meta.pubkey != payee or pay.d != snp03.LIGHTNING:
+    the first pay destination of method lightning of its Pay announcement version (signed by the payee's key; its
+    ``d`` is lightning, the only one :meth:`snp03.Pay.from_event` reads, P3F13-3), and only that one — never a later
+    one when it does not answer, so a reader learns the one server key of each version it holds, the one the payer
+    used; a reader that never saw a version never learns its key, and counts no payout paid by it (P3R13-MON-03). None
+    when the payee has no such announcement or it has no lightning destination. When that destination's server is not
+    zappable, or its callback or the invoice it answers fails any other check of Paying (:func:`check_callback`,
+    :func:`check_payout_invoice`), the payout is held as well (SNP-08 ``no-pay-address``, P3F13-2): still owed, paid
+    once the payee publishes a usable one. ``pay`` is the payee's current valid version, parsed by
+    :meth:`snp03.Pay.from_event` (SNP-03: the newest version at the address, not expired, not withdrawn —
+    :mod:`sharenotelib.snp03` resolves it), which this function does not check (P3R12-COR-03); an older, expired or
+    withdrawn one is never paid by, so pass None and the payout is held."""
+    if pay is None or pay.meta.pubkey != payee:
         return None
     return next((d.destination for d in pay.destinations if d.method == snp03.LIGHTNING), None)
 
@@ -1451,7 +1456,10 @@ class PaidZap:
     ``created_at`` and id place the payment in the judging order (:func:`paid_before`). The payee holds the payments
     its wallet received, each with the receipt whose bolt11 carries that payment hash; anyone else the receipts it
     holds, as claims. A payment whose receipt the reader does not hold yet is not judged (P3F7O-2). An issuer judges
-    its own payouts from its wallet instead (:class:`Sent`, :func:`plan_settles`), never from receipts."""
+    its own payouts from its wallet instead (:class:`Sent`, :func:`plan_settles`), never from receipts. The judges
+    trust a PaidZap's fields as :func:`read_zap_receipt` reads them (a payment hash of 64 lowercase hex, a
+    ``created_at`` at most 2^53 − 1) and check neither: one built by hand checks none of this (P3F12F-1,
+    P3R13-AUD-02)."""
 
     zap: ZapRequest
     payment_hash: str
@@ -1660,7 +1668,6 @@ def read_zap_receipt(ev: Event) -> PaidZap:
 # The reasons a zap receipt does not count, checked in this order (SNP-05 §Settling, P3F8-2, P3F9-1); between
 # RECEIPT_SIGNER and RECEIPT_DUPLICATE, a zap request the issuer did not sign is refused at zap level
 # (PayoutSignerError) and never takes its payment hash's one receipt (P3F9P-6).
-RECEIPT_PAYMENT_HASH = "payment-hash"  # its bolt11's payment hash is not 64 lowercase hex (a hand-built PaidZap only)
 # Not signed by a key the ledger's server_key names (P3F9-1, P3F10-4: the key is the ledger's, learned from the payee's
 # Lightning address, never the zap request's p, which its signer chooses).
 RECEIPT_SIGNER = "receipt-signer"
@@ -1692,8 +1699,6 @@ def _receipt_reason(pz: PaidZap, ledger: _Readers) -> Optional[SharenoteError]:
     """Why ``pz`` is not judged on its own (None when it may be; :data:`RECEIPT_DUPLICATE` is decided over the
     others; go-sharenote ``snp05.receiptErr``): a :class:`ReceiptError`, or a :class:`PayoutSignerError` for a zap
     request the issuer did not sign (P3F9P-6)."""
-    if not is_hex64(pz.payment_hash):
-        return ReceiptError(RECEIPT_PAYMENT_HASH)
     if not pz.receipt_pubkey or not ledger.server_key(pz.receipt_pubkey):
         return ReceiptError(RECEIPT_SIGNER)
     if not pz.zap.signer or pz.zap.signer != ledger.issuer():
@@ -1874,7 +1879,7 @@ def judge_payouts(paid: Sequence[PaidZap], ledger: Ledger) -> list[PayoutVerdict
     """Judge every payment of a payout zap a reader holds for the ledger's payee, as one pure function of the
     payments and the receipts the ledger holds (SNP-05 §Settling, P3F6-4; go-sharenote ``snp05.JudgePayouts``). A
     payment counts only through its zap receipt (P3F8-2, P3F9-1), read by :func:`read_zap_receipt` (``created_at`` at
-    most 2^53 − 1, P3F12-1): a payment hash (:data:`RECEIPT_PAYMENT_HASH`), signed by a key the ledger's :meth:`Ledger.server_key` names
+    most 2^53 − 1, P3F12-1; a payment hash of 64 lowercase hex, P3R13-AUD-02): signed by a key the ledger's :meth:`Ledger.server_key` names
     (:data:`RECEIPT_SIGNER`), its zap request signed by the issuer (else
     :class:`PayoutSignerError`, before any receipt competes for its hash), and the first such receipt of its payment
     hash in (created_at, id) (:data:`RECEIPT_DUPLICATE`); a payment whose receipt does not count is not judged (its

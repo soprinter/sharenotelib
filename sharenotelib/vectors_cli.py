@@ -158,7 +158,7 @@ def _pay(ev: Mapping[str, Any]) -> Obj:
         p = snp03.Pay.from_event(_event(ev))
     except snp03.AnnouncementError:
         return {"valid": False}
-    return {"valid": True, "address": p.address, "d": p.d, "pay": [[x.method, x.destination] for x in p.destinations],
+    return {"valid": True, "address": p.address, "pay": [[x.method, x.destination] for x in p.destinations],
             "min": [str(p.min[0]), p.min[1]] if p.min else None, "relays": list(p.relays), "content": p.content}
 
 
@@ -185,7 +185,7 @@ def _withdrawal(ev: Mapping[str, Any], deletions: list, now: int) -> Obj:
 
 
 def snp03_file(v: Mapping[str, Any]) -> Obj:
-    return {"provider": _provider(v["provider"]), "nsp": _nsp(v["nsp"]), "pay": _pay(v["pay"]), "pay_lightning": _pay(v["pay_lightning"]),
+    return {"provider": _provider(v["provider"]), "nsp": _nsp(v["nsp"]), "pay": _pay(v["pay"]),
             "withdrawal": [{"case": c["case"], **_withdrawal(c["announcement"], c["deletions"], c["now"])} for c in v["withdrawal"]],
             "expiration_edges": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["expiration_edges"]],
             "provider_url": [{"case": c["case"], "valid": _announcement_valid(c["announcement"])} for c in v["provider_url"]],

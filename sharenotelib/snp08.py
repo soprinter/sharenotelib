@@ -537,7 +537,11 @@ class Work(str, Enum):
 class Flag(str, Enum):
     """Why some of a balance is not paid yet (SNP-08 §Amounts)."""
 
-    #: The guest has no usable Pay announcement (SNP-05 §Zaps): its pay waits until it publishes one.
+    #: Every payout SNP-05 §Zaps, Paying holds at the guest's destination (P3F13-2): no lightning Pay announcement,
+    #: or its first lightning destination fails a check of Paying — the server, the callback or the invoice it answers
+    #: (amount, range, description hash, network, a payment hash answered again). Its pay waits until it publishes a
+    #: usable one — an action of the guest's, unlike an SNP-07 held payment. Only a request the payer refuses as
+    #: ``payout-unreadable`` carries no flag.
     NO_PAY_ADDRESS = "no-pay-address"
     #: The current period's cap is spent; notes until its end are not paid (SNP-04 §Per note).
     CAP_REACHED = "cap-reached"
@@ -704,11 +708,37 @@ def _is_reason(s: str) -> bool:
     return bool(s) and all("a" <= c <= "z" or "0" <= c <= "9" or c == "-" for c in s)
 
 
-def _digits_at_most(v: object, n: int) -> bool:
-    """Whether ``v`` is a number a reader reads: an int (not a bool), not negative, at most ``n`` decimal digits
-    (SNP-01 §Decimals; P3F12-2: the builders apply the readers' bounds, so no report a rig writes is one every reader
-    refuses). Compared, never converted to text (CPython's str() limit)."""
-    return _is_int(v) and 0 <= v < 10**n  # type: ignore[operator]
+def _num(n: object) -> str:
+    """An int (not a bool) as a tag's decimal; anything else is a value no tag holds (TypeError, see :func:`_written`)."""
+    if not _is_int(n):
+        raise TypeError("not an int")
+    return str(n)
+
+
+def _text(v: object) -> Any:
+    """An enum member as its value, anything else as given (the reader judges it)."""
+    return v.value if isinstance(v, Enum) else v
+
+
+def _written(tags: Callable[[], list[list[str]]]) -> list[list[str]]:
+    """The tags a builder writes, each element text (P3R13-UX-L03): a value no tag holds — an int past CPython's str()
+    limit, far past every SNP-01 bound, a state or flag no enum names, a field of the wrong type — raises
+    :class:`InvalidReport`; what is written is then judged by the reader (:func:`_reads_back`)."""
+    try:
+        out = tags()
+    except (ValueError, TypeError):
+        raise InvalidReport("malformed report: a value no tag holds") from None
+    if not all(isinstance(x, str) for t in out for x in t):
+        raise InvalidReport("malformed report: a value no tag holds")
+    return out
+
+
+def _reads_back(r: Event, scope: Scope) -> None:
+    """Nothing when ``r`` reads by :meth:`Report.from_rumor` for ``scope`` with no tag skipped (go-sharenote
+    ``readsBack``), else :class:`InvalidReport`."""
+    got = Report.from_rumor(r, scope)
+    if got.skipped:
+        raise InvalidReport(f"malformed report: a value no reader knows: {list(got.skipped[0])}")
 
 
 def _check_balance(b: Balance) -> None:
@@ -725,9 +755,6 @@ def _check_balance(b: Balance) -> None:
             raise bad("a chain unit names a ChainId")
     else:
         raise bad("unit")
-    for v in (b.earned, b.paid, b.unpaid):
-        if not _digits_at_most(v, MAX_AMOUNT_DIGITS):
-            raise bad("amounts are numbers of at most 40 digits")
     if b.paid + b.unpaid != b.earned:
         raise bad("unpaid is earned less paid")
     seen: set[str] = set()
@@ -803,16 +830,14 @@ class Report:
 
     # -- writing
     def _global_tags(self) -> list[list[str]]:
-        assert self.state is not None
-        tags = [["e", self.e], ["state", RigState(self.state).value, str(self.since)]]
+        tags = [["e", self.e], ["state", _text(self.state), _num(self.since)]]
         if self.scope is Scope.OWNER:
-            assert self.work is not None
-            tags.append(["work", Work(self.work).value])
+            tags.append(["work", _text(self.work)])
             if self.d is not None:
                 tags.append(["d", self.d])
-            tags.append(["queue", str(self.queue)])
-        tags += [["rate", a, str(r)] for a, r in self.rates]
-        tags.append(["workers", str(self.count)])
+            tags.append(["queue", _num(self.queue)])
+        tags += [["rate", a, _num(r)] for a, r in self.rates]
+        tags.append(["workers", _num(self.count)])
         if self.scope is Scope.GUEST:
             tags += [b.tag() for b in self.balances]
         return tags
@@ -824,7 +849,8 @@ class Report:
         found blocks are spread over several reports with the same ``e``, each carrying ``["part", i, n]`` and the
         other tags repeated, every tag of a worker in the part of its worker tag; one that fits in no part alone raises
         :class:`ReportItemSize`, and no part exceeds ``max_bytes``. The report is checked first (:meth:`check`;
-        :class:`InvalidReport`)."""
+        :class:`InvalidReport`), and every rumor written reads back by :meth:`from_rumor` (P3R13-UX-L03), its
+        ``created_at`` too, which :meth:`check` does not write."""
         rp = replace(self, count=len(self.workers))
         rp.check()
         items = [w.tags() for w in rp.workers] + [[f.tag()] for f in rp.found]
@@ -838,6 +864,7 @@ class Report:
 
         whole = build(items, 1, 1)
         if max_bytes <= 0 or rumor_size(whole) <= max_bytes:
+            _reads_back(whole, rp.scope)
             return [whole]
         # Greedy packing; part numbers are written once the count is known (the trial's 99999 is never shorter).
         def fits(group: list[list[list[str]]]) -> bool:
@@ -860,64 +887,39 @@ class Report:
         out = [build(g, i + 1, len(groups)) for i, g in enumerate(groups)]
         if any(rumor_size(r) > max_bytes for r in out):
             raise too_big
+        for r in out:
+            _reads_back(r, rp.scope)  # each part as a reader reads it, created_at included
         return out
 
     def check(self) -> None:
-        """Whether the report can be written as SNP-08 defines it for its scope: known state and work, ``d`` only for
-        a running ask, no work/d/queue for a guest, balances only for a guest (at most 256 workers), names and rates
-        well formed, one rate per algorithm, worker names unique, a balance's unpaid its earned less its paid.
-        Raises :class:`InvalidReport`."""
+        """Whether the report can be written as SNP-08 defines it for its scope (P3R13-UX-L03, COR-02; go-sharenote
+        ``Report.Check``: one list of bounds, the reader's): what the written rumor cannot show — a workers count below
+        the workers listed; for a guest no work, ``d`` or queue; for an owner no balance; no negative worker since; no
+        found reason that is not a code — then the whole report, written as one rumor, must read back by
+        :meth:`from_rumor` for its scope with nothing skipped (every value one a reader knows: a builder writes only
+        what every reader reads, so no report a rig writes is one a reader refuses or drops a tag of). Raises
+        :class:`InvalidReport`."""
         def bad(why: str) -> InvalidReport:
             return InvalidReport(f"malformed report: {why}")
 
-        if not is_hex64(self.e):
-            raise bad("e")
-        if self.state not in (RigState.MINING, RigState.STANDBY) or not _number(self.since):
-            raise bad("state")
+        if not isinstance(self.scope, Scope):
+            raise bad("scope")
         if not _is_int(self.count) or self.count < len(self.workers):
             raise bad("workers count")
-        if self.scope is Scope.OWNER:
-            if self.work not in (Work.ASK, Work.USUAL) or not _is_int(self.queue) or self.queue < 0 or self.balances:
-                raise bad("an owner's report: work, queue, no balance")
-            if self.d is not None and (self.work is not Work.ASK or not is_hex64(self.d)):
-                raise bad("d names a running ask")
-        elif self.scope is Scope.GUEST:
-            if self.work is not None or self.d is not None or self.queue != 0 or self.count > MAX_GUEST_WORKERS:
-                raise bad("a guest's report: no work, d or queue; at most 256 workers")
-        else:
-            raise bad("scope")
-        algs: set[str] = set()
-        for a, r in self.rates:
-            if not a or not snp01.valid_algorithm_id(a) or a in algs or not _digits_at_most(r, MAX_DIGITS):
-                raise bad("rate")
-            algs.add(a)
-        names: set[str] = set()
+        if self.scope is Scope.GUEST and (self.work is not None or self.d is not None or self.queue != 0):
+            raise bad("a guest's report: no work, d or queue")
+        if self.scope is Scope.OWNER and self.balances:
+            raise bad("an owner's report: no balance")
+        items: list[list[str]] = []
         for w in self.workers:
-            if (not w.name or w.name in names or not snp01.valid_algorithm_id(w.algorithm)
-                    or not _digits_at_most(w.rate, MAX_DIGITS) or not _number(w.last_share) or not _number(w.since)):
-                raise bad(f"worker {w.name!r}")
-            names.add(w.name)
-            reasons: set[str] = set()
-            for rj in w.rejects:
-                if not _is_reason(rj.reason) or rj.reason in reasons or not _number(rj.count):
-                    raise bad("reject")
-                reasons.add(rj.reason)
-            s = w.shares
-            if s is not None and not all(_number(x) for x in (s.accepted, s.rejected, s.stale)):
-                raise bad("shares")
-        keys: set[tuple[str, int, str]] = set()
-        for b in self.balances:
-            _check_balance(b)
-            if b.key in keys:
-                raise bad("two balances of one offer, unit and chain")
-            keys.add(b.key)
-        blocks: set[tuple[str, str]] = set()
+            if not _is_int(w.since) or w.since < 0:  # a since of 0 is not written: a negative one would vanish
+                raise bad(f"worker {w.name!r}: since")
+            items += _written(w.tags)
         for f in self.found:
-            k = (f.chain, f.hash)
-            if (not valid_chain_id(f.chain) or not is_hex64(f.hash) or f.state not in _BLOCK_STATES or k in blocks
-                    or f.reason and not _is_reason(f.reason)):
-                raise bad("found")
-            blocks.add(k)
+            if f.reason and not (isinstance(f.reason, str) and _is_reason(f.reason)):  # a reader drops it silently
+                raise bad("found: reason")
+            items += _written(lambda: [f.tag()])
+        _reads_back(make_event("", REPORT_KIND, _written(self._global_tags) + items, "", 0), self.scope)
 
     # -- reading
     @classmethod
@@ -943,7 +945,7 @@ class Report:
             raise bad("not kind 1730")
         if not created_at_in_range(r):
             raise bad(f"{CREATED_AT_RANGE}: created_at above 2^53 - 1")
-        if scope not in (Scope.OWNER, Scope.GUEST):
+        if not isinstance(scope, Scope):  # Python-specific: the str "owner" equals Scope.OWNER but is not it
             raise bad("scope")
         skipped: list[tuple[str, ...]] = []
         count: dict[str, int] = {}

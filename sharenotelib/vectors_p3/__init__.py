@@ -133,20 +133,29 @@ def _case_spans(text: str) -> list[dict[str, tuple[int, int]]]:
     return out
 
 
+def _value(text: str, span: tuple[int, int]) -> Any:
+    return json.loads(text[span[0]:span[1]], parse_int=harness_int)
+
+
 def load(text: str) -> Any:
     """A vector file read for the CLI: its JSON (numbers by :func:`harness_int`), and in the P3 layout each
-    :data:`TEXT_KINDS` case's input replaced by its :class:`RawJSON` text."""
-    v = json.loads(text, parse_int=harness_int)
-    cases = v.get("cases") if isinstance(v, dict) else None
-    if not isinstance(cases, list) or not any(isinstance(c, dict) and c.get("kind") in TEXT_KINDS for c in cases):
-        return v
-    spans = _case_spans(text)
-    if len(spans) != len(cases):
-        raise ValueError("vector file: cases do not match their text")
-    for c, sp in zip(cases, spans):
-        kind = c.get("kind") if isinstance(c, dict) else None
-        name = TEXT_KINDS.get(kind) if isinstance(kind, str) else None
-        if name is not None:
-            a, b = sp.get(name, (0, 0))
-            c[name] = RawJSON(text[a:b])
-    return v
+    :data:`TEXT_KINDS` case's input replaced by its :class:`RawJSON` text. That text is kept **before** any harness
+    number is read (P3R13-PAR-L01): a receipt holding a number no harness reads (a 4400-digit ``created_at``) is that
+    case's input, read by the SDK's strict reader, never a whole-file failure."""
+    try:
+        i = _ws(text, 0)
+        top, _ = _members(text, i) if text[i:i + 1] == "{" else ({}, 0)
+        spans = _case_spans(text) if "cases" in top and text[top["cases"][0]] == "[" else []
+    except ValueError:
+        spans = []
+    kinds = [_value(text, sp["kind"]) if "kind" in sp else None for sp in spans]
+    names = [TEXT_KINDS.get(k) if isinstance(k, str) else None for k in kinds]
+    if not any(names):
+        return json.loads(text, parse_int=harness_int)
+    cases = []
+    for sp, name in zip(spans, names):
+        c = {k: RawJSON(text[a:b]) if k == name else _value(text, (a, b)) for k, (a, b) in sp.items()}
+        if name is not None and name not in c:
+            c[name] = RawJSON("")
+        cases.append(c)
+    return {k: cases if k == "cases" else _value(text, sp) for k, sp in top.items()}

@@ -489,13 +489,13 @@ class NoPayTo(SharenoteError):
 def where_to_pay(ann: snp03.Provider, pay: Optional[snp03.Pay] = None) -> PayTo:
     """Where to pay a quote for an order relying on announcement version ``ann`` (SNP-06 §Pricing, §Paying): the first
     payment entry of ``ann`` whose case the customer knows (v1: zap), its receipts to that entry's relays; with none,
-    the first lightning destination of ``pay`` — the provider key's own ``kind:31726`` with ``d`` = lightning (any
-    other is ignored), its receipts to that announcement's relays. Raises :class:`NoPayTo`."""
+    the first lightning destination of ``pay`` — the provider key's own ``kind:31726`` (its ``d`` is lightning, the
+    only one :meth:`snp03.Pay.from_event` reads, P3F13-3), signed by the provider's key (any other is ignored), its receipts to that announcement's relays. Raises :class:`NoPayTo`."""
     pk = ann.meta.pubkey or ""
     z = ann.zap()
     if z is not None:
         return PayTo(pk, z.address, tuple(z.relays), ann.meta.event_id or "")
-    if pay is not None and pay.meta.pubkey == pk and pay.d == snp03.LIGHTNING:
+    if pay is not None and pay.meta.pubkey == pk:
         d = pay.lightning()
         if d is not None:
             return PayTo(pk, d.destination, tuple(pay.relays), pay.meta.event_id or "")
