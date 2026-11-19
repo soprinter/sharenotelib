@@ -353,9 +353,13 @@ def test_provider_price_failure_does_not_hold():
         assert p.get(order().id) is None
     out = p.receive(order().rumor(), NOW + 11, lambda d: 1000)
     assert [type(m) for m in out] == [Quote] and p.get(order().id).quote.amount_msat == 1000
-    # an unpriced algorithm: any positive price
+    # an unpriced algorithm: any positive price one zap can pay (N2SF-2: at most MAX_ZAP_MSAT)
     up = Provider(P, {"main": Terms({"sha256d": ZBit(24)}, 100, version=MAIN.version, address=MAIN.address)})
-    assert up.receive(order().rumor(), NOW, lambda d: 10**30)[0].amount_msat == 10**30
+    for bad in (snp05.MAX_ZAP_MSAT + 1, 10**30):
+        with pytest.raises(snp06.AskRefused):
+            up.receive(order().rumor(), NOW, lambda d: bad)
+        assert up.get(order().id) is None
+    assert up.receive(order().rumor(), NOW, lambda d: snp05.MAX_ZAP_MSAT)[0].amount_msat == snp05.MAX_ZAP_MSAT
 
 
 def test_provider_stop_and_bounds():
@@ -566,7 +570,7 @@ def test_customer_failed_reason_and_constructor():
     with pytest.raises(snp06.SharenoteError):
         Customer(order(binding=""), MAIN)
     with pytest.raises(QuoteRejected) as e:
-        c.quote(Quote(pk(MALLORY).hex(), NOW, order().id, "x", NOW + 600).rumor(), NOW)
+        c.quote(Quote(pk(MALLORY).hex(), NOW, order().id, 5, NOW + 600).rumor(), NOW)
     assert e.value.reason is QuoteReason.NOT_FOR_ORDER
 
 

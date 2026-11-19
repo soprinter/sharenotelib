@@ -187,9 +187,9 @@ def test_announcements_4400_digits(int_limit):
                  g + [["max", "1"], ["expiration", LONG]], g + [["max", "1"], ["price", "1" + "0" * 20, "msat", "sha256d", "16z00"]]):
         _raises(snp03.AnnouncementError, snp03.Provider.from_event, sign_event(ALICE, snp03.PROVIDER_KIND, tags, "", NOW))
     pay = [["d", "lightning"], ["pay", "lightning", "alice@ln.example"], ["relay", "wss://r.example"]]
-    for mn in (LONG, "1" + "0" * 20):
-        _raises(snp03.AnnouncementError, snp03.Pay.from_event, sign_event(ALICE, snp03.PAY_KIND, pay + [["min", mn, "msat"]], "", NOW))
-    assert snp03.Pay.from_event(sign_event(ALICE, snp03.PAY_KIND, pay + [["min", "9" * 20, "msat"]], "", NOW)).min == (int("9" * 20), "msat")
+    for mn in (LONG, "1" + "0" * 20, "9" * 20):  # N2SF-1: a min tag is ignored, never converted
+        p = snp03.Pay.from_event(sign_event(ALICE, snp03.PAY_KIND, pay + [["min", mn, "msat"]], "", NOW))
+        assert p.lightning() == snp03.Destination("lightning", "alice@ln.example")
     with pytest.raises(snp03_terms.TermsError):
         snp03_terms._uint(LONG, 64)
     assert snp03.is_decimal("9" * 20) and not snp03.is_decimal("1" + "0" * 20) and not snp03.is_decimal(LONG)

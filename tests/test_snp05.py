@@ -674,7 +674,9 @@ class _DueLedger:
 def plan(owed, sent=()):
     """:func:`snp05.plan_settles` over ``owed`` (:class:`D`) with the issuer's wallet payments ``sent`` (none by
     default)."""
-    return snp05.plan_settles([d.due() for d in owed], list(sent), _DueLedger(owed), MAX_SENDABLE)
+    tags, rest, held = snp05.plan_settles([d.due() for d in owed], list(sent), _DueLedger(owed), None, MAX_SENDABLE)
+    assert held == []  # no period past MAX_SENDABLE on its own
+    return tags, rest
 
 
 def test_plan_settles_72_hourly():

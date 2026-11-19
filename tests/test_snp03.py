@@ -65,7 +65,7 @@ def test_pay_vector():
     p = Pay.from_event(ev("pay"))
     assert p.address == V["addresses"]["pay"] == f"31726:{V['pay']['pubkey']}:lightning"
     assert p.destinations == (Destination("lightning", "alice@ln.example"),) and p.relays == ("wss://alice.example",)
-    assert p.to_event(ALICE, NOW).id == V["pay"]["id"] and p.min == (100, "sat")
+    assert p.to_event(ALICE, NOW).id == V["pay"]["id"]
     assert "pay_lightning" not in V and "pay_lightning" not in V["addresses"]
 
 
@@ -212,9 +212,6 @@ PAY = [["d", "lightning"], ["pay", "lightning", "alice@ln.example"]]
         (PAY[:1] + [["pay", "lightning", "x?Secret=1"]], "secret"),
         (PAY[:1] + [["pay", "onchain", "NOSTR+WalletConnect:abc"]], "secret"),  # a secret under any method
         (PAY[:1] + [["pay", "paypal", "x?a=1&secret=2"]], "secret"),
-        (PAY + [["min", "1", "sat"], ["min", "2", "sat"]], "at most one min"),
-        (PAY + [["min", "1"]], "in msat or sat"),
-        (PAY + [["min", "1.5", "sat"]], "a decimal amount"),
         (PAY + [["relay", "https://r.example"]], "wss"),
     ],
 )
@@ -288,16 +285,16 @@ def test_invalid_newest_version_voids_the_address():
     """R2-A-06: an invalid newest version leaves its address with no announcement; the older one is not paid."""
     a = pk(ALICE).hex()
     old = pay_event(ALICE, [Destination("lightning", "old@ln.example")], NOW)
-    broken = sign_event(ALICE, 31726, [["d", "lightning"], ["pay", "lightning", "new@ln.example"], ["min", "1", "sat"], ["min", "2", "sat"]], "", NOW + 1)
+    broken = sign_event(ALICE, 31726, [["d", "lightning"], ["pay", "lightning", "new@ln.example"], ["relay", "ws://r.example"]], "", NOW + 1)
     assert snp03.choose_destination([old, broken], a, {"lightning"}) is None
     assert snp03.newest_version([old, broken], f"31726:{a}:lightning") == broken
     with pytest.raises(snp03.AnnouncementError):
         snp03.current_announcement([old, broken], f"31726:{a}:lightning")
 
 
-def test_vector_versions_and_min():
+def test_vector_versions():
     v = vector("snp03.json")
-    assert v["versions"] and v["min_payments"]
+    assert v["versions"] and "min_payments" not in v  # N2SF-1: a Pay has no min
     for c in v["versions"]:
         evs = [Event.from_dict(e) for e in c["events"]]
         new = snp03.newest_version(evs, c["address"])
@@ -307,10 +304,6 @@ def test_vector_versions_and_min():
         except snp03.AnnouncementError:
             ok = False
         assert ok == c["valid"], c["case"]
-    for c in v["min_payments"]:
-        p = Pay.from_event(Event.from_dict(c["announcement"]))
-        assert p.due(int(c["payment_msat"])).value == c["expect"], c["case"]
-    assert Pay([Destination("lightning", "a@b.example")], (1, "sat")).due(-1) is snp03.Due.NONE
 
 
 def test_latest_version_wins():

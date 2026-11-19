@@ -342,17 +342,17 @@ def test_check_invoice_p_and_reused_hash():
 def test_due_has_no_msat_and_every_amount_is_the_ledgers():
     assert [f.name for f in dataclasses.fields(snp05.Due)] == ["receipt", "period"]
     led = Ledger(ledger_for(2).refs, {0: 123, 1: 456})
-    tags, rest = snp05.plan_settles(_due(2), [], led, MAX_SENDABLE)
+    tags, rest, _ = snp05.plan_settles(_due(2), [], led, None, MAX_SENDABLE)
     assert [t.tag() for t in tags] == [["settles", R[0], "123"], ["settles", R[1], "456"]] and rest == []
 
 
 def test_nothing_owed_is_no_error():
     led = ledger_for(2)
-    assert snp05.plan_settles([], [], led, MAX_SENDABLE) == ([], [])
-    assert snp05.plan_settles(_due(2), [_sent([["settles", R[0], "200", R[1]]], H[0])], led, MAX_SENDABLE) == ([], [])
-    assert snp05.plan_settles(_due(2), [], Ledger(led.refs, {0: 0, 1: 0}), MAX_SENDABLE) == ([], [])
+    assert snp05.plan_settles([], [], led, None, MAX_SENDABLE) == ([], [], [])
+    assert snp05.plan_settles(_due(2), [_sent([["settles", R[0], "200", R[1]]], H[0])], led, None, MAX_SENDABLE) == ([], [], [])
+    assert snp05.plan_settles(_due(2), [], Ledger(led.refs, {0: 0, 1: 0}), None, MAX_SENDABLE) == ([], [], [])
     owed = {("%064x" % 0x191, 0): (3600, 1200)}
-    assert snp05.plan_ln_periods([], [], "alice@ln.example", LnLedger(owed), MAX_SENDABLE) == ([], [])
+    assert snp05.plan_ln_periods([], [], "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE) == ([], [], [])
 
 
 @pytest.mark.parametrize("ledger_msat", [-1, 1.0, True, None, "100"])
@@ -362,19 +362,19 @@ def test_a_ledger_amount_not_a_non_negative_int_python_specific(ledger_msat):
     led = Ledger(ledger_for(1).refs, {0: 100})
     led.owed = lambda s: ledger_msat  # type: ignore[method-assign]
     with pytest.raises(snp05.SettlesError):
-        snp05.plan_settles(_due(1), [], led, MAX_SENDABLE)
+        snp05.plan_settles(_due(1), [], led, None, MAX_SENDABLE)
 
 
 def test_due_not_ascending_and_a_pot_owing_nothing():
     led = ledger_for(3)
     for due in ([snp05.Due(R[1], 1), snp05.Due(R[0], 0)], [snp05.Due(R[0], 0), snp05.Due(R[0], 0)]):
         with pytest.raises(snp05.SettlesError, match="ascending"):
-            snp05.plan_settles(due, [], led, MAX_SENDABLE)
+            snp05.plan_settles(due, [], led, None, MAX_SENDABLE)
     pot = Ledger({R[0]: snp05.ReceiptRef(OF, True)}, {}, pot_owed=0)
     with pytest.raises(snp05.SettlesError, match="pot"):
-        snp05.plan_settles([snp05.Due(R[0], 0)], [], pot, MAX_SENDABLE)
+        snp05.plan_settles([snp05.Due(R[0], 0)], [], pot, None, MAX_SENDABLE)
     pot.pot_owed = 7
-    assert [t.tag() for t in snp05.plan_settles([snp05.Due(R[0], 0)], [], pot, MAX_SENDABLE)[0]] == [["settles", R[0], "7"]]
+    assert [t.tag() for t in snp05.plan_settles([snp05.Due(R[0], 0)], [], pot, None, MAX_SENDABLE)[0]] == [["settles", R[0], "7"]]
 
 
 def test_sent_error_is_a_sibling_of_settles_error():
@@ -382,7 +382,7 @@ def test_sent_error_is_a_sibling_of_settles_error():
     assert not issubclass(snp05.SettlesError, snp05.SentError)
     with pytest.raises(snp05.SentError):
         try:
-            snp05.plan_settles(_due(1), [_sent([["settles", R[0], "100"]], "x")], ledger_for(1), MAX_SENDABLE)
+            snp05.plan_settles(_due(1), [_sent([["settles", R[0], "100"]], "x")], ledger_for(1), None, MAX_SENDABLE)
         except snp05.SettlesError:  # a caller catching SettlesError alone never swallows bad books
             pytest.fail("SentError caught as SettlesError")
 
@@ -396,12 +396,12 @@ def test_cor03_a_wrong_msat_tag_over_a_paid_period_reopens():
     a = _sent([["settles", R[0], "100"], ["settles", R[1], "100"]], H[0], at=1)
     gift = _sent([["settles", R[0], "300", R[2]]], H[1], at=2)
     short = _sent([["settles", R[0], "250", R[2]]], H[1], at=2)
-    assert snp05.plan_settles(_due(3), [a, gift], led, MAX_SENDABLE) == ([], [])
-    assert [t.tag() for t in snp05.plan_settles(_due(3), [a, short], led, MAX_SENDABLE)[0]] == [["settles", R[2], "100"]]
+    assert snp05.plan_settles(_due(3), [a, gift], led, None, MAX_SENDABLE) == ([], [], [])
+    assert [t.tag() for t in snp05.plan_settles(_due(3), [a, short], led, None, MAX_SENDABLE)[0]] == [["settles", R[2], "100"]]
     # the same for a single: already paid at another msat reopens nothing of others, and is no gift
     b = _sent([["settles", R[0], "100"]], H[0], at=1)
     single_short = _sent([["settles", R[0], "99"], ["settles", R[1], "100"]], H[1], at=2)
-    assert [t.tag() for t in snp05.plan_settles(_due(3), [b, single_short], led, MAX_SENDABLE)[0]] == [["settles", R[2], "100"]]
+    assert [t.tag() for t in snp05.plan_settles(_due(3), [b, single_short], led, None, MAX_SENDABLE)[0]] == [["settles", R[2], "100"]]
     # readers agree: the short range is refused already-paid and settles nothing
     v = snp05.judge_payouts([paid_zap(a.zap, "%064x" % 1, 1, payment_hash=H[0]),
                              paid_zap(short.zap, "%064x" % 2, 2, payment_hash=H[1])], led)
@@ -413,10 +413,10 @@ def test_p3f9_3_a_timed_out_pay_stays_pending():
     shows it settled after the timeout, nothing is paid twice; FAILED is final only from the wallet."""
     led = ledger_for(2)
     t = [["settles", R[0], "100"]]
-    assert [x.tag() for x in snp05.plan_settles(_due(2), [_sent(t, H[0], snp05.SentState.PENDING)], led, MAX_SENDABLE)[0]] == [
+    assert [x.tag() for x in snp05.plan_settles(_due(2), [_sent(t, H[0], snp05.SentState.PENDING)], led, None, MAX_SENDABLE)[0]] == [
         ["settles", R[1], "100"]]
-    assert [x.tag() for x in snp05.plan_settles(_due(2), [_sent(t, H[0], at=99)], led, MAX_SENDABLE)[0]] == [["settles", R[1], "100"]]
-    assert len(snp05.plan_settles(_due(2), [_sent(t, H[0], snp05.SentState.FAILED)], led, MAX_SENDABLE)[0]) == 2
+    assert [x.tag() for x in snp05.plan_settles(_due(2), [_sent(t, H[0], at=99)], led, None, MAX_SENDABLE)[0]] == [["settles", R[1], "100"]]
+    assert len(snp05.plan_settles(_due(2), [_sent(t, H[0], snp05.SentState.FAILED)], led, None, MAX_SENDABLE)[0]) == 2
 
 
 def test_plan_settles_20k_payments_scale():
@@ -451,7 +451,7 @@ def test_plan_settles_20k_payments_scale():
                        "%064x" % (0x900000 + i), snp05.SentState.SETTLED, i) for i in range(n)]
     due = [snp05.Due(rids[i], i) for i in range(n + 1)]
     t0 = time.perf_counter()
-    tags, rest = snp05.plan_settles(due, sent, Big(), MAX_SENDABLE)
+    tags, rest, _ = snp05.plan_settles(due, sent, Big(), None, MAX_SENDABLE)
     took = time.perf_counter() - t0
     assert [x.tag() for x in tags] == [["settles", rids[n], "100"]] and rest == []
     assert took < 2, took  # Go: about 80 ms under the same 2 s bound (E-SNP05-43)

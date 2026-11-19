@@ -75,14 +75,15 @@ def test_choose_destination_ignores_a_chain_pay():
 
 def test_payout_destination_and_where_to_pay_run_the_whole_pay_rule():
     """MON-02: what is not a valid Pay is never a destination — the dataclass refuses what the reader refuses (9
-    relays, a negative min, a bad expiration), so no hand-built Pay reaches payout_destination or where_to_pay."""
+    relays, a bad expiration; a Pay has no min, N2SF-1), so no hand-built Pay reaches payout_destination or
+    where_to_pay."""
     dest = (snp03.Destination(*LN[1:]),)
-    for kw in ({"relays": tuple(f"wss://r{i}.example" for i in range(9))}, {"min": (-1, "sat")}, {"expiration": -1},
+    for kw in ({"relays": tuple(f"wss://r{i}.example" for i in range(9))}, {"min": (1, "sat")}, {"expiration": -1},
                {"expiration": True}):
-        with pytest.raises(snp03.AnnouncementError):
+        with pytest.raises((snp03.AnnouncementError, TypeError)):
             snp03.Pay(dest, **kw)  # type: ignore[arg-type]
     for tags in ([["d", "lightning"], LN] + [["relay", f"wss://r{i}.example"] for i in range(9)],
-                 [["d", "lightning"], LN, ["min", "01", "sat"]],
+                 [["d", "lightning"], LN, ["relay", "ws://r.example"]],
                  [["d", "lightning"], LN, ["expiration", "1"], ["expiration", "2"]],
                  [["d", GEN], LN]):
         with pytest.raises(snp03.AnnouncementError):

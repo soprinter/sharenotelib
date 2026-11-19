@@ -51,8 +51,9 @@ def _due(n):
 
 def test_plan_settles_takes_the_wallet_and_no_owed_only_planner_is_public():
     """P3F8P-1 (PREFER DELETION): one entry point, fed the issuer's wallet; the owed-only planner is private."""
-    assert list(inspect.signature(snp05.plan_settles).parameters) == ["due", "sent", "ledger", "max_sendable"]
-    assert list(inspect.signature(snp05.plan_ln_periods).parameters) == ["due", "sent", "guest", "ledger", "max_sendable"]
+    assert list(inspect.signature(snp05.plan_settles).parameters) == ["due", "sent", "ledger", "min_sendable", "max_sendable"]
+    assert list(inspect.signature(snp05.plan_ln_periods).parameters) == ["due", "sent", "guest", "ledger", "min_sendable",
+                                                                      "max_sendable"]
     assert "_plan_owed" not in snp05.__all__ and "plan_owed" not in dir(snp05)
     assert "refused tags' periods owed again" not in (snp05.plan_settles.__doc__ or "")
 
@@ -65,7 +66,7 @@ def test_att01_a_payee_reordering_receipts_never_gets_a_range_paid_twice():
     z1 = [["settles", R[3], "100"]]
     z2 = [["settles", R[1], "500", R[5]]]
     sent = [_sent(z1, H[1], snp05.SentState.FAILED), _sent(z2, H[2], at=50)]
-    tags, rest = _tags(snp05.plan_settles(_due(8), sent, led, MAX_SENDABLE))
+    tags, rest = _tags(snp05.plan_settles(_due(8), sent, led, None, MAX_SENDABLE))
     assert tags == [["settles", R[0], "100"], ["settles", R[6], "100"], ["settles", R[7], "100"]] and rest == []
     # the readers' view, with Z1's receipt back-dated before Z2's: Z1 settles 3, Z2 is refused already-paid
     v = snp05.judge_payouts([paid_zap(payout(z2), "%064x" % 2, 10), paid_zap(payout(z1), "%064x" % 1, 5)], led)
@@ -73,7 +74,7 @@ def test_att01_a_payee_reordering_receipts_never_gets_a_range_paid_twice():
     assert v[1].refused == (snp05.TagRefusal(0, snp05.TAG_ALREADY_PAID),)
     # the issuer, whose wallet shows Z2 settled first, sees the same refusal as a gift: 1..5 stay out of the plan
     sent = [_sent(z2, H[2], at=1), _sent(z1, H[1], at=2)]
-    assert _tags(snp05.plan_settles(_due(8), sent, led, MAX_SENDABLE))[0] == [["settles", R[i], "100"] for i in (0, 6, 7)]
+    assert _tags(snp05.plan_settles(_due(8), sent, led, None, MAX_SENDABLE))[0] == [["settles", R[i], "100"] for i in (0, 6, 7)]
 
 
 @pytest.mark.parametrize("reason, tags, reopens", [
@@ -92,7 +93,7 @@ def test_reopen_rule_order_free_refusals_owe_again(reason, tags, reopens):
         led.not_final, due = {2}, [d for d in due if d.period != 2]
     v = snp05.judge_payouts([paid_zap(payout(tags), "%064x" % 1, 1)], led)
     assert v[0].refused == (snp05.TagRefusal(0, reason),)
-    planned = {R.index(t[1]) for t in _tags(snp05.plan_settles(due, [_sent(tags, H[0])], led, MAX_SENDABLE))[0]}
+    planned = {R.index(t[1]) for t in _tags(snp05.plan_settles(due, [_sent(tags, H[0])], led, None, MAX_SENDABLE))[0]}
     assert reopens - led.not_final <= planned and (len(tags) == 1 or 0 not in planned)
 
 
@@ -101,10 +102,10 @@ def test_already_paid_is_never_repaid_but_a_zap_refused_whole_is():
     a = [["settles", R[0], "100"]]
     b = [["settles", R[0], "100"], ["settles", R[1], "100"]]  # its tag for 0 refused already-paid
     sent = [_sent(a, H[0], at=1), _sent(b, H[1], at=2)]
-    assert _tags(snp05.plan_settles(_due(3), sent, led, MAX_SENDABLE))[0] == [["settles", R[2], "100"]]
+    assert _tags(snp05.plan_settles(_due(3), sent, led, None, MAX_SENDABLE))[0] == [["settles", R[2], "100"]]
     # the same zap signed by a stranger is refused whole: it names nothing paid
     stranger = snp05.Sent(dataclasses.replace(payout(a), signer=pk(BOB).hex()), H[2], snp05.SentState.SETTLED, 1)
-    assert _tags(snp05.plan_settles(_due(3), [stranger], led, MAX_SENDABLE))[0] == [["settles", R[i], "100"] for i in range(3)]
+    assert _tags(snp05.plan_settles(_due(3), [stranger], led, None, MAX_SENDABLE))[0] == [["settles", R[i], "100"] for i in range(3)]
 
 
 def test_p3f8_3_a_request_paid_twice_with_a_retry_between():
@@ -120,7 +121,7 @@ def test_p3f8_3_a_request_paid_twice_with_a_retry_between():
     assert [x.paid_msat for x in v] == [0, 100, 0]
     sent = [_sent([["settles", R[0], "90"]], H[1], at=1), _sent([["settles", R[0], "100"]], H[2], at=2),
             _sent([["settles", R[0], "90"]], H[3], at=3)]
-    assert snp05.plan_settles(_due(1), sent, led, MAX_SENDABLE) == ([], [])  # nothing owed: no tag, no error (P3F9-5)
+    assert snp05.plan_settles(_due(1), sent, led, None, MAX_SENDABLE) == ([], [], [])  # nothing owed: no tag, no error (P3F9-5)
 
 
 def test_pending_names_every_held_receipt_and_a_range_end_to_end():
@@ -132,7 +133,7 @@ def test_pending_names_every_held_receipt_and_a_range_end_to_end():
     sent = [_sent([["settles", R[60], "100"]], H[0], pend), _sent([["settles", R[1], "300", R[3]]], H[1], pend),
             snp05.Sent(dataclasses.replace(payout([["settles", R[5], "100"]]), signer=pk(BOB).hex()), H[2], pend),
             _sent([["settles", R[8], "100"]], H[3], snp05.SentState.FAILED)]
-    tags, _ = _tags(snp05.plan_settles(_due(10), sent, led, MAX_SENDABLE))
+    tags, _ = _tags(snp05.plan_settles(_due(10), sent, led, None, MAX_SENDABLE))
     assert {t[1] for t in tags} == {R[0], R[4], R[5], R[6], R[8], R[9]}
 
 
@@ -148,26 +149,26 @@ def test_pending_names_every_held_receipt_and_a_range_end_to_end():
 ])
 def test_err_sent_books_that_are_not_a_wallets(sent):
     with pytest.raises(snp05.SentError):
-        snp05.plan_settles(_due(2), sent, ledger_for(2), MAX_SENDABLE)
+        snp05.plan_settles(_due(2), sent, ledger_for(2), None, MAX_SENDABLE)
     assert not issubclass(snp05.SentError, snp05.SettlesError)  # siblings (P3R9-UX-L03)
 
 
 def test_a_pending_or_failed_settle_time_is_not_read():
     led = ledger_for(2)
     sent = [_sent([["settles", R[0], "100"]], H[0], snp05.SentState.PENDING, MAX_CREATED_AT + 9)]
-    assert _tags(snp05.plan_settles(_due(2), sent, led, MAX_SENDABLE))[0] == [["settles", R[1], "100"]]
+    assert _tags(snp05.plan_settles(_due(2), sent, led, None, MAX_SENDABLE))[0] == [["settles", R[1], "100"]]
 
 
 def test_err_settles_due_not_held_final_or_two_offers():
     led = ledger_for(3, finals={0, 1})
     with pytest.raises(snp05.SettlesError):
-        snp05.plan_settles(_due(3), [], led, MAX_SENDABLE)  # period 2's receipt not final
+        snp05.plan_settles(_due(3), [], led, None, MAX_SENDABLE)  # period 2's receipt not final
     with pytest.raises(snp05.SettlesError):
-        snp05.plan_settles([snp05.Due(R[0], 1)], [], led, MAX_SENDABLE)  # at another period
+        snp05.plan_settles([snp05.Due(R[0], 1)], [], led, None, MAX_SENDABLE)  # at another period
     led = ledger_for(2)
     led.refs[R[1]] = snp05.ReceiptRef("of2", False, 1, True)
     with pytest.raises(snp05.SettlesError, match="two offers"):
-        snp05.plan_settles(_due(2), [], led, MAX_SENDABLE)
+        snp05.plan_settles(_due(2), [], led, None, MAX_SENDABLE)
 
 
 def test_wallet_order_not_receipt_order_nor_list_order():
@@ -176,7 +177,7 @@ def test_wallet_order_not_receipt_order_nor_list_order():
     x = _sent([["settles", R[0], "100"], ["settles", R[1], "100"]], H[5], at=7)
     y = _sent([["settles", R[0], "100"]], H[4], at=7)  # lower hash on the tie: judged first
     for sent in ([x, y], [y, x]):
-        assert snp05.plan_settles(_due(2), sent, led, MAX_SENDABLE) == ([], [])
+        assert snp05.plan_settles(_due(2), sent, led, None, MAX_SENDABLE) == ([], [], [])
 
 
 @settings(max_examples=150, deadline=None)
@@ -192,11 +193,11 @@ def test_property_plan_never_names_a_period_a_settled_good_tag_or_pending_zap_na
     order = list(sent)
     rnd.shuffle(order)
     try:
-        a = snp05.plan_settles(_due(10), sent, led, MAX_SENDABLE)
+        a = snp05.plan_settles(_due(10), sent, led, None, MAX_SENDABLE)
     except snp05.SettlesError:
         a = None
     try:
-        b = snp05.plan_settles(_due(10), order, led, MAX_SENDABLE)
+        b = snp05.plan_settles(_due(10), order, led, None, MAX_SENDABLE)
     except snp05.SettlesError:
         b = None
     assert a == b  # the wallet's order, never the list's
@@ -242,7 +243,7 @@ def _ln_sent(periods, h, state=snp05.SentState.SETTLED, at=0):
 
 def test_ln_plan_24_oldest_and_the_rest_wait():
     owed, due = _ln()
-    ps, rest = snp05.plan_ln_periods(_d(due), [], "alice@ln.example", LnLedger(owed), MAX_SENDABLE)
+    ps, rest, _ = snp05.plan_ln_periods(_d(due), [], "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
     assert ps == due[:24] and rest == due[24:]
 
 
@@ -251,12 +252,12 @@ def test_ln_one_msat_short_owed_again_pending_held_failed_nothing():
     short = dataclasses.replace(due[0], msat=1199)
     sent = [_ln_sent([short], H[0]), _ln_sent([due[1]], H[1]), _ln_sent([due[2]], H[2], snp05.SentState.PENDING),
             _ln_sent([due[3]], H[3], snp05.SentState.FAILED)]
-    ps, rest = snp05.plan_ln_periods(_d(due), sent, "alice@ln.example", LnLedger(owed), MAX_SENDABLE)
+    ps, rest, _ = snp05.plan_ln_periods(_d(due), sent, "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
     assert ps == [due[0], due[3]] and rest == []
     with pytest.raises(snp05.SentError):
-        snp05.plan_ln_periods(_d(due), sent + [_ln_sent([due[3]], H[3])], "alice@ln.example", LnLedger(owed), MAX_SENDABLE)
+        snp05.plan_ln_periods(_d(due), sent + [_ln_sent([due[3]], H[3])], "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
     # another guest's payments name nothing of alice's
-    ps, _ = snp05.plan_ln_periods(_d(due), sent, "bob@ln.example", LnLedger(owed), MAX_SENDABLE)
+    ps, _, _ = snp05.plan_ln_periods(_d(due), sent, "bob@ln.example", LnLedger(owed), None, MAX_SENDABLE)
     assert ps == due
 
 
@@ -269,7 +270,7 @@ def test_ln_one_msat_short_owed_again_pending_held_failed_nothing():
 def test_ln_plan_refuses_a_due_list_not_the_ledgers(bad):
     owed, due = _ln(3)
     with pytest.raises(snp05.SettlesError):
-        snp05.plan_ln_periods(bad(_d(due)), [], "alice@ln.example", LnLedger(owed), MAX_SENDABLE)
+        snp05.plan_ln_periods(bad(_d(due)), [], "alice@ln.example", LnLedger(owed), None, MAX_SENDABLE)
 
 
 # ------------------------------------------------------------------------------------------------ receipts (P3F8-2)

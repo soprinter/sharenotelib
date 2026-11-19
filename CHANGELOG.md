@@ -11,6 +11,30 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### N2 SDK follow-up R1 fixes (go-sharenote n2/sdk-followup 4e33475, snps n2/sdk-followup d603d89)
+
+- Vectors: `tests/vectors` = snps `vectors/` d603d89 byte for byte (`snp03.json`, `snp05.json`, `snp06.json`
+  changed). Parity: 23 files, go = js = py; `fuzz-receipts.sh` go = js = py.
+- **Breaking** (SNPS-0038, N2SF-1, deletion): a Pay announcement has no `min`: `Pay.min`, `Pay.due`, `snp03.Due` and
+  the min rule are deleted; a `min` tag is ignored. `plan_settles(due, sent, ledger, min_sendable, max_sendable)` and
+  `plan_ln_periods(…, min_sendable, max_sendable)` take both server bounds: a plan whose sum is below `min_sendable`
+  restarts after its oldest period owing something; when none reaches it nothing is planned and every open period is
+  in `rest` (SNP-08 `below-min`).
+- **Breaking** (SNPS-0040, SNPS-0041, N2SF-3, N2SF-4): both planners return a third list, `held`: the periods owing
+  more than the bound on their own, left out before folding (a gap the run splits at). A missing, non-int or
+  non-positive `max_sendable`, or a `min_sendable` above it, holds every open period — no error (`SettlesError` is
+  only a due list that is not the ledger's).
+- **Breaking** (SNPS-0039, N2SF-2): `snp06.Provider.receive` refuses a price past `snp05.MAX_ZAP_MSAT`
+  (`AskRefused`: nothing sent, the order not held); `Quote.rumor()` raises `InvalidQuote` for an amount that is not a
+  positive int or is past `MAX_ZAP_MSAT`.
+- CLI: plans read `min_sendable` (optional) and write `held`; `payment_script` writes `{"refused": "ask", "kept"}`
+  for a refused price; `min_due` and the `min_payments` output deleted; the Pay output has no `min`.
+- SNP-08 `Flag.NO_PAY_ADDRESS` / `BELOW_MIN` docs: the planners' `held` list; `below-min` is a plan reaching no
+  `minSendable`.
+- Tests: `tests/test_n2_r1.py` (restart below minSendable, held gap and list, a server with no maxSendable, bounds
+  retry-progress attack, a property test over both bounds, ln: bounds, provider price past MAX_ZAP_MSAT, the Quote
+  builder bound); the N2 tests rewritten for `held` and the deleted `min`.
+
 ### N2 SDK follow-up (go-sharenote n2/sdk-followup 8278fac, snps n2/sdk-followup cb3abbb)
 
 - Vectors: `tests/vectors` = snps `vectors/` cb3abbb byte for byte (`snp03.json`, `snp05.json`, `snp06.json`

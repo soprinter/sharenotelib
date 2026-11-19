@@ -1,6 +1,6 @@
 """SNP-03 P3 R1 rules (go-sharenote 56c55a2): unknown top-level NspTerms keys ignored and kept, stable reason codes
 (usable groups, auto-accept, group-id-taken), an hourly price above 2^64 - 1 unusable, the capability grammar and the
-32-name bound, Pay.due of 0, types.error_code — unit and attack tests (the cross-SDK cases are in
+32-name bound, types.error_code — unit and attack tests (the cross-SDK cases are in
 tests/vectors/snp03-nsp.json and snp03.json)."""
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 
 from sharenotelib import snp03, types
 from sharenotelib import snp03_terms as T
-from sharenotelib.snp03 import AnnouncementError, Destination, Nsp, Pay
+from sharenotelib.snp03 import AnnouncementError, Nsp
 from sharenotelib.types.errors import ERROR_CODES, error_code
 
 from conftest import NOW
@@ -224,21 +224,6 @@ def test_junk_in_min_hours_and_endpoint_numbers_malformed():
         with pytest.raises(snp03.UnusableError) as e:
             n.usable("scrypt-main")
         assert e.value.code == snp03.WHY_MALFORMED
-
-
-# ------------------------------------------------------------------------------------------------ pay due
-
-
-@pytest.mark.parametrize("min_, msat", [(None, 0), ((1, "msat"), 0), ((0, "sat"), 0), ((0, "msat"), 0), (None, -1)])
-def test_due_of_zero_or_less_is_none(min_, msat):
-    p = Pay([Destination("lightning", "a@b.example")], min_)
-    assert p.due(msat) is snp03.Due.NONE
-
-
-def test_due_of_one_still_compared():
-    p = Pay([Destination("lightning", "a@b.example")], (1, "sat"))
-    assert p.due(1) is snp03.Due.CARRY and p.due(999) is snp03.Due.CARRY and p.due(1000) is snp03.Due.PAY
-    assert Pay([Destination("lightning", "a@b.example")]).due(1) is snp03.Due.PAY
 
 
 # ------------------------------------------------------------------------------------------------ types.error_code
