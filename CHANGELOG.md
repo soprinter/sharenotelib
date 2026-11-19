@@ -11,6 +11,31 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### N2 SDK follow-up (go-sharenote n2/sdk-followup 8278fac, snps n2/sdk-followup cb3abbb)
+
+- Vectors: `tests/vectors` = snps `vectors/` cb3abbb byte for byte (`snp03.json`, `snp05.json`, `snp06.json`
+  changed). The parity CLI is byte-identical to the Go CLI on all 23 files and `extra.json`; `fuzz-receipts.sh`
+  go = js = py.
+- **Breaking** (P3R14-MON-01, SNPS-0001/0022): `snp05.plan_settles(due, sent, ledger, max_sendable)` and
+  `plan_ln_periods(due, sent, guest, ledger, max_sendable)` take the payee server's maxSendable; one zap carries at
+  most `min(max_sendable, MAX_ZAP_MSAT)`: the range is cut, the other periods join while the sum fits (a later smaller
+  one too), and a period past the bound on its own waits. A `max_sendable` that is not a positive int is
+  `SettlesError`.
+- **Breaking** (P3R10-MON-02, deletion): `plan_ln_periods` takes `snp05.LnDue(offer, start)`; end and msat are the
+  ledger's, a period owing 0 is dropped, the "due period with another pay" refusal is gone.
+- P3R14-AUD-01: `payout_zap` / `ln_guest_zap` refuse a sum above `MAX_ZAP_MSAT` (`ZapError.AMOUNT`).
+- P3R14-COR-01: a quote `amount` above `MAX_ZAP_MSAT` is not valid (`check_quote` reason `invalid`).
+- **Breaking** (P3R14-EXT-01, deletion): a Pay `min` is in `msat` or `sat` only, byte for byte (builder and reader);
+  `Pay.due(msat)` takes a payment in msat; the cross-unit branch is deleted. CLI: `min_payments` / `min_due` read
+  `payment_msat`.
+- P3R14-LAT-01/02: `Report.rumors` packs a split report linearly (`snp08.tag_size`: sizes add), builds and reads back
+  each rumor once; a worker name or a found block `(chain, hash)` twice across the whole report is `InvalidReport`,
+  split or not, and a value no reader reads is refused before `report-item-size`.
+- CLI: `where_to_pay` reads a Pay that is not valid as none; plan cases read `max_sendable`, `ln_due` is
+  `[offer, start]`.
+- Docs: the no-flag sentence and the held payout remedy (P3R14-COR-03, UX-L03); a Pay Lightning address is lower case
+  as written.
+
 ### P3 R13 fixes (go-sharenote p3/integration 88a4229, snps e916080)
 
 - Vectors: `tests/vectors` = snps `vectors/` e916080 byte for byte (snp03-nsp 371, snp05 500, snp06 193, snp07 662,
