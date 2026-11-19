@@ -12,7 +12,7 @@ from conftest import ALICE, BOB, NOW, pk, vector
 
 def test_vector_events_ids_and_signatures():
     d = vector("snp03.json")
-    for k in ("provider", "nsp", "pay", "pay_lightning"):
+    for k in ("provider", "nsp", "pay"):
         ev = Event.from_dict(d[k])
         assert nostr.id_matches(ev) and nostr.verify_event(ev)
         assert json.loads(ev.to_json()) == d[k]

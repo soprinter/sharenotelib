@@ -232,14 +232,14 @@ def test_junk_in_min_hours_and_endpoint_numbers_malformed():
 @pytest.mark.parametrize("min_, amount, unit", [(None, 0, "msat"), ((1, "msat"), 0, "msat"), ((0, "sat"), 0, "msat"),
                                                ((0, "sat"), 0, "sat"), (None, -1, "sat"), ((5, "USD"), 0, "USD")])
 def test_due_of_zero_or_less_is_none(min_, amount, unit):
-    p = Pay("lightning", [Destination("lightning", "a@b.example")], min_)
+    p = Pay([Destination("lightning", "a@b.example")], min_)
     assert p.due(amount, unit) is snp03.Due.NONE
 
 
 def test_due_of_one_still_compared():
-    p = Pay("lightning", [Destination("lightning", "a@b.example")], (1, "sat"))
+    p = Pay([Destination("lightning", "a@b.example")], (1, "sat"))
     assert p.due(1, "msat") is snp03.Due.CARRY and p.due(1000, "msat") is snp03.Due.PAY
-    assert Pay("lightning", [Destination("lightning", "a@b.example")]).due(1, "msat") is snp03.Due.PAY
+    assert Pay([Destination("lightning", "a@b.example")]).due(1, "msat") is snp03.Due.PAY
 
 
 # ------------------------------------------------------------------------------------------------ types.error_code

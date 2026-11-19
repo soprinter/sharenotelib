@@ -11,6 +11,39 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### P3 R13 fixes (go-sharenote p3/integration 88a4229, snps e916080)
+
+- Vectors: `tests/vectors` = snps `vectors/` e916080 byte for byte (snp03-nsp 371, snp05 500, snp06 193, snp07 662,
+  snp08 196 cases). The parity CLI is byte-identical to the Go CLI on all 23 files and `extra.json`;
+  `fuzz-receipts.sh` go = js = py.
+- **Breaking** (P3F13-3, deletion): a Pay announcement's `d` is `lightning`, byte for byte; any other (a genesis id,
+  `Lightning`, empty) is not valid. Deleted: `snp03.is_genesis_id`, the `Pay.d` field (so `Pay(destinations, …)`; its
+  `tags()` write `["d", "lightning"]`) and `Pay.is_lightning`, the `chain` argument of `pay_filter(identity)` (always
+  `#d: ["lightning"]`) and of `choose_destination(events, identity, supported)`, and the `d` comparison in
+  `snp05.payout_destination` and `snp06.where_to_pay`. The CLI's Pay output loses `d`, its snp03 output
+  `pay_lightning`.
+- **Breaking** (P3F13-1): `parse_zap_request` refuses an `amount` above `MAX_ZAP_MSAT` (922337203685477580), compared
+  as an exact int; `ZapError.AMOUNT` reads "not exactly one amount, a positive number of msat at most
+  922337203685477580". So `ZapRequest.sign` never signs one and `check_payout_invoice` never pays one.
+- **Breaking** (P3R13-AUD-02, deletion): `RECEIPT_PAYMENT_HASH` and its judge rule are gone; the judges trust the
+  `PaidZap` fields `read_zap_receipt` reads (documented on `PaidZap`).
+- **Breaking** (P3R13-UX-L03, COR-02, LAT-01): `Report.check` writes the whole report as one rumor and reads it back
+  with `Report.from_rumor` (nothing skipped), keeping only what a rumor cannot show (count ≥ workers, a guest's
+  work/d/queue, an owner's balances, a negative worker since, a found reason that is no code, a scope that is a
+  `Scope`); `Report.rumors` reads back every rumor it writes, `created_at` included. A queue or since past 2^53 − 1, an
+  unknown state, work, unit or flag, or a value no tag holds (an int past CPython's `str()` limit, a wrong type) is
+  `InvalidReport`. Deleted: `_digits_at_most` and the bound list of the old `check`. `Report.from_rumor` refuses a
+  scope that is not a `Scope` (a str equal to one included).
+- Docs (P3F13-2, MON-03): `Flag.NO_PAY_ADDRESS`, `check_payout_invoice` and `payout_destination` say every hold at the
+  payee's destination (server, callback, invoice) is `no-pay-address`; only `payout-unreadable` carries no flag.
+- Vector loader (P3R13-PAR-L01, ATT-01): `vectors_p3.load` keeps a `zap_receipt` case's `receipt` text before any
+  harness number is read, so a 4400-digit (or `-0`, `1e3`, 2^64) receipt `created_at` is that case's
+  `receipt-invalid`, never a whole-file failure.
+- Tests: `tests/test_p3r13.py` (Pay `d` variants byte for byte, the deleted names, a chain Pay never standing in; the
+  amount bound from text and as a builder, under the 640-digit int limit, a payout at a 2^63 − 1 server and a float
+  `maxSendable`; no payment-hash reason; 34 report builds the reader refuses or skips and 7 it reads; the loader's
+  text kinds).
+
 ### P3 R12 fixes (go-sharenote p3/integration b545d18, snps eaeb1e0)
 
 - Vectors: `tests/vectors` = snps `vectors/` eaeb1e0 byte for byte (snp03-nsp 370, snp05 486, snp06 193, snp07 662,

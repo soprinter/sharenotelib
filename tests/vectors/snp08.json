@@ -5103,6 +5103,351 @@
    "scope": "guest"
   },
   {
+   "case": "report: balance: chain-sat, an unknown flag, amounts of a leading zero and 41 digits: skipped",
+   "expect": {
+    "balances": [
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      [
+       "no-pay-address"
+      ]
+     ],
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0",
+      []
+     ]
+    ],
+    "found": [
+     [
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ]
+    ],
+    "skipped": [
+     "balance"
+    ],
+    "state": "standby",
+    "valid": true,
+    "work": null,
+    "workers": [
+     "asic1"
+    ]
+   },
+   "kind": "report",
+   "rumor": {
+    "id": "33bb5eac5088d0117b6362f477fc75c8b36cf6e8cf331432969f987b9ba8a36d",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1730,
+    "tags": [
+     [
+      "e",
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     ],
+     [
+      "state",
+      "standby",
+      "1731000000"
+     ],
+     [
+      "rate",
+      "scrypt-aux",
+      "1000"
+     ],
+     [
+      "workers",
+      "1"
+     ],
+     [
+      "worker",
+      "asic1",
+      "scrypt-aux",
+      "1000",
+      "1731000100"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      "no-pay-address"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0"
+     ],
+     [
+      "found",
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "01",
+      "0",
+      "10000000000000000000000000000000000000000",
+      "frozen"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "scope": "guest"
+  },
+  {
+   "case": "report: balance: chain-sat, an unknown flag, unpaid not earned − paid: skipped",
+   "expect": {
+    "balances": [
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      [
+       "no-pay-address"
+      ]
+     ],
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0",
+      []
+     ]
+    ],
+    "found": [
+     [
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ]
+    ],
+    "skipped": [
+     "balance"
+    ],
+    "state": "standby",
+    "valid": true,
+    "work": null,
+    "workers": [
+     "asic1"
+    ]
+   },
+   "kind": "report",
+   "rumor": {
+    "id": "f51add2e208b460254f5e36a480d9293f2442d939f1c9197d4d14cbb7a9b9288",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1730,
+    "tags": [
+     [
+      "e",
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     ],
+     [
+      "state",
+      "standby",
+      "1731000000"
+     ],
+     [
+      "rate",
+      "scrypt-aux",
+      "1000"
+     ],
+     [
+      "workers",
+      "1"
+     ],
+     [
+      "worker",
+      "asic1",
+      "scrypt-aux",
+      "1000",
+      "1731000100"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      "no-pay-address"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0"
+     ],
+     [
+      "found",
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "10",
+      "4",
+      "7",
+      "frozen"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "scope": "guest"
+  },
+  {
+   "case": "report: balance: chain-sat, an unknown flag, a chain that is no ChainId: skipped",
+   "expect": {
+    "balances": [
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      [
+       "no-pay-address"
+      ]
+     ],
+     [
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0",
+      []
+     ]
+    ],
+    "found": [
+     [
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ]
+    ],
+    "skipped": [
+     "balance"
+    ],
+    "state": "standby",
+    "valid": true,
+    "work": null,
+    "workers": [
+     "asic1"
+    ]
+   },
+   "kind": "report",
+   "rumor": {
+    "id": "6f6e8b053f3b41843884c4d355e5b8827e943d6c5021bf8e29f95aac3a727eb0",
+    "pubkey": "218ab84839e49256b55bc7a5cb250fc0df781f6017abcb611b6734d212459e92",
+    "created_at": 1731000000,
+    "kind": 1730,
+    "tags": [
+     [
+      "e",
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     ],
+     [
+      "state",
+      "standby",
+      "1731000000"
+     ],
+     [
+      "rate",
+      "scrypt-aux",
+      "1000"
+     ],
+     [
+      "workers",
+      "1"
+     ],
+     [
+      "worker",
+      "asic1",
+      "scrypt-aux",
+      "1000",
+      "1731000100"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "flokicoin",
+      "1000",
+      "400",
+      "600",
+      "no-pay-address"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "lightning-msat",
+      "",
+      "5000",
+      "5000",
+      "0"
+     ],
+     [
+      "found",
+      "dogecoin",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pending"
+     ],
+     [
+      "balance",
+      "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+      "chain-sat",
+      "Not A Chain",
+      "10",
+      "4",
+      "6",
+      "frozen"
+     ]
+    ],
+    "content": "",
+    "sig": ""
+   },
+   "scope": "guest"
+  },
+  {
    "case": "report: balance: an unknown flag skips the tag",
    "expect": {
     "balances": [

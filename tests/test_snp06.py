@@ -737,10 +737,11 @@ def test_where_to_pay():
     plain = _ann()
     to = snp06.where_to_pay(plain, _pay())
     assert (to.address, to.relays) == ("prov@ln.example.com", ("wss://p.example",)) and to.announcement == _pay().meta.event_id
-    for pay in (_pay(sk=MALLORY), _pay(d=snp03.LIGHTNING, dests=(("onchain", "x"),)), None,
-                _pay(d="12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2")):
+    for pay in (_pay(sk=MALLORY), _pay(d=snp03.LIGHTNING, dests=(("onchain", "x"),)), None):
         with pytest.raises(snp06.NoPayTo):
-            snp06.where_to_pay(plain, pay)  # another key's, no lightning destination, none, a chain's
+            snp06.where_to_pay(plain, pay)  # another key's, no lightning destination, none
+    with pytest.raises(snp03.AnnouncementError, match="d is lightning"):  # P3F13-3: a chain's is no Pay at all
+        _pay(d="12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2")
 
 
 def test_order_zap():

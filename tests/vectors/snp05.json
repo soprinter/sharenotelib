@@ -274,7 +274,7 @@
     "sig": "2b282d15b5b314f17a8a034011edd911e05f470000ed8ea21a43680dd63f51921649e74115ab74ad9bb5b5f5bfc20502f2e97222395f77dcc83a414606951044"
    },
    "expect": {
-    "error": "not exactly one amount, a positive number of msat",
+    "error": "not exactly one amount, a positive number of msat at most 922337203685477580",
     "valid": false
    },
    "kind": "zap_request"
@@ -304,7 +304,7 @@
     "sig": "07b343ed049c7809ac206788ca759a4143928eee58ef060d157768c7b2b30efb34607a8084e324508712914c2cd2b8ca6b882fa714c8591d86ea08ee254485cc"
    },
    "expect": {
-    "error": "not exactly one amount, a positive number of msat",
+    "error": "not exactly one amount, a positive number of msat at most 922337203685477580",
     "valid": false
    },
    "kind": "zap_request"
@@ -334,13 +334,103 @@
     "sig": "8e6c863e26b41c891535eb302a37ca425b84c0d563f507588ec0ace7ffb19e250e8b9f282d96778573d935afae4d7665490ad8988e432633401b3eb1adcdb5e5"
    },
    "expect": {
-    "error": "not exactly one amount, a positive number of msat",
+    "error": "not exactly one amount, a positive number of msat at most 922337203685477580",
     "valid": false
    },
    "kind": "zap_request"
   },
   {
-   "case": "zap request: amount of 20 digits, the most",
+   "case": "zap request: amount 922337203685477580 (MaxZapMsat), the most (P3F13-1)",
+   "event": {
+    "id": "2e5432e93deb33050bc14acb63472e00fc87415f70e5fc612d773ea40b04c2df",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1700000000,
+    "kind": 9734,
+    "tags": [
+     [
+      "p",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+     ],
+     [
+      "amount",
+      "922337203685477580"
+     ],
+     [
+      "relays",
+      "wss://relay.example.com"
+     ]
+    ],
+    "content": "",
+    "sig": "c0504fbebd7d58c677709ce6f78c894f5b221c528ba9367ce5b16ccbe3e07cec0536160aea6ffeaabf1ed80e557cc632590b39a0bdd70a44d58c25c0f1db0329"
+   },
+   "expect": {
+    "error": null,
+    "valid": true
+   },
+   "kind": "zap_request"
+  },
+  {
+   "case": "zap request: amount 922337203685477581, one past MaxZapMsat (P3F13-1)",
+   "event": {
+    "id": "f11e05674fcfddfdf49b03cc8a2cac2a62eb845be029720fbfe3de0b334b5558",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1700000000,
+    "kind": 9734,
+    "tags": [
+     [
+      "p",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+     ],
+     [
+      "amount",
+      "922337203685477581"
+     ],
+     [
+      "relays",
+      "wss://relay.example.com"
+     ]
+    ],
+    "content": "",
+    "sig": "0a76a2296072c080858d2d05bad6c1fa7a8fda088f22628880721a458a50fb7a4a974df25ba2ca47a521b28b949eff6853a574862ad1de7ff9d6b061ca98ada5"
+   },
+   "expect": {
+    "error": "not exactly one amount, a positive number of msat at most 922337203685477580",
+    "valid": false
+   },
+   "kind": "zap_request"
+  },
+  {
+   "case": "zap request: amount 2^63 (P3F13-1)",
+   "event": {
+    "id": "067bc0c0b53657528ed5676728a7b850757d8e20b9b9b534a2f414fbbf7ca427",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1700000000,
+    "kind": 9734,
+    "tags": [
+     [
+      "p",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+     ],
+     [
+      "amount",
+      "9223372036854775808"
+     ],
+     [
+      "relays",
+      "wss://relay.example.com"
+     ]
+    ],
+    "content": "",
+    "sig": "9768c85628037158be34a34908923ca9ed2b18ec543df44cedb30f1bf915956335aa450401e12a4996bd398bf71fc7552c1450541e79ced29cab2aa6b259467e"
+   },
+   "expect": {
+    "error": "not exactly one amount, a positive number of msat at most 922337203685477580",
+    "valid": false
+   },
+   "kind": "zap_request"
+  },
+  {
+   "case": "zap request: amount of 20 digits (P3F13-1: past MaxZapMsat)",
    "event": {
     "id": "dce4d94771d814adc696f82db848ded2b45eefde0dbc57236658c56a9f16772f",
     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
@@ -364,8 +454,8 @@
     "sig": "26c7e4e5b6491bacc25b30c413d30e4fb7619cb5155983dd548c64cee16cb3ff1e2eec0652a866a82825642dd17ce0f591256bf198533443556490d712343942"
    },
    "expect": {
-    "error": null,
-    "valid": true
+    "error": "not exactly one amount, a positive number of msat at most 922337203685477580",
+    "valid": false
    },
    "kind": "zap_request"
   },
@@ -394,7 +484,7 @@
     "sig": "96c6bc92dcaf7fbfb85306d3ae71f7631c44e9bc1d3ae5b9ae5b6c702223439c5daefdb910cdbe145e1bf59d6c4660a5e43daa771441f9938d1ea199a384aa4b"
    },
    "expect": {
-    "error": "not exactly one amount, a positive number of msat",
+    "error": "not exactly one amount, a positive number of msat at most 922337203685477580",
     "valid": false
    },
    "kind": "zap_request"
@@ -424,7 +514,7 @@
     "sig": "c26880158dda73cfbc740cf8835329037d7fe31a291ff5ab0de9e9e4d0ee57a80b23d8a58adf4717c5958a831a9484af48c707bb7c392bd059e08f9370721d65"
    },
    "expect": {
-    "error": "not exactly one amount, a positive number of msat",
+    "error": "not exactly one amount, a positive number of msat at most 922337203685477580",
     "valid": false
    },
    "kind": "zap_request"
@@ -2691,6 +2781,122 @@
    }
   },
   {
+   "case": "invoice: a payout of 922337203685477580 msat (P3F13-1: at most MaxZapMsat)",
+   "expect": {
+    "error": null,
+    "pay": true
+   },
+   "invoice": {
+    "amount": "922337203685477580",
+    "description_hash": "a0f1b289009d07f96dcc91d8e256ac7a1a630e8d9687e2a3f17e306f9ee5f0b8",
+    "network": "lnbc",
+    "payment_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   },
+   "kind": "check_invoice",
+   "network": "lnbc",
+   "payout": true,
+   "server": {
+    "allows_nostr": true,
+    "max_sendable": "9223372036854775807",
+    "min_sendable": "1000",
+    "nostr_pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+   },
+   "tried": [],
+   "zap_request": {
+    "id": "4d7cd3fe62ef8ac8775d49c3af682711721f74be7f9d9e4b45539ef2ec569253",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1700000000,
+    "kind": 9734,
+    "tags": [
+     [
+      "p",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+     ],
+     [
+      "amount",
+      "922337203685477580"
+     ],
+     [
+      "relays",
+      "wss://relay.example.com"
+     ],
+     [
+      "payee",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+     ],
+     [
+      "e",
+      "0000000000000000000000000000000000000000000000000000000000000f00"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000001",
+      "922337203685477580"
+     ]
+    ],
+    "content": "",
+    "sig": "dc84d293e6eb5f4d8092d60a5367bdee7c8c20339ab5ea40d9b1ceece86f20de11daad62be2b8327f253a0976288c25286f90c1840523fa4ebae5bbd331eb1ce"
+   }
+  },
+  {
+   "case": "invoice: a payout of 922337203685477581 msat (P3F13-1: at most MaxZapMsat)",
+   "expect": {
+    "error": "not exactly one amount, a positive number of msat at most 922337203685477580",
+    "pay": false
+   },
+   "invoice": {
+    "amount": "922337203685477581",
+    "description_hash": "62878c4b4940fc75735f77b7d8a3e70fec8238b6a70ac404f4ae33d0464a045d",
+    "network": "lnbc",
+    "payment_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   },
+   "kind": "check_invoice",
+   "network": "lnbc",
+   "payout": true,
+   "server": {
+    "allows_nostr": true,
+    "max_sendable": "9223372036854775807",
+    "min_sendable": "1000",
+    "nostr_pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+   },
+   "tried": [],
+   "zap_request": {
+    "id": "298c3f3340ae8a1ded40bdae501ace30240e9661d53e10eb4dd821b80c3cd5fa",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1700000000,
+    "kind": 9734,
+    "tags": [
+     [
+      "p",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+     ],
+     [
+      "amount",
+      "922337203685477581"
+     ],
+     [
+      "relays",
+      "wss://relay.example.com"
+     ],
+     [
+      "payee",
+      "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+     ],
+     [
+      "e",
+      "0000000000000000000000000000000000000000000000000000000000000f00"
+     ],
+     [
+      "settles",
+      "0000000000000000000000000000000000000000000000000000000000000001",
+      "922337203685477581"
+     ]
+    ],
+    "content": "",
+    "sig": "2ca966c45e8be8b106d166b104f4f055068d8543e5f0e8d8b2bb4ac6238ece96850fac64b38a548c296e48f467889c4315c02c3da3f41054d2f71aff7e1f4186"
+   }
+  },
+  {
    "case": "invoice: a payout with an lnurl tag at a server without Nostr: payout-unreadable first",
    "expect": {
     "error": "payout-unreadable",
@@ -2939,6 +3145,222 @@
     ],
     "content": "",
     "sig": "00655e547bd0fda09ad53b89c3d737f8204bba8ef1c4d33be6566e7e565686cb16971d9ff6653fbaa7c8019a46c48dad3dc5c6983f3c22c5bb0e1aaecd952d3e"
+   },
+   "payee": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+  },
+  {
+   "case": "payout destination: a min of a leading zero (not a valid Pay): held",
+   "expect": {
+    "destination": null
+   },
+   "kind": "payout_destination",
+   "pay": {
+    "id": "2cb9816ccf4cc21bbd4f1704c00103ac880756d42d477ebefd3db9561f621dba",
+    "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "created_at": 1700000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "bob@b.example"
+     ],
+     [
+      "min",
+      "01",
+      "msat"
+     ]
+    ],
+    "content": "",
+    "sig": "bee0ab810c7f1fb9ee9f130a656b3df86c5deebf9acad58604537287f6ff3c80aa19c2dea052ad62eaa669773d74677969fedc6b88b96358ee85acf0d163f809"
+   },
+   "payee": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+  },
+  {
+   "case": "payout destination: 9 relay tags (not a valid Pay): held",
+   "expect": {
+    "destination": null
+   },
+   "kind": "payout_destination",
+   "pay": {
+    "id": "e61f19160010605aaea811a92322fff63e2ab41c9989d645ab03c574eddca291",
+    "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "created_at": 1700000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "bob@b.example"
+     ],
+     [
+      "relay",
+      "wss://r0.example"
+     ],
+     [
+      "relay",
+      "wss://r1.example"
+     ],
+     [
+      "relay",
+      "wss://r2.example"
+     ],
+     [
+      "relay",
+      "wss://r3.example"
+     ],
+     [
+      "relay",
+      "wss://r4.example"
+     ],
+     [
+      "relay",
+      "wss://r5.example"
+     ],
+     [
+      "relay",
+      "wss://r6.example"
+     ],
+     [
+      "relay",
+      "wss://r7.example"
+     ],
+     [
+      "relay",
+      "wss://r8.example"
+     ]
+    ],
+    "content": "",
+    "sig": "e36e0ad29663767e17a2058172e3c4829937f5d5245cfa43d10b987f3545526ccf1ab9793f68e18ac83cc9520cf864e14400110c2e0c065745b728876cae172a"
+   },
+   "payee": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+  },
+  {
+   "case": "payout destination: 8 relay tags",
+   "expect": {
+    "destination": "bob@b.example"
+   },
+   "kind": "payout_destination",
+   "pay": {
+    "id": "afa2ef16d5b37b8157b22958391d5753b39f0d40b97b7e7f8ecf30b17c50ea96",
+    "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "created_at": 1700000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "bob@b.example"
+     ],
+     [
+      "relay",
+      "wss://r0.example"
+     ],
+     [
+      "relay",
+      "wss://r1.example"
+     ],
+     [
+      "relay",
+      "wss://r2.example"
+     ],
+     [
+      "relay",
+      "wss://r3.example"
+     ],
+     [
+      "relay",
+      "wss://r4.example"
+     ],
+     [
+      "relay",
+      "wss://r5.example"
+     ],
+     [
+      "relay",
+      "wss://r6.example"
+     ],
+     [
+      "relay",
+      "wss://r7.example"
+     ]
+    ],
+    "content": "",
+    "sig": "eed892e37566333c630d6aa489d2b4c95d95aabe1ff6dee3e5dd087477f3f901db553211152c0432dde92e4f6957219149c6b86960c58337cda1df183405fcf6"
+   },
+   "payee": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+  },
+  {
+   "case": "payout destination: two expiration tags (not a valid Pay): held",
+   "expect": {
+    "destination": null
+   },
+   "kind": "payout_destination",
+   "pay": {
+    "id": "d66837094e0bbeb88fde2f16fb3098b840a1bcc57fc525a8c68bdc46205f0ccf",
+    "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "created_at": 1700000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "bob@b.example"
+     ],
+     [
+      "expiration",
+      "1800000000"
+     ],
+     [
+      "expiration",
+      "1800000001"
+     ]
+    ],
+    "content": "",
+    "sig": "b29c35b75127f081555c6c22c392eb1a07b1e320c0f9628ea94fdb77e4713260305bdc45fec01f1114e1d136ceb9f22fbeeb834a400d3b6e2655eed2ed23e01a"
+   },
+   "payee": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
+  },
+  {
+   "case": "payout destination: a d of a chain's genesis id (not a valid Pay): held",
+   "expect": {
+    "destination": null
+   },
+   "kind": "payout_destination",
+   "pay": {
+    "id": "0ae23e050fdc1aed3b006749577411f5590e1d7b9b119ada9070411fd87a04d8",
+    "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "created_at": 1700000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "abababababababababababababababababababababababababababababababab"
+     ],
+     [
+      "pay",
+      "lightning",
+      "bob@b.example"
+     ]
+    ],
+    "content": "",
+    "sig": "70da0b3c6e4db48c25044ea34efddb53778b7e9741949ac6cdb6eb61587bcf3f129b78d6e139539843e66042efbc39e64adc50f41eb78dd648e25e1519dcbbff"
    },
    "payee": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
   },
@@ -3287,6 +3709,210 @@
     ],
     "content": "",
     "sig": "5e264b417582688ec6ecfeec607602963dbbad9cd4c0f8ceaa6985d57eddcc9b97dd2dff11724770bd45eaad55bf73644c3b8a81ca25905375a6a4a4e90eab0c"
+   }
+  },
+  {
+   "case": "zap receipt: created_at 2^64 in its text: not valid (P3R13-ATT-01)",
+   "expect": {
+    "error": "receipt-invalid",
+    "paid": null
+   },
+   "kind": "zap_receipt",
+   "receipt": {
+    "id": "a2214b213a06c958f9b9d003403272836163c9451639ebbf5b25f9e9ca1ba18d",
+    "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "created_at": 18446744073709551616,
+    "kind": 9735,
+    "tags": [
+     [
+      "p",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "e",
+      "0000000000000000000000000000000000000000000000000000000000000f00"
+     ],
+     [
+      "bolt11",
+      "lnbc1n1pj48ugqsp503denspwsrexd3xz85yezqh26w5aa3agpn7f0v59eeder6dtj7vspp5jvmgj8lcaxl35knz83lnkq294a2x4jvcmc36puzapr3q5jcjz57qhp5wp2y263nkka6scx2ld9j4uge3ucqka5rm9putsgtsxq8yd8hh5fqz7kn36k49tfuaq0l2gf7lwxm70hryjrr7rrrn6kemlkfrpylmu2s8c8apd8udqlds6ul4c27c523yjeymwfxwsrg6z37hds8myzssgspz7njxu"
+     ],
+     [
+      "description",
+      "{\"id\":\"3292b16ca54b75246b7db2a3d3773cb5e76e2c2f7162ba111b6382d5b61df001\",\"pubkey\":\"a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc\",\"created_at\":1700000000,\"kind\":9734,\"tags\":[[\"p\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"amount\",\"100\"],[\"relays\",\"wss://relay.example.com\"],[\"payee\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"e\",\"0000000000000000000000000000000000000000000000000000000000000f00\"],[\"settles\",\"0000000000000000000000000000000000000000000000000000000000000001\",\"100\"]],\"content\":\"\",\"sig\":\"aca88c11dcc8a0a5e923114b589ccb3dee20544b82ee4f79dd78739579faf7306d9ffc05c463fc0a5828a6e7d80e9909c0be109dae59b76bd69f5df43b374c08\"}"
+     ]
+    ],
+    "content": "",
+    "sig": "83ed53b0b9ed6e1352b30f2ed655c8bf0fb4d8410c82c7b454fdfff1404fde9494d0c330caa6c818d4954bb549f978969fc45e70dcac7dfb810b9bbbf3a7fa8e"
+   }
+  },
+  {
+   "case": "zap receipt: created_at -1 in its text: not valid (P3R13-ATT-01)",
+   "expect": {
+    "error": "receipt-invalid",
+    "paid": null
+   },
+   "kind": "zap_receipt",
+   "receipt": {
+    "id": "a2214b213a06c958f9b9d003403272836163c9451639ebbf5b25f9e9ca1ba18d",
+    "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "created_at": -1,
+    "kind": 9735,
+    "tags": [
+     [
+      "p",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "e",
+      "0000000000000000000000000000000000000000000000000000000000000f00"
+     ],
+     [
+      "bolt11",
+      "lnbc1n1pj48ugqsp503denspwsrexd3xz85yezqh26w5aa3agpn7f0v59eeder6dtj7vspp5jvmgj8lcaxl35knz83lnkq294a2x4jvcmc36puzapr3q5jcjz57qhp5wp2y263nkka6scx2ld9j4uge3ucqka5rm9putsgtsxq8yd8hh5fqz7kn36k49tfuaq0l2gf7lwxm70hryjrr7rrrn6kemlkfrpylmu2s8c8apd8udqlds6ul4c27c523yjeymwfxwsrg6z37hds8myzssgspz7njxu"
+     ],
+     [
+      "description",
+      "{\"id\":\"3292b16ca54b75246b7db2a3d3773cb5e76e2c2f7162ba111b6382d5b61df001\",\"pubkey\":\"a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc\",\"created_at\":1700000000,\"kind\":9734,\"tags\":[[\"p\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"amount\",\"100\"],[\"relays\",\"wss://relay.example.com\"],[\"payee\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"e\",\"0000000000000000000000000000000000000000000000000000000000000f00\"],[\"settles\",\"0000000000000000000000000000000000000000000000000000000000000001\",\"100\"]],\"content\":\"\",\"sig\":\"aca88c11dcc8a0a5e923114b589ccb3dee20544b82ee4f79dd78739579faf7306d9ffc05c463fc0a5828a6e7d80e9909c0be109dae59b76bd69f5df43b374c08\"}"
+     ]
+    ],
+    "content": "",
+    "sig": "83ed53b0b9ed6e1352b30f2ed655c8bf0fb4d8410c82c7b454fdfff1404fde9494d0c330caa6c818d4954bb549f978969fc45e70dcac7dfb810b9bbbf3a7fa8e"
+   }
+  },
+  {
+   "case": "zap receipt: created_at 1e3 in its text: not valid (P3R13-ATT-01)",
+   "expect": {
+    "error": "receipt-invalid",
+    "paid": null
+   },
+   "kind": "zap_receipt",
+   "receipt": {
+    "id": "a2214b213a06c958f9b9d003403272836163c9451639ebbf5b25f9e9ca1ba18d",
+    "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "created_at": 1e3,
+    "kind": 9735,
+    "tags": [
+     [
+      "p",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "e",
+      "0000000000000000000000000000000000000000000000000000000000000f00"
+     ],
+     [
+      "bolt11",
+      "lnbc1n1pj48ugqsp503denspwsrexd3xz85yezqh26w5aa3agpn7f0v59eeder6dtj7vspp5jvmgj8lcaxl35knz83lnkq294a2x4jvcmc36puzapr3q5jcjz57qhp5wp2y263nkka6scx2ld9j4uge3ucqka5rm9putsgtsxq8yd8hh5fqz7kn36k49tfuaq0l2gf7lwxm70hryjrr7rrrn6kemlkfrpylmu2s8c8apd8udqlds6ul4c27c523yjeymwfxwsrg6z37hds8myzssgspz7njxu"
+     ],
+     [
+      "description",
+      "{\"id\":\"3292b16ca54b75246b7db2a3d3773cb5e76e2c2f7162ba111b6382d5b61df001\",\"pubkey\":\"a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc\",\"created_at\":1700000000,\"kind\":9734,\"tags\":[[\"p\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"amount\",\"100\"],[\"relays\",\"wss://relay.example.com\"],[\"payee\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"e\",\"0000000000000000000000000000000000000000000000000000000000000f00\"],[\"settles\",\"0000000000000000000000000000000000000000000000000000000000000001\",\"100\"]],\"content\":\"\",\"sig\":\"aca88c11dcc8a0a5e923114b589ccb3dee20544b82ee4f79dd78739579faf7306d9ffc05c463fc0a5828a6e7d80e9909c0be109dae59b76bd69f5df43b374c08\"}"
+     ]
+    ],
+    "content": "",
+    "sig": "83ed53b0b9ed6e1352b30f2ed655c8bf0fb4d8410c82c7b454fdfff1404fde9494d0c330caa6c818d4954bb549f978969fc45e70dcac7dfb810b9bbbf3a7fa8e"
+   }
+  },
+  {
+   "case": "zap receipt: created_at 1.0 in its text: not valid (P3R13-ATT-01)",
+   "expect": {
+    "error": "receipt-invalid",
+    "paid": null
+   },
+   "kind": "zap_receipt",
+   "receipt": {
+    "id": "a2214b213a06c958f9b9d003403272836163c9451639ebbf5b25f9e9ca1ba18d",
+    "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "created_at": 1700000005.0,
+    "kind": 9735,
+    "tags": [
+     [
+      "p",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "e",
+      "0000000000000000000000000000000000000000000000000000000000000f00"
+     ],
+     [
+      "bolt11",
+      "lnbc1n1pj48ugqsp503denspwsrexd3xz85yezqh26w5aa3agpn7f0v59eeder6dtj7vspp5jvmgj8lcaxl35knz83lnkq294a2x4jvcmc36puzapr3q5jcjz57qhp5wp2y263nkka6scx2ld9j4uge3ucqka5rm9putsgtsxq8yd8hh5fqz7kn36k49tfuaq0l2gf7lwxm70hryjrr7rrrn6kemlkfrpylmu2s8c8apd8udqlds6ul4c27c523yjeymwfxwsrg6z37hds8myzssgspz7njxu"
+     ],
+     [
+      "description",
+      "{\"id\":\"3292b16ca54b75246b7db2a3d3773cb5e76e2c2f7162ba111b6382d5b61df001\",\"pubkey\":\"a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc\",\"created_at\":1700000000,\"kind\":9734,\"tags\":[[\"p\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"amount\",\"100\"],[\"relays\",\"wss://relay.example.com\"],[\"payee\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"e\",\"0000000000000000000000000000000000000000000000000000000000000f00\"],[\"settles\",\"0000000000000000000000000000000000000000000000000000000000000001\",\"100\"]],\"content\":\"\",\"sig\":\"aca88c11dcc8a0a5e923114b589ccb3dee20544b82ee4f79dd78739579faf7306d9ffc05c463fc0a5828a6e7d80e9909c0be109dae59b76bd69f5df43b374c08\"}"
+     ]
+    ],
+    "content": "",
+    "sig": "83ed53b0b9ed6e1352b30f2ed655c8bf0fb4d8410c82c7b454fdfff1404fde9494d0c330caa6c818d4954bb549f978969fc45e70dcac7dfb810b9bbbf3a7fa8e"
+   }
+  },
+  {
+   "case": "zap receipt: created_at -0 in its text: not valid (P3R13-ATT-01)",
+   "expect": {
+    "error": "receipt-invalid",
+    "paid": null
+   },
+   "kind": "zap_receipt",
+   "receipt": {
+    "id": "a2214b213a06c958f9b9d003403272836163c9451639ebbf5b25f9e9ca1ba18d",
+    "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "created_at": -0,
+    "kind": 9735,
+    "tags": [
+     [
+      "p",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "e",
+      "0000000000000000000000000000000000000000000000000000000000000f00"
+     ],
+     [
+      "bolt11",
+      "lnbc1n1pj48ugqsp503denspwsrexd3xz85yezqh26w5aa3agpn7f0v59eeder6dtj7vspp5jvmgj8lcaxl35knz83lnkq294a2x4jvcmc36puzapr3q5jcjz57qhp5wp2y263nkka6scx2ld9j4uge3ucqka5rm9putsgtsxq8yd8hh5fqz7kn36k49tfuaq0l2gf7lwxm70hryjrr7rrrn6kemlkfrpylmu2s8c8apd8udqlds6ul4c27c523yjeymwfxwsrg6z37hds8myzssgspz7njxu"
+     ],
+     [
+      "description",
+      "{\"id\":\"3292b16ca54b75246b7db2a3d3773cb5e76e2c2f7162ba111b6382d5b61df001\",\"pubkey\":\"a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc\",\"created_at\":1700000000,\"kind\":9734,\"tags\":[[\"p\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"amount\",\"100\"],[\"relays\",\"wss://relay.example.com\"],[\"payee\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"e\",\"0000000000000000000000000000000000000000000000000000000000000f00\"],[\"settles\",\"0000000000000000000000000000000000000000000000000000000000000001\",\"100\"]],\"content\":\"\",\"sig\":\"aca88c11dcc8a0a5e923114b589ccb3dee20544b82ee4f79dd78739579faf7306d9ffc05c463fc0a5828a6e7d80e9909c0be109dae59b76bd69f5df43b374c08\"}"
+     ]
+    ],
+    "content": "",
+    "sig": "83ed53b0b9ed6e1352b30f2ed655c8bf0fb4d8410c82c7b454fdfff1404fde9494d0c330caa6c818d4954bb549f978969fc45e70dcac7dfb810b9bbbf3a7fa8e"
+   }
+  },
+  {
+   "case": "zap receipt: created_at of 4400 digits in its text: not valid (P3R13-ATT-01)",
+   "expect": {
+    "error": "receipt-invalid",
+    "paid": null
+   },
+   "kind": "zap_receipt",
+   "receipt": {
+    "id": "a2214b213a06c958f9b9d003403272836163c9451639ebbf5b25f9e9ca1ba18d",
+    "pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
+    "created_at": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+    "kind": 9735,
+    "tags": [
+     [
+      "p",
+      "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
+     ],
+     [
+      "e",
+      "0000000000000000000000000000000000000000000000000000000000000f00"
+     ],
+     [
+      "bolt11",
+      "lnbc1n1pj48ugqsp503denspwsrexd3xz85yezqh26w5aa3agpn7f0v59eeder6dtj7vspp5jvmgj8lcaxl35knz83lnkq294a2x4jvcmc36puzapr3q5jcjz57qhp5wp2y263nkka6scx2ld9j4uge3ucqka5rm9putsgtsxq8yd8hh5fqz7kn36k49tfuaq0l2gf7lwxm70hryjrr7rrrn6kemlkfrpylmu2s8c8apd8udqlds6ul4c27c523yjeymwfxwsrg6z37hds8myzssgspz7njxu"
+     ],
+     [
+      "description",
+      "{\"id\":\"3292b16ca54b75246b7db2a3d3773cb5e76e2c2f7162ba111b6382d5b61df001\",\"pubkey\":\"a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc\",\"created_at\":1700000000,\"kind\":9734,\"tags\":[[\"p\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"amount\",\"100\"],[\"relays\",\"wss://relay.example.com\"],[\"payee\",\"a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102\"],[\"e\",\"0000000000000000000000000000000000000000000000000000000000000f00\"],[\"settles\",\"0000000000000000000000000000000000000000000000000000000000000001\",\"100\"]],\"content\":\"\",\"sig\":\"aca88c11dcc8a0a5e923114b589ccb3dee20544b82ee4f79dd78739579faf7306d9ffc05c463fc0a5828a6e7d80e9909c0be109dae59b76bd69f5df43b374c08\"}"
+     ]
+    ],
+    "content": "",
+    "sig": "83ed53b0b9ed6e1352b30f2ed655c8bf0fb4d8410c82c7b454fdfff1404fde9494d0c330caa6c818d4954bb549f978969fc45e70dcac7dfb810b9bbbf3a7fa8e"
    }
   },
   {
@@ -36004,578 +36630,6 @@
      "payment_hash": "c00000000000000000000000000000000000000000000000000000000000b002",
      "receipt_created_at": 1700000001,
      "receipt_id": "000000000000000000000000000000000000000000000000000000000000c005",
-     "receipt_pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
-     "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
-     "tags": [
-      [
-       "payee",
-       "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
-      ],
-      [
-       "e",
-       "0000000000000000000000000000000000000000000000000000000000000f00"
-      ],
-      [
-       "settles",
-       "0000000000000000000000000000000000000000000000000000000000000006",
-       "400",
-       "0000000000000000000000000000000000000000000000000000000000000009"
-      ]
-     ]
-    }
-   ]
-  },
-  {
-   "case": "payouts: a receipt whose payment hash is not 64 lowercase hex: not counted (payment-hash)",
-   "expect": {
-    "paid_msat": "300",
-    "verdicts": [
-     {
-      "id": "000000000000000000000000000000000000000000000000000000000000a002",
-      "ok": false,
-      "paid_msat": "0",
-      "receipt": "payment-hash",
-      "receipt_id": "000000000000000000000000000000000000000000000000000000000000c006",
-      "refused": null,
-      "spans": null
-     },
-     {
-      "id": "000000000000000000000000000000000000000000000000000000000000a001",
-      "ok": true,
-      "paid_msat": "300",
-      "receipt": null,
-      "receipt_id": "000000000000000000000000000000000000000000000000000000000000b001",
-      "refused": [],
-      "spans": [
-       [
-        false,
-        5,
-        7
-       ]
-      ]
-     },
-     {
-      "id": "000000000000000000000000000000000000000000000000000000000000a002",
-      "ok": true,
-      "paid_msat": "0",
-      "receipt": null,
-      "receipt_id": "000000000000000000000000000000000000000000000000000000000000b002",
-      "refused": [
-       [
-        0,
-        "already-paid"
-       ]
-      ],
-      "spans": []
-     }
-    ]
-   },
-   "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
-   "kind": "judge_payouts",
-   "not_final": [],
-   "payee": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-   "period_owed": {
-    "0": "100",
-    "1": "100",
-    "10": "100",
-    "11": "0",
-    "12": "100",
-    "2": "100",
-    "3": "100",
-    "4": "100",
-    "5": "100",
-    "6": "100",
-    "7": "100",
-    "8": "100",
-    "9": "100"
-   },
-   "pot_owed": "445000",
-   "receipts": {
-    "0000000000000000000000000000000000000000000000000000000000000001": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 0,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000002": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 1,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000003": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 2,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000004": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 3,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000005": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 4,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000006": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 5,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000007": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 6,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000008": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 7,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000009": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 8,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000000a": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 9,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000000b": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 10,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000000c": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 11,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000000d": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 12,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000033": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 0,
-     "pot": true
-    },
-    "000000000000000000000000000000000000000000000000000000000000003d": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 9,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000003e": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 9,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000003f": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 2,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000040": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 4,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000041": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 5,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000047": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 1,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000048": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 3,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000005b": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f01",
-     "period": 0,
-     "pot": false
-    }
-   },
-   "server_keys": [
-    "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
-   ],
-   "zaps": [
-    {
-     "amount": "400",
-     "created_at": 1700003600,
-     "id": "000000000000000000000000000000000000000000000000000000000000a002",
-     "p": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-     "payment_hash": "C00000000000000000000000000000000000000000000000000000000000b002",
-     "receipt_created_at": 1700000001,
-     "receipt_id": "000000000000000000000000000000000000000000000000000000000000c006",
-     "receipt_pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
-     "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
-     "tags": [
-      [
-       "payee",
-       "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
-      ],
-      [
-       "e",
-       "0000000000000000000000000000000000000000000000000000000000000f00"
-      ],
-      [
-       "settles",
-       "0000000000000000000000000000000000000000000000000000000000000006",
-       "400",
-       "0000000000000000000000000000000000000000000000000000000000000009"
-      ]
-     ]
-    },
-    {
-     "amount": "300",
-     "created_at": 1700000000,
-     "id": "000000000000000000000000000000000000000000000000000000000000a001",
-     "p": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-     "payment_hash": "c00000000000000000000000000000000000000000000000000000000000b001",
-     "receipt_created_at": 1700000005,
-     "receipt_id": "000000000000000000000000000000000000000000000000000000000000b001",
-     "receipt_pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
-     "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
-     "tags": [
-      [
-       "payee",
-       "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
-      ],
-      [
-       "e",
-       "0000000000000000000000000000000000000000000000000000000000000f00"
-      ],
-      [
-       "settles",
-       "0000000000000000000000000000000000000000000000000000000000000006",
-       "300",
-       "0000000000000000000000000000000000000000000000000000000000000008"
-      ]
-     ]
-    },
-    {
-     "amount": "400",
-     "created_at": 1700003600,
-     "id": "000000000000000000000000000000000000000000000000000000000000a002",
-     "p": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-     "payment_hash": "c00000000000000000000000000000000000000000000000000000000000b002",
-     "receipt_created_at": 1700003605,
-     "receipt_id": "000000000000000000000000000000000000000000000000000000000000b002",
-     "receipt_pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
-     "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
-     "tags": [
-      [
-       "payee",
-       "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
-      ],
-      [
-       "e",
-       "0000000000000000000000000000000000000000000000000000000000000f00"
-      ],
-      [
-       "settles",
-       "0000000000000000000000000000000000000000000000000000000000000006",
-       "400",
-       "0000000000000000000000000000000000000000000000000000000000000009"
-      ]
-     ]
-    }
-   ]
-  },
-  {
-   "case": "payouts: a receipt whose payment hash is not 64 lowercase hex: not counted (payment-hash) (met in reverse)",
-   "expect": {
-    "paid_msat": "300",
-    "verdicts": [
-     {
-      "id": "000000000000000000000000000000000000000000000000000000000000a002",
-      "ok": false,
-      "paid_msat": "0",
-      "receipt": "payment-hash",
-      "receipt_id": "000000000000000000000000000000000000000000000000000000000000c006",
-      "refused": null,
-      "spans": null
-     },
-     {
-      "id": "000000000000000000000000000000000000000000000000000000000000a001",
-      "ok": true,
-      "paid_msat": "300",
-      "receipt": null,
-      "receipt_id": "000000000000000000000000000000000000000000000000000000000000b001",
-      "refused": [],
-      "spans": [
-       [
-        false,
-        5,
-        7
-       ]
-      ]
-     },
-     {
-      "id": "000000000000000000000000000000000000000000000000000000000000a002",
-      "ok": true,
-      "paid_msat": "0",
-      "receipt": null,
-      "receipt_id": "000000000000000000000000000000000000000000000000000000000000b002",
-      "refused": [
-       [
-        0,
-        "already-paid"
-       ]
-      ],
-      "spans": []
-     }
-    ]
-   },
-   "issuer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
-   "kind": "judge_payouts",
-   "not_final": [],
-   "payee": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-   "period_owed": {
-    "0": "100",
-    "1": "100",
-    "10": "100",
-    "11": "0",
-    "12": "100",
-    "2": "100",
-    "3": "100",
-    "4": "100",
-    "5": "100",
-    "6": "100",
-    "7": "100",
-    "8": "100",
-    "9": "100"
-   },
-   "pot_owed": "445000",
-   "receipts": {
-    "0000000000000000000000000000000000000000000000000000000000000001": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 0,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000002": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 1,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000003": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 2,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000004": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 3,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000005": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 4,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000006": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 5,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000007": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 6,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000008": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 7,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000009": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 8,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000000a": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 9,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000000b": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 10,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000000c": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 11,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000000d": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 12,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000033": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 0,
-     "pot": true
-    },
-    "000000000000000000000000000000000000000000000000000000000000003d": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 9,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000003e": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 9,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000003f": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 2,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000040": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 4,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000041": {
-     "final": false,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 5,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000047": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 1,
-     "pot": false
-    },
-    "0000000000000000000000000000000000000000000000000000000000000048": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f00",
-     "period": 3,
-     "pot": false
-    },
-    "000000000000000000000000000000000000000000000000000000000000005b": {
-     "final": true,
-     "offer": "0000000000000000000000000000000000000000000000000000000000000f01",
-     "period": 0,
-     "pot": false
-    }
-   },
-   "server_keys": [
-    "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5"
-   ],
-   "zaps": [
-    {
-     "amount": "400",
-     "created_at": 1700003600,
-     "id": "000000000000000000000000000000000000000000000000000000000000a002",
-     "p": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-     "payment_hash": "c00000000000000000000000000000000000000000000000000000000000b002",
-     "receipt_created_at": 1700003605,
-     "receipt_id": "000000000000000000000000000000000000000000000000000000000000b002",
-     "receipt_pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
-     "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
-     "tags": [
-      [
-       "payee",
-       "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
-      ],
-      [
-       "e",
-       "0000000000000000000000000000000000000000000000000000000000000f00"
-      ],
-      [
-       "settles",
-       "0000000000000000000000000000000000000000000000000000000000000006",
-       "400",
-       "0000000000000000000000000000000000000000000000000000000000000009"
-      ]
-     ]
-    },
-    {
-     "amount": "300",
-     "created_at": 1700000000,
-     "id": "000000000000000000000000000000000000000000000000000000000000a001",
-     "p": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-     "payment_hash": "c00000000000000000000000000000000000000000000000000000000000b001",
-     "receipt_created_at": 1700000005,
-     "receipt_id": "000000000000000000000000000000000000000000000000000000000000b001",
-     "receipt_pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
-     "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
-     "tags": [
-      [
-       "payee",
-       "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102"
-      ],
-      [
-       "e",
-       "0000000000000000000000000000000000000000000000000000000000000f00"
-      ],
-      [
-       "settles",
-       "0000000000000000000000000000000000000000000000000000000000000006",
-       "300",
-       "0000000000000000000000000000000000000000000000000000000000000008"
-      ]
-     ]
-    },
-    {
-     "amount": "400",
-     "created_at": 1700003600,
-     "id": "000000000000000000000000000000000000000000000000000000000000a002",
-     "p": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
-     "payment_hash": "C00000000000000000000000000000000000000000000000000000000000b002",
-     "receipt_created_at": 1700000001,
-     "receipt_id": "000000000000000000000000000000000000000000000000000000000000c006",
      "receipt_pubkey": "5d45cb81aa765d69ca52e3869491ecf0e8fdf6a63d64e65b5213647ee4973ae5",
      "signer": "a2d1f592a7eeceda238e2b1203e798a1b7e842a3fedcddebd2e9b008f32ccefc",
      "tags": [

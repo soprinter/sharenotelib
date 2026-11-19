@@ -36,7 +36,8 @@ def got():
 
 
 def want(name):
-    return json.loads(next(p for p in FILES if p.stem == name).read_text())
+    # P3R13-ATT-01: snp05 holds a receipt with a 4400-digit created_at, past CPython's int() limit: kept as its text
+    return json.loads(next(p for p in FILES if p.stem == name).read_text(), parse_int=lambda s: int(s) if len(s) <= 4000 else s)
 
 
 def test_every_vector_file_has_outcomes():
@@ -127,7 +128,7 @@ def test_snp02(got):
 
 def test_snp03(got):
     g, w = got["snp03"], want("snp03")
-    for k in ("provider", "pay", "pay_lightning"):
+    for k in ("provider", "pay"):
         assert g[k]["valid"] and g[k]["address"] == w["addresses"][k], k
     assert g["nsp"] == {"valid": True, "address": w["addresses"]["nsp"], "usable": ["scrypt-main", "other"]}
     assert g["withdrawal"] == [{"case": c["case"], "withdrawn": c["withdrawn"], "expired": c["expired"], "live": not (c["withdrawn"] or c["expired"])}

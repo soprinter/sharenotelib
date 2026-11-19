@@ -14177,7 +14177,7 @@
    "kind": "pay"
   },
   {
-   "case": "pay: a chain's announcement with lightning",
+   "case": "pay: a d of a chain's genesis id: invalid (P3F13-3)",
    "event": {
     "id": "da3ff428c368ed6829190eba078391c7acd7aed2129fb13c5bd1993d18d09a52",
     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
@@ -14198,8 +14198,35 @@
     "sig": "5aaa7dbef583bb91325633f5a9c4e2117af05699f3d851154080d5be3e3682aa6043df5cb0b25b314131f9620691bae7a69031c5652c7bbb3f66b848be6b4d21"
    },
    "expect": {
-    "lightning": "alice@ln.example",
-    "valid": true
+    "lightning": null,
+    "valid": false
+   },
+   "kind": "pay"
+  },
+  {
+   "case": "pay: a d of Lightning: invalid (P3F13-3)",
+   "event": {
+    "id": "cd01b06fba92f51ab769b0d02bc340b918ce41ed901fc12e5cd7e51f3e784299",
+    "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
+    "created_at": 1731000000,
+    "kind": 31726,
+    "tags": [
+     [
+      "d",
+      "Lightning"
+     ],
+     [
+      "pay",
+      "lightning",
+      "alice@ln.example"
+     ]
+    ],
+    "content": "",
+    "sig": "2c21b01558ccf3c5841fa14a180f8aa63aeffd9fb5c544fd24601785354afae3227400ceac7f02e82a4073e473b0a1b674df5de37e0b70ca25a19c5f2b86e42c"
+   },
+   "expect": {
+    "lightning": null,
+    "valid": false
    },
    "kind": "pay"
   },
@@ -14292,14 +14319,14 @@
   {
    "case": "pay: a secret= parameter under onchain: invalid",
    "event": {
-    "id": "b0ad1a108b082ec895e0f742829f2f3d5c489902503fe57a9182b6c4cf4bc42a",
+    "id": "c7e0f2df7864569b50cdcf884ab73d27f0c5fab2a97eda9e50804ff1bfbf47a5",
     "pubkey": "a64db41e2968c849c2a5615ba0d6e816734a6d3e6ea6ecd6f3acb7d59daa9102",
     "created_at": 1731000000,
     "kind": 31726,
     "tags": [
      [
       "d",
-      "abababababababababababababababababababababababababababababababab"
+      "lightning"
      ],
      [
       "pay",
@@ -14313,7 +14340,7 @@
      ]
     ],
     "content": "",
-    "sig": "4904282e2a32e8457c8c29852586cd541a696b8732744106ae0e7153d27d5bc407886f58f580501b95bada9f7e93041d7dd704d26df8afc3b56b2ba3aeb0363b"
+    "sig": "c2b3dd3422b7e6d074d818aa680c89d146fad75729adf9432654557bdeb768894d65ac46565712383c27fbeddb5421bfbb3920f3d3af8bc4fd573507c59634d6"
    },
    "expect": {
     "lightning": null,

@@ -127,12 +127,18 @@ def _vector_files():
     return sorted((HERE / "vectors").glob("*.json"))
 
 
+def _read(path):
+    """A vector file as the test compares it: a number past the lowest int() limit (P3R13-ATT-01's 4400-digit
+    receipt created_at, a case input) kept as its text."""
+    return json.loads(path.read_text(), parse_int=lambda s: int(s) if len(s) <= 600 else s)
+
+
 @pytest.mark.parametrize("path", _vector_files(), ids=lambda p: p.stem)
 def test_every_vector_file_under_the_lowest_int_limit(path, int_limit):
     """Python-specific (P3R11-PAR-01): every vector file — the 4400-digit case of each kind among them — runs through
     the CLI with int(str) limited to 640 digits: no ValueError escapes any reader, and every P3 case is its expect."""
     out = vectors_cli.run(path)
-    v = json.loads(path.read_text())
+    v = _read(path)
     if vectors_cli._is_p3(v):
         for c, o in zip(v["cases"], out["cases"]):
             assert {k: x for k, x in o.items() if k not in ("case", "kind")} == c["expect"], c["case"]
@@ -142,7 +148,7 @@ def test_long_cases_exist_in_every_kind_the_bound_touches():
     """The vectors carry a past-the-bound case for every reader of P3F11-1 (the port list's field table)."""
     names = []
     for p in _vector_files():
-        v = json.loads(p.read_text())
+        v = _read(p)
         names += [f"{p.stem}:{c.get('kind', '')}:{c.get('case', '')}" for c in (v["cases"] if "cases" in v else
                   [x for s in v.values() if isinstance(s, list) for x in s if isinstance(x, dict)])]
     long = [n for n in names if "4400" in n or "21 digits" in n or "41 digits" in n or "161 digits" in n]

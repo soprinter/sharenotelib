@@ -80,7 +80,7 @@ def test_no_pay_tag_and_building_without_one():
     with pytest.raises(snp03.AnnouncementError, match="no pay tag"):
         snp03.Pay.from_event(_pay())
     with pytest.raises(snp03.AnnouncementError, match="no pay tag"):
-        snp03.Pay("lightning", ()).to_event(ALICE, NOW)
+        snp03.Pay(()).to_event(ALICE, NOW)
     with pytest.raises(snp03.AnnouncementError, match="2048 bytes"):
         snp03.Destination("bolt12", "a" * 2049)
 

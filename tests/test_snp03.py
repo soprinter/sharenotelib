@@ -60,15 +60,13 @@ def test_nsp_vector():
     assert snp03.address(ev("nsp")) == V["addresses"]["nsp"]
 
 
-@pytest.mark.parametrize("k", ["pay", "pay_lightning"])
-def test_pay_vectors(k):
-    p = Pay.from_event(ev(k))
-    assert p.address == V["addresses"][k]
+def test_pay_vector():
+    """P3F13-3: the one Pay is d = lightning (the vector's pay_lightning is gone)."""
+    p = Pay.from_event(ev("pay"))
+    assert p.address == V["addresses"]["pay"] == f"31726:{V['pay']['pubkey']}:lightning"
     assert p.destinations == (Destination("lightning", "alice@ln.example"),) and p.relays == ("wss://alice.example",)
-    assert p.is_lightning is (k == "pay_lightning")
-    assert p.to_event(ALICE, NOW).id == V[k]["id"]
-    if k == "pay":
-        assert p.d == GEN and p.min == (100, "sat")
+    assert p.to_event(ALICE, NOW).id == V["pay"]["id"] and p.min == (100, "sat")
+    assert "pay_lightning" not in V and "pay_lightning" not in V["addresses"]
 
 
 # ------------------------------------------------------------------------------------------------ rules
@@ -197,14 +195,17 @@ def test_provider_builder_rules():
         Provider("main", (("sha256d", ZBit(1)),), 1).address
 
 
-PAY = [["d", GEN], ["pay", "lightning", "alice@ln.example"]]
+PAY = [["d", "lightning"], ["pay", "lightning", "alice@ln.example"]]
 
 
 @pytest.mark.parametrize(
     "tags, msg",
     [
         (PAY[1:], "exactly one d"),
-        ([["d", "bitcoin"]] + PAY[1:], "genesis id or lightning"),
+        ([["d", "bitcoin"]] + PAY[1:], "d is lightning"),
+        ([["d", GEN]] + PAY[1:], "d is lightning"),  # P3F13-3: a chain's genesis id is no v1 d
+        ([["d", "Lightning"]] + PAY[1:], "d is lightning"),
+        ([["d", ""]] + PAY[1:], "d is lightning"),
         (PAY[:1], "no pay tag"),
         (PAY[:1] + [["pay", "lightning"]], "lightning destination"),
         (PAY[:1] + [["pay", "lightning", "nostr+walletconnect://abc?relay=wss://r&secret=1"]], "secret"),
@@ -262,39 +263,36 @@ def test_url_helpers():
 # ------------------------------------------------------------------------------------------------ lookup
 
 
-def pay(sk, d, dests, at=NOW):
-    return Pay.from_event(Pay(d, dests).to_event(sk, at))
+def pay(sk, dests, at=NOW):
+    return Pay.from_event(Pay(dests).to_event(sk, at))
 
 
-def pay_event(sk, d, dests, at=NOW):
-    return Pay(d, dests).to_event(sk, at)
+def pay_event(sk, dests, at=NOW):
+    return Pay(dests).to_event(sk, at)
 
 
 def test_choose_destination_order():
     a = pk(ALICE).hex()
-    ln = pay_event(ALICE, "lightning", [Destination("lightning", "alice@ln.example")])
-    chain = pay_event(ALICE, GEN, [Destination("onchain", "addr1"), Destination("lightning", "chain@ln.example")])
-    other = pay_event(BOB, "lightning", [Destination("lightning", "bob@ln.example")])
+    ln = pay_event(ALICE, [Destination("onchain", "addr1"), Destination("lightning", "alice@ln.example")])
+    chain = sign_event(ALICE, 31726, [["d", GEN], ["pay", "lightning", "chain@ln.example"]], "", NOW + 1)
+    other = pay_event(BOB, [Destination("lightning", "bob@ln.example")])
     evs = [ln, chain, other]
-    assert snp03.choose_destination(evs, a, {"onchain", "lightning"}, GEN)[1] == Destination("onchain", "addr1")
-    assert snp03.choose_destination(evs, a, {"lightning"}, GEN)[1] == Destination("lightning", "chain@ln.example")
+    assert snp03.choose_destination(evs, a, {"onchain", "lightning"})[1] == Destination("onchain", "addr1")
     assert snp03.choose_destination(evs, a, {"lightning"})[1] == Destination("lightning", "alice@ln.example")
-    assert snp03.choose_destination([chain], a, {"lightning"}) is None  # not tied to a chain: lightning only
-    assert snp03.choose_destination(evs, a, {"onchain"}) is None
+    assert snp03.choose_destination([chain], a, {"lightning"}) is None  # P3F13-3: a chain d is no Pay
+    assert snp03.choose_destination(evs, a, {"paypal"}) is None
     assert snp03.choose_destination([other], a, {"lightning"}) is None  # only the identity's own announcements
 
 
 def test_invalid_newest_version_voids_the_address():
     """R2-A-06: an invalid newest version leaves its address with no announcement; the older one is not paid."""
     a = pk(ALICE).hex()
-    old = pay_event(ALICE, "lightning", [Destination("lightning", "old@ln.example")], NOW)
+    old = pay_event(ALICE, [Destination("lightning", "old@ln.example")], NOW)
     broken = sign_event(ALICE, 31726, [["d", "lightning"], ["pay", "lightning", "new@ln.example"], ["min", "1", "sat"], ["min", "2", "sat"]], "", NOW + 1)
     assert snp03.choose_destination([old, broken], a, {"lightning"}) is None
     assert snp03.newest_version([old, broken], f"31726:{a}:lightning") == broken
     with pytest.raises(snp03.AnnouncementError):
         snp03.current_announcement([old, broken], f"31726:{a}:lightning")
-    chain = pay_event(ALICE, GEN, [Destination("onchain", "addr1")], NOW)
-    assert snp03.choose_destination([old, broken, chain], a, {"onchain", "lightning"}, GEN)[1] == Destination("onchain", "addr1")
 
 
 def test_vector_versions_and_min():
@@ -312,17 +310,17 @@ def test_vector_versions_and_min():
     for c in v["min_payments"]:
         p = Pay.from_event(Event.from_dict(c["announcement"]))
         assert p.due(int(c["payment"][0]), c["payment"][1]).value == c["expect"], c["case"]
-    assert Pay("lightning", [Destination("lightning", "a@b.example")], (1, "sat")).due(-1, "sat") is snp03.Due.NONE
+    assert Pay([Destination("lightning", "a@b.example")], (1, "sat")).due(-1, "sat") is snp03.Due.NONE
 
 
 def test_latest_version_wins():
     a = pk(ALICE).hex()
-    old = pay(ALICE, "lightning", [Destination("lightning", "old@ln.example")], NOW)
-    new = pay(ALICE, "lightning", [Destination("lightning", "new@ln.example")], NOW + 1)
+    old = pay(ALICE, [Destination("lightning", "old@ln.example")], NOW)
+    new = pay(ALICE, [Destination("lightning", "new@ln.example")], NOW + 1)
     assert snp03.latest([new, old]) == [new] and snp03.latest([old, new]) == [new]
     assert snp03.choose_destination([old.to_event(ALICE, NOW), new.to_event(ALICE, NOW + 1)], a, {"lightning"})[1].destination == "new@ln.example"
-    t1 = pay(ALICE, "lightning", [Destination("lightning", "x@ln.example")], NOW + 5)
-    t2 = pay(ALICE, "lightning", [Destination("lightning", "y@ln.example")], NOW + 5)
+    t1 = pay(ALICE, [Destination("lightning", "x@ln.example")], NOW + 5)
+    t2 = pay(ALICE, [Destination("lightning", "y@ln.example")], NOW + 5)
     lowest = min((t1, t2), key=lambda p: p.meta.event_id)
     assert snp03.latest([t1, t2]) == [lowest] and snp03.latest([t2, t1]) == [lowest]
 
@@ -330,7 +328,6 @@ def test_latest_version_wins():
 def test_filters():
     assert snp03.provider_filter("sha256d") == {"kinds": [31724], "#g": ["sha256d"]}
     assert snp03.nsp_filter(GEN) == {"kinds": [31725], "#c": [GEN]}
-    assert snp03.pay_filter("aa", GEN) == {"kinds": [31726], "authors": ["aa"], "#d": [GEN, "lightning"]}
     assert snp03.pay_filter("aa") == {"kinds": [31726], "authors": ["aa"], "#d": ["lightning"]}
     with pytest.raises(AnnouncementError):
         snp03.address(sign_event(ALICE, 31726, [], "", NOW))
@@ -416,7 +413,7 @@ def test_expiration_round_trip():
     assert Provider.from_event(Provider(p.d, p.algorithms, p.max_notes, p.prices, expiration=0).to_event(PROVIDER, NOW)).expiration == 0
     for bad in (snp03.MAX_EXPIRATION + 1, -1, True, "1"):
         with pytest.raises(AnnouncementError):
-            Pay(GEN, (Destination("lightning", "alice@ln.example"),), expiration=bad)
+            Pay((Destination("lightning", "alice@ln.example"),), expiration=bad)
     broken = sign_event(SERVICE, 31725, [list(t) for t in ev("nsp").tags] + [["expiration", "01"]], "", NOW)
     assert not snp03.is_live(broken, [], 0)
 
@@ -435,4 +432,4 @@ def test_r3_a_03_pay_relays():
     with pytest.raises(AnnouncementError):
         Pay.from_event(edge["pay: 9 relays"])
     with pytest.raises(AnnouncementError):
-        Pay(snp03.LIGHTNING, (Destination("lightning", "alice@ln.example"),), relays=tuple(rs))
+        Pay((Destination("lightning", "alice@ln.example"),), relays=tuple(rs))

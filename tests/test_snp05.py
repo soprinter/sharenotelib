@@ -511,9 +511,11 @@ def test_parse_zap_request_ok_and_forged():
     ev = zap(tags=(("settles", "ab" * 32, "21000"),))
     z = snp05.parse_zap_request(ev)
     assert (z.payee, z.amount_msat, z.relays, z.tags) == (PAYEE, 21000, ("wss://r.example",), (("settles", "ab" * 32, "21000"),))
-    assert snp05.parse_zap_request(zap(amount=10**20 - 1)).amount_msat == 10**20 - 1  # 20 digits, the most
-    with pytest.raises(snp05.ZapError):
-        snp05.parse_zap_request(zap(amount=10**20))  # 21 digits (SNP-01 §Decimals, P3F11-1)
+    assert snp05.parse_zap_request(zap(amount=snp05.MAX_ZAP_MSAT)).amount_msat == snp05.MAX_ZAP_MSAT  # P3F13-1: the most
+    for big in (snp05.MAX_ZAP_MSAT + 1, 2**63, 10**20 - 1, 10**20):  # one past, 2^63, 20 nines, 21 digits
+        with pytest.raises(snp05.ZapError) as e:
+            snp05.ZapRequest(PAYEE, big, ("wss://r.example",), (), NOW).sign(BOB)
+        assert e.value.reason == snp05.ZapError.AMOUNT
     forged = Event(ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content, ev.id, "00" * 64)
     with pytest.raises(snp05.ZapError) as e:
         snp05.parse_zap_request(forged)
@@ -1134,7 +1136,8 @@ def _invoice_case():
     import json as _json
     import pathlib as _pl
 
-    v = _json.loads((_pl.Path(__file__).parent / "vectors" / "snp05.json").read_text())
+    v = _json.loads((_pl.Path(__file__).parent / "vectors" / "snp05.json").read_text(),
+                    parse_int=lambda s: int(s) if len(s) <= 4000 else s)  # P3R13-ATT-01: a 4400-digit receipt input
     return next(c for c in v["cases"] if c["kind"] == "check_invoice" and c["expect"]["pay"])
 
 

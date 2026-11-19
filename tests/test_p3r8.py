@@ -1,6 +1,6 @@
 """P3 R8 fixes as attacks (P3F8-1…6, P3F8P-1…9): the issuer's books are its own wallet (plan_settles /
 plan_ln_periods over Sent payments, the reopen rule, ErrSent), one counting zap receipt per payment (created-at-range,
-payment-hash, receipt-signer, receipt-duplicate), a request paid twice with a retry between, the payer's whole-fetch
+receipt-signer, receipt-duplicate), a request paid twice with a retry between, the payer's whole-fetch
 deadline, byte cap and redirect count, one receipt key per endpoint url, a coinbase lock time below its height and a
 payload always required by SNP-07 auth."""
 from __future__ import annotations
@@ -273,7 +273,6 @@ def test_receipt_reasons_in_order():
     led = ledger_for(1)
     z = payout([["settles", R[0], "100"]])
     cases = [
-        (paid_zap(z, "%064x" % 1, 1, payment_hash=H[0].upper(), receipt_pubkey="y"), snp05.RECEIPT_PAYMENT_HASH),
         (paid_zap(z, "%064x" % 1, 1, payment_hash=H[0], receipt_pubkey=pk(BOB).hex()), snp05.RECEIPT_SIGNER),
         (paid_zap(z, "%064x" % 1, 1, payment_hash=H[0], receipt_pubkey=""), snp05.RECEIPT_SIGNER),
     ]
