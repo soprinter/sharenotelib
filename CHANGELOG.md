@@ -11,6 +11,27 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### N2 SDK follow-up R3 fixes (go-sharenote n2/sdk-followup 56cbc57, snps n2/sdk-followup 1f1c5de)
+
+- Vectors: `tests/vectors` = snps `vectors/` 1f1c5de byte for byte (`snp05.json` changed). Parity: 23 files,
+  go = js = py; `fuzz-receipts.sh` go = js = py.
+- **Breaking** (SNPS-0048, N2SF-17, N2SF-22): `LnLedger.owed(offer, start, end) -> int | None` answers a span of
+  ended periods in one step (grid arithmetic, never one call per period); None past the last ended period. The
+  per-period walk `_ln_owed` is deleted. `LnDue` is `(offer, start, end)`; `plan_ln_periods` refuses a due entry that
+  is empty, not the ledger's ended span, or overlapping the previous one (`SettlesError`).
+- (SNPS-0049, N2SF-18) `ln:` gift rule: a tag refused `already-paid` whose msat is the ledger's pay over its span keeps
+  those periods paid in the issuer's books; short or over names nothing paid.
+- (SNPS-0050, N2SF-19) Planner docs: due is every final (ended) unpaid period, those owing nothing included.
+- (SNPS-0052, N2SF-21, deletion) `_plan_bounded` holds only periods over the most (all at a server taking no zap);
+  every other unsent period owing something is `carried`. Deleted: the `total` sum, "all carried when total < lo",
+  "periods before k held", "nothing sent → everything held". SNP-08 `BELOW_MIN` / `NO_PAY_ADDRESS` docs follow.
+- (SNPS-0051, N2SF-20) `snp07.Client.set_clock_offset` resets the sweep mark with the memory.
+- CLI: `ln_due` entries `[offer, start, end]`; the vector ledger answers `owed(offer, start, end)` over the listed
+  consecutive periods.
+- Tests: `tests/test_n2_r3.py` (a 2^40-period `ln:` range on a grid ledger in one step, due bounds refused, the `ln:`
+  gift at 300 / 299 / 301, alternate periods fold, the held flag stable, the identical-call memory bounded after a
+  negative offset); the R1/R2 tests re-expected (carried, not held).
+
 ### N2 SDK follow-up R2 fixes (go-sharenote n2/sdk-followup b5a79f1, snps n2/sdk-followup 35118ae)
 
 - Vectors: `tests/vectors` = snps `vectors/` 35118ae byte for byte (`snp05.json` changed). Parity: 23 files,

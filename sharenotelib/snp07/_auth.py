@@ -424,10 +424,13 @@ class Client:
     def set_clock_offset(self, d: float) -> None:
         """Set the endpoint's clock offset (:func:`clock_offset`). The created_at signed so far were on the old clock
         and are forgotten: a client ahead of the NSP, refused clock-skew, would otherwise sign its retry of the same
-        call one second past the refused one — ahead again, for ever (GO-SHARENOTE-0017)."""
+        call one second past the refused one — ahead again, for ever (GO-SHARENOTE-0017). The sweep mark is on the old
+        clock too and is reset: after an offset that moves the clock back it would stop every sweep until the clock
+        caught up, and the memory would grow with every call (N2SF-20)."""
         with self._lock:
             self.offset = d
             self._signed.clear()
+            self._swept = 0
 
     def _prepare(self, method: str, req: Any) -> tuple[bytes, list[tuple[str, str]]]:
         if isinstance(req, pb.BlockSubmission):

@@ -30,16 +30,16 @@ def periods(ds: list[snp05.Due]) -> list[int]:
 
 
 def test_a_plan_below_min_sendable_is_planned_again_from_a_period_owing_it_alone():
-    # N2 R2 (N2SF-14): [600 000] alone is below the least and 1 800 000 over the most: the zap pays period 1, period 0
-    # is held — no zap within the server's range carries it beside what is owed now (SNP-08 no-pay-address)
+    # N2 R3 (N2SF-21): [600 000] alone is below the least and 1 800 000 over the most: the zap pays period 1, period 0
+    # is carried, as it is when owed alone (held is only the destination's)
     led, due = owing({0: 600_000, 1: 1_200_000})
     tags, rest, held, carried = snp05.plan_settles(due, [], led, 1_000_000, 1_500_000)
-    assert [t.first for t in tags] == [RID[1]] and rest == [] and periods(held) == [0] and carried == []
+    assert [t.first for t in tags] == [RID[1]] and rest == [] and held == [] and periods(carried) == [0]
     # a first period of 90 000 then five of 20 000 at [95 000, 100 000]: the oldest-first plan is [90 000] and no
-    # period owes 95 000 alone: everything held — the server's range is too narrow for what is owed
+    # period owes 95 000 alone: nothing sent, everything carried — never the payee's action
     led, due = owing({0: 90_000, 1: 20_000, 2: 20_000, 3: 20_000, 4: 20_000, 5: 20_000})
     tags, rest, held, carried = snp05.plan_settles(due, [], led, 95_000, 100_000)
-    assert tags == [] and rest == [] and len(held) == 6 and carried == []
+    assert tags == [] and rest == [] and held == [] and len(carried) == 6
 
 
 def test_everything_below_min_sendable_is_carried_and_nothing_is_held():
@@ -88,8 +88,7 @@ def test_the_held_list_and_a_server_with_no_max_sendable():
 def test_retrying_within_tight_bounds_pays_each_period_once_and_ends(bounds):
     """Attack (a payee server with tight bounds, uneven periods): retrying after each payout never plans a zap outside
     [minSendable, maxSendable], never a period twice, and ends with every period paid, held (exactly those over the
-    bound, or enough owed but no zap within the range carries it), or carried below minSendable; nothing waits once
-    the plan is empty (N2SF-10, N2SF-14)."""
+    bound) or carried (each owing less than minSendable); nothing waits once the plan is empty (N2SF-10, N2SF-21)."""
     msat = {k: (k % 11 + 1) * 1000 for k in range(120)}
     msat[50], msat[51] = 10**9, 0
     led, due = owing(msat)
@@ -101,8 +100,8 @@ def test_retrying_within_tight_bounds_pays_each_period_once_and_ends(bounds):
         assert 50 in periods(held)
         if not tags:
             assert rest == [], "an empty plan leaves periods waiting"
-            assert not carried or sum(msat[p] for p in periods(carried)) < lo, "carried while the least is owed"
-            assert all(p == 50 or msat[p] < lo for p in periods(held)), "held a period that pays alone"
+            assert all(msat[p] < lo for p in periods(carried)), "carried a period owing the least alone"
+            assert periods(held) == [50], "held within the bound"
             assert all(p in paid or p in periods(held) + periods(carried) for p, m in msat.items() if m > 0)
             return
         assert lo <= total(tags) <= hi
@@ -118,8 +117,8 @@ def test_retrying_within_tight_bounds_pays_each_period_once_and_ends(bounds):
 @given(st.lists(st.integers(0, 10**6), min_size=0, max_size=60), st.integers(-5, 2 * 10**6), st.integers(-5, 3 * 10**6))
 def test_property_plan_within_both_bounds(amounts, mn, mx):
     """Every period owing something is planned, left, held or carried exactly once; every period over the bound is
-    held; a plan is within [lo, hi] and 24 tags; carried only when all owed within the bound is below the least; a
-    held period within the bound owes less than the least (N2SF-10, N2SF-14)."""
+    held, and only those (all at a server taking no zap); a plan is within [lo, hi] and 24 tags; every carried period
+    owes less than the least on its own (N2SF-10, N2SF-21)."""
     msat = dict(enumerate(amounts))
     led, due = owing(msat)
     tags, rest, held, carried = snp05.plan_settles(due, [], led, mn, mx)
@@ -129,11 +128,9 @@ def test_property_plan_within_both_bounds(amounts, mn, mx):
         hi = 0
     owed = {p for p, m in msat.items() if m > 0}
     named = [p for p in covered(tags, led) if msat[p] > 0]
-    assert {p for p in owed if msat[p] > hi} <= set(periods(held))
-    assert all(msat[p] < lo for p in periods(held) if msat[p] <= hi)
+    assert set(periods(held)) == {p for p in owed if msat[p] > hi}
+    assert all(msat[p] < lo for p in periods(carried))
     assert sorted(named + periods(rest) + periods(held) + periods(carried)) == sorted(owed)
-    within = sum(m for m in msat.values() if m <= hi)
-    assert (carried != []) == (within < lo and any(0 < m <= hi for m in msat.values()))
     if tags:
         assert lo <= total(tags) <= hi and len(tags) <= snp05.MAX_SETTLES
         snp05.payout_zap(PAYEE, OF, tags, RELAYS, 1)
@@ -148,11 +145,11 @@ def test_ln_plan_bounds_held_and_carried():
     starts = [0, 3600, 7200, 10800, 14400, 18000, 21600, 25200]
     amounts = [90_000, 20_000, 20_000, 20_000, 20_000, 20_000, 5 * 10**8, 96_000]
     led = LnLedger({(LN_OFFER, s): (s + 3600, m) for s, m in zip(starts, amounts)})
-    due = [snp05.LnDue(LN_OFFER, s) for s in starts]
-    # N2 R2 (N2SF-14): the oldest-first plan [90 000] is below the least; 25200 owes 96 000 alone, so the zap pays it
-    # and every older period owing something is held; 21600 is held over the most
+    due = [snp05.LnDue(LN_OFFER, s, s + 3600) for s in starts]
+    # N2 R3 (N2SF-21): the oldest-first plan [90 000] is below the least; 25200 owes 96 000 alone, so the zap pays it
+    # and every older period owing something is carried; 21600 is held over the most
     ps, rest, held, carried = snp05.plan_ln_periods(due, [], "alice@ln.example", led, 95_000, 100_000)
-    assert [p.start for p in ps] == [25200] and rest == [] and len(held) == 7 and carried == []
+    assert [p.start for p in ps] == [25200] and rest == [] and [p.start for p in held] == [21600] and len(carried) == 6
     snp05.ln_guest_zap("alice@ln.example", SERVER, ps, RELAYS, 1)
     assert snp05.plan_ln_periods(due[:1], [], "alice@ln.example", led, 95_000, 100_000) == (
         [], [], [], [snp05.LnPeriod(LN_OFFER, 0, 3600, 90_000)])

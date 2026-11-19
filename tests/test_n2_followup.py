@@ -79,7 +79,7 @@ def test_max_sendable_not_a_positive_int_holds_everything(bad):
     led, due = owing({0: 100, 1: 0, 2: 7})
     assert snp05.plan_settles(due, [], led, None, bad) == ([], [], [due[0], due[2]], [])
     ln = LnLedger({(LN_OFFER, 0): (3600, 1)})
-    assert snp05.plan_ln_periods([snp05.LnDue(LN_OFFER, 0)], [], "alice@ln.example", ln, None, bad) == (
+    assert snp05.plan_ln_periods([snp05.LnDue(LN_OFFER, 0, 3600)], [], "alice@ln.example", ln, None, bad) == (
         [], [], [snp05.LnPeriod(LN_OFFER, 0, 3600, 1)], [])
     assert snp05.plan_settles([], [], led, None, bad) == ([], [], [], [])
     # the due list is still checked: not the ledger's is the settles error
@@ -208,7 +208,7 @@ def _ln_ledger(n=24, msat=5_000_000):
 def test_ln_plan_reads_end_and_msat_from_the_ledger_and_drops_zero():
     owed = _ln_ledger()
     owed[(LN_OFFER, 3 * 3600)] = (4 * 3600, 0)  # owes nothing: dropped, no error
-    due = [snp05.LnDue(LN_OFFER, 3600 * k) for k in range(24)]
+    due = [snp05.LnDue(LN_OFFER, 3600 * k, 3600 * (k + 1)) for k in range(24)]
     ps, rest, _, _ = snp05.plan_ln_periods(due, [], "alice@ln.example", LnLedger(owed), None, 100_000_000)
     assert len(ps) == 20 and len(rest) == 3 and ps[3].start == 4 * 3600
     assert ps[0] == snp05.LnPeriod(LN_OFFER, 0, 3600, 5_000_000)
@@ -220,7 +220,7 @@ def test_ln_plan_reads_end_and_msat_from_the_ledger_and_drops_zero():
     assert len(ps) == 20 and ps[0].start == 3600 and len(rest) == 2 and held == [snp05.LnPeriod(LN_OFFER, 0, 3600, 2 * 10**8)]
     # two periods of 5·10^17 at no server bound: one planned, one left
     two = {(LN_OFFER, 0): (3600, 5 * 10**17), (LN_OFFER, 3600): (7200, 5 * 10**17)}
-    ps, rest, _, _ = snp05.plan_ln_periods([snp05.LnDue(LN_OFFER, 0), snp05.LnDue(LN_OFFER, 3600)], [], "alice@ln.example",
+    ps, rest, _, _ = snp05.plan_ln_periods([snp05.LnDue(LN_OFFER, 0, 3600), snp05.LnDue(LN_OFFER, 3600, 7200)], [], "alice@ln.example",
                                      LnLedger(two), None, MX)
     assert len(ps) == 1 and len(rest) == 1
 
@@ -230,11 +230,12 @@ def test_ln_plan_refuses_a_ledger_amount_that_is_no_msat(owed_value):
     """Attack (an insider's broken ledger): a negative or non-int msat is never planned — the settles error."""
     owed = {} if owed_value is None else {(LN_OFFER, 0): owed_value}
     with pytest.raises(snp05.SettlesError):
-        snp05.plan_ln_periods([snp05.LnDue(LN_OFFER, 0)], [], "alice@ln.example", LnLedger(owed), None, MX)
+        snp05.plan_ln_periods([snp05.LnDue(LN_OFFER, 0, 3600)], [], "alice@ln.example", LnLedger(owed), None, MX)
 
 
-def test_ln_due_carries_no_end_and_no_msat():
-    assert [f.name for f in dataclasses.fields(snp05.LnDue)] == ["offer", "start"]
+def test_ln_due_carries_its_bounds_and_no_msat():
+    """N2SF-17: a due period is named by its bounds; its msat is always the ledger's."""
+    assert [f.name for f in dataclasses.fields(snp05.LnDue)] == ["offer", "start", "end"]
 
 
 # ------------------------------------------------------------------------------------------------ quote (COR-01)

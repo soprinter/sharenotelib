@@ -196,14 +196,14 @@ _UINT = re.compile(r"[0-9]+")
 
 
 def _ln_due(d: Any) -> snp05.LnDue:
-    """An ln_due entry ``[offer, start]`` (P3R10-MON-02: end and msat are the ledger's; a harness input: else the file
+    """An ln_due entry ``[offer, start, end]`` (P3R10-MON-02: the msat is the ledger's; a harness input: else the file
     fails, as in Go's CLI)."""
-    if not isinstance(d, list) or len(d) != 2:
+    if not isinstance(d, list) or len(d) != 3:
         raise ValueError(f"ln_due entry {d!r}")
-    start = str(d[1])
-    if not _UINT.fullmatch(start) or harness_int(start) >= 1 << 64:
+    start, end = str(d[1]), str(d[2])
+    if not all(_UINT.fullmatch(x) and harness_int(x) < 1 << 64 for x in (start, end)):
         raise ValueError(f"ln_due entry {d!r}")
-    return snp05.LnDue(str(d[0]), harness_int(start))
+    return snp05.LnDue(str(d[0]), harness_int(start), harness_int(end))
 
 
 def _plan_ln_periods(c: Mapping[str, Any]) -> Obj:
@@ -323,14 +323,31 @@ class _LnLedger:
     def server_key(self, key: str) -> bool:
         return key in (self.c.get("server_keys") or [])
 
-    def owed(self, offer: str, start: int) -> Optional[tuple[int, int]]:
+    def owed(self, offer: str, start: int, end: int) -> Optional[int]:
+        """Follow the listed periods from the one starting at ``start`` (each must start at the previous one's end,
+        none may end past ``end``), summing until one ends at ``end`` (go-sharenote CLI ``p3LnLedger.Owed``): it costs
+        what the list does, never what the span does (N2SF-17)."""
+        total, at, inside = 0, start, False
         for o in self.c.get("ln_owed") or []:
-            if len(o) == 4 and o[0] == offer and str(o[1]) == str(start):
-                e = str(o[2])
-                end = harness_int(e) if e.isdigit() and e.isascii() and len(e) <= 20 and harness_int(e) < 2**64 else 0
-                m = str(o[3])
-                return end, harness_int(m) if is_dec(m, HARNESS_DIGITS) else -1  # an unreadable msat equals no pay
+            if len(o) != 4 or o[0] != offer:
+                continue
+            s_, e_ = _u64(o[1]), _u64(o[2])
+            if not inside and s_ != start:
+                continue
+            if s_ != at or e_ is None or e_ > end:
+                return None
+            inside = True
+            m = str(o[3])
+            total += harness_int(m) if is_dec(m, HARNESS_DIGITS) else -(1 << 70)  # an unreadable msat equals no pay
+            at = e_
+            if at == end:
+                return total if total >= 0 else -1
         return None
+
+
+def _u64(x: Any) -> Optional[int]:
+    e = str(x)
+    return harness_int(e) if e.isdigit() and e.isascii() and len(e) <= 20 and harness_int(e) < 2**64 else None
 
 
 def _judge_ln_payouts(c: Mapping[str, Any]) -> Obj:

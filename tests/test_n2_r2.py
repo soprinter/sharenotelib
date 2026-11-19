@@ -40,7 +40,7 @@ class FastLedger(Ledger):
 
 
 def ln_due(n: int, offer: str = LN_OFFER) -> list[snp05.LnDue]:
-    return [snp05.LnDue(offer, k * H) for k in range(n)]
+    return [snp05.LnDue(offer, k * H, (k + 1) * H) for k in range(n)]
 
 
 def ln_zap(ps, n: int = 1) -> snp05.ZapRequest:
@@ -72,14 +72,14 @@ def test_range_pushes_out_an_older_period_that_pays_alone():
 def test_600000_then_three_of_1200000():
     led, due = owing({0: 600_000, 1: 1_200_000, 2: 1_200_000, 3: 1_200_000})
     tags, rest, held, carried = snp05.plan_settles(due, [], led, 1_000_000, 1_500_000)
-    assert [t.first for t in tags] == [RID[1]] and periods(rest) == [2, 3] and periods(held) == [0] and carried == []
+    assert [t.first for t in tags] == [RID[1]] and periods(rest) == [2, 3] and held == [] and periods(carried) == [0]
 
 
-@pytest.mark.parametrize("bound,tags_n,rest_n,held_n", [(1000, 0, 0, 100), (1998, 1, 98, 0)])
-def test_min_equals_max_over_100_periods_of_999(bound, tags_n, rest_n, held_n):
+@pytest.mark.parametrize("bound,tags_n,rest_n,carried_n", [(1000, 0, 0, 100), (1998, 1, 98, 0)])
+def test_min_equals_max_over_100_periods_of_999(bound, tags_n, rest_n, carried_n):
     led, due = owing({k: 999 for k in range(100)})
     tags, rest, held, carried = snp05.plan_settles(due, [], led, bound, bound)
-    assert (len(tags), len(rest), len(held), carried) == (tags_n, rest_n, held_n, [])
+    assert (len(tags), len(rest), held, len(carried)) == (tags_n, rest_n, [], carried_n)
     if tags:  # min = max = 1998: no range folds below 24 tags, so two singles; at > 24 a range of two
         assert total(tags) == 1998
 
@@ -94,7 +94,7 @@ def test_min_equals_max_30_over_three_of_10():
 def test_attack_tight_bounds_10000_periods_is_linear(ln):
     """N2SDKR2-ATT-01 (SNPS-0043), attack: a payee whose server answers minSendable = maxSendable = 1000 and who is
     owed 999 in each of 10 000 periods never stalls the issuer's payout run (formerly one restart per period): the plan
-    is one linear pass, everything held. At [1998, 1998] an ln: guest's run folds into a range of two periods."""
+    is one linear pass, everything carried (N2SF-21: only the destination holds). At [1998, 1998] an ln: guest's run folds into a range of two periods."""
     n = 10_000
     t0 = time.monotonic()
     if ln:
@@ -106,7 +106,7 @@ def test_attack_tight_bounds_10000_periods_is_linear(ln):
         due = [snp05.Due(rid[k], k) for k in range(n)]
         ps, rest, held, carried = snp05.plan_settles(due, [], led_s, 1000, 1000)
     assert time.monotonic() - t0 < 2.0
-    assert ps == [] and rest == [] and len(held) == n and carried == []
+    assert ps == [] and rest == [] and held == [] and len(carried) == n
     if ln:
         ps, rest, held, _ = snp05.plan_ln_periods(ln_due(n), [], GUEST, led, 1998, 1998)
         assert ps == [snp05.LnPeriod(LN_OFFER, 0, 2 * H, 1998)] and len(rest) == n - 2 and held == []
@@ -115,8 +115,8 @@ def test_attack_tight_bounds_10000_periods_is_linear(ln):
 @settings(max_examples=300, deadline=None)
 @given(st.lists(st.integers(0, 2000), max_size=60), st.integers(0, 3000), st.integers(0, 3000))
 def test_property_frame_lists(amounts, mn, mx):
-    """carried only when all owed within the bound is below the least; a held period within the bound owes less than
-    the least; tags, rest, held and carried cover every period owing something once; an empty plan leaves no rest."""
+    """held is exactly the periods owing something over the bound (N2SF-21); every carried period owes less than the
+    least; tags, rest, held and carried cover every period owing something once; an empty plan leaves no rest."""
     msat = dict(enumerate(amounts))
     led, due = owing(msat)
     tags, rest, held, carried = snp05.plan_settles(due, [], led, mn or None, mx or None)
@@ -129,10 +129,8 @@ def test_property_frame_lists(amounts, mn, mx):
         b = led.receipt(t.last).period if t.is_range else a
         named += [p for p in range(a, b + 1) if msat[p] > 0]
     assert sorted(named + periods(rest) + periods(held) + periods(carried)) == owed
-    within = sum(m for m in msat.values() if m <= hi)
-    if carried:
-        assert within < lo and tags == [] and rest == [] and held == [p for p in due if msat[p.period] > hi]
-    assert all(msat[p] < lo for p in periods(held) if msat[p] <= hi)
+    assert periods(held) == [p for p in owed if msat[p] > hi]
+    assert all(msat[p] < lo for p in periods(carried))
     if tags:
         assert lo <= total(tags) <= hi
     else:
@@ -225,7 +223,7 @@ def test_property_ln_plan_judged_clean_and_covering(owed, cap, mn):
     held and carried lists cover exactly the due periods owing something."""
     msat = [(1 << 20) if b >= 0xF0 else b for b in owed]
     led = ln_ledger(msat)
-    due = [snp05.LnDue(LN_OFFER, k * H) for k, b in enumerate(owed) if b % 7 != 3]
+    due = [snp05.LnDue(LN_OFFER, k * H, (k + 1) * H) for k, b in enumerate(owed) if b % 7 != 3]
     some = sum(1 for d in due if msat[d.start // H] > 0)
     hi = cap or snp05.MAX_ZAP_MSAT
     ps, rest, held, carried = snp05.plan_ln_periods(due, [], GUEST, led, mn, hi)

@@ -1044,8 +1044,22 @@ class LnLedger:
     def server_key(self, key):
         return key in self.server_keys
 
-    def owed(self, offer, start):
+    def period(self, offer, start):
+        """The ended period starting at ``start``: ``(end, msat)``, or None."""
         return self.owed_p.get((offer, start))
+
+    def owed(self, offer, start, end):
+        """The pay over ``[start, end)`` of consecutive ended periods (N2SF-17), walked over the listed periods (a
+        test ledger; a real one answers by grid arithmetic). A pay that is not an int is returned as it is."""
+        total, s = 0, start
+        while s < end:
+            o = self.owed_p.get((offer, s))
+            if o is None or o[0] <= s or o[0] > end:
+                return None
+            if not isinstance(o[1], int) or isinstance(o[1], bool):
+                return o[1]
+            total, s = total + o[1], o[0]
+        return total if s == end and s > start else None
 
 
 class LnPayout(NamedTuple):
@@ -1059,7 +1073,7 @@ def ln_judged(z, guest, led):
     pz = paid(z, 1)
     before = []
     for offer, start in sorted(led.paid_p):
-        end, m = led.owed(offer, start)
+        end, m = led.period(offer, start)
         before.append(dataclasses.replace(_ln_zap([snp05.LnPeriod(offer, start, end, m)], guest=guest),
                                           signer=led.issuer(), id="%064x" % start))
     for v in snp05.judge_ln_payouts([pz, *reversed([paid(b) for b in before])], guest, led):

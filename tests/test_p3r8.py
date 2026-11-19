@@ -229,7 +229,7 @@ def _ln(n=26, msat=1200):
 
 def _d(periods):
     """The due list of ``periods``: offer and start only (P3R10-MON-02: end and msat are the ledger's)."""
-    return [snp05.LnDue(p.offer, p.start) for p in periods]
+    return [snp05.LnDue(p.offer, p.start, p.end) for p in periods]
 
 
 def _ln_zap(periods):
