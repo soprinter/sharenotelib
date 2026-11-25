@@ -275,11 +275,13 @@ def read_auth_header(v: str) -> Event:
 @dataclass
 class AuthCheck:
     """The NSP's view of the auth of calls to one endpoint: its url exactly as announced, its last start (an event
-    created before it is auth-replayed; None: no start check), the accepted ids with a quota per key (None: no replay
+    created before it is auth-replayed; None: no start check; unix seconds, a fraction kept: created_at counts whole
+    seconds, so an event of the start's own second, the start past its first instant, is auth-replayed — HASHUB-2004),
+    the accepted ids with a quota per key (None: no replay
     check, tests only) and a clock (unix seconds)."""
 
     endpoint_url: str
-    started: Optional[int] = None
+    started: Optional[float] = None
     replay: Optional[ReplayGuard] = None
     now: Callable[[], float] = _time.time
 
@@ -308,7 +310,7 @@ class AuthCheck:
         if not (isinstance(ev.id, str) and _lower_hex64(ev.id) and isinstance(ev.pubkey, str) and _lower_hex64(ev.pubkey)
                 and isinstance(ev.sig, str) and len(ev.sig) == 128 and _lower_hex64(ev.sig[:64]) and _lower_hex64(ev.sig[64:])):
             return None, self._refusal(CODES.AUTH_INVALID, WHY_BAD_SIG, now)
-        if self.started is not None and ev.created_at < self.started and ev.created_at <= 1 << 62:
+        if self.started is not None and ev.created_at <= 1 << 62 and ev.created_at < math.ceil(self.started):
             return None, self._refusal(CODES.AUTH_REPLAYED, "", now)
         # NIP-98, in nmilat's order: kind and key spelling, signature, window, u and method (tag order), payload.
         if ev.kind != HTTP_AUTH_KIND or not _lower_hex64(ev.pubkey) or not verify_event(ev):

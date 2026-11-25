@@ -27,7 +27,8 @@ __all__ = ["KIND_BLOCK_REPORT", "CLAIM_WITHHELD", "CLAIM_LATE", "CLAIM_FALSE_REF
            "TEXT_FALSE_REFUSAL", "TEXT_WITHHELD", "TEXT_LATE", "TEXT_LANDED", "TEXT_ACCEPTED", "TEXT_SAID_DELIVERED",
            "TEXT_UNCONFIRMED", "TEXT_UNVERIFIED",
            "ReportClaim", "VerifiedReport", "JudgedBlock", "Judgement", "judge", "report_content", "decode_report_content",
-           "new_block_report", "new_block_report_of", "verify_block_report", "receipt_digest_of"]
+           "new_block_report", "new_block_report_of", "verify_block_report", "receipt_digest_of",
+           "backs", "later_of", "still_held"]
 
 KIND_BLOCK_REPORT = 1736
 CLAIM_WITHHELD, CLAIM_LATE, CLAIM_FALSE_REFUSAL = "withheld", "late", "false-refusal"
@@ -152,7 +153,7 @@ def _standing_text(c: ReportClaim, st: Standing) -> str:
     return TEXT_UNVERIFIED
 
 
-def _later_of(first: pb.ReceiptBody, later: pb.ReceiptBody) -> bool:
+def later_of(first: pb.ReceiptBody, later: pb.ReceiptBody) -> bool:
     """Whether ``later`` is the same server's receipt of the same submission as ``first``, received at least
     LATER_RECEIPT_GAP later (SNP-07 §Block report, P3F5-3, P3F7-7, P3R6-AUD-01): the same ``receipt_pubkey`` — the
     key of the endpoint called, which a client checks on every receipt (:attr:`Submitted.receipt_pubkey`), so another
@@ -163,6 +164,14 @@ def _later_of(first: pb.ReceiptBody, later: pb.ReceiptBody) -> bool:
             and first.announcer == later.announcer and first.group == later.group and first.submitter == later.submitter
             and first.template_digest == later.template_digest and first.submission_digest == later.submission_digest
             and later.received_at >= first.received_at and later.received_at - first.received_at >= LATER_RECEIPT_GAP)
+
+
+def still_held(c: pb.ChainResult) -> bool:
+    """Whether a later_receipt's answer for one chain still holds the block: pending, not delivered, no reason
+    (:attr:`ReportClaim.still_held`, P3F5-3). Exported with :func:`backs` and :func:`later_of` (GO-SHARENOTE-0026) so a
+    client judging its own kept receipts never mirrors them."""
+    return c.state == pb.STATE_PENDING and not c.delivered and c.reason == ""
+
 
 
 @dataclass(frozen=True)
@@ -274,7 +283,7 @@ def new_block_report_of(rep: pb.BlockReport, claims: Mapping[str, str], created_
     return make_event(pubkey, KIND_BLOCK_REPORT, tags, report_content(rep), created_at)
 
 
-def _backs(c: pb.ChainResult, claim: str) -> bool:
+def backs(c: pb.ChainResult, claim: str) -> bool:
     """Whether the receipt's answer for one chain backs a claim: withheld and late alike (P3F6-3, P3R6-COR-01) only on
     a chain answered pending (delivered or not) or accepted, with no reason, at the NSP's tip + 1 (P3F3-2) — a stale,
     rejected, orphaned or matured answer, a reason, or a block already behind the NSP's tip shows the block lost or
@@ -378,10 +387,10 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
             raise ReportError(f"a claim on {chain}, not a chain of the receipt")
     for chain in sorted(claims, key=lambda c: c.encode("utf-8", "surrogatepass")):
         claim = claims[chain]
-        if not _backs(results[chain], claim):
+        if not backs(results[chain], claim):
             raise ReportClaimError(f"the receipt does not back the claim: {claim} {chain}")
     later = rep.later_receipt if rep.HasField("later_receipt") else None
-    if later is not None and not _later_of(b, later.body):
+    if later is not None and not later_of(b, later.body):
         raise ReportError("later_receipt is not the same server's receipt of the submission at least 5 s later")
     # The receipts: each key listed, then each signature; then the event's.
     for r in (rep.receipt, later):
@@ -452,16 +461,16 @@ def verify_block_report(ev: Event, versions: Sequence[AnnouncedVersion],
             raise ReportError(f"the parent proof of work does not meet {c.chain}'s bits")
     if aux:
         raise ReportError("an aux header for a chain not in the receipt")
-    still_held: dict[str, bool] = {}
+    held: dict[str, bool] = {}
     if later is not None:
         for c in later.body.chains:
             res = results.get(c.chain)
             if res is not None and c.block == res.block:
-                still_held[c.chain] = c.state == pb.STATE_PENDING and not c.delivered and c.reason == ""
+                held[c.chain] = still_held(c)
 
     def by_chain(m: dict[str, str]) -> tuple[ReportClaim, ...]:
         out = (ReportClaim(ch, bytes(results[ch].block), cl, results[ch].state, results[ch].delivered,
-                           still_held.get(ch, False))
+                           held.get(ch, False))
                for ch, cl in m.items())
         return tuple(sorted(out, key=lambda x: x.chain.encode("utf-8", "surrogatepass")))
 
