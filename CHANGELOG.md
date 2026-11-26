@@ -17,6 +17,8 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
   go-sharenote's `Backs` / `LaterOf` / `StillHeld`.
 - `AuthCheck.started` takes unix seconds with a fraction and is compared rounded up: an event of the start's own
   second, the start past its first instant, is `auth-replayed` (HASHUB-2004).
+- `AuthCheck.accepted` (called with each accepted `created_at` before the answer; a raise refuses `rate-limited`)
+  and `snp07.start_after(start, highest)`, as go-sharenote's `Accepted` / `StartAfter` (HASHUB-2004 M1).
 
 ### N2 SDK fix 6 (go-sharenote n2/sdk-fix6 96833ae, snps n2/sdk-fix6 ea94efe)
 
