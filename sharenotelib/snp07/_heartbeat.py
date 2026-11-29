@@ -11,7 +11,7 @@ from ._errors import (HeartbeatError, Snp07Error, StaleStreamError, StreamOwedEr
 
 __all__ = [
     "HEARTBEAT_EVERY_MS", "STALE_AFTER_MS", "TIP_AGE_INTERVALS", "TIP_AGE_FLOOR_S",
-    "Heartbeat", "heartbeat_bytes", "tip_age_bound", "Freshness",
+    "FAILBACK_FLOOR_MS", "Heartbeat", "heartbeat_bytes", "tip_age_bound", "failback_hold", "Freshness",
 ]
 
 #: When an NSP sends a heartbeat: this long after the stream's last Full or Heartbeat (ms), never sooner.
@@ -21,6 +21,9 @@ STALE_AFTER_MS = 30_000
 #: A chain's normal tip-age bound: max(TIP_AGE_INTERVALS x its target interval, TIP_AGE_FLOOR_S) seconds.
 TIP_AGE_INTERVALS = 12
 TIP_AGE_FLOOR_S = 600
+#: The least failback hold: a source that was stream-owed is returned to only after max(its target interval, this)
+#: owing nothing (:func:`failback_hold`).
+FAILBACK_FLOOR_MS = 60_000
 
 
 @dataclass(frozen=True)
@@ -68,16 +71,25 @@ def tip_age_bound(interval_seconds: int) -> int:
     return max(TIP_AGE_INTERVALS * interval_seconds, TIP_AGE_FLOOR_S)
 
 
+def failback_hold(interval_s: int) -> int:
+    """How long (ms) a source that was stream-owed must owe nothing before the client returns to it: max(one target
+    interval, FAILBACK_FLOOR_MS). A builder late on every block owes again before it ends, so the group stays put."""
+    return max(interval_s * 1000, FAILBACK_FLOOR_MS)
+
+
 class Freshness:
     """SNP-07 §Heartbeat's stale rules for one source (an endpoint): one per source, kept across its reopens
     (:meth:`reopen`). Feed every Full (:meth:`template`) and heartbeat in arrival order; ask :meth:`stale` (leave),
     :meth:`unproven` (failover rank: fresh > unproven > stale) and :meth:`clean` (return). Pure: every time (unix ms)
-    is the caller's. An AuxDelta needs no call. Cross-source detection is not in v1 (SPEC-2): a source whose own
-    heartbeats and templates lie consistently is caught only by tip-age."""
+    is the caller's. An AuxDelta needs no call. v1 checks the source's own stream only: a source whose heartbeats and
+    templates lie consistently is not caught (one sending only Fulls on one tip, never a heartbeat, is
+    stream-unproven); the independent tip check is SPEC-2's header follower in the family drivers."""
 
     def __init__(self, chain: "types.Chain", opened_ms: int) -> None:
         self._chain = chain
-        self._opened = self._live = opened_ms
+        self._live = opened_ms
+        self._since: Optional[int] = None  # the unproven clock: the first Full while unproven, kept across an unproven reopen
+        self._held: Optional[int] = None  # the end of a debt that reached stream-owed
         self._served, self._prev = 0, bytes(32)
         self._own: Optional[tuple[int, bytes]] = None  # the latest heartbeat speaking for the served tip
         self._proven = False
@@ -85,8 +97,11 @@ class Freshness:
         self._owed_since: Optional[int] = None
 
     def reopen(self, at: int) -> None:
-        """A new stream to the same source at ``at``: unproven and silent from ``at``; debts and tip age kept."""
-        self._opened = self._live = at
+        """A new stream to the same source at ``at``: unproven and silent from ``at``; debts, tip age and failback hold
+        kept. The unproven clock restarts (at the next Full) only when the stream was proven."""
+        if self._proven:
+            self._since = None
+        self._live = at
         self._proven = False
 
     def _owes(self) -> bool:
@@ -94,6 +109,8 @@ class Freshness:
 
     def _update(self, at: int) -> None:
         if not self._owes():
+            if self._owed_since is not None and at - self._owed_since >= STALE_AFTER_MS:
+                self._held = at
             self._owed_since = None
         elif self._owed_since is None:
             self._owed_since = at
@@ -105,6 +122,8 @@ class Freshness:
             if self._served:
                 self._proven = True
             self._own = None
+        if not self._proven and self._since is None:
+            self._since = at
         self._live, self._served, self._prev = at, height, bytes(prev)
         if self._aged is not None and height > self._aged + 1:
             self._aged = None
@@ -126,14 +145,16 @@ class Freshness:
             return StreamOwedError("a template owed for 30 s")
         if self._aged is not None:
             return TipAgeError("the parent tip is older than the chain's normal bound")
-        if not self._proven and now - self._opened >= STALE_AFTER_MS:
-            return StreamUnprovenError("unproven for 30 s since the stream opened")
+        if not self._proven and self._since is not None and now - self._since >= STALE_AFTER_MS:
+            return StreamUnprovenError("unproven for 30 s since the stream's first Full")
         return None
 
     def unproven(self) -> Optional[Snp07Error]:
-        """StreamUnprovenError while the stream has no proof since it opened, else None."""
+        """StreamUnprovenError while the stream has no proof since it (re)opened, else None."""
         return None if self._proven else StreamUnprovenError("no heartbeat within the bound nor a template on a new tip")
 
     def clean(self, now: int) -> bool:
-        """Whether the client may return to the source at ``now`` (failback): not stale, proven, owing nothing."""
-        return self.stale(now) is None and self._proven and self._owed_since is None
+        """Whether the client may return to the source at ``now`` (failback): not stale, proven, owing nothing, and
+        past the failback hold after a debt that reached stream-owed."""
+        return (self.stale(now) is None and self._proven and self._owed_since is None
+                and (self._held is None or now - self._held >= failback_hold(self._chain.target_interval)))

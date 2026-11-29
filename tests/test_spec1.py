@@ -80,32 +80,84 @@ def _model(interval: int, opened: int, ev: list[tuple[int, int, int, int, int]],
         h = ev[last][2]
         if not any(e[1] == 0 and e[2] > h + 1 for e in ev[last + 1:]):
             return "tip-age"
-    o = max((n for n, e in enumerate(ev) if e[1] == 2), default=-1)
-    opened_t = ev[o][0] if o >= 0 else opened
-    return "stream-unproven" if _model_unproven(interval, ev) and now - opened_t >= snp07.STALE_AFTER_MS else None
+    del opened_at
+    if not _model_unproven(interval, ev):
+        return None
+    clk = _unproven_clock(interval, ev)
+    return "stream-unproven" if clk is not None and now - clk >= snp07.STALE_AFTER_MS else None
+
+
+def _proven_in(interval: int, ev, lo: int, hi: int) -> bool:
+    """Between events lo and hi (exclusive): a heartbeat within the bound or a template on another tip than the one
+    served before it."""
+    served, prev = 0, -1
+    for n, e in enumerate(ev[:hi]):
+        if e[1] == 0:
+            if n > lo and served and (e[2], e[3]) != (served, prev):
+                return True
+            served, prev = e[2], e[3]
+        if n > lo and e[1] == 1 and e[4] <= snp07.tip_age_bound(interval):
+            return True
+    return False
+
+
+def _unproven_clock(interval: int, ev):
+    """The first Full after the last reopen of a proven stream (or the open): a reopen while unproven keeps it."""
+    base = frm = -1
+    for n, e in enumerate(ev):
+        if e[1] == 2:
+            if _proven_in(interval, ev, frm, n):
+                base = n
+            frm = n
+    return next((e[0] for e in ev[base + 1:] if e[1] == 0), None)
 
 
 def _model_unproven(interval: int, ev) -> bool:
     """Since the last (re)open: no heartbeat within the bound and no template on another tip than the one served."""
     o = max((n for n, e in enumerate(ev) if e[1] == 2), default=-1)
-    served, prev = 0, -1
-    for n, e in enumerate(ev):
+    return not _proven_in(interval, ev, o, len(ev))
+
+
+def _owed_at(ev, k: int) -> bool:
+    served, prev, hb = 0, -1, None
+    for e in ev[:k + 1]:
         if e[1] == 0:
-            if n > o and served and (e[2], e[3]) != (served, prev):
-                return False
+            if (e[2], e[3]) != (served, prev):
+                hb = None
             served, prev = e[2], e[3]
-        if n > o and e[1] == 1 and e[4] <= snp07.tip_age_bound(interval):
-            return False
-    return True
+        elif e[1] == 1:
+            hb = e
+    return served > 0 and hb is not None and (hb[2] + 1 != served or hb[3] != prev)
+
+
+def _model_clean(interval: int, opened: int, ev, now: int) -> bool:
+    """Failback from the whole history: not stale, proven, owing nothing, max(interval, 60 s) past the end of a debt
+    that lasted 30 s."""
+    if _model(interval, opened, ev, now) is not None or _model_unproven(interval, ev) or (ev and _owed_at(ev, len(ev) - 1)):
+        return False
+    held = None
+    for k in range(1, len(ev)):
+        if not _owed_at(ev, k - 1) or _owed_at(ev, k):
+            continue
+        start = k - 1
+        while start > 0 and _owed_at(ev, start - 1):
+            start -= 1
+        if ev[k][0] - ev[start][0] >= snp07.STALE_AFTER_MS:
+            held = ev[k][0]
+    return held is None or now - held >= max(interval * 1000, 60_000)
 
 
 _ev = st.tuples(st.integers(0, 16_000), st.integers(0, 3), st.integers(0, 3), st.integers(0, 1),
                 st.one_of(st.integers(0, 60), st.integers(590, 2500)))
+# long debts that end: two heights, one hash, mostly Fulls and heartbeats, young tips
+_narrow = st.tuples(st.integers(0, 16_000), st.sampled_from([0, 1, 1, 1, 2]), st.integers(0, 1), st.just(0),
+                    st.integers(0, 60))
 
 
 @settings(max_examples=800, deadline=None)
-@given(st.sampled_from([1, 60, 150]), st.integers(0, 4), st.lists(_ev, min_size=1, max_size=30),
-       st.lists(st.integers(0, 40_000), min_size=1, max_size=3))
+@given(st.sampled_from([1, 60, 150]), st.integers(0, 4),
+       st.one_of(st.lists(_ev, min_size=1, max_size=30), st.lists(_narrow, min_size=1, max_size=30)),
+       st.lists(st.integers(0, 200_000), min_size=1, max_size=3))
 def test_freshness_agrees_with_the_history_model(interval, base, evs, asks) -> None:
     opened = 1_800_000_000_000
     f = snp07.Freshness(dataclasses.replace(CHAIN, target_interval=interval), opened)
@@ -124,6 +176,8 @@ def test_freshness_agrees_with_the_history_model(interval, base, evs, asks) -> N
         for d in (0, 29_999, 30_000, *asks):
             assert snp07.err_name(f.stale(at + d)) == _model(interval, opened, hist, at + d)
         assert (f.unproven() is not None) == _model_unproven(interval, hist)
+        for d in (0, 30_000, *asks):
+            assert f.clean(at + d) == _model_clean(interval, opened, hist, at + d)
 
 
 def test_an_honest_quiet_stream_is_clean_from_its_first_heartbeat() -> None:
