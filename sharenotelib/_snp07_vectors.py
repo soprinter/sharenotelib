@@ -640,7 +640,7 @@ def _heartbeat(i: Mapping[str, Any]) -> list[Obj]:
 def _freshness(i: Mapping[str, Any]) -> Obj:
     c = dataclasses.replace(types.default().lookup(i["chain"]), target_interval=i["interval"])
     f = snp07.Freshness(c, i["algorithm"], i["opened"])
-    view = snp07.Tips(c)
+    view = snp07.Tips(c, i["algorithm"])
     f.watch(view, i["opened"])
     o: Obj = {"stale": [], "unproven": [], "clean": [], "tips": []}
     for e in i["events"]:
@@ -653,7 +653,7 @@ def _freshness(i: Mapping[str, Any]) -> Obj:
             f.heartbeat(x["height"], _fixed32(x["tip"]), x["tip_age"], at)
         elif e.get("tip"):
             x = e["tip"]
-            o["tips"].append(snp07.err_name(view.report(x["nsp"], x["height"], _h(x["header"]))))
+            o["tips"].append(snp07.err_name(view.report(x["nsp"], _h(x["header"]))))
             f.refresh(at)
         elif e.get("disconnect"):
             view.disconnect(e["disconnect"]["nsp"], _fixed32(e["disconnect"]["block"]))

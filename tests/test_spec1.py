@@ -59,7 +59,9 @@ def _model(interval: int, opened: int, ev: list[tuple[int, int, int, int, int]],
         served, prev, hb = 0, -1, None
         for e in ev[:n + 1]:
             if e[1] == 0:
-                served, prev, hb = e[2], e[3], None
+                if (e[2], e[3]) != (served, prev):  # a fee refresh on the same tip keeps the heartbeat
+                    hb = None
+                served, prev = e[2], e[3]
             elif e[1] == 1:
                 hb = e
         return served > 0 and hb is not None and (hb[2] + 1 != served or hb[3] != prev)

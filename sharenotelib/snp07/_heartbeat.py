@@ -12,7 +12,8 @@ from ._errors import (HeartbeatError, Snp07Error, StaleStreamError, StreamOwedEr
 
 __all__ = [
     "HEARTBEAT_EVERY_MS", "STALE_AFTER_MS", "TIP_AGE_INTERVALS", "TIP_AGE_FLOOR_S",
-    "Heartbeat", "heartbeat_bytes", "tip_age_bound", "Freshness", "Tips", "MAX_TIPS", "TIP_QUORUM",
+    "Heartbeat", "heartbeat_bytes", "tip_age_bound", "Freshness", "Tips", "TIP_WINDOW", "CHAIN_EVENTS_BACKFILL",
+    "TIP_QUORUM",
 ]
 
 #: When an NSP sends a heartbeat: this long after the stream's last Full or Heartbeat (ms), never sooner.
@@ -69,56 +70,98 @@ def tip_age_bound(interval_seconds: int) -> int:
     return max(TIP_AGE_INTERVALS * interval_seconds, TIP_AGE_FLOOR_S)
 
 
-#: How many blocks a Tips view keeps, oldest forgotten first.
-MAX_TIPS = 64
-#: How many distinct NSPs must report a block before it counts against another source.
+#: How many of each NSP's latest headers a Tips view keeps.
+TIP_WINDOW = 16
+#: How many of each chain's last blocks an NSP sends, oldest first, when a ChainEvents stream opens or resyncs.
+CHAIN_EVENTS_BACKFILL = 6
+#: How many distinct NSPs' latest tips must pass through one block before it counts against a source.
 TIP_QUORUM = 2
 
 
 class Tips:
-    """The client's view of the parent tips other NSPs report (their ChainEvents), shared by every source's Freshness
-    on one parent chain (SNP-07 §Heartbeat, rule 2): a block counts against a source only once TIP_QUORUM distinct NSPs
-    report it, at or above the source's served template's height, with the served bits and their work — the bits
-    first, the work hashed once per block and only after its quorum. No link is needed."""
+    """The client's view of the parent headers other NSPs report (their ChainEvents), shared by every source's
+    Freshness on one parent chain (SNP-07 §Heartbeat, rule 2): one entry per NSP (by announcer), its last TIP_WINDOW
+    headers, the latest its tip — a flood overwrites only its own entry. Heights are derived by linking, never read: a
+    block B on the served prev_block counts when the latest tips of TIP_QUORUM distinct NSPs are B or descend from it,
+    and B carries the served bits (first) and meets them (hashed once, cached)."""
 
-    def __init__(self, chain: "types.Chain") -> None:
-        self._chain = chain
-        self._blocks: dict[bytes, list] = {}  # hash -> [height, header, reporters, met or None]
+    def __init__(self, chain: "types.Chain", algorithm: str) -> None:
+        self._chain, self._algorithm = chain, algorithm
+        self._nsps: dict[str, list[tuple[bytes, bytes]]] = {}  # nsp -> [(hash, header)] oldest first
+        self._pool: dict[bytes, list] = {}  # hash -> [header, refs]
+        self._work: dict[bytes, bool] = {}
         self._checks = 0
 
-    def report(self, nsp: str, height: int, header: bytes) -> Optional[Snp07Error]:
-        """The NSP ``nsp`` (its announcer) reports a tip at ``height`` by its 80-byte header (TipWorkError else)."""
+    def _hold(self, k: bytes, h: bytes) -> None:
+        p = self._pool.get(k)
+        if p is None:
+            self._pool[k] = [h, 1]
+        else:
+            p[1] += 1
+
+    def _drop(self, k: bytes) -> None:
+        p = self._pool.get(k)
+        if p is not None:
+            p[1] -= 1
+            if p[1] == 0:
+                del self._pool[k]
+
+    def report(self, nsp: str, header: bytes) -> Optional[Snp07Error]:
+        """A KIND_CONNECTED header of the NSP ``nsp`` (a backfilled block or a new tip); TipWorkError for another size."""
         if len(header) != 80:
             return TipWorkError("a reported header is not 80 bytes")
         k = self._chain.block_hash(header)
-        b = self._blocks.get(k)
-        if b is None:
-            if len(self._blocks) == MAX_TIPS:
-                self._blocks.pop(next(iter(self._blocks)))
-            b = self._blocks[k] = [height, bytes(header), [], None]
-        if nsp not in b[2]:
-            b[2].append(nsp)
+        w = self._nsps.setdefault(nsp, [])
+        for i, (h, _) in enumerate(w):
+            if h == k:
+                del w[i]
+                self._drop(k)
+                break
+        if len(w) == TIP_WINDOW:
+            self._drop(w.pop(0)[0])
+        w.append((k, bytes(header)))
+        self._hold(k, bytes(header))
         return None
 
     def disconnect(self, nsp: str, block: bytes) -> None:
-        """``nsp`` disconnected ``block``: its report no longer counts."""
-        b = self._blocks.get(bytes(block))
-        if b is not None and nsp in b[2]:
-            b[2].remove(nsp)
+        """``nsp`` disconnected ``block``: the header leaves its entry."""
+        w = self._nsps.get(nsp)
+        if w is None:
+            return
+        for i, (h, _) in enumerate(w):
+            if h == bytes(block):
+                del w[i]
+                self._drop(h)
+                return
 
     def pow_checks(self) -> int:
         """How many proofs of work the view hashed (each block at most once)."""
         return self._checks
 
-    def _ahead(self, algorithm: str, served: int, bits: int) -> bool:
-        for b in self._blocks.values():
-            if len(b[2]) < TIP_QUORUM or b[0] < served or int.from_bytes(b[1][72:76], "little") != bits:
+    def _ahead(self, prev: bytes, bits: int) -> bool:
+        children: dict[bytes, int] = {}
+        for w in self._nsps.values():
+            if not w:
                 continue
-            if b[3] is None:
+            cur, hd = w[-1]
+            for _ in range(len(self._pool) + 1):
+                hp = hd[4:36]
+                if hp == prev:
+                    children[cur] = children.get(cur, 0) + 1
+                    break
+                nxt = self._pool.get(hp)
+                if nxt is None:
+                    break
+                cur, hd = hp, nxt[0]
+        for c, n in children.items():
+            hd = self._pool[c][0]
+            if n < TIP_QUORUM or int.from_bytes(hd[72:76], "little") != bits:
+                continue
+            if c not in self._work:
                 self._checks += 1
                 t = bits_to_target(bits)
-                b[3] = bool(t) and int.from_bytes(parent_hash(algorithm, b[1]), "big") <= t
-            if b[3]:
+                self._work[c] = bool(t) and int.from_bytes(parent_hash(self._algorithm, hd), "big") <= t
+            if self._work[c]:
                 return True
         return False
 
@@ -153,7 +196,7 @@ class Freshness:
             return False
         if self._own is not None and self._own != (self._served - 1, self._prev):
             return True
-        return self._tips is not None and self._tips._ahead(self._algorithm, self._served, self._bits)
+        return self._tips is not None and self._tips._ahead(self._prev, self._bits)
 
     def _update(self, at: int) -> None:
         if not self._owes():
@@ -163,7 +206,9 @@ class Freshness:
 
     def template(self, height: int, prev: bytes, bits: int, at: int) -> None:
         """A Full of height ``height`` (its parent's + 1) on ``prev`` with ``bits``."""
-        self._live, self._served, self._prev, self._bits, self._own = at, height, bytes(prev), bits, None
+        if (height, bytes(prev)) != (self._served, self._prev):  # a fee refresh on the same tip keeps the heartbeat
+            self._own = None
+        self._live, self._served, self._prev, self._bits = at, height, bytes(prev), bits
         if self._aged is not None and height > self._aged + 1:
             self._aged = None
         self._update(at)
