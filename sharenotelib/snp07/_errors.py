@@ -21,6 +21,8 @@ __all__ = [
     "StaleStreamError", "StreamSilentError", "StreamOwedError", "TipAgeError", "StreamUnprovenError",
     # status and payment receipts
     "StatusOtherError", "StatusTimeError", "PaymentOtherError",
+    # block rows
+    "RowClaimError",
     # client checks
     "NoTargetError", "CoinbaseParseError", "CommitPlaceError", "ExtranoncePlaceError", "MarkerError", "MarkerEdgeError",
     "TreeSizeError", "SlotError", "AuxSlotError", "AuxBranchError", "VersionError", "ParentChainError", "AuxChainError",
@@ -224,6 +226,11 @@ StatusOtherError = _e("StatusOtherError", "status-other",
 StatusTimeError = _e("StatusTimeError", "status-time", "the status receipt's recorded_at lies outside the client's window")
 PaymentOtherError = _e("PaymentOtherError", "payment-other",
                        "the payment receipt names another order, key, invoice or amount")
+
+# H5-EV-1: SNP-07 §Block states.
+RowClaimError = _e("RowClaimError", "row-claim",
+                   "the row claims a state its signed verdicts do not give: a signed claim that is not the proven "
+                   "state, a signed claim with no signed verdict, or the client's own word while a signed verdict exists")
 
 
 class CheckError(Snp07Error):

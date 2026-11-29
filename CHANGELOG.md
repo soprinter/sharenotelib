@@ -11,6 +11,14 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### sdk/h5s5 (go-sharenote sdk/h5s5 36002e6, 2026-11-29, H5-EV-1: snps sdk/h5s5 §Block states)
+
+- `snp07.can_move` (the SNP-07 move table), `snp07.proven` (a block's signed verdicts → the state a client shows as
+  the NSP's word: refusals set aside, late arrivals ignored, conflicts listed; `Verdict`, `Conflict`, `ProvenState`),
+  `snp07.verify_block_row` (one exported block row checked offline: every submit/status receipt valid and naming the
+  row, the time bounds, the claim; `BlockRow`, `RowReceipt`, `RowError`, `RowClaimError` = `row-claim`), as
+  go-sharenote's `CanMove` / `Proven` / `VerifyBlockRow`; vectors `can_move`, `proven`, `block_rows` (894).
+
 ### sdk/spec1 (go-sharenote sdk/spec1, 2026-11-29, SPEC-1)
 
 - `snp07`: `Stream.read`, `heartbeat_bytes`, `Freshness`, `tip_age_bound`; `sign_status` / `verify_status` /
