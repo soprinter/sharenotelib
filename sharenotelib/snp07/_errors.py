@@ -212,7 +212,7 @@ class StaleStreamError(Snp07Error):
     """A stale verdict (SNP-07 §Heartbeat, Stale): the client moves the group to its next fresh source."""
 
 
-StreamSilentError = _e("StreamSilentError", "stream-silent", "no Full or Heartbeat on the stream for 30 s", StaleStreamError)
+StreamSilentError = _e("StreamSilentError", "stream-silent", "no Heartbeat nor Full on a new tip on the stream for 30 s", StaleStreamError)
 StreamOwedError = _e("StreamOwedError", "stream-owed", "the stream has owed a template on a newer parent tip for 30 s",
                      StaleStreamError)
 TipAgeError = _e("TipAgeError", "tip-age", "the NSP's parent tip is older than the chain's normal bound", StaleStreamError)

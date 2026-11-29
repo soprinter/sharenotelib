@@ -44490,7 +44490,7 @@
    }
   },
   {
-   "case": "a source sending only Fulls on one tip, never a heartbeat (a liar hiding its tip): stream-unproven 30 s after its first Full, never a steady state",
+   "case": "a source sending only Fulls on one tip, never a heartbeat (a liar hiding its tip): fee refreshes are no sign of life, stream-silent 30 s after its first Full",
    "input": {
     "chain": "flokicoin-regtest",
     "interval": 60,
@@ -44534,11 +44534,177 @@
     ],
     "stale": [
      null,
-     "stream-unproven"
+     "stream-silent"
     ],
     "unproven": [
      true,
      true
+    ]
+   }
+  },
+  {
+   "case": "fee refreshes every 5 s on one tip do not reset the heartbeat timer: the honest heartbeat still comes every 10 s, clean throughout",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000005000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000015000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000025000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000035000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000039999,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     true
+    ],
+    "stale": [
+     null
+    ],
+    "unproven": [
+     false
+    ]
+   }
+  },
+  {
+   "case": "a proven source that suppresses its heartbeats behind fee refreshes every 5 s: stream-silent 30 s after its last heartbeat",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000015000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000020000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000025000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000030000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000035000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000039999,
+      "ask": true
+     },
+     {
+      "at": 1800000040000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     true,
+     false
+    ],
+    "stale": [
+     null,
+     "stream-silent"
+    ],
+    "unproven": [
+     false,
+     false
     ]
    }
   },
@@ -44596,7 +44762,7 @@
    }
   },
   {
-   "case": "a proven source reopened, then only Fulls on the same tip: stream-unproven 30 s after the first Full after the reopen",
+   "case": "a proven source reopened, then only Fulls on the same tip and more reopens: stream-unproven 30 s after the first Full after the first reopen",
    "input": {
     "chain": "flokicoin-regtest",
     "interval": 60,
@@ -44629,14 +44795,22 @@
       }
      },
      {
-      "at": 1800000025000,
+      "at": 1800000030000,
+      "reopen": true
+     },
+     {
+      "at": 1800000030100,
       "full": {
        "height": 101,
        "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
       }
      },
      {
-      "at": 1800000035000,
+      "at": 1800000040000,
+      "reopen": true
+     },
+     {
+      "at": 1800000040100,
       "full": {
        "height": 101,
        "prev": "aa00000000000000000000000000000000000000000000000000000000000000"

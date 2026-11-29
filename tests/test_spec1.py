@@ -48,10 +48,12 @@ def _b32(x: int) -> bytes:
 def _model(interval: int, opened: int, ev: list[tuple[int, int, int, int, int]], now: int):
     """The stale rules from the whole history (SNP-07 §Heartbeat): events (at, kind 0 full / 1 heartbeat / 2 reopen /
     3 delta, height, hash, age)."""
-    live = opened
-    for at, k, _, _, _ in ev:
-        if k <= 2:
+    live, ls_served, ls_prev = opened, 0, -1  # a heartbeat, a reopen, or a Full on a new tip (a refresh is no sign of life)
+    for at, k, h, hsh, _ in ev:
+        if k in (1, 2) or (k == 0 and (h, hsh) != (ls_served, ls_prev)):
             live = at
+        if k == 0:
+            ls_served, ls_prev = h, hsh
     if now - live >= snp07.STALE_AFTER_MS:
         return "stream-silent"
 

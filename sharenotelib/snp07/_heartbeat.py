@@ -14,9 +14,9 @@ __all__ = [
     "FAILBACK_FLOOR_MS", "Heartbeat", "heartbeat_bytes", "tip_age_bound", "failback_hold", "Freshness",
 ]
 
-#: When an NSP sends a heartbeat: this long after the stream's last Full or Heartbeat (ms), never sooner.
+#: When an NSP sends a heartbeat: this long after the stream's last Heartbeat or Full on a new tip (ms), never sooner; a fee refresh does not count.
 HEARTBEAT_EVERY_MS = 10_000
-#: How long a stream may go without a Full or Heartbeat, or owe a template, before it is stale (ms).
+#: How long a stream may go without a Heartbeat or a Full on a new tip, or owe a template, before it is stale (ms).
 STALE_AFTER_MS = 30_000
 #: A chain's normal tip-age bound: max(TIP_AGE_INTERVALS x its target interval, TIP_AGE_FLOOR_S) seconds.
 TIP_AGE_INTERVALS = 12
@@ -122,9 +122,10 @@ class Freshness:
             if self._served:
                 self._proven = True
             self._own = None
+            self._live = at  # a fee refresh is no sign of life: the NSP's heartbeats run through it
         if not self._proven and self._since is None:
             self._since = at
-        self._live, self._served, self._prev = at, height, bytes(prev)
+        self._served, self._prev = height, bytes(prev)
         if self._aged is not None and height > self._aged + 1:
             self._aged = None
         self._update(at)
@@ -140,7 +141,7 @@ class Freshness:
     def stale(self, now: int) -> Optional[StaleStreamError]:
         """Why the client leaves the source at ``now`` — the first rule that holds — or None."""
         if now - self._live >= STALE_AFTER_MS:
-            return StreamSilentError("no Full or Heartbeat for 30 s")
+            return StreamSilentError("no Heartbeat nor Full on a new tip for 30 s")
         if self._owed_since is not None and now - self._owed_since >= STALE_AFTER_MS:
             return StreamOwedError("a template owed for 30 s")
         if self._aged is not None:
