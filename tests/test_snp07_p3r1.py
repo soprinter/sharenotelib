@@ -65,6 +65,7 @@ def test_full_bounds_before_decoding(aux, omitted, features, want):
     s = snp07.Stream()
     s.apply(snp07.Encoder().full(fx.template))  # a first Full, so refs are allowed
     m = _full(fx, aux, omitted, features)
+    m.id = b"tpl-bounds"  # a new template, never a repeat of the first (SPEC-1)
     got = name(lambda: s.apply(m))
     assert got == want
     if want == "too-many":

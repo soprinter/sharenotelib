@@ -248,6 +248,7 @@ def test_report_code_precedence():
 
 
 SNP07_CODES = {
+    "repeat", "heartbeat", "stream-silent", "stream-owed", "tip-age", "status-other", "status-time", "payment-other",  # SPEC-1
     "id", "token", "prev-block", "branch-hash", "branch-length", "extranonce-size", "aux-header", "no-tree",
     "chain-name", "aux-duplicate", "too-many", "no-target", "coinbase", "coinbase-shape",
     "height-push", "commit-place", "extranonce-place", "script-sig", "unknown-case", "unknown-base", "unknown-ref",
@@ -274,7 +275,8 @@ def test_every_snp07_error_has_a_stable_code():
     """P3F3-8: every error the package raises names a code of SNP-07 §Error codes ("other" only for the few Go
     returns no code for either)."""
     other = {"ReplayedError", "SubmissionFormError", "ReplayCacheFullError", "NotRefusalError",
-             "CheckError", "GroupCheckError", "Snp07Error", "DeliveryError", "_ReportReceiptError"}
+             "CheckError", "GroupCheckError", "Snp07Error", "DeliveryError", "_ReportReceiptError",
+             "NotTemplateError", "StaleStreamError"}
     for cls in _error_classes(snp07.Snp07Error):
         if cls.__name__ in other:
             continue

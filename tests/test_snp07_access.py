@@ -382,10 +382,11 @@ def test_entry_hash_binds_key_and_group():
 
 def test_access_zap_tags_and_target():
     own = [f"wss://r{i}" for i in range(12)]
-    t = snp07.access_zap_tags("a" * 64, V1, F.GROUP, 1000, ["wss://z", "wss://r0"], own)
+    t = snp07.access_zap_tags("a" * 64, V1, F.GROUP, "0d" * 16, 1000, ["wss://z", "wss://r0"], own)
     assert t[2] == ["relays", "wss://z", "wss://r0"] + own[1:9]
-    assert snp07.access_zap_target(t, "a" * 64) == (V1, F.GROUP)
-    for bad in (t + [["p", "b" * 64]], t + [["e", V2]], [x for x in t if x[0] != "group"], t[1:]):
+    assert snp07.access_zap_target(t, "a" * 64) == snp07.ZapTarget(V1, F.GROUP, bytes([0x0D]) * 16)
+    for bad in (t + [["p", "b" * 64]], t + [["e", V2]], [x for x in t if x[0] != "group"], t[1:],
+                [x for x in t if x[0] != "order"], t + [["order", "0e" * 16]]):
         with pytest.raises(snp07.AccessZapError):
             snp07.access_zap_target(bad, "a" * 64)
     with pytest.raises(snp07.AccessZapError):

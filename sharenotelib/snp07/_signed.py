@@ -70,7 +70,7 @@ def payment_bytes(b: Optional[pb.PaymentBody]) -> bytes:
     return (PAYMENT_TAG + _fixed(b.receipt_pubkey) + _fixed(b.announcer) + _str(b.group.encode()) + _fixed(b.key)
             + _fixed(b.order_id, ORDER_ID_SIZE) + _fixed(b.payment_hash) + _str(b.announcement.encode())
             + b"".join(_u64(v) for v in (b.msat, b.received_msat, b.settled_at, b.seconds, b.held_msat))
-            + struct.pack(">q", b.held_reason) + _u64(b.overpaid_msat) + _u64(int(b.surplus)) + _u64(b.paid_until)
+            + struct.pack(">q", b.held_reason) + _u64(b.overpaid_msat) + _u64(1 if b.surplus else 0) + _u64(b.paid_until)
             + _u64(b.booked_at))
 
 

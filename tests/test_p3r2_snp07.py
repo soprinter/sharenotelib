@@ -131,7 +131,9 @@ def test_features_only_on_the_first_full():
     fx = F.new()
     s = snp07.Stream(["snp07.x"])
     s.apply(_first(fx, ["snp07.x"]))
-    assert name(lambda: s.apply(_first(fx, ["snp07.x"]))) == "features"
+    again = _first(fx, ["snp07.x"])
+    again.id = b"tpl-again"  # a new template, never a repeat of the first (SPEC-1)
+    assert name(lambda: s.apply(again)) == "features"
 
 
 def test_feature_list_per_element():
