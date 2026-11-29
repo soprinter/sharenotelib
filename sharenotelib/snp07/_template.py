@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass, field
-from typing import Iterable, Optional, Sequence
+from typing import Iterable, Optional, Sequence, Union
 
 from .. import types
 from ..snp02 import MAX_BRANCH
@@ -21,7 +21,10 @@ from ._errors import (
     ExtranonceSizeError,
     FeaturesError,
     FirstNotFullError,
+    HeartbeatError,
     IdError,
+    NotTemplateError,
+    RepeatError,
     NoTreeError,
     PrevBlockError,
     TimeRollError,
@@ -32,6 +35,7 @@ from ._errors import (
     UnknownCaseError,
     UnknownRefError,
 )
+from ._heartbeat import Heartbeat
 from ._refusal import CODES, Refusal, feature_name
 
 __all__ = [
@@ -347,6 +351,7 @@ class Stream:
     def __init__(self, requested: Optional[Sequence[str]] = None) -> None:
         self.requested: tuple[str, ...] = tuple(requested or ())
         self._last: Optional[Template] = None
+        self._last_id: Optional[bytes] = None  # the id of the template message last written, decoded or not
         self._aux: Optional[dict[str, AuxCommit]] = None
         self._features: tuple[str, ...] = ()
 
@@ -372,7 +377,12 @@ class Stream:
 
     def apply(self, m: pb.Template) -> Template:
         """Decode the next message into the template it carries, resolving references and deltas. The result still
-        has to pass :func:`check` before it is mined. Raises a :class:`~sharenotelib.snp07.Snp07Error`."""
+        has to pass :func:`check` before it is mined. Raises a :class:`~sharenotelib.snp07.Snp07Error`.
+
+        A heartbeat is no template: :class:`NotTemplateError`, the stream unchanged (:meth:`read` reads it). A template
+        with the id of the template last written is :class:`RepeatError` (every template is new work)."""
+        if m.WhichOneof("body") == "heartbeat":
+            raise NotTemplateError("a heartbeat is not a template")
         try:
             t = self._apply(m)
         except BaseException:
@@ -381,8 +391,27 @@ class Stream:
         self._last = t
         return t
 
+    def read(self, m: pb.Template) -> "Union[Template, Heartbeat]":
+        """Read the next message: a template (:meth:`apply`) or a heartbeat, checked against the template last written
+        (SNP-07 §Heartbeat). A heartbeat changes nothing of the stream; a delivery error asks for a reopen."""
+        if m.WhichOneof("body") != "heartbeat":
+            return self.apply(m)
+        b = m.heartbeat
+        try:
+            if self._last_id is None:
+                raise FirstNotFullError("a heartbeat before the stream's first Full")
+            if m.id or m.token or len(b.tip) != 32 or b.template_id != self._last_id:
+                raise HeartbeatError("a heartbeat that does not name the template last written")
+        except BaseException:
+            self._last = None
+            raise
+        return Heartbeat(template_id=bytes(b.template_id), height=b.height, tip=bytes(b.tip), tip_age=b.tip_age)
+
     def _apply(self, m: pb.Template) -> Template:
         _check_id_token(m)
+        if self._last_id is not None and m.id == self._last_id:
+            raise RepeatError("a template repeats the id of the template last written")
+        self._last_id = bytes(m.id)
         case = m.WhichOneof("body")
         if case == "full":
             f = m.full

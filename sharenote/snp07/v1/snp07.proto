@@ -41,6 +41,7 @@ message Template {
   oneof body {
     Full full = 3;
     AuxDelta aux_delta = 4;
+    Heartbeat heartbeat = 5;          // no template: id and token are empty (SNP-07 §Heartbeat)
   }
 }
 
@@ -111,6 +112,14 @@ message Omitted {
   string code = 2;                    // degraded | chain-withdrawn
   string reason = 3;                  // no-peers | minority-fork | tip-stale | node-down | self-check | proposal-failed | withdrawn
   uint64 since = 4;
+}
+
+// Sent 10 s after the stream's last Full or Heartbeat, by what builds the stream's templates; it never changes work.
+message Heartbeat {
+  bytes template_id = 1;              // the template last written on this stream
+  uint64 height = 2;                  // the NSP's parent tip: its height
+  bytes tip = 3;                      // and its hash, 32 bytes
+  uint32 tip_age = 4;                 // seconds since the NSP's node connected that tip
 }
 
 // ---------------------------------------------------------------------------------------------------- chain events
@@ -199,6 +208,7 @@ message BlockState {
   string reason = 7;
   string node_text = 8;               // the node's raw reply, for display
   uint64 updated_at = 9;
+  StatusReceipt receipt = 10;         // the signed verdict (SNP-07 §Status receipts)
 }
 
 // ---------------------------------------------------------------------------------------------------- receipts
@@ -263,6 +273,26 @@ message ChainHeader {
   bytes auxpow = 3;                   // an aux chain: the block's AuxPoW proof over the report's parent header
 }
 
+message StatusReceipt {
+  StatusBody body = 1;
+  bytes sig = 2;                      // 64 bytes, BIP-340
+  string tag = 3;                     // the encoding sig is over: "" = snp07-status-v1; else that domain tag
+}
+
+// FROZEN under snp07-status-v1: new content comes under a new tag (SNP-07 §Status receipts).
+message StatusBody {
+  bytes receipt_pubkey = 1;           // the key that signed
+  bytes announcer = 2;                // the NSP's announcer key
+  string group = 3;
+  bytes submitter = 4;                // the client key whose block it is
+  string chain = 5;
+  bytes block = 6;
+  uint64 height = 7;
+  State state = 8;
+  string reason = 9;
+  uint64 recorded_at = 10;            // unix ms, the NSP's clock, when it recorded this verdict
+}
+
 // ---------------------------------------------------------------------------------------------------- chain info
 
 message ChainInfoRequest {
@@ -322,6 +352,7 @@ message AccountInfo {
     Prepaid prepaid = 4;
     FeeOnlyAccess fee_only = 5;
   }
+  repeated PaymentReceipt receipts = 6; // the key's last 8 payments booked in the group, newest first
 }
 
 message SessionVersion {
@@ -409,4 +440,31 @@ enum HeldReason {
   HELD_REASON_NEXT_PENDING = 3;
   HELD_REASON_UNMAPPABLE = 4;         // reserved, never sent
   HELD_REASON_OVERPAID = 5;           // received above the zap request's amount: the excess, held for refund
+}
+
+message PaymentReceipt {
+  PaymentBody body = 1;
+  bytes sig = 2;                      // 64 bytes, BIP-340
+  string tag = 3;                     // the encoding sig is over: "" = snp07-payment-v1; else that domain tag
+}
+
+// FROZEN under snp07-payment-v1: new content comes under a new tag (SNP-07 §Payment receipts).
+message PaymentBody {
+  bytes receipt_pubkey = 1;           // the key that signed
+  bytes announcer = 2;
+  string group = 3;
+  bytes key = 4;                      // the client key: the zap request's signer
+  bytes order_id = 5;                 // 16 bytes
+  bytes payment_hash = 6;             // 32 bytes
+  string announcement = 7;            // the zap request's e
+  uint64 msat = 8;                    // the zap request's amount
+  uint64 received_msat = 9;           // what the wallet received
+  uint64 settled_at = 10;
+  uint64 seconds = 11;                // credited
+  uint64 held_msat = 12;              // held for refund: the part not credited
+  HeldReason held_reason = 13;        // why; unset when held_msat is 0
+  uint64 overpaid_msat = 14;          // received above msat, held for refund
+  bool surplus = 15;                  // a later payment of an order already booked
+  uint64 paid_until = 16;             // the entitlement's paid_until after it
+  uint64 booked_at = 17;              // unix ms, the NSP's clock
 }

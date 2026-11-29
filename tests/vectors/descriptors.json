@@ -859,6 +859,13 @@
        "number": 4,
        "oneof": "body",
        "type": "sharenote.snp07.v1.AuxDelta"
+      },
+      {
+       "label": "singular",
+       "name": "heartbeat",
+       "number": 5,
+       "oneof": "body",
+       "type": "sharenote.snp07.v1.Heartbeat"
       }
      ],
      "name": "sharenote.snp07.v1.Template"
@@ -1203,6 +1210,39 @@
      "fields": [
       {
        "label": "singular",
+       "name": "template_id",
+       "number": 1,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "height",
+       "number": 2,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "tip",
+       "number": 3,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "tip_age",
+       "number": 4,
+       "oneof": null,
+       "type": "uint32"
+      }
+     ],
+     "name": "sharenote.snp07.v1.Heartbeat"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
        "name": "group",
        "number": 1,
        "oneof": null,
@@ -1522,6 +1562,13 @@
        "number": 9,
        "oneof": null,
        "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "receipt",
+       "number": 10,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.StatusReceipt"
       }
      ],
      "name": "sharenote.snp07.v1.BlockState"
@@ -1841,6 +1888,107 @@
     {
      "fields": [
       {
+       "label": "singular",
+       "name": "body",
+       "number": 1,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.StatusBody"
+      },
+      {
+       "label": "singular",
+       "name": "sig",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "tag",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.snp07.v1.StatusReceipt"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "receipt_pubkey",
+       "number": 1,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "announcer",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "group",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "submitter",
+       "number": 4,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "chain",
+       "number": 5,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "block",
+       "number": 6,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "height",
+       "number": 7,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "state",
+       "number": 8,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.State"
+      },
+      {
+       "label": "singular",
+       "name": "reason",
+       "number": 9,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "recorded_at",
+       "number": 10,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.StatusBody"
+    },
+    {
+     "fields": [
+      {
        "label": "repeated",
        "name": "chains",
        "number": 1,
@@ -2091,6 +2239,13 @@
        "number": 5,
        "oneof": "entitlement",
        "type": "sharenote.snp07.v1.FeeOnlyAccess"
+      },
+      {
+       "label": "repeated",
+       "name": "receipts",
+       "number": 6,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.PaymentReceipt"
       }
      ],
      "name": "sharenote.snp07.v1.AccountInfo"
@@ -2444,6 +2599,156 @@
       }
      ],
      "name": "sharenote.snp07.v1.HeldPayment"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "body",
+       "number": 1,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.PaymentBody"
+      },
+      {
+       "label": "singular",
+       "name": "sig",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "tag",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
+      }
+     ],
+     "name": "sharenote.snp07.v1.PaymentReceipt"
+    },
+    {
+     "fields": [
+      {
+       "label": "singular",
+       "name": "receipt_pubkey",
+       "number": 1,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "announcer",
+       "number": 2,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "group",
+       "number": 3,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "key",
+       "number": 4,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "order_id",
+       "number": 5,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "payment_hash",
+       "number": 6,
+       "oneof": null,
+       "type": "bytes"
+      },
+      {
+       "label": "singular",
+       "name": "announcement",
+       "number": 7,
+       "oneof": null,
+       "type": "string"
+      },
+      {
+       "label": "singular",
+       "name": "msat",
+       "number": 8,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "received_msat",
+       "number": 9,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "settled_at",
+       "number": 10,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "seconds",
+       "number": 11,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "held_msat",
+       "number": 12,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "held_reason",
+       "number": 13,
+       "oneof": null,
+       "type": "sharenote.snp07.v1.HeldReason"
+      },
+      {
+       "label": "singular",
+       "name": "overpaid_msat",
+       "number": 14,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "surplus",
+       "number": 15,
+       "oneof": null,
+       "type": "bool"
+      },
+      {
+       "label": "singular",
+       "name": "paid_until",
+       "number": 16,
+       "oneof": null,
+       "type": "uint64"
+      },
+      {
+       "label": "singular",
+       "name": "booked_at",
+       "number": 17,
+       "oneof": null,
+       "type": "uint64"
+      }
+     ],
+     "name": "sharenote.snp07.v1.PaymentBody"
     }
    ],
    "package": "sharenote.snp07.v1",

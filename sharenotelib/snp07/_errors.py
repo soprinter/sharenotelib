@@ -16,7 +16,11 @@ __all__ = [
     "AuxHeaderError", "NoTreeError", "ChainNameError", "AuxDuplicateError", "TooManyError",
     # delivery
     "DeliveryError", "UnknownCaseError", "UnknownBaseError", "UnknownRefError", "FirstNotFullError", "DeltaChainError",
-    "DeltaParentError", "StreamChainsError", "FeaturesError",
+    "DeltaParentError", "StreamChainsError", "FeaturesError", "RepeatError", "HeartbeatError", "NotTemplateError",
+    # stale streams
+    "StaleStreamError", "StreamSilentError", "StreamOwedError", "TipAgeError",
+    # status and payment receipts
+    "StatusOtherError", "StatusTimeError", "PaymentOtherError",
     # client checks
     "NoTargetError", "CoinbaseParseError", "CommitPlaceError", "ExtranoncePlaceError", "MarkerError", "MarkerEdgeError",
     "TreeSizeError", "SlotError", "AuxSlotError", "AuxBranchError", "VersionError", "ParentChainError", "AuxChainError",
@@ -184,7 +188,7 @@ AdjustDeltaError = _e("AdjustDeltaError", "adjust-body",
                       "adjustment body's seconds is not paid_until - previous_paid_until, or its sign does not fit its "
                       "reason", AdjustBodyError)
 AccessZapError = _e("AccessZapError", "access-zap",
-                    "an access zap request has exactly one p (the announcer), e and group")
+                    "an access zap request has exactly one p (the announcer), e, group and order")
 CreditOverflowError = _e("CreditOverflowError", "overflow", "a time or amount of the credit passes 2^64 - 1")
 DuplicateError = _e("DuplicateError", "duplicate", "a payment of this hash was already credited or held")
 PaymentHorizonError = _e("PaymentHorizonError", "payment-horizon",
@@ -194,6 +198,29 @@ CapRangeError = _e("CapRangeError", "cap-range",
                     "the credit cap is outside 31 to 400 days (MIN_CAP_SECONDS to MAX_CAP_SECONDS)")
 UnmappableError = _e("UnmappableError", "unmappable", "the payment names no hourly version of the group")
 NotRefusalError = _e("NotRefusalError", "other", "not an SNP-07 refusal")
+
+# SPEC-1: SNP-07 §Templates (every template is new work), §Heartbeat, §Status receipts, §Payment receipts.
+RepeatError = _e("RepeatError", "repeat", "a template repeats the id of the template last written on the stream",
+                 DeliveryError)
+HeartbeatError = _e("HeartbeatError", "heartbeat",
+                    "a heartbeat with an id or token, a tip not of 32 bytes, or another template_id than the last written",
+                    DeliveryError)
+NotTemplateError = _e("NotTemplateError", "other", "a heartbeat is not a template (Stream.read reads it)")
+
+
+class StaleStreamError(Snp07Error):
+    """A stale verdict (SNP-07 §Heartbeat, Stale): the client moves the group to its next fresh source."""
+
+
+StreamSilentError = _e("StreamSilentError", "stream-silent", "no Full or Heartbeat on the stream for 30 s", StaleStreamError)
+StreamOwedError = _e("StreamOwedError", "stream-owed", "the stream has owed a template on a newer parent tip for 30 s",
+                     StaleStreamError)
+TipAgeError = _e("TipAgeError", "tip-age", "the NSP's parent tip is older than the chain's normal bound", StaleStreamError)
+StatusOtherError = _e("StatusOtherError", "status-other",
+                      "the status receipt names another block, state, key, group or endpoint")
+StatusTimeError = _e("StatusTimeError", "status-time", "the status receipt's recorded_at lies outside the client's window")
+PaymentOtherError = _e("PaymentOtherError", "payment-other",
+                       "the payment receipt names another order, key, invoice or amount")
 
 
 class CheckError(Snp07Error):

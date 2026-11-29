@@ -62,16 +62,18 @@ class ChainPayout(_message.Message):
     def __init__(self, chain: _Optional[str] = ..., script: _Optional[bytes] = ...) -> None: ...
 
 class Template(_message.Message):
-    __slots__ = ("id", "token", "full", "aux_delta")
+    __slots__ = ("id", "token", "full", "aux_delta", "heartbeat")
     ID_FIELD_NUMBER: _ClassVar[int]
     TOKEN_FIELD_NUMBER: _ClassVar[int]
     FULL_FIELD_NUMBER: _ClassVar[int]
     AUX_DELTA_FIELD_NUMBER: _ClassVar[int]
+    HEARTBEAT_FIELD_NUMBER: _ClassVar[int]
     id: bytes
     token: bytes
     full: Full
     aux_delta: AuxDelta
-    def __init__(self, id: _Optional[bytes] = ..., token: _Optional[bytes] = ..., full: _Optional[_Union[Full, _Mapping]] = ..., aux_delta: _Optional[_Union[AuxDelta, _Mapping]] = ...) -> None: ...
+    heartbeat: Heartbeat
+    def __init__(self, id: _Optional[bytes] = ..., token: _Optional[bytes] = ..., full: _Optional[_Union[Full, _Mapping]] = ..., aux_delta: _Optional[_Union[AuxDelta, _Mapping]] = ..., heartbeat: _Optional[_Union[Heartbeat, _Mapping]] = ...) -> None: ...
 
 class Full(_message.Message):
     __slots__ = ("announcement", "chain", "handle", "height", "version", "prev_block", "time", "bits", "version_mask", "clean", "coinbase_head", "coinbase_middle", "coinbase_tail", "extranonce_size", "coinbase_branch", "tree", "aux", "omitted", "features")
@@ -187,6 +189,18 @@ class Omitted(_message.Message):
     since: int
     def __init__(self, chain: _Optional[str] = ..., code: _Optional[str] = ..., reason: _Optional[str] = ..., since: _Optional[int] = ...) -> None: ...
 
+class Heartbeat(_message.Message):
+    __slots__ = ("template_id", "height", "tip", "tip_age")
+    TEMPLATE_ID_FIELD_NUMBER: _ClassVar[int]
+    HEIGHT_FIELD_NUMBER: _ClassVar[int]
+    TIP_FIELD_NUMBER: _ClassVar[int]
+    TIP_AGE_FIELD_NUMBER: _ClassVar[int]
+    template_id: bytes
+    height: int
+    tip: bytes
+    tip_age: int
+    def __init__(self, template_id: _Optional[bytes] = ..., height: _Optional[int] = ..., tip: _Optional[bytes] = ..., tip_age: _Optional[int] = ...) -> None: ...
+
 class ChainEventsRequest(_message.Message):
     __slots__ = ("group", "chains")
     GROUP_FIELD_NUMBER: _ClassVar[int]
@@ -288,7 +302,7 @@ class BlockRef(_message.Message):
     def __init__(self, chain: _Optional[str] = ..., block: _Optional[bytes] = ...) -> None: ...
 
 class BlockState(_message.Message):
-    __slots__ = ("chain", "block", "height", "state", "confirmations", "maturity", "reason", "node_text", "updated_at")
+    __slots__ = ("chain", "block", "height", "state", "confirmations", "maturity", "reason", "node_text", "updated_at", "receipt")
     CHAIN_FIELD_NUMBER: _ClassVar[int]
     BLOCK_FIELD_NUMBER: _ClassVar[int]
     HEIGHT_FIELD_NUMBER: _ClassVar[int]
@@ -298,6 +312,7 @@ class BlockState(_message.Message):
     REASON_FIELD_NUMBER: _ClassVar[int]
     NODE_TEXT_FIELD_NUMBER: _ClassVar[int]
     UPDATED_AT_FIELD_NUMBER: _ClassVar[int]
+    RECEIPT_FIELD_NUMBER: _ClassVar[int]
     chain: str
     block: bytes
     height: int
@@ -307,7 +322,8 @@ class BlockState(_message.Message):
     reason: str
     node_text: str
     updated_at: int
-    def __init__(self, chain: _Optional[str] = ..., block: _Optional[bytes] = ..., height: _Optional[int] = ..., state: _Optional[_Union[State, str]] = ..., confirmations: _Optional[int] = ..., maturity: _Optional[int] = ..., reason: _Optional[str] = ..., node_text: _Optional[str] = ..., updated_at: _Optional[int] = ...) -> None: ...
+    receipt: StatusReceipt
+    def __init__(self, chain: _Optional[str] = ..., block: _Optional[bytes] = ..., height: _Optional[int] = ..., state: _Optional[_Union[State, str]] = ..., confirmations: _Optional[int] = ..., maturity: _Optional[int] = ..., reason: _Optional[str] = ..., node_text: _Optional[str] = ..., updated_at: _Optional[int] = ..., receipt: _Optional[_Union[StatusReceipt, _Mapping]] = ...) -> None: ...
 
 class SubmitReceipt(_message.Message):
     __slots__ = ("body", "sig", "tag")
@@ -411,6 +427,40 @@ class ChainHeader(_message.Message):
     auxpow: bytes
     def __init__(self, chain: _Optional[str] = ..., header: _Optional[bytes] = ..., auxpow: _Optional[bytes] = ...) -> None: ...
 
+class StatusReceipt(_message.Message):
+    __slots__ = ("body", "sig", "tag")
+    BODY_FIELD_NUMBER: _ClassVar[int]
+    SIG_FIELD_NUMBER: _ClassVar[int]
+    TAG_FIELD_NUMBER: _ClassVar[int]
+    body: StatusBody
+    sig: bytes
+    tag: str
+    def __init__(self, body: _Optional[_Union[StatusBody, _Mapping]] = ..., sig: _Optional[bytes] = ..., tag: _Optional[str] = ...) -> None: ...
+
+class StatusBody(_message.Message):
+    __slots__ = ("receipt_pubkey", "announcer", "group", "submitter", "chain", "block", "height", "state", "reason", "recorded_at")
+    RECEIPT_PUBKEY_FIELD_NUMBER: _ClassVar[int]
+    ANNOUNCER_FIELD_NUMBER: _ClassVar[int]
+    GROUP_FIELD_NUMBER: _ClassVar[int]
+    SUBMITTER_FIELD_NUMBER: _ClassVar[int]
+    CHAIN_FIELD_NUMBER: _ClassVar[int]
+    BLOCK_FIELD_NUMBER: _ClassVar[int]
+    HEIGHT_FIELD_NUMBER: _ClassVar[int]
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    RECORDED_AT_FIELD_NUMBER: _ClassVar[int]
+    receipt_pubkey: bytes
+    announcer: bytes
+    group: str
+    submitter: bytes
+    chain: str
+    block: bytes
+    height: int
+    state: State
+    reason: str
+    recorded_at: int
+    def __init__(self, receipt_pubkey: _Optional[bytes] = ..., announcer: _Optional[bytes] = ..., group: _Optional[str] = ..., submitter: _Optional[bytes] = ..., chain: _Optional[str] = ..., block: _Optional[bytes] = ..., height: _Optional[int] = ..., state: _Optional[_Union[State, str]] = ..., reason: _Optional[str] = ..., recorded_at: _Optional[int] = ...) -> None: ...
+
 class ChainInfoRequest(_message.Message):
     __slots__ = ("chains", "heights", "with_events")
     CHAINS_FIELD_NUMBER: _ClassVar[int]
@@ -492,18 +542,20 @@ class AccountRequest(_message.Message):
     def __init__(self, groups: _Optional[_Iterable[str]] = ..., follow: _Optional[bool] = ...) -> None: ...
 
 class AccountInfo(_message.Message):
-    __slots__ = ("group", "server_time", "session_version", "prepaid", "fee_only")
+    __slots__ = ("group", "server_time", "session_version", "prepaid", "fee_only", "receipts")
     GROUP_FIELD_NUMBER: _ClassVar[int]
     SERVER_TIME_FIELD_NUMBER: _ClassVar[int]
     SESSION_VERSION_FIELD_NUMBER: _ClassVar[int]
     PREPAID_FIELD_NUMBER: _ClassVar[int]
     FEE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    RECEIPTS_FIELD_NUMBER: _ClassVar[int]
     group: str
     server_time: int
     session_version: SessionVersion
     prepaid: Prepaid
     fee_only: FeeOnlyAccess
-    def __init__(self, group: _Optional[str] = ..., server_time: _Optional[int] = ..., session_version: _Optional[_Union[SessionVersion, _Mapping]] = ..., prepaid: _Optional[_Union[Prepaid, _Mapping]] = ..., fee_only: _Optional[_Union[FeeOnlyAccess, _Mapping]] = ...) -> None: ...
+    receipts: _containers.RepeatedCompositeFieldContainer[PaymentReceipt]
+    def __init__(self, group: _Optional[str] = ..., server_time: _Optional[int] = ..., session_version: _Optional[_Union[SessionVersion, _Mapping]] = ..., prepaid: _Optional[_Union[Prepaid, _Mapping]] = ..., fee_only: _Optional[_Union[FeeOnlyAccess, _Mapping]] = ..., receipts: _Optional[_Iterable[_Union[PaymentReceipt, _Mapping]]] = ...) -> None: ...
 
 class SessionVersion(_message.Message):
     __slots__ = ("announcement", "servable_until")
@@ -629,3 +681,51 @@ class HeldPayment(_message.Message):
     superseded_effective_at: int
     cap_seconds: int
     def __init__(self, payment_hash: _Optional[bytes] = ..., amount: _Optional[_Union[_types_pb2.Amount, _Mapping]] = ..., reason: _Optional[_Union[HeldReason, str]] = ..., held_at: _Optional[int] = ..., settled_at: _Optional[int] = ..., superseded_by: _Optional[str] = ..., superseded_effective_at: _Optional[int] = ..., cap_seconds: _Optional[int] = ...) -> None: ...
+
+class PaymentReceipt(_message.Message):
+    __slots__ = ("body", "sig", "tag")
+    BODY_FIELD_NUMBER: _ClassVar[int]
+    SIG_FIELD_NUMBER: _ClassVar[int]
+    TAG_FIELD_NUMBER: _ClassVar[int]
+    body: PaymentBody
+    sig: bytes
+    tag: str
+    def __init__(self, body: _Optional[_Union[PaymentBody, _Mapping]] = ..., sig: _Optional[bytes] = ..., tag: _Optional[str] = ...) -> None: ...
+
+class PaymentBody(_message.Message):
+    __slots__ = ("receipt_pubkey", "announcer", "group", "key", "order_id", "payment_hash", "announcement", "msat", "received_msat", "settled_at", "seconds", "held_msat", "held_reason", "overpaid_msat", "surplus", "paid_until", "booked_at")
+    RECEIPT_PUBKEY_FIELD_NUMBER: _ClassVar[int]
+    ANNOUNCER_FIELD_NUMBER: _ClassVar[int]
+    GROUP_FIELD_NUMBER: _ClassVar[int]
+    KEY_FIELD_NUMBER: _ClassVar[int]
+    ORDER_ID_FIELD_NUMBER: _ClassVar[int]
+    PAYMENT_HASH_FIELD_NUMBER: _ClassVar[int]
+    ANNOUNCEMENT_FIELD_NUMBER: _ClassVar[int]
+    MSAT_FIELD_NUMBER: _ClassVar[int]
+    RECEIVED_MSAT_FIELD_NUMBER: _ClassVar[int]
+    SETTLED_AT_FIELD_NUMBER: _ClassVar[int]
+    SECONDS_FIELD_NUMBER: _ClassVar[int]
+    HELD_MSAT_FIELD_NUMBER: _ClassVar[int]
+    HELD_REASON_FIELD_NUMBER: _ClassVar[int]
+    OVERPAID_MSAT_FIELD_NUMBER: _ClassVar[int]
+    SURPLUS_FIELD_NUMBER: _ClassVar[int]
+    PAID_UNTIL_FIELD_NUMBER: _ClassVar[int]
+    BOOKED_AT_FIELD_NUMBER: _ClassVar[int]
+    receipt_pubkey: bytes
+    announcer: bytes
+    group: str
+    key: bytes
+    order_id: bytes
+    payment_hash: bytes
+    announcement: str
+    msat: int
+    received_msat: int
+    settled_at: int
+    seconds: int
+    held_msat: int
+    held_reason: HeldReason
+    overpaid_msat: int
+    surplus: bool
+    paid_until: int
+    booked_at: int
+    def __init__(self, receipt_pubkey: _Optional[bytes] = ..., announcer: _Optional[bytes] = ..., group: _Optional[str] = ..., key: _Optional[bytes] = ..., order_id: _Optional[bytes] = ..., payment_hash: _Optional[bytes] = ..., announcement: _Optional[str] = ..., msat: _Optional[int] = ..., received_msat: _Optional[int] = ..., settled_at: _Optional[int] = ..., seconds: _Optional[int] = ..., held_msat: _Optional[int] = ..., held_reason: _Optional[_Union[HeldReason, str]] = ..., overpaid_msat: _Optional[int] = ..., surplus: _Optional[bool] = ..., paid_until: _Optional[int] = ..., booked_at: _Optional[int] = ...) -> None: ...
