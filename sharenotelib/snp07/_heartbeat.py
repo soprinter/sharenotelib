@@ -12,7 +12,7 @@ from ._errors import (HeartbeatError, Snp07Error, StaleStreamError, StreamOwedEr
 
 __all__ = [
     "HEARTBEAT_EVERY_MS", "STALE_AFTER_MS", "TIP_AGE_INTERVALS", "TIP_AGE_FLOOR_S",
-    "Heartbeat", "heartbeat_bytes", "tip_age_bound", "Freshness", "Tips", "TIP_WINDOW", "CHAIN_EVENTS_BACKFILL",
+    "Heartbeat", "heartbeat_bytes", "tip_age_bound", "Freshness", "Tips", "DEFAULT_RETARGET_STEP", "TIP_WINDOW", "CHAIN_EVENTS_BACKFILL",
     "TIP_QUORUM",
 ]
 
@@ -74,6 +74,8 @@ def tip_age_bound(interval_seconds: int) -> int:
 TIP_WINDOW = 16
 #: How many of each chain's last blocks an NSP sends, oldest first, when a ChainEvents stream opens or resyncs.
 CHAIN_EVENTS_BACKFILL = 6
+#: The per-block retarget factor a tip's target may differ from the served one by where the registry gives none.
+DEFAULT_RETARGET_STEP = 4
 #: How many distinct other NSPs' latest tips must be one block before it counts against a source.
 TIP_QUORUM = 2
 
@@ -93,6 +95,11 @@ class Tips:
         self._pool: dict[bytes, list] = {}  # hash -> [header, refs, met or None]
         self._liars: set[str] = set()
         self._checks = 0
+        self._step = DEFAULT_RETARGET_STEP
+
+    def set_retarget_step(self, step: int) -> None:
+        """The chain's per-block retarget factor (at least 1): a tip's target may be at most the served one × step."""
+        self._step = max(1, step)
 
     def _hold(self, k: bytes, h: bytes) -> None:
         p = self._pool.get(k)
@@ -151,39 +158,65 @@ class Tips:
         """How many distinct headers the view holds (at most TIP_WINDOW per NSP)."""
         return len(self._pool)
 
+    def _aux_pow(self, hd: bytes) -> bool:
+        flag = self._chain.auxpow_flag
+        return bool(flag) and int.from_bytes(hd[0:4], "little") & flag != 0
+
+    def _worked(self, k: bytes) -> bool:
+        """Whether the pooled header meets its own bits and is no AuxPoW header: hashed once while held."""
+        p = self._pool.get(k)
+        if p is None or self._aux_pow(p[0]):
+            return False
+        if p[2] is None:
+            self._checks += 1
+            t = bits_to_target(int.from_bytes(p[0][72:76], "little"))
+            p[2] = bool(t) and int.from_bytes(parent_hash(self._algorithm, p[0]), "big") <= t
+        return p[2]
+
     def _in_ancestry(self, me: str, prev: bytes, b: bytes) -> bool:
         if b == prev:
             return True
-        mine = dict(self._nsps.get(me, []))
+        w = self._nsps.get(me)
+        if w is None:
+            return False
         cur = prev
-        for _ in range(len(mine)):
-            if cur not in mine:
+        for _ in range(len(w)):
+            hd = next((h for k, h in w if k == cur), None)
+            if hd is None or not self._worked(cur):
                 return False
-            cur = mine[cur][4:36]
+            cur = hd[4:36]
             if cur == b:
                 return True
         return False
 
+    def has(self, nsp: str) -> bool:
+        return nsp in self._nsps
+
+    def empty(self) -> bool:
+        return not self._nsps
+
     def _ahead(self, me: str, prev: bytes, bits: int) -> bool:
+        if me not in self._nsps:
+            return False
         cands: dict[bytes, list[str]] = {}
         for n, w in self._nsps.items():
             if n == me or n in self._liars or not w:
                 continue
             cands.setdefault(w[-1][0], []).append(n)
         owed = False
+        st = bits_to_target(bits)
         for b, who in cands.items():
             if len(who) < TIP_QUORUM or self._in_ancestry(me, prev, b):
                 continue
-            p = self._pool[b]
-            if int.from_bytes(p[0][72:76], "little") != bits:
+            hd = self._pool[b][0]
+            if self._aux_pow(hd):
                 continue
-            if p[2] is None:
-                self._checks += 1
-                t = bits_to_target(bits)
-                p[2] = bool(t) and int.from_bytes(parent_hash(self._algorithm, p[0]), "big") <= t
-            if p[2]:
+            t = bits_to_target(int.from_bytes(hd[72:76], "little"))
+            if not t or not st or t > st * self._step:
+                continue
+            if self._worked(b):
                 owed = True
-            else:  # a tip with the served bits and no work: its NSPs lie
+            else:  # a tip without the work of its own bits: its NSPs lie
                 self._liars.update(who)
         return owed
 
@@ -265,8 +298,9 @@ class Freshness:
 
     def unproven(self) -> Optional[Snp07Error]:
         """StreamUnprovenError while no heartbeat within the bound came since the stream opened, else None: not stale."""
-        return None if self._proven else StreamUnprovenError("no heartbeat within the bound since the open")
+        own = self._tips is None or self._tips.empty() or self._tips.has(self._me)
+        return None if self._proven and own else StreamUnprovenError("no heartbeat proof yet, or no own ChainEvents entry")
 
     def clean(self, now: int) -> bool:
         """Whether the client may return to the source at ``now`` (failback): not stale, proven, owing nothing."""
-        return self.stale(now) is None and self._proven and self._owed_since is None
+        return self.stale(now) is None and self.unproven() is None and self._owed_since is None

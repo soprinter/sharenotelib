@@ -641,6 +641,7 @@ def _freshness(i: Mapping[str, Any]) -> Obj:
     c = dataclasses.replace(types.default().lookup(i["chain"]), target_interval=i["interval"])
     f = snp07.Freshness(c, i["algorithm"], i["opened"])
     view = snp07.Tips(c, i["algorithm"])
+    view.set_retarget_step(i.get("step") or 4)
     f.self_nsp(i.get("self") or "")
     f.watch(view, i["opened"])
     o: Obj = {"stale": [], "unproven": [], "clean": [], "tips": []}
