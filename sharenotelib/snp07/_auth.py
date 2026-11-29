@@ -287,7 +287,10 @@ class AuthCheck:
     started: Optional[float] = None
     replay: Optional[ReplayGuard] = None
     now: Callable[[], float] = _time.time
-    accepted: Optional[Callable[[int], None]] = None
+    accepted: Optional[Callable[[str, int], None]] = None  # (key, created_at): per key since SPEC1-16
+    #: the highest created_at accepted from a key before the start (0: none): that key's bound is start_after(started,
+    #: it), so a key that sent an event dated ahead holds back only itself (SPEC1-16)
+    highest_before: Optional[Callable[[str], int]] = None
 
     def _refusal(self, code: str, why: str, now: float) -> Refusal:
         md = {"server_time": str(int(now * 1000))}
@@ -314,7 +317,10 @@ class AuthCheck:
         if not (isinstance(ev.id, str) and _lower_hex64(ev.id) and isinstance(ev.pubkey, str) and _lower_hex64(ev.pubkey)
                 and isinstance(ev.sig, str) and len(ev.sig) == 128 and _lower_hex64(ev.sig[:64]) and _lower_hex64(ev.sig[64:])):
             return None, self._refusal(CODES.AUTH_INVALID, WHY_BAD_SIG, now)
-        if self.started is not None and ev.created_at <= 1 << 62 and ev.created_at < math.ceil(self.started):
+        bound = self.started
+        if bound is not None and self.highest_before is not None:
+            bound = start_after(bound, self.highest_before(ev.pubkey))
+        if bound is not None and ev.created_at <= 1 << 62 and ev.created_at < math.ceil(bound):
             return None, self._refusal(CODES.AUTH_REPLAYED, "", now)
         # NIP-98, in nmilat's order: kind and key spelling, signature, window, u and method (tag order), payload.
         if ev.kind != HTTP_AUTH_KIND or not _lower_hex64(ev.pubkey) or not verify_event(ev):
@@ -353,7 +359,7 @@ class AuthCheck:
                                      "in until ids expire", {"retry_after": "1"})
         if self.accepted is not None:
             try:
-                self.accepted(ev.created_at)
+                self.accepted(ev.pubkey, ev.created_at)
             except Exception:  # an accept the NSP could not keep is never answered
                 return None, Refusal(CODES.RATE_LIMITED, "auth accept not kept", {"retry_after": "1"})
         return ev.pubkey, None

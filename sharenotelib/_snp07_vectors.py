@@ -3,13 +3,14 @@ computed from its input alone through the public :mod:`sharenotelib.snp07` API, 
 ``snp07test`` (json.go, run.go, run_access.go). Used by :mod:`sharenotelib.vectors_cli` and the tests."""
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from typing import Any, Callable, Mapping, Optional
 
 from google.protobuf.message import DecodeError
 
-from . import snp01, snp02, snp07
+from . import snp01, snp02, snp07, types
 from ._dec import u64
 from .vectors_p3 import harness_int
 from .nostr import Event, EventError, read_event
@@ -366,9 +367,10 @@ def _auth(i: Mapping[str, Any]) -> Obj:
     for sid in i["seen"] or ():
         guard.use(pub, sid, now + snp07.REPLAY_MEMORY, now)  # pre-recorded under the event's pubkey
     started = i["started_ms"] / 1000 if i.get("started_ms") else i["started"]
-    if i.get("highest"):
-        started = snp07.start_after(started, i["highest"])
-    a = snp07.AuthCheck(i["endpoint"], started=started, replay=guard, now=lambda: now)
+    highest = None
+    if i.get("highest"):  # the highest created_at accepted before the start: this event's key's, or another key's
+        highest = lambda k: 0 if i.get("highest_other") or k != pub else i["highest"]  # noqa: E731
+    a = snp07.AuthCheck(i["endpoint"], started=started, replay=guard, now=lambda: now, highest_before=highest)
     req = _h(i["request"])
     key, r = a.verify(ev, i["method"], req)
     return {"key": key, "code": r.code if r else None, "why": (r.metadata.get("why") if r else None),
@@ -636,18 +638,29 @@ def _heartbeat(i: Mapping[str, Any]) -> list[Obj]:
 
 
 def _freshness(i: Mapping[str, Any]) -> Obj:
-    f = snp07.Freshness(i["interval"], i["opened"])
+    c = dataclasses.replace(types.default().lookup(i["chain"]), target_interval=i["interval"])
+    f = snp07.Freshness(c, i["algorithm"], i["opened"])
     stale: list[Optional[str]] = []
+    clean: list[bool] = []
+    tips: list[Optional[str]] = []
     for e in i["events"]:
-        if e.get("full") is not None:
-            f.template(e["full"], e["at"])
-        elif e.get("heartbeat") is not None:
-            f.heartbeat(e["heartbeat"]["height"], e["heartbeat"]["tip_age"], e["at"])
-        elif e.get("tip") is not None:
-            f.tip(e["tip"], e["at"])
+        at = e["at"]
+        if e.get("full"):
+            x = e["full"]
+            f.template(x["height"], _fixed32(x["prev"]), x["bits"], at)
+        elif e.get("heartbeat"):
+            x = e["heartbeat"]
+            f.heartbeat(x["height"], _fixed32(x["tip"]), x["tip_age"], at)
+        elif e.get("tip"):
+            tips.append(snp07.err_name(f.tip(_h(e["tip"]), at)))
+        elif e.get("disconnect"):
+            f.disconnect(_fixed32(e["disconnect"]), at)
+        elif e.get("reopen"):
+            f.reopen(at)
         elif e.get("ask"):
-            stale.append(snp07.err_name(f.stale(e["at"])))
-    return {"stale": stale}
+            stale.append(snp07.err_name(f.stale(at)))
+            clean.append(f.clean(at))
+    return {"stale": stale, "clean": clean, "tips": tips}
 
 
 def _status_receipt(i: Mapping[str, Any]) -> Obj:
@@ -661,7 +674,7 @@ def _status_receipt(i: Mapping[str, Any]) -> Obj:
     st = i["state"]
     state = pb.BlockState(chain=st["chain"], block=_h(st["block"]), height=st["height"], state=st["state"], reason=st["reason"])
     a = i["asked"]
-    asked = snp07.StatusAsked(_fixed32(a["receipt_pubkey"]), _fixed32(a["submitter"]), _fixed32(a["announcer"]), a["group"],
+    asked = snp07.StatusAsked(_fixed32(a["submitter"]), _fixed32(a["announcer"]), a["group"],
                               a["sent_at"], a["answered_at"])
     o: Obj = {"canonical": None, "digest": None, "valid": _err(lambda: snp07.verify_status(r, _versions_from_json(i["versions"]))),
               "names": _err(lambda: snp07.status_names(r, state, asked))}

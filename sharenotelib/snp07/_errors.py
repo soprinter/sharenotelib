@@ -18,7 +18,8 @@ __all__ = [
     "DeliveryError", "UnknownCaseError", "UnknownBaseError", "UnknownRefError", "FirstNotFullError", "DeltaChainError",
     "DeltaParentError", "StreamChainsError", "FeaturesError", "RepeatError", "HeartbeatError", "NotTemplateError",
     # stale streams
-    "StaleStreamError", "StreamSilentError", "StreamOwedError", "TipAgeError",
+    "StaleStreamError", "StreamSilentError", "StreamOwedError", "TipAgeError", "StreamUnprovenError", "TipWorkError",
+    "TipUnlinkedError",
     # status and payment receipts
     "StatusOtherError", "StatusTimeError", "PaymentOtherError",
     # client checks
@@ -216,6 +217,11 @@ StreamSilentError = _e("StreamSilentError", "stream-silent", "no Full or Heartbe
 StreamOwedError = _e("StreamOwedError", "stream-owed", "the stream has owed a template on a newer parent tip for 30 s",
                      StaleStreamError)
 TipAgeError = _e("TipAgeError", "tip-age", "the NSP's parent tip is older than the chain's normal bound", StaleStreamError)
+StreamUnprovenError = _e("StreamUnprovenError", "stream-unproven",
+                         "no heartbeat within the tip-age bound since the stream opened", StaleStreamError)
+TipWorkError = _e("TipWorkError", "tip-work", "a tip's header does not carry the served template's bits and their work")
+TipUnlinkedError = _e("TipUnlinkedError", "tip-unlinked",
+                      "a tip's prev_block is no block the client knows on the served chain")
 StatusOtherError = _e("StatusOtherError", "status-other",
                       "the status receipt names another block, state, key, group or endpoint")
 StatusTimeError = _e("StatusTimeError", "status-time", "the status receipt's recorded_at lies outside the client's window")

@@ -16,7 +16,7 @@ REQ = b"\x0a\x01g"
 def test_future_dated_replay_across_restart():
     ev = snp07.auth_event(CLIENT, URL, M, REQ, NOW + 30)  # a client clock 30 s ahead: honest, in the window
     seen: list[int] = []
-    run1 = snp07.AuthCheck(URL, started=NOW - 3600, replay=snp07.ReplayGuard(), now=lambda: NOW, accepted=seen.append)
+    run1 = snp07.AuthCheck(URL, started=NOW - 3600, replay=snp07.ReplayGuard(), now=lambda: NOW, accepted=lambda _k, c: seen.append(c))
     assert run1.verify(ev, M, REQ)[1] is None and seen == [NOW + 30]
     restart = NOW + 2.4
     run2 = snp07.AuthCheck(URL, started=snp07.start_after(restart, max(seen)), replay=snp07.ReplayGuard(),
@@ -31,7 +31,7 @@ def test_start_after():
 
 
 def test_accepted_raise_refuses():
-    def fail(_):
+    def fail(_k, _c):
         raise OSError("disk")
 
     a = snp07.AuthCheck(URL, started=NOW - 1, replay=snp07.ReplayGuard(), now=lambda: NOW, accepted=fail)

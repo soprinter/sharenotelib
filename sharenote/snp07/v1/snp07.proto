@@ -352,7 +352,7 @@ message AccountInfo {
     Prepaid prepaid = 4;
     FeeOnlyAccess fee_only = 5;
   }
-  repeated PaymentReceipt receipts = 6; // the key's last 8 payments booked in the group, newest first
+  repeated PaymentReceipt receipts = 6; // the key's last 8 orders: each one's first receipt and its latest surplus
 }
 
 message SessionVersion {

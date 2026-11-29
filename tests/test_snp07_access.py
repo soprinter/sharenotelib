@@ -77,7 +77,7 @@ def pay(msat, settled, version=V1, h=None):
     """A payment; each call is another payment (a fresh payment hash, P3F2-5) unless ``h`` names one."""
     if h is None:
         h = next(_HASHES).to_bytes(32, "big")
-    return snp07.Payment(h, msat, settled, version)
+    return snp07.Payment(h, msat, settled, version, order=b"\x0f" * 16)
 
 
 @pytest.mark.parametrize("dt,credited", [(20 * 60 - 1, True), (20 * 60, True), (20 * 60 + 1, False)])

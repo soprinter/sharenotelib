@@ -37,7 +37,7 @@ def test_vector(section, case):
 
 def test_vector_sections_complete():
     assert set(SECTIONS) == {k for k, v in VECTORS.items() if isinstance(v, list)}
-    assert sum(len(VECTORS[s]) for s in SECTIONS) == 766  # SPEC-1: heartbeat, freshness, status and payment receipts, orders, the start bound
+    assert sum(len(VECTORS[s]) for s in SECTIONS) == 783  # SPEC1F1 + SPEC-1: heartbeat, freshness, status and payment receipts, orders, the start bound
 
 
 # ------------------------------------------------------------------------------------------------ helpers

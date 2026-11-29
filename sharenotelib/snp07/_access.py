@@ -240,13 +240,16 @@ ORDER_ID_SIZE = 16
 
 
 def new_order_id() -> bytes:
-    """Draw an order id, once per purchase."""
-    return secrets.token_bytes(ORDER_ID_SIZE)
+    """Draw an order id, once per purchase: never all zero."""
+    while True:
+        o = secrets.token_bytes(ORDER_ID_SIZE)
+        if any(o):
+            return o
 
 
 def parse_order_id(s: str) -> Optional[bytes]:
     """An order tag's value: exactly 32 lowercase hex characters; else None."""
-    if len(s) != 2 * ORDER_ID_SIZE or any(c not in "0123456789abcdef" for c in s):
+    if len(s) != 2 * ORDER_ID_SIZE or any(c not in "0123456789abcdef" for c in s) or s == "0" * 32:
         return None
     return bytes.fromhex(s)
 
@@ -263,7 +266,7 @@ class Payment:
     settled_at: int
     version: str
     received_msat: int = 0
-    order: bytes = b""  # the zap request's order id (16 bytes); empty or all zero: none, never a surplus
+    order: bytes = b""  # the zap request's order id (16 bytes); empty or all zero is no order: refused (access-zap)
 
 
 @dataclass(frozen=True)
@@ -316,9 +319,11 @@ def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> 
     """:func:`_credit_payment`, then the order (SNP-07 §Crediting, Orders): an order is fulfilled once — a later
     payment of a booked order is a surplus, booked by the same steps. A refusal books nothing; unmappable books the
     hash, and the order with it."""
-    r = _credit_payment(acc, p, book, now, cap_seconds)
     order = bytes(p.order)
-    if not any(order) or (r.error is not None and not isinstance(r.error, UnmappableError)):
+    if len(order) != ORDER_ID_SIZE or not any(order):  # no access payment without an order: refused first
+        return CreditOutcome(False, 0, 0, None, copy.deepcopy(acc), AccessZapError("a payment without a valid order"))
+    r = _credit_payment(acc, p, book, now, cap_seconds)
+    if r.error is not None:  # a refusal books nothing, nor does an unmappable payment (no version, no receipt)
         return r
     keep = MAX_CAP_SECONDS
     a = copy.deepcopy(r.account) if r.account is acc else r.account

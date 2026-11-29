@@ -132,9 +132,9 @@ def verify_payment(r: pb.PaymentReceipt, versions: Sequence[AnnouncedVersion]) -
 @dataclass(frozen=True)
 class StatusAsked:
     """What a client knows of a block it follows; times in unix ms on the NSP's clock (the block's first submission,
-    the answer)."""
+    the answer). Any receipt key the version valid at recorded_at lists for an endpoint of the group counts
+    (:func:`verify_status`): endpoint B after a failover, a rotated key."""
 
-    receipt_pubkey: bytes
     submitter: bytes
     announcer: bytes
     group: str
@@ -146,7 +146,7 @@ def status_names(r: pb.StatusReceipt, st: pb.BlockState, a: StatusAsked) -> None
     """A status receipt counts for its BlockState: else :class:`StatusOtherError` (another key, block or state) or
     :class:`StatusTimeError` (recorded outside [sent − 2 s, answered + 2 s])."""
     b = r.body
-    if (b.receipt_pubkey != a.receipt_pubkey or b.submitter != a.submitter or b.announcer != a.announcer
+    if (b.submitter != a.submitter or b.announcer != a.announcer
             or b.group != a.group or b.chain != st.chain or b.block != st.block or b.height != st.height
             or b.state != st.state or b.reason != st.reason):
         raise StatusOtherError("the status receipt names another block, state, key, group or endpoint")

@@ -34,24 +34,35 @@ def test_apply_refuses_a_heartbeat_and_leaves_the_stream() -> None:
     assert not snp07.reopens(e.value)
 
 
-def _model(interval: int, opened: int, ev: list[tuple[int, int, int, int]], now: int):
-    """The stale rules from the whole history (SNP-07 §Heartbeat): events (at, kind 0 full / 1 heartbeat / 2 tip /
-    3 delta, height, age)."""
+import dataclasses
+
+from sharenotelib import types as _types
+
+CHAIN = _types.default().lookup("flokicoin-regtest")
+
+
+def _b32(x: int) -> bytes:
+    return bytes([x]) + bytes(31)
+
+
+def _model(interval: int, opened: int, ev: list[tuple[int, int, int, int, int]], now: int):
+    """The stale rules from the whole history (SNP-07 §Heartbeat): events (at, kind 0 full / 1 heartbeat / 2 reopen /
+    3 delta, height, hash, age)."""
     live = opened
-    for at, k, _, _ in ev:
-        if k in (0, 1):
+    for at, k, _, _, _ in ev:
+        if k <= 2:
             live = at
     if now - live >= snp07.STALE_AFTER_MS:
         return "stream-silent"
 
     def owed_after(n: int) -> bool:
-        served = known = 0
-        for _, k, h, _ in ev[:n + 1]:
-            if k == 0:
-                served = h
-            elif k in (1, 2):
-                known = max(known, h)
-        return served > 0 and known >= served
+        served, prev, hb = 0, -1, None
+        for e in ev[:n + 1]:
+            if e[1] == 0:
+                served, prev = e[2], e[3]
+            elif e[1] == 1:
+                hb = e
+        return served > 0 and hb is not None and (hb[2] >= served or (hb[2] + 1 == served and hb[3] != prev))
 
     since = None
     n = len(ev) - 1
@@ -60,14 +71,17 @@ def _model(interval: int, opened: int, ev: list[tuple[int, int, int, int]], now:
         n -= 1
     if since is not None and now - since >= snp07.STALE_AFTER_MS:
         return "stream-owed"
+    bound = snp07.tip_age_bound(interval)
     last = max((n for n, e in enumerate(ev) if e[1] == 1), default=-1)
-    if last >= 0 and ev[last][3] > snp07.tip_age_bound(interval):
+    opened_at = max((n for n, e in enumerate(ev) if e[1] == 2), default=-1)
+    if last >= 0 and ev[last][4] > bound:
         h = ev[last][2]
-        return None if any(k == 0 and x > h + 1 for _, k, x, _ in ev[last + 1:]) else "tip-age"
-    return None
+        if not any(e[1] == 0 and e[2] > h + 1 for e in ev[last + 1:]):
+            return "tip-age"
+    return None if any(e[1] == 1 and e[4] <= bound for e in ev[opened_at + 1:]) else "stream-unproven"
 
 
-_ev = st.tuples(st.integers(0, 16_000), st.integers(0, 3), st.integers(0, 3),
+_ev = st.tuples(st.integers(0, 16_000), st.integers(0, 3), st.integers(0, 3), st.integers(0, 1),
                 st.one_of(st.integers(0, 60), st.integers(590, 2500)))
 
 
@@ -76,31 +90,31 @@ _ev = st.tuples(st.integers(0, 16_000), st.integers(0, 3), st.integers(0, 3),
        st.lists(st.integers(0, 40_000), min_size=1, max_size=3))
 def test_freshness_agrees_with_the_history_model(interval, base, evs, asks) -> None:
     opened = 1_800_000_000_000
-    f = snp07.Freshness(interval, opened)
-    hist: list[tuple[int, int, int, int]] = []
+    f = snp07.Freshness(dataclasses.replace(CHAIN, target_interval=interval), "scrypt-aux", opened)
+    hist: list[tuple[int, int, int, int, int]] = []
     at = opened
-    for dt, k, dh, age in evs:
+    for dt, k, dh, hsh, age in evs:
         at += dt
         h = 100 + base + dh
-        hist.append((at, k, h, age))
+        hist.append((at, k, h, hsh, age))
         if k == 0:
-            f.template(h, at)
+            f.template(h, _b32(hsh), 0x207FFFFF, at)
         elif k == 1:
-            f.heartbeat(h, age, at)
+            f.heartbeat(h, _b32(hsh), age, at)
         elif k == 2:
-            f.tip(h, at)
+            f.reopen(at)
         for d in (0, 29_999, 30_000, *asks):
             assert snp07.err_name(f.stale(at + d)) == _model(interval, opened, hist, at + d)
 
 
-def test_an_honest_quiet_stream_is_never_stale() -> None:
+def test_an_honest_quiet_stream_is_clean_from_its_first_heartbeat() -> None:
     at = 1_800_000_000_000
-    f = snp07.Freshness(60, at)
-    f.template(101, at)
+    f = snp07.Freshness(CHAIN, "scrypt-aux", at)
+    f.template(101, _b32(1), 0x207FFFFF, at)
     for i in range(1, 361):
         at += snp07.HEARTBEAT_EVERY_MS
-        f.heartbeat(100, i % 60, at)
-        assert f.stale(at + snp07.HEARTBEAT_EVERY_MS - 1) is None
+        f.heartbeat(100, _b32(1), i % 60, at)
+        assert f.stale(at + snp07.HEARTBEAT_EVERY_MS - 1) is None and f.clean(at)
 
 
 @settings(max_examples=60, deadline=None)
@@ -112,7 +126,7 @@ def test_status_receipts_sign_and_verify(block, height, state, reason, which) ->
     r = snp07.sign_status(body, RSK)
     snp07.verify_status(r, VERSIONS)
     snp07.status_names(r, pb.BlockState(chain=body.chain, block=block, height=height, state=state, reason=reason),
-                       snp07.StatusAsked(RPK, KEY, AN, "g", 1_800_000_000_000, 1_800_000_000_100))
+                       snp07.StatusAsked(KEY, AN, "g", 1_800_000_000_000, 1_800_000_000_100))
     m = pb.StatusReceipt()
     m.CopyFrom(r)
     if which == 0:

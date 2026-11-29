@@ -249,6 +249,7 @@ def test_report_code_precedence():
 
 SNP07_CODES = {
     "repeat", "heartbeat", "stream-silent", "stream-owed", "tip-age", "status-other", "status-time", "payment-other",  # SPEC-1
+    "stream-unproven", "tip-work", "tip-unlinked",  # SPEC1F1
     "id", "token", "prev-block", "branch-hash", "branch-length", "extranonce-size", "aux-header", "no-tree",
     "chain-name", "aux-duplicate", "too-many", "no-target", "coinbase", "coinbase-shape",
     "height-push", "commit-place", "extranonce-place", "script-sig", "unknown-case", "unknown-base", "unknown-ref",
@@ -323,7 +324,7 @@ CAP = 31 * 86400
 
 
 def _pay(h, msat=50_000, settled=NOW, version=V1, received=None):
-    return snp07.Payment(bytes([h]) * 32, msat, settled, version, received if received is not None else msat)
+    return snp07.Payment(bytes([h]) * 32, msat, settled, version, received if received is not None else msat, order=b"\x0f" * 16)
 
 
 @pytest.mark.parametrize("price", [-1, -50_000, 1 << 64, (1 << 64) + 50_000])

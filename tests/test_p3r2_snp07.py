@@ -323,7 +323,7 @@ CAP = 31 * 86400
 
 
 def _pay(h, msat=50_000, settled=NOW, received=0):
-    return snp07.Payment(bytes([h]) * 32, msat, settled, V1, received)
+    return snp07.Payment(bytes([h]) * 32, msat, settled, V1, received, order=b"\x0f" * 16)
 
 
 def test_credit_once_by_payment_hash():
