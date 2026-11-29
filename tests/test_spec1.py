@@ -80,12 +80,23 @@ def _model(interval: int, opened: int, ev: list[tuple[int, int, int, int, int]],
         h = ev[last][2]
         if not any(e[1] == 0 and e[2] > h + 1 for e in ev[last + 1:]):
             return "tip-age"
-    return None
+    o = max((n for n, e in enumerate(ev) if e[1] == 2), default=-1)
+    opened_t = ev[o][0] if o >= 0 else opened
+    return "stream-unproven" if _model_unproven(interval, ev) and now - opened_t >= snp07.STALE_AFTER_MS else None
 
 
 def _model_unproven(interval: int, ev) -> bool:
-    opened_at = max((n for n, e in enumerate(ev) if e[1] == 2), default=-1)
-    return not any(e[1] == 1 and e[4] <= snp07.tip_age_bound(interval) for e in ev[opened_at + 1:])
+    """Since the last (re)open: no heartbeat within the bound and no template on another tip than the one served."""
+    o = max((n for n, e in enumerate(ev) if e[1] == 2), default=-1)
+    served, prev = 0, -1
+    for n, e in enumerate(ev):
+        if e[1] == 0:
+            if n > o and served and (e[2], e[3]) != (served, prev):
+                return False
+            served, prev = e[2], e[3]
+        if n > o and e[1] == 1 and e[4] <= snp07.tip_age_bound(interval):
+            return False
+    return True
 
 
 _ev = st.tuples(st.integers(0, 16_000), st.integers(0, 3), st.integers(0, 3), st.integers(0, 1),
@@ -97,7 +108,7 @@ _ev = st.tuples(st.integers(0, 16_000), st.integers(0, 3), st.integers(0, 3), st
        st.lists(st.integers(0, 40_000), min_size=1, max_size=3))
 def test_freshness_agrees_with_the_history_model(interval, base, evs, asks) -> None:
     opened = 1_800_000_000_000
-    f = snp07.Freshness(dataclasses.replace(CHAIN, target_interval=interval), "scrypt-aux", opened)
+    f = snp07.Freshness(dataclasses.replace(CHAIN, target_interval=interval), opened)
     hist: list[tuple[int, int, int, int, int]] = []
     at = opened
     for dt, k, dh, hsh, age in evs:
@@ -105,7 +116,7 @@ def test_freshness_agrees_with_the_history_model(interval, base, evs, asks) -> N
         h = 100 + base + dh
         hist.append((at, k, h, hsh, age))
         if k == 0:
-            f.template(h, _b32(hsh), 0x207FFFFF, at)
+            f.template(h, _b32(hsh), at)
         elif k == 1:
             f.heartbeat(h, _b32(hsh), age, at)
         elif k == 2:
@@ -117,8 +128,8 @@ def test_freshness_agrees_with_the_history_model(interval, base, evs, asks) -> N
 
 def test_an_honest_quiet_stream_is_clean_from_its_first_heartbeat() -> None:
     at = 1_800_000_000_000
-    f = snp07.Freshness(CHAIN, "scrypt-aux", at)
-    f.template(101, _b32(1), 0x207FFFFF, at)
+    f = snp07.Freshness(CHAIN, at)
+    f.template(101, _b32(1), at)
     for i in range(1, 361):
         at += snp07.HEARTBEAT_EVERY_MS
         f.heartbeat(100, _b32(1), i % 60, at)

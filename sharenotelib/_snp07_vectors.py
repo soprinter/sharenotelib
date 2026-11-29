@@ -639,38 +639,21 @@ def _heartbeat(i: Mapping[str, Any]) -> list[Obj]:
 
 def _freshness(i: Mapping[str, Any]) -> Obj:
     c = dataclasses.replace(types.default().lookup(i["chain"]), target_interval=i["interval"])
-    f = snp07.Freshness(c, i["algorithm"], i["opened"])
-    view = snp07.Tips(c, i["algorithm"])
-    view.set_retarget_step(i.get("step") or 4)
-    f.self_nsp(i.get("self") or "")
-    f.watch(view, i["opened"])
-    o: Obj = {"stale": [], "unproven": [], "clean": [], "tips": []}
+    f = snp07.Freshness(c, i["opened"])
+    o: Obj = {"stale": [], "unproven": [], "clean": []}
     for e in i["events"]:
         at = e["at"]
         if e.get("full"):
-            x = e["full"]
-            f.template(x["height"], _fixed32(x["prev"]), x["bits"], at)
+            f.template(e["full"]["height"], _fixed32(e["full"]["prev"]), at)
         elif e.get("heartbeat"):
             x = e["heartbeat"]
             f.heartbeat(x["height"], _fixed32(x["tip"]), x["tip_age"], at)
-        elif e.get("tip"):
-            x = e["tip"]
-            o["tips"].append(snp07.err_name(view.report(x["nsp"], _h(x["header"]))))
-            f.refresh(at)
-        elif e.get("disconnect"):
-            view.disconnect(e["disconnect"]["nsp"], _fixed32(e["disconnect"]["block"]))
-            f.refresh(at)
         elif e.get("reopen"):
             f.reopen(at)
-        elif e.get("forget"):
-            view.forget(e["forget"])
-            f.refresh(at)
         elif e.get("ask"):
             o["stale"].append(snp07.err_name(f.stale(at)))
             o["unproven"].append(f.unproven() is not None)
             o["clean"].append(f.clean(at))
-    o["pow_checks"] = view.pow_checks()
-    o["pooled"] = view.pooled()
     return o
 
 

@@ -6,14 +6,12 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .. import types
-from ..snp02 import bits_to_target, parent_hash
 from ._errors import (HeartbeatError, Snp07Error, StaleStreamError, StreamOwedError, StreamSilentError, StreamUnprovenError,
-                      TipAgeError, TipWorkError)
+                      TipAgeError)
 
 __all__ = [
     "HEARTBEAT_EVERY_MS", "STALE_AFTER_MS", "TIP_AGE_INTERVALS", "TIP_AGE_FLOOR_S",
-    "Heartbeat", "heartbeat_bytes", "tip_age_bound", "Freshness", "Tips", "DEFAULT_RETARGET_STEP", "TIP_WINDOW", "CHAIN_EVENTS_BACKFILL",
-    "TIP_QUORUM",
+    "Heartbeat", "heartbeat_bytes", "tip_age_bound", "Freshness",
 ]
 
 #: When an NSP sends a heartbeat: this long after the stream's last Full or Heartbeat (ms), never sooner.
@@ -70,194 +68,29 @@ def tip_age_bound(interval_seconds: int) -> int:
     return max(TIP_AGE_INTERVALS * interval_seconds, TIP_AGE_FLOOR_S)
 
 
-#: How many of each NSP's latest headers a Tips view keeps.
-TIP_WINDOW = 16
-#: How many of each chain's last blocks an NSP sends, oldest first, when a ChainEvents stream opens or resyncs.
-CHAIN_EVENTS_BACKFILL = 6
-#: The per-block retarget factor a tip's target may differ from the served one by where the registry gives none.
-DEFAULT_RETARGET_STEP = 4
-#: How many distinct other NSPs' latest tips must be one block before it counts against a source.
-TIP_QUORUM = 2
-
-
-class Tips:
-    """The client's view of the parent headers the NSPs it follows report (their ChainEvents), shared by every
-    source's Freshness on one parent chain (SNP-07 §Heartbeat, rule 2): one entry per NSP (by announcer), its last
-    TIP_WINDOW headers, the latest its tip — a flood overwrites only its own entry. No height is read. A source on
-    prev_block P owes when the latest tips of TIP_QUORUM distinct other NSPs are one block B ≠ P outside the source's
-    known ancestry (P and the ancestors its own NSP's entry links), with the served bits (first) and their work
-    (hashed once per held header, the verdict kept with it). An NSP whose tip has the served bits and no work lies and
-    never counts again (until :meth:`forget`)."""
-
-    def __init__(self, chain: "types.Chain", algorithm: str) -> None:
-        self._chain, self._algorithm = chain, algorithm
-        self._nsps: dict[str, list[tuple[bytes, bytes]]] = {}  # nsp -> [(hash, header)] oldest first
-        self._pool: dict[bytes, list] = {}  # hash -> [header, refs, met or None]
-        self._liars: set[str] = set()
-        self._checks = 0
-        self._step = DEFAULT_RETARGET_STEP
-
-    def set_retarget_step(self, step: int) -> None:
-        """The chain's per-block retarget factor (at least 1): a tip's target may be at most the served one × step."""
-        self._step = max(1, step)
-
-    def _hold(self, k: bytes, h: bytes) -> None:
-        p = self._pool.get(k)
-        if p is None:
-            self._pool[k] = [h, 1, None]
-        else:
-            p[1] += 1
-
-    def _drop(self, k: bytes) -> None:
-        p = self._pool.get(k)
-        if p is not None:
-            p[1] -= 1
-            if p[1] == 0:
-                del self._pool[k]
-
-    def _remove(self, w: list, k: bytes) -> None:
-        for i, (h, _) in enumerate(w):
-            if h == k:
-                del w[i]
-                self._drop(k)
-                return
-
-    def report(self, nsp: str, header: bytes) -> Optional[Snp07Error]:
-        """A KIND_CONNECTED header of the NSP ``nsp`` (a backfilled block or a new tip; a block reported again moves to
-        the top); TipWorkError for another size."""
-        if len(header) != 80:
-            return TipWorkError("a reported header is not 80 bytes")
-        k = self._chain.block_hash(header)
-        w = self._nsps.setdefault(nsp, [])
-        self._remove(w, k)
-        if len(w) == TIP_WINDOW:
-            self._drop(w.pop(0)[0])
-        w.append((k, bytes(header)))
-        self._hold(k, bytes(header))
-        return None
-
-    def disconnect(self, nsp: str, block: bytes) -> None:
-        """``nsp`` disconnected ``block``: the header leaves its entry."""
-        w = self._nsps.get(nsp)
-        if w is not None:
-            self._remove(w, bytes(block))
-
-    def forget(self, nsp: str) -> None:
-        """Drop ``nsp``'s entry: its ChainEvents stream closed or the NSP is no longer followed."""
-        w = self._nsps.pop(nsp, None)
-        if w is not None:
-            for h, _ in w:
-                self._drop(h)
-        self._liars.discard(nsp)
-
-    def pow_checks(self) -> int:
-        """How many proofs of work the view hashed (each header at most once while held)."""
-        return self._checks
-
-    def pooled(self) -> int:
-        """How many distinct headers the view holds (at most TIP_WINDOW per NSP)."""
-        return len(self._pool)
-
-    def _aux_pow(self, hd: bytes) -> bool:
-        flag = self._chain.auxpow_flag
-        return bool(flag) and int.from_bytes(hd[0:4], "little") & flag != 0
-
-    def _worked(self, k: bytes) -> bool:
-        """Whether the pooled header meets its own bits and is no AuxPoW header: hashed once while held."""
-        p = self._pool.get(k)
-        if p is None or self._aux_pow(p[0]):
-            return False
-        if p[2] is None:
-            self._checks += 1
-            t = bits_to_target(int.from_bytes(p[0][72:76], "little"))
-            p[2] = bool(t) and int.from_bytes(parent_hash(self._algorithm, p[0]), "big") <= t
-        return p[2]
-
-    def _in_ancestry(self, me: str, prev: bytes, b: bytes) -> bool:
-        if b == prev:
-            return True
-        w = self._nsps.get(me)
-        if w is None:
-            return False
-        cur = prev
-        for _ in range(len(w)):
-            hd = next((h for k, h in w if k == cur), None)
-            if hd is None or not self._worked(cur):
-                return False
-            cur = hd[4:36]
-            if cur == b:
-                return True
-        return False
-
-    def has(self, nsp: str) -> bool:
-        return nsp in self._nsps
-
-    def empty(self) -> bool:
-        return not self._nsps
-
-    def _ahead(self, me: str, prev: bytes, bits: int) -> bool:
-        if me not in self._nsps:
-            return False
-        cands: dict[bytes, list[str]] = {}
-        for n, w in self._nsps.items():
-            if n == me or n in self._liars or not w:
-                continue
-            cands.setdefault(w[-1][0], []).append(n)
-        owed = False
-        st = bits_to_target(bits)
-        for b, who in cands.items():
-            if len(who) < TIP_QUORUM or self._in_ancestry(me, prev, b):
-                continue
-            hd = self._pool[b][0]
-            if self._aux_pow(hd):
-                continue
-            t = bits_to_target(int.from_bytes(hd[72:76], "little"))
-            if not t or not st or t > st * self._step:
-                continue
-            if self._worked(b):
-                owed = True
-            else:  # a tip without the work of its own bits: its NSPs lie
-                self._liars.update(who)
-        return owed
-
-
 class Freshness:
     """SNP-07 §Heartbeat's stale rules for one source (an endpoint): one per source, kept across its reopens
-    (:meth:`reopen`). Feed every Full (:meth:`template`) and heartbeat in arrival order, and :meth:`refresh` after the
-    shared :class:`Tips` view changed; ask :meth:`stale` (leave), :meth:`unproven` (failover rank: fresh > unproven >
-    stale) and :meth:`clean` (return). Pure: every time (unix ms) is the caller's. An AuxDelta needs no call."""
+    (:meth:`reopen`). Feed every Full (:meth:`template`) and heartbeat in arrival order; ask :meth:`stale` (leave),
+    :meth:`unproven` (failover rank: fresh > unproven > stale) and :meth:`clean` (return). Pure: every time (unix ms)
+    is the caller's. An AuxDelta needs no call. Cross-source detection is not in v1 (SPEC-2): a source whose own
+    heartbeats and templates lie consistently is caught only by tip-age."""
 
-    def __init__(self, chain: "types.Chain", algorithm: str, opened_ms: int) -> None:
-        self._chain, self._algorithm = chain, algorithm
-        self._live = opened_ms
-        self._served, self._prev, self._bits = 0, bytes(32), 0
-        self._own: Optional[tuple[int, bytes]] = None  # the latest heartbeat after the served template
+    def __init__(self, chain: "types.Chain", opened_ms: int) -> None:
+        self._chain = chain
+        self._opened = self._live = opened_ms
+        self._served, self._prev = 0, bytes(32)
+        self._own: Optional[tuple[int, bytes]] = None  # the latest heartbeat speaking for the served tip
         self._proven = False
         self._aged: Optional[int] = None
-        self._tips: Optional[Tips] = None
-        self._me = ""  # the source's own NSP in tips
         self._owed_since: Optional[int] = None
-
-    def self_nsp(self, nsp: str) -> None:
-        """Name the source's own NSP (its announcer) in the watched Tips: its entry gives the served prev_block's
-        ancestry, its tip never counts against it."""
-        self._me = nsp
-
-    def watch(self, tips: Tips, at: int) -> None:
-        """Share the view of other NSPs' tips with this source's rules."""
-        self._tips = tips
-        self._update(at)
 
     def reopen(self, at: int) -> None:
         """A new stream to the same source at ``at``: unproven and silent from ``at``; debts and tip age kept."""
-        self._live, self._proven = at, False
+        self._opened = self._live = at
+        self._proven = False
 
     def _owes(self) -> bool:
-        if not self._served:
-            return False
-        if self._own is not None and self._own != (self._served - 1, self._prev):
-            return True
-        return self._tips is not None and self._tips._ahead(self._me, self._prev, self._bits)
+        return bool(self._served) and self._own is not None and self._own != (self._served - 1, self._prev)
 
     def _update(self, at: int) -> None:
         if not self._owes():
@@ -265,11 +98,14 @@ class Freshness:
         elif self._owed_since is None:
             self._owed_since = at
 
-    def template(self, height: int, prev: bytes, bits: int, at: int) -> None:
-        """A Full of height ``height`` (its parent's + 1) on ``prev`` with ``bits``."""
-        if (height, bytes(prev)) != (self._served, self._prev):  # a fee refresh on the same tip keeps the heartbeat
+    def template(self, height: int, prev: bytes, at: int) -> None:
+        """A Full of height ``height`` (its parent's + 1) on ``prev``: one on another tip proves the stream and leaves the
+        old heartbeat; a fee refresh keeps it and its debt."""
+        if (height, bytes(prev)) != (self._served, self._prev):
+            if self._served:
+                self._proven = True
             self._own = None
-        self._live, self._served, self._prev, self._bits = at, height, bytes(prev), bits
+        self._live, self._served, self._prev = at, height, bytes(prev)
         if self._aged is not None and height > self._aged + 1:
             self._aged = None
         self._update(at)
@@ -282,10 +118,6 @@ class Freshness:
             self._proven = True
         self._update(at)
 
-    def refresh(self, at: int) -> None:
-        """Re-read the shared Tips view at ``at`` (after a report or disconnect)."""
-        self._update(at)
-
     def stale(self, now: int) -> Optional[StaleStreamError]:
         """Why the client leaves the source at ``now`` — the first rule that holds — or None."""
         if now - self._live >= STALE_AFTER_MS:
@@ -294,13 +126,14 @@ class Freshness:
             return StreamOwedError("a template owed for 30 s")
         if self._aged is not None:
             return TipAgeError("the parent tip is older than the chain's normal bound")
+        if not self._proven and now - self._opened >= STALE_AFTER_MS:
+            return StreamUnprovenError("unproven for 30 s since the stream opened")
         return None
 
     def unproven(self) -> Optional[Snp07Error]:
-        """StreamUnprovenError while no heartbeat within the bound came since the stream opened, else None: not stale."""
-        own = self._tips is None or self._tips.empty() or self._tips.has(self._me)
-        return None if self._proven and own else StreamUnprovenError("no heartbeat proof yet, or no own ChainEvents entry")
+        """StreamUnprovenError while the stream has no proof since it opened, else None."""
+        return None if self._proven else StreamUnprovenError("no heartbeat within the bound nor a template on a new tip")
 
     def clean(self, now: int) -> bool:
         """Whether the client may return to the source at ``now`` (failback): not stale, proven, owing nothing."""
-        return self.stale(now) is None and self.unproven() is None and self._owed_since is None
+        return self.stale(now) is None and self._proven and self._owed_since is None
