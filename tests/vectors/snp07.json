@@ -41847,6 +41847,89 @@
    }
   },
   {
+   "case": "an all-zero order (no order)",
+   "input": {
+    "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+    "version": "1111111111111111111111111111111111111111111111111111111111111111",
+    "group": "scrypt-regtest",
+    "order": "0123456789abcdef0123456789abcdef",
+    "msat": 1200000,
+    "zap_relays": [
+     "wss://zap.example.com"
+    ],
+    "own_relays": [
+     "wss://zap.example.com",
+     "wss://r1",
+     "wss://r2",
+     "wss://r3",
+     "wss://r4",
+     "wss://r5",
+     "wss://r6",
+     "wss://r7",
+     "wss://r8",
+     "wss://r9"
+    ],
+    "read": [
+     [
+      "p",
+      "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d"
+     ],
+     [
+      "e",
+      "1111111111111111111111111111111111111111111111111111111111111111"
+     ],
+     [
+      "group",
+      "scrypt-regtest"
+     ],
+     [
+      "order",
+      "00000000000000000000000000000000"
+     ]
+    ]
+   },
+   "expect": {
+    "e": null,
+    "error": "access-zap",
+    "group": null,
+    "order": null,
+    "tags": [
+     [
+      "p",
+      "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d"
+     ],
+     [
+      "amount",
+      "1200000"
+     ],
+     [
+      "relays",
+      "wss://zap.example.com",
+      "wss://r1",
+      "wss://r2",
+      "wss://r3",
+      "wss://r4",
+      "wss://r5",
+      "wss://r6",
+      "wss://r7",
+      "wss://r8"
+     ],
+     [
+      "e",
+      "1111111111111111111111111111111111111111111111111111111111111111"
+     ],
+     [
+      "group",
+      "scrypt-regtest"
+     ],
+     [
+      "order",
+      "0123456789abcdef0123456789abcdef"
+     ]
+    ]
+   }
+  },
+  {
    "case": "an order in uppercase hex",
    "input": {
     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
@@ -43334,7 +43417,7 @@
  ],
  "freshness": [
   {
-   "case": "a Full, then heartbeats on its parent every 10 s: fresh and clean",
+   "case": "a Full, then heartbeats on its parent every 10 s: fresh, proven, clean",
    "input": {
     "chain": "flokicoin-regtest",
     "algorithm": "scrypt-aux",
@@ -43383,14 +43466,18 @@
     "clean": [
      true
     ],
+    "pow_checks": 0,
     "stale": [
      null
     ],
-    "tips": []
+    "tips": [],
+    "unproven": [
+     false
+    ]
    }
   },
   {
-   "case": "a new stream is unproven until its first heartbeat within the bound: stream-unproven, then fresh",
+   "case": "a new stream is unproven until its first heartbeat within the bound — not stale, not clean",
    "input": {
     "chain": "flokicoin-regtest",
     "algorithm": "scrypt-aux",
@@ -43428,11 +43515,75 @@
      false,
      true
     ],
+    "pow_checks": 0,
     "stale": [
-     "stream-unproven",
+     null,
      null
     ],
-    "tips": []
+    "tips": [],
+    "unproven": [
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "case": "an aged heartbeat never proves the stream; a young one does",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 800
+      }
+     },
+     {
+      "at": 1800000011000,
+      "ask": true
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000021000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     false,
+     true
+    ],
+    "pow_checks": 0,
+    "stale": [
+     "tip-age",
+     null
+    ],
+    "tips": [],
+    "unproven": [
+     true,
+     false
+    ]
    }
   },
   {
@@ -43458,11 +43609,16 @@
      false,
      false
     ],
+    "pow_checks": 0,
     "stale": [
-     "stream-unproven",
+     null,
      "stream-silent"
     ],
-    "tips": []
+    "tips": [],
+    "unproven": [
+     true,
+     true
+    ]
    }
   },
   {
@@ -43512,15 +43668,20 @@
      true,
      false
     ],
+    "pow_checks": 0,
     "stale": [
      null,
      "stream-silent"
     ],
-    "tips": []
+    "tips": [],
+    "unproven": [
+     false,
+     false
+    ]
    }
   },
   {
-   "case": "the stream's own heartbeat names a tip at the template's height: stream-owed 30 s after it, not clean meanwhile",
+   "case": "the own heartbeat names a tip at the template's height: stream-owed 30 s after it, never clean meanwhile",
    "input": {
     "chain": "flokicoin-regtest",
     "algorithm": "scrypt-aux",
@@ -43587,12 +43748,18 @@
      false,
      false
     ],
+    "pow_checks": 0,
     "stale": [
      null,
      null,
      "stream-owed"
     ],
-    "tips": []
+    "tips": [],
+    "unproven": [
+     false,
+     false,
+     false
+    ]
    }
   },
   {
@@ -43658,15 +43825,187 @@
      false,
      false
     ],
+    "pow_checks": 0,
     "stale": [
      null,
      "stream-owed"
     ],
-    "tips": []
+    "tips": [],
+    "unproven": [
+     false,
+     false
+    ]
    }
   },
   {
-   "case": "owed, then a template on the named tip: settled",
+   "case": "the own heartbeat names a lower tip on another branch while the template stays on the old one: stream-owed (pinned above a shorter tip)",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 99,
+       "tip": "9900000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 99,
+       "tip": "9900000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 99,
+       "tip": "9900000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000050000,
+      "heartbeat": {
+       "height": 99,
+       "tip": "9900000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000049999,
+      "ask": true
+     },
+     {
+      "at": 1800000050000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     false,
+     false
+    ],
+    "pow_checks": 0,
+    "stale": [
+     null,
+     "stream-owed"
+    ],
+    "tips": [],
+    "unproven": [
+     false,
+     false
+    ]
+   }
+  },
+  {
+   "case": "a reorg to a shorter branch the template follows: nothing owed",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 10
+      }
+     },
+     {
+      "at": 1800000012000,
+      "full": {
+       "height": 100,
+       "prev": "9900000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000022000,
+      "heartbeat": {
+       "height": 99,
+       "tip": "9900000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000032000,
+      "heartbeat": {
+       "height": 99,
+       "tip": "9900000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000042000,
+      "heartbeat": {
+       "height": 99,
+       "tip": "9900000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000052000,
+      "heartbeat": {
+       "height": 99,
+       "tip": "9900000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000053000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     true
+    ],
+    "pow_checks": 0,
+    "stale": [
+     null
+    ],
+    "tips": [],
+    "unproven": [
+     false
+    ]
+   }
+  },
+  {
+   "case": "owed, then a template on the named tip: settled; a heartbeat older than the template is not held against it",
    "input": {
     "chain": "flokicoin-regtest",
     "algorithm": "scrypt-aux",
@@ -43696,6 +44035,10 @@
        "prev": "bb00000000000000000000000000000000000000000000000000000000000000",
        "bits": 545259519
       }
+     },
+     {
+      "at": 1800000016000,
+      "ask": true
      },
      {
       "at": 1800000025000,
@@ -43729,812 +44072,18 @@
    },
    "expect": {
     "clean": [
+     true,
      true
     ],
+    "pow_checks": 0,
     "stale": [
+     null,
      null
     ],
-    "tips": []
-   }
-  },
-  {
-   "case": "a reorg to a shorter branch: the heartbeat's lower tip replaces the higher one, nothing owed",
-   "input": {
-    "chain": "flokicoin-regtest",
-    "algorithm": "scrypt-aux",
-    "interval": 60,
-    "opened": 1800000000000,
-    "events": [
-     {
-      "at": 1800000000000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000010000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 10
-      }
-     },
-     {
-      "at": 1800000012000,
-      "full": {
-       "height": 100,
-       "prev": "bb00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000022000,
-      "heartbeat": {
-       "height": 99,
-       "tip": "bb00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000032000,
-      "heartbeat": {
-       "height": 99,
-       "tip": "bb00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000042000,
-      "heartbeat": {
-       "height": 99,
-       "tip": "bb00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000043000,
-      "ask": true
-     }
-    ]
-   },
-   "expect": {
-    "clean": [
-     true
-    ],
-    "stale": [
-     null
-    ],
-    "tips": []
-   }
-  },
-  {
-   "case": "another source's tip on the served parent with the served bits and work: counted (height 101), stream-owed 30 s after it",
-   "input": {
-    "chain": "flokicoin-regtest",
-    "algorithm": "scrypt-aux",
-    "interval": 60,
-    "opened": 1800000000000,
-    "events": [
-     {
-      "at": 1800000000000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000005000,
-      "tip": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
-     },
-     {
-      "at": 1800000010000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000020000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000030000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000040000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000034999,
-      "ask": true
-     },
-     {
-      "at": 1800000035000,
-      "ask": true
-     }
-    ]
-   },
-   "expect": {
-    "clean": [
+    "tips": [],
+    "unproven": [
      false,
      false
-    ],
-    "stale": [
-     null,
-     "stream-owed"
-    ],
-    "tips": [
-     null
-    ]
-   }
-  },
-  {
-   "case": "a chain of two tips: the second links to the first (height 102 by the link); a template on the first leaves the debt from the first tip",
-   "input": {
-    "chain": "flokicoin-regtest",
-    "algorithm": "scrypt-aux",
-    "interval": 60,
-    "opened": 1800000000000,
-    "events": [
-     {
-      "at": 1800000000000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000005000,
-      "tip": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
-     },
-     {
-      "at": 1800000006000,
-      "tip": "00000020d1fbe611ff6b457aa22e92d533f975376467ad68943fc68ec5d76479fe0bbdcf020000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2000000000"
-     },
-     {
-      "at": 1800000008000,
-      "full": {
-       "height": 102,
-       "prev": "d1fbe611ff6b457aa22e92d533f975376467ad68943fc68ec5d76479fe0bbdcf",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000010000,
-      "heartbeat": {
-       "height": 101,
-       "tip": "d1fbe611ff6b457aa22e92d533f975376467ad68943fc68ec5d76479fe0bbdcf",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000020000,
-      "heartbeat": {
-       "height": 101,
-       "tip": "d1fbe611ff6b457aa22e92d533f975376467ad68943fc68ec5d76479fe0bbdcf",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000030000,
-      "heartbeat": {
-       "height": 101,
-       "tip": "d1fbe611ff6b457aa22e92d533f975376467ad68943fc68ec5d76479fe0bbdcf",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000040000,
-      "heartbeat": {
-       "height": 101,
-       "tip": "d1fbe611ff6b457aa22e92d533f975376467ad68943fc68ec5d76479fe0bbdcf",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000034999,
-      "ask": true
-     },
-     {
-      "at": 1800000035000,
-      "ask": true
-     }
-    ]
-   },
-   "expect": {
-    "clean": [
-     false,
-     false
-    ],
-    "stale": [
-     null,
-     "stream-owed"
-    ],
-    "tips": [
-     null,
-     null
-    ]
-   }
-  },
-  {
-   "case": "a tip that meets only its own easy bits (the served bits are harder): tip-work, never counted",
-   "input": {
-    "chain": "flokicoin-regtest",
-    "algorithm": "scrypt-aux",
-    "interval": 60,
-    "opened": 1800000000000,
-    "events": [
-     {
-      "at": 1800000000000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 520159231
-      }
-     },
-     {
-      "at": 1800000005000,
-      "tip": "00000020aa00000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2002000000"
-     },
-     {
-      "at": 1800000010000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000020000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000030000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000040000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000050000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000060000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000060000,
-      "ask": true
-     }
-    ]
-   },
-   "expect": {
-    "clean": [
-     true
-    ],
-    "stale": [
-     null
-    ],
-    "tips": [
-     "tip-work"
-    ]
-   }
-  },
-  {
-   "case": "a tip with the served bits whose work is not met: tip-work",
-   "input": {
-    "chain": "flokicoin-regtest",
-    "algorithm": "scrypt-aux",
-    "interval": 60,
-    "opened": 1800000000000,
-    "events": [
-     {
-      "at": 1800000000000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000005000,
-      "tip": "00000020aa00000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2001000000"
-     },
-     {
-      "at": 1800000010000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000020000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000030000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000040000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000050000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000060000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000060000,
-      "ask": true
-     }
-    ]
-   },
-   "expect": {
-    "clean": [
-     true
-    ],
-    "stale": [
-     null
-    ],
-    "tips": [
-     "tip-work"
-    ]
-   }
-  },
-  {
-   "case": "a tip with other bits than the served (its work meeting both): tip-work",
-   "input": {
-    "chain": "flokicoin-regtest",
-    "algorithm": "scrypt-aux",
-    "interval": 60,
-    "opened": 1800000000000,
-    "events": [
-     {
-      "at": 1800000000000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000005000,
-      "tip": "00000020aa00000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000000d2496bfeff7f2000000000"
-     },
-     {
-      "at": 1800000010000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000020000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000030000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000040000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000050000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000060000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000060000,
-      "ask": true
-     }
-    ]
-   },
-   "expect": {
-    "clean": [
-     true
-    ],
-    "stale": [
-     null
-    ],
-    "tips": [
-     "tip-work"
-    ]
-   }
-  },
-  {
-   "case": "a tip linking to no block the client knows: tip-unlinked, never counted",
-   "input": {
-    "chain": "flokicoin-regtest",
-    "algorithm": "scrypt-aux",
-    "interval": 60,
-    "opened": 1800000000000,
-    "events": [
-     {
-      "at": 1800000000000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000005000,
-      "tip": "00000020bb00000000000000000000000000000000000000000000000000000000000000030000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2002000000"
-     },
-     {
-      "at": 1800000010000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000020000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000030000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000040000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000050000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000060000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000060000,
-      "ask": true
-     }
-    ]
-   },
-   "expect": {
-    "clean": [
-     true
-    ],
-    "stale": [
-     null
-    ],
-    "tips": [
-     "tip-unlinked"
-    ]
-   }
-  },
-  {
-   "case": "a tip not of 80 bytes: tip-work",
-   "input": {
-    "chain": "flokicoin-regtest",
-    "algorithm": "scrypt-aux",
-    "interval": 60,
-    "opened": 1800000000000,
-    "events": [
-     {
-      "at": 1800000000000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000005000,
-      "tip": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f20030000"
-     },
-     {
-      "at": 1800000010000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000020000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000021000,
-      "ask": true
-     }
-    ]
-   },
-   "expect": {
-    "clean": [
-     true
-    ],
-    "stale": [
-     null
-    ],
-    "tips": [
-     "tip-work"
-    ]
-   }
-  },
-  {
-   "case": "a counted tip disconnected before 30 s: nothing owed",
-   "input": {
-    "chain": "flokicoin-regtest",
-    "algorithm": "scrypt-aux",
-    "interval": 60,
-    "opened": 1800000000000,
-    "events": [
-     {
-      "at": 1800000000000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000005000,
-      "tip": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
-     },
-     {
-      "at": 1800000020000,
-      "disconnect": "d1fbe611ff6b457aa22e92d533f975376467ad68943fc68ec5d76479fe0bbdcf"
-     },
-     {
-      "at": 1800000010000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000020000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000030000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000040000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000050000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000060000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000060000,
-      "ask": true
-     }
-    ]
-   },
-   "expect": {
-    "clean": [
-     true
-    ],
-    "stale": [
-     null
-    ],
-    "tips": [
-     null
-    ]
-   }
-  },
-  {
-   "case": "a template on an older tip (a fee refresh) settles nothing",
-   "input": {
-    "chain": "flokicoin-regtest",
-    "algorithm": "scrypt-aux",
-    "interval": 60,
-    "opened": 1800000000000,
-    "events": [
-     {
-      "at": 1800000000000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000005000,
-      "tip": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
-     },
-     {
-      "at": 1800000010000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000015000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000025000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000035000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000034999,
-      "ask": true
-     },
-     {
-      "at": 1800000035000,
-      "ask": true
-     }
-    ]
-   },
-   "expect": {
-    "clean": [
-     false,
-     false
-    ],
-    "stale": [
-     null,
-     "stream-owed"
-    ],
-    "tips": [
-     null
     ]
    }
   },
@@ -44598,12 +44147,18 @@
      false,
      true
     ],
+    "pow_checks": 0,
     "stale": [
      null,
      "tip-age",
      null
     ],
-    "tips": []
+    "tips": [],
+    "unproven": [
+     false,
+     false,
+     false
+    ]
    }
   },
   {
@@ -44661,11 +44216,16 @@
      false,
      true
     ],
+    "pow_checks": 0,
     "stale": [
      "tip-age",
      null
     ],
-    "tips": []
+    "tips": [],
+    "unproven": [
+     true,
+     false
+    ]
    }
   },
   {
@@ -44715,11 +44275,16 @@
      true,
      false
     ],
+    "pow_checks": 0,
     "stale": [
      null,
      "tip-age"
     ],
-    "tips": []
+    "tips": [],
+    "unproven": [
+     false,
+     false
+    ]
    }
   },
   {
@@ -44786,88 +44351,22 @@
      false,
      true
     ],
+    "pow_checks": 0,
     "stale": [
      "tip-age",
      "tip-age",
      null
     ],
-    "tips": []
-   }
-  },
-  {
-   "case": "a reopen keeps the debt: owed counts from the first known tip, not from the reopen",
-   "input": {
-    "chain": "flokicoin-regtest",
-    "algorithm": "scrypt-aux",
-    "interval": 60,
-    "opened": 1800000000000,
-    "events": [
-     {
-      "at": 1800000000000,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000005000,
-      "tip": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
-     },
-     {
-      "at": 1800000020000,
-      "reopen": true
-     },
-     {
-      "at": 1800000020100,
-      "full": {
-       "height": 101,
-       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "bits": 545259519
-      }
-     },
-     {
-      "at": 1800000030000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000040000,
-      "heartbeat": {
-       "height": 100,
-       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
-       "tip_age": 5
-      }
-     },
-     {
-      "at": 1800000034999,
-      "ask": true
-     },
-     {
-      "at": 1800000035000,
-      "ask": true
-     }
-    ]
-   },
-   "expect": {
-    "clean": [
-     false,
+    "tips": [],
+    "unproven": [
+     true,
+     true,
      false
-    ],
-    "stale": [
-     null,
-     "stream-owed"
-    ],
-    "tips": [
-     null
     ]
    }
   },
   {
-   "case": "A→B→A: a reopened source is unproven until its heartbeat, and clean only then — the failback waits one heartbeat interval",
+   "case": "A→B→A: a reopened source ranks unproven (above stale) and is clean only after its heartbeat — the failback waits one heartbeat interval",
    "input": {
     "chain": "flokicoin-regtest",
     "algorithm": "scrypt-aux",
@@ -44935,13 +44434,20 @@
      false,
      true
     ],
+    "pow_checks": 0,
     "stale": [
      "stream-silent",
-     "stream-unproven",
-     "stream-unproven",
+     null,
+     null,
      null
     ],
-    "tips": []
+    "tips": [],
+    "unproven": [
+     false,
+     true,
+     true,
+     false
+    ]
    }
   },
   {
@@ -44961,11 +44467,15 @@
       }
      },
      {
-      "at": 1800000000000,
-      "tip": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      "at": 1800000000500,
+      "heartbeat": {
+       "height": 101,
+       "tip": "bb00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 1
+      }
      },
      {
-      "at": 1800000030000,
+      "at": 1800000030500,
       "ask": true
      }
     ]
@@ -44974,11 +44484,13 @@
     "clean": [
      false
     ],
+    "pow_checks": 0,
     "stale": [
      "stream-silent"
     ],
-    "tips": [
-     null
+    "tips": [],
+    "unproven": [
+     false
     ]
    }
   },
@@ -45040,10 +44552,1321 @@
     "clean": [
      false
     ],
+    "pow_checks": 0,
     "stale": [
      "stream-owed"
     ],
-    "tips": []
+    "tips": [],
+    "unproven": [
+     true
+    ]
+   }
+  },
+  {
+   "case": "one other NSP's real tip ahead: not counted, no work hashed",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000050000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     true
+    ],
+    "pow_checks": 0,
+    "stale": [
+     null
+    ],
+    "tips": [
+     null
+    ],
+    "unproven": [
+     false
+    ]
+   }
+  },
+  {
+   "case": "the same NSP reporting a tip twice is one source: not counted",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000006000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000050000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     true
+    ],
+    "pow_checks": 0,
+    "stale": [
+     null
+    ],
+    "tips": [
+     null,
+     null
+    ],
+    "unproven": [
+     false
+    ]
+   }
+  },
+  {
+   "case": "two distinct NSPs report a real tip at the template's height: counted, stream-owed 30 s after the second, one hash",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000006000,
+      "tip": {
+       "nsp": "6e73702d63",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000035999,
+      "ask": true
+     },
+     {
+      "at": 1800000036000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     false,
+     false
+    ],
+    "pow_checks": 1,
+    "stale": [
+     null,
+     "stream-owed"
+    ],
+    "tips": [
+     null,
+     null
+    ],
+    "unproven": [
+     false,
+     false
+    ]
+   }
+  },
+  {
+   "case": "three NSPs report it: the work is hashed once (cached)",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000006000,
+      "tip": {
+       "nsp": "6e73702d63",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000007000,
+      "tip": {
+       "nsp": "6e73702d64",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000036000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     false
+    ],
+    "pow_checks": 1,
+    "stale": [
+     "stream-owed"
+    ],
+    "tips": [
+     null,
+     null,
+     null
+    ],
+    "unproven": [
+     false
+    ]
+   }
+  },
+  {
+   "case": "two NSPs report a tip meeting only its own easy bits (the served bits are harder): never counted, no hash (bits before work)",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 520159231
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2002000000"
+      }
+     },
+     {
+      "at": 1800000006000,
+      "tip": {
+       "nsp": "6e73702d63",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2002000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000050000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     true
+    ],
+    "pow_checks": 0,
+    "stale": [
+     null
+    ],
+    "tips": [
+     null,
+     null
+    ],
+    "unproven": [
+     false
+    ]
+   }
+  },
+  {
+   "case": "two NSPs report a tip with the served bits whose work is not met: never counted, one hash",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2001000000"
+      }
+     },
+     {
+      "at": 1800000006000,
+      "tip": {
+       "nsp": "6e73702d63",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2001000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000050000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     true
+    ],
+    "pow_checks": 1,
+    "stale": [
+     null
+    ],
+    "tips": [
+     null,
+     null
+    ],
+    "unproven": [
+     false
+    ]
+   }
+  },
+  {
+   "case": "two NSPs report a tip below the template's height: not ahead, not counted",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 100,
+       "header": "000000209900000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2000000000"
+      }
+     },
+     {
+      "at": 1800000006000,
+      "tip": {
+       "nsp": "6e73702d63",
+       "height": 100,
+       "header": "000000209900000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2000000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000050000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     true
+    ],
+    "pow_checks": 0,
+    "stale": [
+     null
+    ],
+    "tips": [
+     null,
+     null
+    ],
+    "unproven": [
+     false
+    ]
+   }
+  },
+  {
+   "case": "a source two blocks behind at the client's start: two NSPs' tip at 102 counts without a link",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000001000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 102,
+       "header": "000000206500000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2000000000"
+      }
+     },
+     {
+      "at": 1800000001000,
+      "tip": {
+       "nsp": "6e73702d63",
+       "height": 102,
+       "header": "000000206500000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2000000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030999,
+      "ask": true
+     },
+     {
+      "at": 1800000031000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     false,
+     false
+    ],
+    "pow_checks": 1,
+    "stale": [
+     null,
+     "stream-owed"
+    ],
+    "tips": [
+     null,
+     null
+    ],
+    "unproven": [
+     false,
+     false
+    ]
+   }
+  },
+  {
+   "case": "tips reported before the source's first Full count from that Full",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000100,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000000100,
+      "tip": {
+       "nsp": "6e73702d63",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000000200,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030199,
+      "ask": true
+     },
+     {
+      "at": 1800000030200,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     false,
+     false
+    ],
+    "pow_checks": 1,
+    "stale": [
+     null,
+     "stream-owed"
+    ],
+    "tips": [
+     null,
+     null
+    ],
+    "unproven": [
+     false,
+     false
+    ]
+   }
+  },
+  {
+   "case": "one of the two NSPs disconnects the tip before 30 s: the quorum is gone, nothing owed",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000006000,
+      "tip": {
+       "nsp": "6e73702d63",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000020000,
+      "disconnect": {
+       "nsp": "6e73702d63",
+       "block": "d1fbe611ff6b457aa22e92d533f975376467ad68943fc68ec5d76479fe0bbdcf"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000050000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     true
+    ],
+    "pow_checks": 1,
+    "stale": [
+     null
+    ],
+    "tips": [
+     null,
+     null
+    ],
+    "unproven": [
+     false
+    ]
+   }
+  },
+  {
+   "case": "a disconnect of a block no NSP reported changes nothing",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000005000,
+      "disconnect": {
+       "nsp": "6e73702d62",
+       "block": "bb00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     true
+    ],
+    "pow_checks": 0,
+    "stale": [
+     null
+    ],
+    "tips": [],
+    "unproven": [
+     false
+    ]
+   }
+  },
+  {
+   "case": "a reported header not of 80 bytes: tip-work",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f20030000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000021000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     true
+    ],
+    "pow_checks": 0,
+    "stale": [
+     null
+    ],
+    "tips": [
+     "tip-work"
+    ],
+    "unproven": [
+     false
+    ]
+   }
+  },
+  {
+   "case": "a template on an older tip (a fee refresh) settles nothing",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d63",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000015000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000025000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000035000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000034999,
+      "ask": true
+     },
+     {
+      "at": 1800000035000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     false,
+     false
+    ],
+    "pow_checks": 1,
+    "stale": [
+     null,
+     "stream-owed"
+    ],
+    "tips": [
+     null,
+     null
+    ],
+    "unproven": [
+     false,
+     false
+    ]
+   }
+  },
+  {
+   "case": "a reopen keeps the debt: owed counts from the quorum, not from the reopen",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "algorithm": "scrypt-aux",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d62",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000005000,
+      "tip": {
+       "nsp": "6e73702d63",
+       "height": 101,
+       "header": "00000020aa00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000d2496bffff7f2003000000"
+      }
+     },
+     {
+      "at": 1800000020000,
+      "reopen": true
+     },
+     {
+      "at": 1800000020100,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "bits": 545259519
+      }
+     },
+     {
+      "at": 1800000030000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000040000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000034999,
+      "ask": true
+     },
+     {
+      "at": 1800000035000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "clean": [
+     false,
+     false
+    ],
+    "pow_checks": 1,
+    "stale": [
+     null,
+     "stream-owed"
+    ],
+    "tips": [
+     null,
+     null
+    ],
+    "unproven": [
+     false,
+     false
+    ]
    }
   }
  ],

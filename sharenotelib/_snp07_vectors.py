@@ -640,9 +640,9 @@ def _heartbeat(i: Mapping[str, Any]) -> list[Obj]:
 def _freshness(i: Mapping[str, Any]) -> Obj:
     c = dataclasses.replace(types.default().lookup(i["chain"]), target_interval=i["interval"])
     f = snp07.Freshness(c, i["algorithm"], i["opened"])
-    stale: list[Optional[str]] = []
-    clean: list[bool] = []
-    tips: list[Optional[str]] = []
+    view = snp07.Tips(c)
+    f.watch(view, i["opened"])
+    o: Obj = {"stale": [], "unproven": [], "clean": [], "tips": []}
     for e in i["events"]:
         at = e["at"]
         if e.get("full"):
@@ -652,15 +652,20 @@ def _freshness(i: Mapping[str, Any]) -> Obj:
             x = e["heartbeat"]
             f.heartbeat(x["height"], _fixed32(x["tip"]), x["tip_age"], at)
         elif e.get("tip"):
-            tips.append(snp07.err_name(f.tip(_h(e["tip"]), at)))
+            x = e["tip"]
+            o["tips"].append(snp07.err_name(view.report(x["nsp"], x["height"], _h(x["header"]))))
+            f.refresh(at)
         elif e.get("disconnect"):
-            f.disconnect(_fixed32(e["disconnect"]), at)
+            view.disconnect(e["disconnect"]["nsp"], _fixed32(e["disconnect"]["block"]))
+            f.refresh(at)
         elif e.get("reopen"):
             f.reopen(at)
         elif e.get("ask"):
-            stale.append(snp07.err_name(f.stale(at)))
-            clean.append(f.clean(at))
-    return {"stale": stale, "clean": clean, "tips": tips}
+            o["stale"].append(snp07.err_name(f.stale(at)))
+            o["unproven"].append(f.unproven() is not None)
+            o["clean"].append(f.clean(at))
+    o["pow_checks"] = view.pow_checks()
+    return o
 
 
 def _status_receipt(i: Mapping[str, Any]) -> Obj:

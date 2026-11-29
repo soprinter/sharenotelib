@@ -59,10 +59,10 @@ def _model(interval: int, opened: int, ev: list[tuple[int, int, int, int, int]],
         served, prev, hb = 0, -1, None
         for e in ev[:n + 1]:
             if e[1] == 0:
-                served, prev = e[2], e[3]
+                served, prev, hb = e[2], e[3], None
             elif e[1] == 1:
                 hb = e
-        return served > 0 and hb is not None and (hb[2] >= served or (hb[2] + 1 == served and hb[3] != prev))
+        return served > 0 and hb is not None and (hb[2] + 1 != served or hb[3] != prev)
 
     since = None
     n = len(ev) - 1
@@ -78,7 +78,12 @@ def _model(interval: int, opened: int, ev: list[tuple[int, int, int, int, int]],
         h = ev[last][2]
         if not any(e[1] == 0 and e[2] > h + 1 for e in ev[last + 1:]):
             return "tip-age"
-    return None if any(e[1] == 1 and e[4] <= bound for e in ev[opened_at + 1:]) else "stream-unproven"
+    return None
+
+
+def _model_unproven(interval: int, ev) -> bool:
+    opened_at = max((n for n, e in enumerate(ev) if e[1] == 2), default=-1)
+    return not any(e[1] == 1 and e[4] <= snp07.tip_age_bound(interval) for e in ev[opened_at + 1:])
 
 
 _ev = st.tuples(st.integers(0, 16_000), st.integers(0, 3), st.integers(0, 3), st.integers(0, 1),
@@ -105,6 +110,7 @@ def test_freshness_agrees_with_the_history_model(interval, base, evs, asks) -> N
             f.reopen(at)
         for d in (0, 29_999, 30_000, *asks):
             assert snp07.err_name(f.stale(at + d)) == _model(interval, opened, hist, at + d)
+        assert (f.unproven() is not None) == _model_unproven(interval, hist)
 
 
 def test_an_honest_quiet_stream_is_clean_from_its_first_heartbeat() -> None:
