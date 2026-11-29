@@ -43461,6 +43461,9 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0
+    ],
     "clean": [
      true
     ],
@@ -43505,6 +43508,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      false,
      true
@@ -43560,6 +43567,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      false,
      true
@@ -43592,6 +43603,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      false,
      false
@@ -43647,6 +43662,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      true,
      false
@@ -43722,6 +43741,11 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0,
+     0
+    ],
     "clean": [
      false,
      false,
@@ -43796,6 +43820,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      false,
      false
@@ -43875,6 +43903,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      false,
      false
@@ -43957,6 +43989,9 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0
+    ],
     "clean": [
      true
     ],
@@ -44032,6 +44067,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      true,
      true
@@ -44098,6 +44137,11 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0,
+     0
+    ],
     "clean": [
      true,
      false,
@@ -44163,6 +44207,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      false,
      true
@@ -44218,6 +44266,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      true,
      false
@@ -44288,6 +44340,11 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0,
+     0
+    ],
     "clean": [
      false,
      false,
@@ -44365,6 +44422,12 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0,
+     0,
+     0
+    ],
     "clean": [
      false,
      false,
@@ -44414,6 +44477,9 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0
+    ],
     "clean": [
      false
     ],
@@ -44478,6 +44544,9 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0
+    ],
     "clean": [
      false
     ],
@@ -44528,6 +44597,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      false,
      false
@@ -44615,6 +44688,9 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0
+    ],
     "clean": [
      true
     ],
@@ -44694,6 +44770,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      true,
      false
@@ -44747,6 +44827,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      true,
      true
@@ -44757,6 +44841,403 @@
     ],
     "unproven": [
      false,
+     false
+    ]
+   }
+  },
+  {
+   "case": "a new stream's first Full is life even on the served tip: proven, reopened, the first Full 22 s later and its heartbeat 10 s after — never stale",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000015000,
+      "reopen": true
+     },
+     {
+      "at": 1800000036000,
+      "ask": true
+     },
+     {
+      "at": 1800000037000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000045000,
+      "ask": true
+     },
+     {
+      "at": 1800000047000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000047500,
+      "ask": true
+     },
+     {
+      "at": 1800000066999,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "backoff": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "clean": [
+     false,
+     false,
+     true,
+     true
+    ],
+    "stale": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "unproven": [
+     true,
+     true,
+     false,
+     false
+    ]
+   }
+  },
+  {
+   "case": "a plain reconnect (the stream ended, reopened at once): the first Full 25 s later on the same tip, its heartbeat 10 s after — never stale",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000025000,
+      "reopen": true
+     },
+     {
+      "at": 1800000049999,
+      "ask": true
+     },
+     {
+      "at": 1800000050000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000054999,
+      "ask": true
+     },
+     {
+      "at": 1800000060000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000060500,
+      "ask": true
+     },
+     {
+      "at": 1800000089999,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "backoff": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "clean": [
+     false,
+     false,
+     true,
+     true
+    ],
+    "stale": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "unproven": [
+     true,
+     true,
+     false,
+     false
+    ]
+   }
+  },
+  {
+   "case": "a switch to a sibling (same height, another prev_block) is a new tip, so life: silent 30 s after it, not after the last heartbeat",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000000000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000010000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800000020000,
+      "full": {
+       "height": 101,
+       "prev": "bb00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800000045000,
+      "ask": true
+     },
+     {
+      "at": 1800000049999,
+      "ask": true
+     },
+     {
+      "at": 1800000050000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "backoff": [
+     0,
+     0,
+     0
+    ],
+    "clean": [
+     true,
+     true,
+     false
+    ],
+    "stale": [
+     null,
+     null,
+     "stream-silent"
+    ],
+    "unproven": [
+     false,
+     false,
+     false
+    ]
+   }
+  },
+  {
+   "case": "reopen backoff: none for 3 reopens with no proof, then 30 s doubling per reopen up to 10 min; a proof resets it",
+   "input": {
+    "chain": "flokicoin-regtest",
+    "interval": 60,
+    "opened": 1800000000000,
+    "events": [
+     {
+      "at": 1800000030000,
+      "reopen": true
+     },
+     {
+      "at": 1800000030000,
+      "ask": true
+     },
+     {
+      "at": 1800000060000,
+      "reopen": true
+     },
+     {
+      "at": 1800000060000,
+      "ask": true
+     },
+     {
+      "at": 1800000090000,
+      "reopen": true
+     },
+     {
+      "at": 1800000090000,
+      "ask": true
+     },
+     {
+      "at": 1800000150000,
+      "reopen": true
+     },
+     {
+      "at": 1800000150000,
+      "ask": true
+     },
+     {
+      "at": 1800000240000,
+      "reopen": true
+     },
+     {
+      "at": 1800000240000,
+      "ask": true
+     },
+     {
+      "at": 1800000400000,
+      "reopen": true
+     },
+     {
+      "at": 1800000400000,
+      "ask": true
+     },
+     {
+      "at": 1800000700000,
+      "reopen": true
+     },
+     {
+      "at": 1800000700000,
+      "ask": true
+     },
+     {
+      "at": 1800001200000,
+      "reopen": true
+     },
+     {
+      "at": 1800001200000,
+      "ask": true
+     },
+     {
+      "at": 1800001900000,
+      "reopen": true
+     },
+     {
+      "at": 1800001900000,
+      "ask": true
+     },
+     {
+      "at": 1800001901000,
+      "full": {
+       "height": 101,
+       "prev": "aa00000000000000000000000000000000000000000000000000000000000000"
+      }
+     },
+     {
+      "at": 1800001911000,
+      "heartbeat": {
+       "height": 100,
+       "tip": "aa00000000000000000000000000000000000000000000000000000000000000",
+       "tip_age": 5
+      }
+     },
+     {
+      "at": 1800001912000,
+      "ask": true
+     }
+    ]
+   },
+   "expect": {
+    "backoff": [
+     0,
+     0,
+     30000,
+     60000,
+     120000,
+     240000,
+     480000,
+     600000,
+     600000,
+     0
+    ],
+    "clean": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true
+    ],
+    "stale": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "unproven": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
      false
     ]
    }
@@ -44827,6 +45308,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     30000,
+     30000
+    ],
     "clean": [
      false,
      false
@@ -44888,6 +45373,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      false,
      false
@@ -44943,6 +45432,12 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0,
+     0,
+     0
+    ],
     "clean": [
      false,
      false,
@@ -45154,6 +45649,16 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
     "clean": [
      false,
      false,
@@ -45230,6 +45735,9 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0
+    ],
     "clean": [
      true
     ],
@@ -45785,6 +46293,10 @@
     ]
    },
    "expect": {
+    "backoff": [
+     0,
+     0
+    ],
     "clean": [
      false,
      true

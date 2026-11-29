@@ -11,10 +11,11 @@ from ._errors import (HeartbeatError, Snp07Error, StaleStreamError, StreamOwedEr
 
 __all__ = [
     "HEARTBEAT_EVERY_MS", "STALE_AFTER_MS", "TIP_AGE_INTERVALS", "TIP_AGE_FLOOR_S",
-    "FAILBACK_FLOOR_MS", "Heartbeat", "heartbeat_bytes", "tip_age_bound", "failback_hold", "Freshness",
+    "FAILBACK_FLOOR_MS", "BLIND_REOPENS", "REOPEN_BACKOFF_FLOOR_MS", "REOPEN_BACKOFF_CAP_MS", "Heartbeat", "heartbeat_bytes", "tip_age_bound", "failback_hold", "Freshness",
 ]
 
-#: When an NSP sends a heartbeat: this long after the stream's last Heartbeat or Full on a new tip (ms), never sooner; a fee refresh does not count.
+#: When an NSP sends a heartbeat: this long after the stream's last Heartbeat, its first Full or a Full on a new tip
+#: (ms), never sooner; a fee refresh does not count.
 HEARTBEAT_EVERY_MS = 10_000
 #: How long a stream may go without a Heartbeat or a Full on a new tip, or owe a template, before it is stale (ms).
 STALE_AFTER_MS = 30_000
@@ -24,6 +25,11 @@ TIP_AGE_FLOOR_S = 600
 #: The least failback hold: a source that was stream-owed is returned to only after max(its target interval, this)
 #: owing nothing (:func:`failback_hold`).
 FAILBACK_FLOOR_MS = 60_000
+#: After BLIND_REOPENS reopens of a source with no proof since, the client waits REOPEN_BACKOFF_FLOOR_MS before the
+#: next, doubling per reopen up to REOPEN_BACKOFF_CAP_MS (:meth:`Freshness.reopen_backoff`).
+BLIND_REOPENS = 3
+REOPEN_BACKOFF_FLOOR_MS = 30_000
+REOPEN_BACKOFF_CAP_MS = 600_000
 
 
 @dataclass(frozen=True)
@@ -90,6 +96,8 @@ class Freshness:
         self._live = opened_ms
         self._since: Optional[int] = None  # the unproven clock: the first Full while unproven, kept across an unproven reopen
         self._held: Optional[int] = None  # the end of a debt that reached stream-owed
+        self._opening = True  # a new stream: its first Full is life even on the served tip
+        self._blind = 0  # reopens since the last proof
         self._served, self._prev = 0, bytes(32)
         self._own: Optional[tuple[int, bytes]] = None  # the latest heartbeat speaking for the served tip
         self._proven = False
@@ -97,12 +105,23 @@ class Freshness:
         self._owed_since: Optional[int] = None
 
     def reopen(self, at: int) -> None:
-        """A new stream to the same source at ``at``: unproven and silent from ``at``; debts, tip age and failback hold
-        kept. The unproven clock restarts (at the next Full) only when the stream was proven."""
+        """Every new stream to the same source at ``at`` (after stream-silent, or after the stream ended): unproven and
+        silent from ``at``, its first Full is life even on the served tip; debts, tip age and failback hold kept. The
+        unproven clock restarts (at the next Full) only when the stream was proven."""
         if self._proven:
             self._since = None
         self._live = at
+        self._opening = True
+        self._blind += 1
         self._proven = False
+
+    def reopen_backoff(self) -> int:
+        """How long (ms) the client waits, once the source is stream-silent, before it reopens: none for the first
+        BLIND_REOPENS reopens with no proof since, then REOPEN_BACKOFF_FLOOR_MS doubling up to REOPEN_BACKOFF_CAP_MS; a
+        proof resets it."""
+        if self._blind < BLIND_REOPENS:
+            return 0
+        return min(REOPEN_BACKOFF_FLOOR_MS << min(self._blind - BLIND_REOPENS, 16), REOPEN_BACKOFF_CAP_MS)
 
     def _owes(self) -> bool:
         return bool(self._served) and self._own is not None and self._own != (self._served - 1, self._prev)
@@ -120,9 +139,11 @@ class Freshness:
         old heartbeat; a fee refresh keeps it and its debt."""
         if (height, bytes(prev)) != (self._served, self._prev):
             if self._served:
-                self._proven = True
+                self._proven, self._blind = True, 0
             self._own = None
             self._live = at  # a fee refresh is no sign of life: the NSP's heartbeats run through it
+        if self._opening:
+            self._live, self._opening = at, False  # a new stream's first Full is life even on the served tip
         if not self._proven and self._since is None:
             self._since = at
         self._served, self._prev = height, bytes(prev)
@@ -135,13 +156,13 @@ class Freshness:
         self._live, self._own = at, (height, bytes(tip))
         self._aged = height if tip_age > tip_age_bound(self._chain.target_interval) else None
         if self._aged is None:
-            self._proven = True
+            self._proven, self._blind = True, 0
         self._update(at)
 
     def stale(self, now: int) -> Optional[StaleStreamError]:
         """Why the client leaves the source at ``now`` — the first rule that holds — or None."""
         if now - self._live >= STALE_AFTER_MS:
-            return StreamSilentError("no Heartbeat nor Full on a new tip for 30 s")
+            return StreamSilentError("no Heartbeat, first Full nor Full on a new tip for 30 s")
         if self._owed_since is not None and now - self._owed_since >= STALE_AFTER_MS:
             return StreamOwedError("a template owed for 30 s")
         if self._aged is not None:

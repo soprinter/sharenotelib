@@ -640,7 +640,7 @@ def _heartbeat(i: Mapping[str, Any]) -> list[Obj]:
 def _freshness(i: Mapping[str, Any]) -> Obj:
     c = dataclasses.replace(types.default().lookup(i["chain"]), target_interval=i["interval"])
     f = snp07.Freshness(c, i["opened"])
-    o: Obj = {"stale": [], "unproven": [], "clean": []}
+    o: Obj = {"stale": [], "unproven": [], "clean": [], "backoff": []}
     for e in i["events"]:
         at = e["at"]
         if e.get("full"):
@@ -654,6 +654,7 @@ def _freshness(i: Mapping[str, Any]) -> Obj:
             o["stale"].append(snp07.err_name(f.stale(at)))
             o["unproven"].append(f.unproven() is not None)
             o["clean"].append(f.clean(at))
+            o["backoff"].append(f.reopen_backoff())
     return o
 
 

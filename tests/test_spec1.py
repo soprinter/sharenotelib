@@ -48,12 +48,15 @@ def _b32(x: int) -> bytes:
 def _model(interval: int, opened: int, ev: list[tuple[int, int, int, int, int]], now: int):
     """The stale rules from the whole history (SNP-07 §Heartbeat): events (at, kind 0 full / 1 heartbeat / 2 reopen /
     3 delta, height, hash, age)."""
-    live, ls_served, ls_prev = opened, 0, -1  # a heartbeat, a reopen, or a Full on a new tip (a refresh is no sign of life)
+    # a heartbeat, a reopen, a stream's first Full, or a Full on a new tip (a refresh is no sign of life)
+    live, ls_served, ls_prev, first = opened, 0, -1, True
     for at, k, h, hsh, _ in ev:
-        if k in (1, 2) or (k == 0 and (h, hsh) != (ls_served, ls_prev)):
+        if k in (1, 2) or (k == 0 and (first or (h, hsh) != (ls_served, ls_prev))):
             live = at
         if k == 0:
-            ls_served, ls_prev = h, hsh
+            ls_served, ls_prev, first = h, hsh, False
+        if k == 2:
+            first = True
     if now - live >= snp07.STALE_AFTER_MS:
         return "stream-silent"
 
@@ -120,6 +123,21 @@ def _model_unproven(interval: int, ev) -> bool:
     return not _proven_in(interval, ev, o, len(ev))
 
 
+def _model_backoff(interval: int, ev) -> int:
+    """Reopens since the last proof: none for 3, then 30 s doubling, at most 10 min."""
+    n, served, prev = 0, 0, -1
+    for _, k, h, hsh, age in ev:
+        if k == 2:
+            n += 1
+        elif k == 1 and age <= snp07.tip_age_bound(interval):
+            n = 0
+        elif k == 0 and served and (h, hsh) != (served, prev):
+            n = 0
+        if k == 0:
+            served, prev = h, hsh
+    return 0 if n < 3 else min(30_000 * 2 ** (n - 3), 600_000)
+
+
 def _owed_at(ev, k: int) -> bool:
     served, prev, hb = 0, -1, None
     for e in ev[:k + 1]:
@@ -178,6 +196,7 @@ def test_freshness_agrees_with_the_history_model(interval, base, evs, asks) -> N
         for d in (0, 29_999, 30_000, *asks):
             assert snp07.err_name(f.stale(at + d)) == _model(interval, opened, hist, at + d)
         assert (f.unproven() is not None) == _model_unproven(interval, hist)
+        assert f.reopen_backoff() == _model_backoff(interval, hist)
         for d in (0, 30_000, *asks):
             assert f.clean(at + d) == _model_clean(interval, opened, hist, at + d)
 
