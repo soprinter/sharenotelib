@@ -74,28 +74,30 @@ def tip_age_bound(interval_seconds: int) -> int:
 TIP_WINDOW = 16
 #: How many of each chain's last blocks an NSP sends, oldest first, when a ChainEvents stream opens or resyncs.
 CHAIN_EVENTS_BACKFILL = 6
-#: How many distinct NSPs' latest tips must pass through one block before it counts against a source.
+#: How many distinct other NSPs' latest tips must be one block before it counts against a source.
 TIP_QUORUM = 2
 
 
 class Tips:
-    """The client's view of the parent headers other NSPs report (their ChainEvents), shared by every source's
-    Freshness on one parent chain (SNP-07 §Heartbeat, rule 2): one entry per NSP (by announcer), its last TIP_WINDOW
-    headers, the latest its tip — a flood overwrites only its own entry. Heights are derived by linking, never read: a
-    block B on the served prev_block counts when the latest tips of TIP_QUORUM distinct NSPs are B or descend from it,
-    and B carries the served bits (first) and meets them (hashed once, cached)."""
+    """The client's view of the parent headers the NSPs it follows report (their ChainEvents), shared by every
+    source's Freshness on one parent chain (SNP-07 §Heartbeat, rule 2): one entry per NSP (by announcer), its last
+    TIP_WINDOW headers, the latest its tip — a flood overwrites only its own entry. No height is read. A source on
+    prev_block P owes when the latest tips of TIP_QUORUM distinct other NSPs are one block B ≠ P outside the source's
+    known ancestry (P and the ancestors its own NSP's entry links), with the served bits (first) and their work
+    (hashed once per held header, the verdict kept with it). An NSP whose tip has the served bits and no work lies and
+    never counts again (until :meth:`forget`)."""
 
     def __init__(self, chain: "types.Chain", algorithm: str) -> None:
         self._chain, self._algorithm = chain, algorithm
         self._nsps: dict[str, list[tuple[bytes, bytes]]] = {}  # nsp -> [(hash, header)] oldest first
-        self._pool: dict[bytes, list] = {}  # hash -> [header, refs]
-        self._work: dict[bytes, bool] = {}
+        self._pool: dict[bytes, list] = {}  # hash -> [header, refs, met or None]
+        self._liars: set[str] = set()
         self._checks = 0
 
     def _hold(self, k: bytes, h: bytes) -> None:
         p = self._pool.get(k)
         if p is None:
-            self._pool[k] = [h, 1]
+            self._pool[k] = [h, 1, None]
         else:
             p[1] += 1
 
@@ -106,17 +108,21 @@ class Tips:
             if p[1] == 0:
                 del self._pool[k]
 
-    def report(self, nsp: str, header: bytes) -> Optional[Snp07Error]:
-        """A KIND_CONNECTED header of the NSP ``nsp`` (a backfilled block or a new tip); TipWorkError for another size."""
-        if len(header) != 80:
-            return TipWorkError("a reported header is not 80 bytes")
-        k = self._chain.block_hash(header)
-        w = self._nsps.setdefault(nsp, [])
+    def _remove(self, w: list, k: bytes) -> None:
         for i, (h, _) in enumerate(w):
             if h == k:
                 del w[i]
                 self._drop(k)
-                break
+                return
+
+    def report(self, nsp: str, header: bytes) -> Optional[Snp07Error]:
+        """A KIND_CONNECTED header of the NSP ``nsp`` (a backfilled block or a new tip; a block reported again moves to
+        the top); TipWorkError for another size."""
+        if len(header) != 80:
+            return TipWorkError("a reported header is not 80 bytes")
+        k = self._chain.block_hash(header)
+        w = self._nsps.setdefault(nsp, [])
+        self._remove(w, k)
         if len(w) == TIP_WINDOW:
             self._drop(w.pop(0)[0])
         w.append((k, bytes(header)))
@@ -126,44 +132,60 @@ class Tips:
     def disconnect(self, nsp: str, block: bytes) -> None:
         """``nsp`` disconnected ``block``: the header leaves its entry."""
         w = self._nsps.get(nsp)
-        if w is None:
-            return
-        for i, (h, _) in enumerate(w):
-            if h == bytes(block):
-                del w[i]
+        if w is not None:
+            self._remove(w, bytes(block))
+
+    def forget(self, nsp: str) -> None:
+        """Drop ``nsp``'s entry: its ChainEvents stream closed or the NSP is no longer followed."""
+        w = self._nsps.pop(nsp, None)
+        if w is not None:
+            for h, _ in w:
                 self._drop(h)
-                return
+        self._liars.discard(nsp)
 
     def pow_checks(self) -> int:
-        """How many proofs of work the view hashed (each block at most once)."""
+        """How many proofs of work the view hashed (each header at most once while held)."""
         return self._checks
 
-    def _ahead(self, prev: bytes, bits: int) -> bool:
-        children: dict[bytes, int] = {}
-        for w in self._nsps.values():
-            if not w:
-                continue
-            cur, hd = w[-1]
-            for _ in range(len(self._pool) + 1):
-                hp = hd[4:36]
-                if hp == prev:
-                    children[cur] = children.get(cur, 0) + 1
-                    break
-                nxt = self._pool.get(hp)
-                if nxt is None:
-                    break
-                cur, hd = hp, nxt[0]
-        for c, n in children.items():
-            hd = self._pool[c][0]
-            if n < TIP_QUORUM or int.from_bytes(hd[72:76], "little") != bits:
-                continue
-            if c not in self._work:
-                self._checks += 1
-                t = bits_to_target(bits)
-                self._work[c] = bool(t) and int.from_bytes(parent_hash(self._algorithm, hd), "big") <= t
-            if self._work[c]:
+    def pooled(self) -> int:
+        """How many distinct headers the view holds (at most TIP_WINDOW per NSP)."""
+        return len(self._pool)
+
+    def _in_ancestry(self, me: str, prev: bytes, b: bytes) -> bool:
+        if b == prev:
+            return True
+        mine = dict(self._nsps.get(me, []))
+        cur = prev
+        for _ in range(len(mine)):
+            if cur not in mine:
+                return False
+            cur = mine[cur][4:36]
+            if cur == b:
                 return True
         return False
+
+    def _ahead(self, me: str, prev: bytes, bits: int) -> bool:
+        cands: dict[bytes, list[str]] = {}
+        for n, w in self._nsps.items():
+            if n == me or n in self._liars or not w:
+                continue
+            cands.setdefault(w[-1][0], []).append(n)
+        owed = False
+        for b, who in cands.items():
+            if len(who) < TIP_QUORUM or self._in_ancestry(me, prev, b):
+                continue
+            p = self._pool[b]
+            if int.from_bytes(p[0][72:76], "little") != bits:
+                continue
+            if p[2] is None:
+                self._checks += 1
+                t = bits_to_target(bits)
+                p[2] = bool(t) and int.from_bytes(parent_hash(self._algorithm, p[0]), "big") <= t
+            if p[2]:
+                owed = True
+            else:  # a tip with the served bits and no work: its NSPs lie
+                self._liars.update(who)
+        return owed
 
 
 class Freshness:
@@ -180,7 +202,13 @@ class Freshness:
         self._proven = False
         self._aged: Optional[int] = None
         self._tips: Optional[Tips] = None
+        self._me = ""  # the source's own NSP in tips
         self._owed_since: Optional[int] = None
+
+    def self_nsp(self, nsp: str) -> None:
+        """Name the source's own NSP (its announcer) in the watched Tips: its entry gives the served prev_block's
+        ancestry, its tip never counts against it."""
+        self._me = nsp
 
     def watch(self, tips: Tips, at: int) -> None:
         """Share the view of other NSPs' tips with this source's rules."""
@@ -196,7 +224,7 @@ class Freshness:
             return False
         if self._own is not None and self._own != (self._served - 1, self._prev):
             return True
-        return self._tips is not None and self._tips._ahead(self._prev, self._bits)
+        return self._tips is not None and self._tips._ahead(self._me, self._prev, self._bits)
 
     def _update(self, at: int) -> None:
         if not self._owes():

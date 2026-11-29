@@ -641,6 +641,7 @@ def _freshness(i: Mapping[str, Any]) -> Obj:
     c = dataclasses.replace(types.default().lookup(i["chain"]), target_interval=i["interval"])
     f = snp07.Freshness(c, i["algorithm"], i["opened"])
     view = snp07.Tips(c, i["algorithm"])
+    f.self_nsp(i.get("self") or "")
     f.watch(view, i["opened"])
     o: Obj = {"stale": [], "unproven": [], "clean": [], "tips": []}
     for e in i["events"]:
@@ -660,11 +661,15 @@ def _freshness(i: Mapping[str, Any]) -> Obj:
             f.refresh(at)
         elif e.get("reopen"):
             f.reopen(at)
+        elif e.get("forget"):
+            view.forget(e["forget"])
+            f.refresh(at)
         elif e.get("ask"):
             o["stale"].append(snp07.err_name(f.stale(at)))
             o["unproven"].append(f.unproven() is not None)
             o["clean"].append(f.clean(at))
     o["pow_checks"] = view.pow_checks()
+    o["pooled"] = view.pooled()
     return o
 
 
