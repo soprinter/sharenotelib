@@ -525,3 +525,17 @@ def test_grpc_submit_block_answers_with_auth_error(server):
         ch.unary_unary("/sharenote.snp07.v1.Templates/ChainInfo")(b"")
     assert e.value.code() == grpc.StatusCode.UNAUTHENTICATED
     assert svc.calls == []
+
+
+def test_auth_start_second_is_replayed():
+    """HASHUB-2004: created_at counts whole seconds, so an event of the second the NSP started in, the start past
+    that second's first instant, may predate the start: auth-replayed (before, a start floored to whole seconds
+    accepted it a second time)."""
+    req = b""
+    ev = snp07.auth_event(CLIENT, URL, WS, req, NOW)
+    for started, replayed in ((NOW + 0.4, True), (NOW + 0.999, True), (NOW, False), (NOW - 0.6, False)):
+        _, r = check(started=started).verify(ev, WS, req)
+        assert (r is not None and r.code == "auth-replayed") == replayed, (started, r)
+    later = snp07.auth_event(CLIENT, URL, WS, req, NOW + 1)
+    _, r = check(now=NOW + 1.5, started=NOW + 0.4).verify(later, WS, req)
+    assert r is None

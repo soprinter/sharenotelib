@@ -3,13 +3,14 @@ computed from its input alone through the public :mod:`sharenotelib.snp07` API, 
 ``snp07test`` (json.go, run.go, run_access.go). Used by :mod:`sharenotelib.vectors_cli` and the tests."""
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from typing import Any, Callable, Mapping, Optional
 
 from google.protobuf.message import DecodeError
 
-from . import snp01, snp02, snp07
+from . import snp01, snp02, snp07, types
 from ._dec import u64
 from .vectors_p3 import harness_int
 from .nostr import Event, EventError, read_event
@@ -23,7 +24,8 @@ Obj = dict[str, Any]
 ALGORITHM = "scrypt-aux"  # the fixture group's algorithm (snp07test.Algorithm)
 
 SECTIONS = ("job", "checks", "decode", "outputs", "fee_of", "tips", "negotiation", "auth", "block_checks", "receipts",
-            "reports", "order_fit", "credits", "adjust", "adjust_check", "fold", "digest", "zap", "refusals")
+            "reports", "order_fit", "credits", "adjust", "adjust_check", "fold", "digest", "zap", "refusals",
+            "heartbeat", "freshness", "status_receipts", "payment_receipts")
 
 
 def _h(s: Optional[str]) -> bytes:
@@ -364,7 +366,11 @@ def _auth(i: Mapping[str, Any]) -> Obj:
     guard = snp07.ReplayGuard()
     for sid in i["seen"] or ():
         guard.use(pub, sid, now + snp07.REPLAY_MEMORY, now)  # pre-recorded under the event's pubkey
-    a = snp07.AuthCheck(i["endpoint"], started=i["started"], replay=guard, now=lambda: now)
+    started = i["started_ms"] / 1000 if i.get("started_ms") else i["started"]
+    highest = None
+    if i.get("highest"):  # the highest created_at accepted before the start: this event's key's, or another key's
+        highest = lambda k: 0 if i.get("highest_other") or k != pub else i["highest"]  # noqa: E731
+    a = snp07.AuthCheck(i["endpoint"], started=started, replay=guard, now=lambda: now, highest_before=highest)
     req = _h(i["request"])
     key, r = a.verify(ev, i["method"], req)
     return {"key": key, "code": r.code if r else None, "why": (r.metadata.get("why") if r else None),
@@ -495,7 +501,8 @@ def _account_from_json(j: Mapping[str, Any]) -> snp07.Account:
                       zaps=[snp07.ZapRecord(_u(z["settled_at"]), _u(z["seconds"])) for z in j.get("zaps") or ()],
                       grace_used={k: _u(v) for k, v in (j.get("grace_used") or {}).items()},
                       payments=[snp07.PaymentRecord(_fixed32(r["hash"]), _u(r["settled_at"]))
-                                for r in j.get("payments") or ()])
+                                for r in j.get("payments") or ()],
+                      orders=[snp07.OrderRecord(_h(r["order"]), _u(r["settled_at"])) for r in j.get("orders") or ()])
     e = j.get("entitlement")
     if e is not None:
         n = e.get("next")
@@ -513,7 +520,9 @@ def _account_to_json(a: snp07.Account) -> Obj:
     return {"entitlement": ent, "credit_seq": str(a.credit_seq), "carry": str(a.carry),
             "zaps": [{"settled_at": str(z.settled_at), "seconds": str(z.seconds)} for z in a.zaps],
             "grace_used": {k: str(v) for k, v in a.grace_used.items()},
-            "payments": [{"hash": r.hash.hex(), "settled_at": str(r.settled_at)} for r in a.payments]}
+            "payments": [{"hash": r.hash.hex(), "settled_at": str(r.settled_at)} for r in a.payments],
+            # absent when none (go-sharenote's omitempty)
+            **({"orders": [{"order": r.order.hex(), "settled_at": str(r.settled_at)} for r in a.orders]} if a.orders else {})}
 
 
 def _credits(i: Mapping[str, Any]) -> list[Obj]:
@@ -526,8 +535,9 @@ def _credits(i: Mapping[str, Any]) -> list[Obj]:
     for s in i["steps"]:
         p = s["payment"]
         r = snp07.credit(acc, snp07.Payment(_fixed32(p["hash"]), _u(p["msat"]), _u(p["settled_at"]), p["version"],
-                                            _u(p.get("received_msat") or "0")), book, _u(s["now"]), _u(s["cap_seconds"]))
-        o: Obj = {"credited": r.credited, "seconds": str(r.seconds), "uncredited_msat": str(r.uncredited_msat),
+                                            _u(p.get("received_msat") or "0"), _h(p.get("order") or "")), book, _u(s["now"]),
+                         _u(s["cap_seconds"]))
+        o: Obj = {"credited": r.credited, "seconds": str(r.seconds), "uncredited_msat": str(r.uncredited_msat), "surplus": r.surplus,
                   "error": snp07.err_name(r.error), "held": None, "excess": None, "account": _account_to_json(r.account)}
         if r.excess is not None:
             o["excess"] = {"reason": snp07.held_name(r.excess.reason), "msat": str(r.excess.msat),
@@ -593,14 +603,106 @@ def _digest(i: Mapping[str, Any]) -> Obj:
 
 
 def _zap(i: Mapping[str, Any]) -> Obj:
-    tags = snp07.access_zap_tags(i["announcer"], i["version"], i["group"], i["msat"], i["zap_relays"] or (),
-                                 i["own_relays"] or ())
+    tags = snp07.access_zap_tags(i["announcer"], i["version"], i["group"], i.get("order") or "", i["msat"],
+                                 i["zap_relays"] or (), i["own_relays"] or ())
     read = i.get("read")
     try:
-        e, g = snp07.access_zap_target(tags if read is None else read, i["announcer"])
+        t = snp07.access_zap_target(tags if read is None else read, i["announcer"])
     except snp07.Snp07Error as err:
-        return {"tags": tags, "e": None, "group": None, "error": snp07.err_name(err)}
-    return {"tags": tags, "e": e or None, "group": g or None, "error": None}
+        return {"tags": tags, "e": None, "group": None, "order": None, "error": snp07.err_name(err)}
+    return {"tags": tags, "e": t.version, "group": t.group, "order": t.order.hex(), "error": None}
+
+
+def _heartbeat(i: Mapping[str, Any]) -> list[Obj]:
+    s = snp07.Stream()
+    out: list[Obj] = []
+    none: Obj = {"kind": None, "error": None, "reopen": False, "template_id": None, "heartbeat": None, "canonical": None}
+    for m in i["messages"]:
+        msg = pb.Template()
+        try:
+            msg.ParseFromString(_h(m))
+        except (DecodeError, ValueError):
+            out.append({**none, "error": "wire"})
+            continue
+        try:
+            r = s.read(msg)
+        except snp07.Snp07Error as e:
+            out.append({**none, "error": snp07.err_name(e), "reopen": snp07.reopens(e)})
+            continue
+        if isinstance(r, snp07.Heartbeat):
+            out.append({**none, "kind": "heartbeat", "heartbeat": {"template_id": r.template_id.hex(), "height": r.height,
+                        "tip": r.tip.hex(), "tip_age": r.tip_age}, "canonical": snp07.heartbeat_bytes(r).hex()})
+        else:
+            out.append({**none, "kind": "template", "template_id": r.id.hex()})
+    return out
+
+
+def _freshness(i: Mapping[str, Any]) -> Obj:
+    c = dataclasses.replace(types.default().lookup(i["chain"]), target_interval=i["interval"])
+    f = snp07.Freshness(c, i["opened"])
+    o: Obj = {"stale": [], "unproven": [], "clean": [], "backoff": []}
+    for e in i["events"]:
+        at = e["at"]
+        if e.get("full"):
+            f.template(e["full"]["height"], _fixed32(e["full"]["prev"]), at)
+        elif e.get("heartbeat"):
+            x = e["heartbeat"]
+            f.heartbeat(x["height"], _fixed32(x["tip"]), x["tip_age"], at)
+        elif e.get("reopen"):
+            f.reopen(at)
+        elif e.get("ask"):
+            o["stale"].append(snp07.err_name(f.stale(at)))
+            o["unproven"].append(f.unproven() is not None)
+            o["clean"].append(f.clean(at))
+            o["backoff"].append(f.reopen_backoff())
+    return o
+
+
+def _status_receipt(i: Mapping[str, Any]) -> Obj:
+    j = i["receipt"]
+    body = _with_unknown(pb.StatusBody(receipt_pubkey=_h(j["receipt_pubkey"]), announcer=_h(j["announcer"]), group=j["group"],
+                                       submitter=_h(j["submitter"]), chain=j["chain"], block=_h(j["block"]),
+                                       height=j["height"], state=j["state"], reason=j["reason"],
+                                       recorded_at=j["recorded_at"]), j.get("unknown"))
+    r = pb.StatusReceipt(sig=_h(j["sig"]), tag=j.get("tag") or "")
+    r.body.CopyFrom(body)
+    st = i["state"]
+    state = pb.BlockState(chain=st["chain"], block=_h(st["block"]), height=st["height"], state=st["state"], reason=st["reason"])
+    a = i["asked"]
+    asked = snp07.StatusAsked(_fixed32(a["submitter"]), _fixed32(a["announcer"]), a["group"],
+                              a["sent_at"], a["answered_at"])
+    o: Obj = {"canonical": None, "digest": None, "valid": _err(lambda: snp07.verify_status(r, _versions_from_json(i["versions"]))),
+              "names": _err(lambda: snp07.status_names(r, state, asked))}
+    try:
+        enc = snp07.status_bytes(r.body)
+    except snp07.Snp07Error:
+        return o
+    o["canonical"], o["digest"] = enc.hex(), hashlib.sha256(enc).hexdigest()
+    return o
+
+
+def _payment_receipt(i: Mapping[str, Any]) -> Obj:
+    j = i["receipt"]
+    body = _with_unknown(pb.PaymentBody(
+        receipt_pubkey=_h(j["receipt_pubkey"]), announcer=_h(j["announcer"]), group=j["group"], key=_h(j["key"]),
+        order_id=_h(j["order_id"]), payment_hash=_h(j["payment_hash"]), announcement=j["announcement"], msat=_u(j["msat"]),
+        received_msat=_u(j["received_msat"]), settled_at=_u(j["settled_at"]), seconds=_u(j["seconds"]),
+        held_msat=_u(j["held_msat"]), held_reason=j["held_reason"], overpaid_msat=_u(j["overpaid_msat"]),
+        surplus=j["surplus"], paid_until=_u(j["paid_until"]), booked_at=_u(j["booked_at"])), j.get("unknown"))
+    r = pb.PaymentReceipt(sig=_h(j["sig"]), tag=j.get("tag") or "")
+    r.body.CopyFrom(body)
+    od = i["order"]
+    order = snp07.PaidOrder(_fixed32(od["key"]), _fixed32(od["announcer"]), od["group"], _h(od["order_id"]).ljust(16, b"\0")[:16],
+                            tuple(snp07.OrderInvoice(_fixed32(v["payment_hash"]), v["announcement"], _u(v["msat"]))
+                                  for v in od["invoices"] or ()))
+    o: Obj = {"canonical": None, "digest": None, "valid": _err(lambda: snp07.verify_payment(r, _versions_from_json(i["versions"]))),
+              "names": _err(lambda: snp07.payment_names(r, order))}
+    try:
+        enc = snp07.payment_bytes(r.body)
+    except snp07.Snp07Error:
+        return o
+    o["canonical"], o["digest"] = enc.hex(), hashlib.sha256(enc).hexdigest()
+    return o
 
 
 def _refusal(i: Mapping[str, Any]) -> Obj:
@@ -623,6 +725,8 @@ EVALS: dict[str, Callable[[Mapping[str, Any]], Any]] = {
     "negotiation": _negotiation, "auth": _auth, "block_checks": _block_check, "receipts": _receipt,
     "reports": _report, "order_fit": _order_fit, "credits": _credits, "adjust": _adjust, "adjust_check": _adjust_check,
     "fold": _fold, "digest": _digest, "zap": _zap, "refusals": _refusal,
+    "heartbeat": _heartbeat, "freshness": _freshness, "status_receipts": _status_receipt,
+    "payment_receipts": _payment_receipt,
 }
 
 

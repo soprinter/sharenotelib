@@ -65,6 +65,7 @@ def test_full_bounds_before_decoding(aux, omitted, features, want):
     s = snp07.Stream()
     s.apply(snp07.Encoder().full(fx.template))  # a first Full, so refs are allowed
     m = _full(fx, aux, omitted, features)
+    m.id = b"tpl-bounds"  # a new template, never a repeat of the first (SPEC-1)
     got = name(lambda: s.apply(m))
     assert got == want
     if want == "too-many":
@@ -533,12 +534,12 @@ def test_credit_zero_limit_holds_whole_carry_untouched():
     cap = 31 * 86400
     book = snp07.Book((snp07.Version("1" * 64, NOW, NOW, True, 50_000, 1),))
     acc = snp07.Account(ent=snp07.Entitlement("1" * 64, NOW + cap), carry=1234)
-    o = snp07.credit(acc, snp07.Payment(b"\x01" * 32, 100_000, NOW, "1" * 64), book, NOW, cap)
+    o = snp07.credit(acc, snp07.Payment(b"\x01" * 32, 100_000, NOW, "1" * 64, order=b"\x0f" * 16), book, NOW, cap)
     assert not o.credited and o.held.whole and o.held.msat == 100_000 and o.held.listed
     assert o.held.reason == pb.HELD_REASON_OVER_CAP and o.held.cap_seconds == cap
     assert o.account.carry == 1234
     # P3F2-6: at a 0 s limit even a payment worth 0 s by its price alone is held whole, the carry untouched
-    o = snp07.credit(acc, snp07.Payment(b"\x02" * 32, 1, NOW, "1" * 64), book, NOW, cap)
+    o = snp07.credit(acc, snp07.Payment(b"\x02" * 32, 1, NOW, "1" * 64, order=b"\x0f" * 16), book, NOW, cap)
     assert not o.credited and o.held.whole and o.held.msat == 1 and o.account.carry == 1234
 
 

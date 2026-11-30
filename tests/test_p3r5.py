@@ -453,15 +453,15 @@ def test_credit_refusal_order():
     p = pay(50_000, ANOW)
     first = snp07.credit(snp07.Account(), p, b, ANOW, CAP)
     assert first.credited
-    short = snp07.Payment(p.hash, 50_000, ANOW, V1, received_msat=1)
+    short = snp07.Payment(p.hash, 50_000, ANOW, V1, received_msat=1, order=b"\x0f" * 16)
     assert isinstance(snp07.credit(first.account, short, b, ANOW, CAP).error, snp07.DuplicateError)
-    old = snp07.Payment(b"\x77" * 32, 50_000, ANOW - CAP, V1, received_msat=1)
+    old = snp07.Payment(b"\x77" * 32, 50_000, ANOW - CAP, V1, received_msat=1, order=b"\x0f" * 16)
     assert isinstance(snp07.credit(snp07.Account(), old, b, ANOW, CAP).error, snp07.PaymentHorizonError)
-    unknown = snp07.Payment(b"\x78" * 32, 50_000, ANOW, "9" * 64, received_msat=30_000)
+    unknown = snp07.Payment(b"\x78" * 32, 50_000, ANOW, "9" * 64, received_msat=30_000, order=b"\x0f" * 16)
     o = snp07.credit(snp07.Account(), unknown, b, ANOW, CAP)
     assert isinstance(o.error, snp07.UnmappableError)
     assert o.held.msat == 30_000 and o.held.whole and o.excess is None  # held at what arrived, never wrapped
-    mappable = snp07.Payment(b"\x79" * 32, 50_000, ANOW, V1, received_msat=30_000)
+    mappable = snp07.Payment(b"\x79" * 32, 50_000, ANOW, V1, received_msat=30_000, order=b"\x0f" * 16)
     assert isinstance(snp07.credit(snp07.Account(), mappable, b, ANOW, CAP).error, snp07.ReceivedError)
     twice = snp07.credit(o.account, unknown, b, ANOW, CAP)  # a duplicate unmappable payment
     assert isinstance(twice.error, snp07.DuplicateError) and twice.held is None

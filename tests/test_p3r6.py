@@ -403,7 +403,7 @@ def _back(claim, **fields):
     c = pb.ChainResult(chain=F.PARENT, block=b"\x01" * 32, height=120, tip_height=119)
     for k, v in fields.items():
         setattr(c, k, v)
-    return snp07._report._backs(c, claim)
+    return snp07.backs(c, claim)
 
 
 @pytest.mark.parametrize("fields, backed", [
@@ -497,3 +497,20 @@ def test_max_report_branch_is_30():
 
 def test_report_counter_removed():
     assert not hasattr(snp07, "ReportCounter")
+
+
+def test_pair_rules_exported():
+    """GO-SHARENOTE-0026: later_of and still_held are exported with backs, so a client judging its own kept receipts
+    never mirrors them."""
+    first = pb.ReceiptBody(receipt_pubkey=b"\x02" * 32, announcer=b"\x03" * 32, group="g", submitter=b"\x04" * 32,
+                           template_digest=b"\x05" * 32, submission_digest=b"\x06" * 32, received_at=1_000)
+    later = pb.ReceiptBody()
+    later.CopyFrom(first)
+    later.received_at = 1_000 + snp07.LATER_RECEIPT_GAP
+    assert snp07.later_of(first, later)
+    later.received_at -= 1
+    assert not snp07.later_of(first, later)
+    assert snp07.still_held(pb.ChainResult(state=pb.STATE_PENDING))
+    assert not snp07.still_held(pb.ChainResult(state=pb.STATE_PENDING, delivered=True))
+    assert not snp07.still_held(pb.ChainResult(state=pb.STATE_PENDING, reason="untracked"))
+    assert not snp07.still_held(pb.ChainResult(state=pb.STATE_ACCEPTED))

@@ -11,6 +11,23 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### sdk/spec1 (go-sharenote sdk/spec1, 2026-11-29, SPEC-1)
+
+- `snp07`: `Stream.read`, `heartbeat_bytes`, `Freshness`, `tip_age_bound`; `sign_status` / `verify_status` /
+  `status_names` / `state_signed`; `sign_payment` / `verify_payment` / `payment_names` / `payment_body_of`; orders
+  (`Payment.order`, `Account.orders`, `CreditOutcome.surplus`, `new_order_id`, `parse_order_id`); protos regenerated.
+- **Breaking:** `access_zap_tags(…, order, …)`; `access_zap_target` returns `ZapTarget`; `Stream.apply` raises
+  `NotTemplateError` on a heartbeat and `RepeatError` on a repeated id.
+
+### sdk/0026-2004 (go-sharenote sdk/0026-2004, 2026-11-25, GO-SHARENOTE-0026, HASHUB-2004)
+
+- `snp07.backs`, `snp07.later_of` and the new `snp07.still_held` (SNP-07 block report pair rules) are exported, as
+  go-sharenote's `Backs` / `LaterOf` / `StillHeld`.
+- `AuthCheck.started` takes unix seconds with a fraction and is compared rounded up: an event of the start's own
+  second, the start past its first instant, is `auth-replayed` (HASHUB-2004).
+- `AuthCheck.accepted` (called with each accepted `created_at` before the answer; a raise refuses `rate-limited`)
+  and `snp07.start_after(start, highest)`, as go-sharenote's `Accepted` / `StartAfter` (HASHUB-2004 M1).
+
 ### N2 SDK fix 6 (go-sharenote n2/sdk-fix6 96833ae, snps n2/sdk-fix6 ea94efe)
 
 - Vectors: `tests/vectors` = snps `vectors/` ea94efe byte for byte (`snp05.json`: 604 cases).

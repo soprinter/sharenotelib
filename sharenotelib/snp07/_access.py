@@ -4,6 +4,8 @@ plausibility check and the access zap request's tags."""
 from __future__ import annotations
 
 import copy
+import dataclasses
+import secrets
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
 
@@ -31,6 +33,11 @@ __all__ = [
     "Entitlement",
     "ZapRecord",
     "PaymentRecord",
+    "OrderRecord",
+    "ORDER_ID_SIZE",
+    "new_order_id",
+    "parse_order_id",
+    "ZapTarget",
     "Account",
     "Payment",
     "Held",
@@ -216,6 +223,35 @@ class Account:
     zaps: list[ZapRecord] = field(default_factory=list)
     grace_used: dict[str, int] = field(default_factory=dict)  # seconds credited in each superseding version's grace
     payments: list[PaymentRecord] = field(default_factory=list)
+    orders: list["OrderRecord"] = field(default_factory=list)  # the orders booked, over the same horizon
+
+
+@dataclass(frozen=True)
+class OrderRecord:
+    """An order an account booked a payment of (SNP-07 §Crediting, Orders), kept as long as a PaymentRecord: a later
+    payment of it is a surplus."""
+
+    order: bytes
+    settled_at: int
+
+
+ORDER_ID_SIZE = 16
+"""An order id: 16 random bytes, 32 lowercase hex characters in a zap request (SNP-07 §Paying)."""
+
+
+def new_order_id() -> bytes:
+    """Draw an order id, once per purchase: never all zero."""
+    while True:
+        o = secrets.token_bytes(ORDER_ID_SIZE)
+        if any(o):
+            return o
+
+
+def parse_order_id(s: str) -> Optional[bytes]:
+    """An order tag's value: exactly 32 lowercase hex characters; else None."""
+    if len(s) != 2 * ORDER_ID_SIZE or any(c not in "0123456789abcdef" for c in s) or s == "0" * 32:
+        return None
+    return bytes.fromhex(s)
 
 
 @dataclass(frozen=True)
@@ -230,6 +266,7 @@ class Payment:
     settled_at: int
     version: str
     received_msat: int = 0
+    order: bytes = b""  # the zap request's order id (16 bytes); empty or all zero is no order: refused (access-zap)
 
 
 @dataclass(frozen=True)
@@ -259,6 +296,7 @@ class CreditOutcome:
     # unmappable (held whole); overflow, duplicate, payment-horizon, received (account unchanged)
     error: Optional[Snp07Error] = None
     excess: Optional[Held] = None
+    surplus: bool = False  # a later payment of an order the account booked before (SNP-07 §Crediting, Orders)
 
 
 _CREATE, _EXTEND, _REPLACE, _SET_NEXT = range(4)
@@ -278,6 +316,25 @@ def _stored_in_range(acc: Account) -> bool:
 
 
 def credit(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> CreditOutcome:
+    """:func:`_credit_payment`, then the order (SNP-07 §Crediting, Orders): an order is fulfilled once — a later
+    payment of a booked order is a surplus, booked by the same steps. A refusal books nothing; unmappable books the
+    hash, and the order with it."""
+    order = bytes(p.order)
+    if len(order) != ORDER_ID_SIZE or not any(order):  # no access payment without an order: refused first
+        return CreditOutcome(False, 0, 0, None, copy.deepcopy(acc), AccessZapError("a payment without a valid order"))
+    r = _credit_payment(acc, p, book, now, cap_seconds)
+    if r.error is not None:  # a refusal books nothing, nor does an unmappable payment (no version, no receipt)
+        return r
+    keep = MAX_CAP_SECONDS
+    a = copy.deepcopy(r.account) if r.account is acc else r.account
+    a.orders = [o for o in a.orders if not (o.settled_at + keep <= _U64 and o.settled_at + keep <= now)]
+    surplus = any(o.order == order for o in a.orders)
+    if not surplus:
+        a.orders.append(OrderRecord(order, p.settled_at))
+    return dataclasses.replace(r, account=a, surplus=surplus)
+
+
+def _credit_payment(acc: Account, p: Payment, book: Book, now: int, cap_seconds: int) -> CreditOutcome:
     """The crediting rule of SNP-07 §Crediting for one payment for (key, group) at ``now`` under the cap. A pure
     function: ``acc`` is not modified. A payment that names no hourly version of the group is held whole
     (unmappable, never sent) with ``error`` set to an :class:`UnmappableError`.
@@ -499,10 +556,10 @@ def held_name(r: int) -> str:
 # ------------------------------------------------------------------------------------------------ access zaps
 
 
-def access_zap_tags(announcer: str, version: str, group: str, msat: int, zap_relays: Sequence[str],
+def access_zap_tags(announcer: str, version: str, group: str, order: str, msat: int, zap_relays: Sequence[str],
                     own: Sequence[str]) -> list[list[str]]:
     """The tags of an access zap request: p = the announcer, amount, relays (the Zap's relays first, then the
-    payer's, at most 8 of those), e = the accepted version, group."""
+    payer's, at most 8 of those), e = the accepted version, group, order (32 lowercase hex characters)."""
     relays = ["relays", *zap_relays]
     n = 0
     for r in own:
@@ -510,15 +567,25 @@ def access_zap_tags(announcer: str, version: str, group: str, msat: int, zap_rel
             continue
         relays.append(r)
         n += 1
-    return [["p", announcer], ["amount", str(msat)], relays, ["e", version], ["group", group]]
+    return [["p", announcer], ["amount", str(msat)], relays, ["e", version], ["group", group], ["order", order]]
 
 
-def access_zap_target(tags: Sequence[Sequence[str]], announcer: str) -> tuple[str, str]:
-    """(e, group) of an access zap request with exactly one p equal to ``announcer`` and exactly one e and one group.
-    Raises :class:`AccessZapError`."""
+@dataclass(frozen=True)
+class ZapTarget:
+    """What an access zap request pays for: the version (e), the group and the order id."""
+
+    version: str
+    group: str
+    order: bytes
+
+
+def access_zap_target(tags: Sequence[Sequence[str]], announcer: str) -> ZapTarget:
+    """What an access zap request with exactly one p equal to ``announcer`` and exactly one e, one group and one order
+    of 32 lowercase hex characters pays for. Raises :class:`AccessZapError`."""
     p: list[str] = []
     e: list[str] = []
     g: list[str] = []
+    o: list[str] = []
     for t in tags:
         if len(t) < 2:
             continue
@@ -528,6 +595,9 @@ def access_zap_target(tags: Sequence[Sequence[str]], announcer: str) -> tuple[st
             e.append(t[1])
         elif t[0] == "group":
             g.append(t[1])
-    if len(p) != 1 or p[0] != announcer or len(e) != 1 or len(g) != 1:
-        raise AccessZapError("an access zap request has exactly one p (the announcer), e and group")
-    return e[0], g[0]
+        elif t[0] == "order":
+            o.append(t[1])
+    order = parse_order_id(o[0]) if len(o) == 1 else None
+    if len(p) != 1 or p[0] != announcer or len(e) != 1 or len(g) != 1 or order is None:
+        raise AccessZapError("an access zap request has exactly one p (the announcer), e, group and order")
+    return ZapTarget(e[0], g[0], order)

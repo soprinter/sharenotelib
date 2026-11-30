@@ -30,6 +30,7 @@ __all__ = [
     "METADATA_FEATURES",
     "REPLAY_MEMORY",
     "AUTH_WINDOW",
+    "start_after",
     "SERVICE",
     "METHODS",
     "WHY_CLOCK_SKEW",
@@ -275,13 +276,21 @@ def read_auth_header(v: str) -> Event:
 @dataclass
 class AuthCheck:
     """The NSP's view of the auth of calls to one endpoint: its url exactly as announced, its last start (an event
-    created before it is auth-replayed; None: no start check), the accepted ids with a quota per key (None: no replay
-    check, tests only) and a clock (unix seconds)."""
+    created before it is auth-replayed; None: no start check; unix seconds, a fraction kept: created_at counts whole
+    seconds, so an event of the start's own second, the start past its first instant, is auth-replayed — HASHUB-2004),
+    the accepted ids with a quota per key (None: no replay
+    check, tests only), a clock (unix seconds) and ``accepted``: called with each accepted event's created_at, after
+    its id is recorded and before the call is answered, so the NSP keeps the highest across a restart and starts at
+    :func:`start_after` (HASHUB-2004); a raise refuses the call rate-limited, retry_after 1."""
 
     endpoint_url: str
-    started: Optional[int] = None
+    started: Optional[float] = None
     replay: Optional[ReplayGuard] = None
     now: Callable[[], float] = _time.time
+    accepted: Optional[Callable[[str, int], None]] = None  # (key, created_at): per key since SPEC1-16
+    #: the highest created_at accepted from a key before the start (0: none): that key's bound is start_after(started,
+    #: it), so a key that sent an event dated ahead holds back only itself (SPEC1-16)
+    highest_before: Optional[Callable[[str], int]] = None
 
     def _refusal(self, code: str, why: str, now: float) -> Refusal:
         md = {"server_time": str(int(now * 1000))}
@@ -308,7 +317,10 @@ class AuthCheck:
         if not (isinstance(ev.id, str) and _lower_hex64(ev.id) and isinstance(ev.pubkey, str) and _lower_hex64(ev.pubkey)
                 and isinstance(ev.sig, str) and len(ev.sig) == 128 and _lower_hex64(ev.sig[:64]) and _lower_hex64(ev.sig[64:])):
             return None, self._refusal(CODES.AUTH_INVALID, WHY_BAD_SIG, now)
-        if self.started is not None and ev.created_at < self.started and ev.created_at <= 1 << 62:
+        bound = self.started
+        if bound is not None and self.highest_before is not None:
+            bound = start_after(bound, self.highest_before(ev.pubkey))
+        if bound is not None and ev.created_at <= 1 << 62 and ev.created_at < math.ceil(bound):
             return None, self._refusal(CODES.AUTH_REPLAYED, "", now)
         # NIP-98, in nmilat's order: kind and key spelling, signature, window, u and method (tag order), payload.
         if ev.kind != HTTP_AUTH_KIND or not _lower_hex64(ev.pubkey) or not verify_event(ev):
@@ -345,7 +357,22 @@ class AuthCheck:
             except MemoryNearlyFullError:
                 return None, Refusal(CODES.RATE_LIMITED, "auth replay memory nearly full: only keys this NSP serves get "
                                      "in until ids expire", {"retry_after": "1"})
+        if self.accepted is not None:
+            try:
+                self.accepted(ev.pubkey, ev.created_at)
+            except Exception:  # an accept the NSP could not keep is never answered
+                return None, Refusal(CODES.RATE_LIMITED, "auth accept not kept", {"retry_after": "1"})
         return ev.pubkey, None
+
+
+def start_after(start: float, highest: int) -> float:
+    """The started of an NSP that starts at ``start`` (unix seconds) after accepting events up to created_at
+    ``highest`` before it: the later of start and highest + 1 (SNP-07 §Auth, go-sharenote ``snp07.StartAfter``). An
+    event dated ahead of the NSP's clock, inside the window, accepted before a restart is then auth-replayed after it.
+    highest <= 0 is none kept."""
+    if highest <= 0 or highest >= 1 << 62:
+        return start
+    return max(start, highest + 1)
 
 
 def _auth_shape(ev: Event) -> bool:

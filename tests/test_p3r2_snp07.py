@@ -131,7 +131,9 @@ def test_features_only_on_the_first_full():
     fx = F.new()
     s = snp07.Stream(["snp07.x"])
     s.apply(_first(fx, ["snp07.x"]))
-    assert name(lambda: s.apply(_first(fx, ["snp07.x"]))) == "features"
+    again = _first(fx, ["snp07.x"])
+    again.id = b"tpl-again"  # a new template, never a repeat of the first (SPEC-1)
+    assert name(lambda: s.apply(again)) == "features"
 
 
 def test_feature_list_per_element():
@@ -321,7 +323,7 @@ CAP = 31 * 86400
 
 
 def _pay(h, msat=50_000, settled=NOW, received=0):
-    return snp07.Payment(bytes([h]) * 32, msat, settled, V1, received)
+    return snp07.Payment(bytes([h]) * 32, msat, settled, V1, received, order=b"\x0f" * 16)
 
 
 def test_credit_once_by_payment_hash():
