@@ -53109,6 +53109,144 @@
    }
   },
   {
+   "case": "two submit receipts, the later first: a status recorded 1 s after the earlier counts (the window starts at the earliest)",
+   "input": {
+    "row": {
+     "chain": "flokicoin-regtest",
+     "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+     "height": 120,
+     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+     "group": "scrypt-regtest",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "receipts": [
+      {
+       "submit": {
+        "instance_id": "nsp1-a",
+        "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+        "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "template_id": "74706c2d30303031",
+        "token_digest": "34279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78",
+        "received_at": 1800000010500,
+        "chains": [
+         {
+          "chain": "flokicoin-regtest",
+          "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+          "height": 120,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 119
+         },
+         {
+          "chain": "dogecoin-regtest",
+          "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+          "height": 300,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 299
+         }
+        ],
+        "journal_seq": 42,
+        "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+        "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+        "sig": "859d73782ac517531fb1fceae804451f88fed83ba1271e940570e93fa9426fe9b7f3dbe39cfc8c237a374dcb9f767f6b73b083e7ed350159221c420ba971ea70"
+       }
+      },
+      {
+       "submit": {
+        "instance_id": "nsp1-a",
+        "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+        "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "template_id": "74706c2d30303031",
+        "token_digest": "34279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78",
+        "received_at": 1800000000500,
+        "chains": [
+         {
+          "chain": "flokicoin-regtest",
+          "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+          "height": 120,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 119
+         },
+         {
+          "chain": "dogecoin-regtest",
+          "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+          "height": 300,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 299
+         }
+        ],
+        "journal_seq": 42,
+        "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+        "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+        "sig": "8da270c2d78e42bc8ac4ed8e34518bfdb4e60a08d7835d69260173bad3043046ca4571a572f2ed3061b9d8fe238858e666f3ed0e6aced43548a602fdff9bc537"
+       }
+      },
+      {
+       "status": {
+        "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+        "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "chain": "flokicoin-regtest",
+        "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+        "height": 120,
+        "state": 2,
+        "reason": "",
+        "recorded_at": 1800000001500,
+        "sig": "18e4d74f947ae9cbb2c415af8b23bcacadd139dc8a75cc245c675ed0464f12f229600924625ad4cac3d40a9697446fa780820e1b3e38418c84e900f62c3924af"
+       }
+      }
+     ],
+     "claim_signed": true,
+     "claim_state": 2,
+     "claim_reason": ""
+    },
+    "versions": [
+     {
+      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+      "service": "nsp1",
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa"
+      ]
+     }
+    ],
+    "exported_at": "1800003600500"
+   },
+   "expect": {
+    "error": null,
+    "index": null,
+    "proven": {
+     "at": "1800000010500",
+     "conflicts": [],
+     "ignored": [
+      1,
+      2
+     ],
+     "index": 0,
+     "reason": "",
+     "refused": [],
+     "signed": true,
+     "state": 2
+    }
+   }
+  },
+  {
    "case": "a status receipt of another submitter: status-other",
    "input": {
     "row": {
