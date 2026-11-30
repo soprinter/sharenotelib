@@ -248,6 +248,7 @@ def test_report_code_precedence():
 
 
 SNP07_CODES = {
+    "transfer-request", "transfer-time",  # V1-XFER
     "repeat", "heartbeat", "stream-silent", "stream-owed", "tip-age", "status-other", "status-time", "payment-other",  # SPEC-1
     "stream-unproven",  # SPEC1F1, SPEC1F2
     "id", "token", "prev-block", "branch-hash", "branch-length", "extranonce-size", "aux-header", "no-tree",

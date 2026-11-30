@@ -2535,6 +2535,13 @@
        "number": 9,
        "oneof": null,
        "type": "sint64"
+      },
+      {
+       "label": "singular",
+       "name": "counterpart",
+       "number": 10,
+       "oneof": null,
+       "type": "bytes"
       }
      ],
      "name": "sharenote.snp07.v1.AdjustmentBody"

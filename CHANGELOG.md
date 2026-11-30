@@ -11,6 +11,11 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### Added — sdk/xfer (2026-11-30, V1-XFER)
+
+- `snp07`: `new_transfer_request_event`, `verify_transfer_request` (`TransferRequest`), `TransferRequestError`,
+  `TransferTimeError`; `AdjustmentBody.counterpart` and `counterpart_fits`; vectors synced (transfer_request).
+
 ### sdk/spec1 (go-sharenote sdk/spec1, 2026-11-29, SPEC-1)
 
 - `snp07`: `Stream.read`, `heartbeat_bytes`, `Freshness`, `tip_age_bound`; `sign_status` / `verify_status` /

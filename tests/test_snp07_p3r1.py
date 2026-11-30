@@ -490,7 +490,8 @@ def test_money_bearing_unknowns():
 
 def _adj(paid_until, prev, seconds, reason):
     b = pb.AdjustmentBody(adjust_id="a", key=b"\x01" * 32, group=F.GROUP, credit_seq=1, reason=reason, created_at=NOW,
-                          previous_paid_until=prev, seconds=seconds)
+                          previous_paid_until=prev, seconds=seconds,
+                          counterpart=b"\x02" * 32 if reason == "transfer" else b"")  # V1-XFER: a transfer names the other key
     b.prepaid.announcement = "1" * 64
     b.prepaid.paid_until = paid_until
     return b
