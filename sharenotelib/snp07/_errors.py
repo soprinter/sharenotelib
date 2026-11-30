@@ -23,6 +23,8 @@ __all__ = [
     "StatusOtherError", "StatusTimeError", "PaymentOtherError",
     # block rows
     "RowClaimError",
+    # JCS (signed exports)
+    "JCSNumberError",
     # client checks
     "NoTargetError", "CoinbaseParseError", "CommitPlaceError", "ExtranoncePlaceError", "MarkerError", "MarkerEdgeError",
     "TreeSizeError", "SlotError", "AuxSlotError", "AuxBranchError", "VersionError", "ParentChainError", "AuxChainError",
@@ -231,6 +233,10 @@ PaymentOtherError = _e("PaymentOtherError", "payment-other",
 RowClaimError = _e("RowClaimError", "row-claim",
                    "the row claims a state its signed verdicts do not give: a signed claim that is not the proven "
                    "state, a signed claim with no signed verdict, or the client's own word while a signed verdict exists")
+
+# H5S5F1 (ATT-08): JCS of a signed export.
+JCSNumberError = _e("JCSNumberError", "jcs-number", "a number JCS does not write here: a fraction, an exponent or an "
+                    "integer past ±2^53")
 
 
 class CheckError(Snp07Error):

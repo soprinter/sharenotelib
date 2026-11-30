@@ -26,7 +26,7 @@ ALGORITHM = "scrypt-aux"  # the fixture group's algorithm (snp07test.Algorithm)
 SECTIONS = ("job", "checks", "decode", "outputs", "fee_of", "tips", "negotiation", "auth", "block_checks", "receipts",
             "reports", "order_fit", "credits", "adjust", "adjust_check", "fold", "digest", "zap", "refusals",
             "heartbeat", "freshness", "status_receipts", "payment_receipts",
-            "can_move", "proven", "block_rows")
+            "can_move", "proven", "block_rows", "jcs")
 
 
 def _h(s: Optional[str]) -> bytes:
@@ -687,7 +687,7 @@ def _status_receipt_from_json(j: Mapping[str, Any]) -> pb.StatusReceipt:
 
 
 def _proven_to_json(p: snp07.ProvenState) -> Obj:
-    return {"signed": p.signed, "state": p.state, "reason": p.reason, "at": p.at, "index": p.index,
+    return {"signed": p.signed, "state": p.state, "reason": p.reason, "at": str(p.at), "index": p.index,
             "refused": list(p.refused), "ignored": list(p.ignored),
             "conflicts": [{"index": c.index, "from": c.frm, "to": c.to} for c in p.conflicts]}
 
@@ -697,7 +697,7 @@ def _can_move(i: Mapping[str, Any]) -> Obj:
 
 
 def _proven(i: Mapping[str, Any]) -> Obj:
-    return _proven_to_json(snp07.proven([snp07.Verdict(v["state"], v["reason"], v["at"]) for v in i["verdicts"] or ()]))
+    return _proven_to_json(snp07.proven([snp07.Verdict(v["state"], v["reason"], _u(v["at"])) for v in i["verdicts"] or ()]))
 
 
 def _block_row(i: Mapping[str, Any]) -> Obj:
@@ -710,12 +710,21 @@ def _block_row(i: Mapping[str, Any]) -> Obj:
                        for x in j["receipts"] or ()),
         claim_signed=j["claim_signed"], claim_state=j["claim_state"], claim_reason=j["claim_reason"])
     try:
-        p = snp07.verify_block_row(row, _versions_from_json(i["versions"]), i["exported_at"])
+        p = snp07.verify_block_row(row, _versions_from_json(i["versions"]), _u(i["exported_at"]))
     except snp07.RowError as e:
         return {"error": e.name, "index": e.index, "proven": _proven_to_json(e.proven) if e.proven is not None else None}
     except snp07.Snp07Error as e:
         return {"error": snp07.err_name(e), "index": None, "proven": None}
     return {"error": None, "index": None, "proven": _proven_to_json(p)}
+
+
+def _jcs(i: Mapping[str, Any]) -> Obj:
+    try:
+        c = snp07.jcs(i["json"])
+    except Exception as e:  # the runner names a non-table error (invalid JSON) jcs-json, as go-sharenote's
+        code = snp07.err_name(e)
+        return {"canonical": None, "digest": None, "error": "jcs-json" if code == "other" else code}
+    return {"canonical": c.decode(), "digest": hashlib.sha256(i["tag"].encode() + c).hexdigest(), "error": None}
 
 
 def _payment_receipt(i: Mapping[str, Any]) -> Obj:
@@ -764,6 +773,7 @@ EVALS: dict[str, Callable[[Mapping[str, Any]], Any]] = {
     "fold": _fold, "digest": _digest, "zap": _zap, "refusals": _refusal,
     "heartbeat": _heartbeat, "freshness": _freshness, "status_receipts": _status_receipt,
     "payment_receipts": _payment_receipt, "can_move": _can_move, "proven": _proven, "block_rows": _block_row,
+    "jcs": _jcs,
 }
 
 

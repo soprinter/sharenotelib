@@ -7,17 +7,22 @@ from dataclasses import dataclass
 from typing import Optional, Sequence
 
 from sharenote.snp07.v1 import snp07_pb2 as pb
-from ._errors import (ReceiptOtherError, ReceiptShapeError, ReceiptTimeError, RowClaimError, Snp07Error,
+from ._errors import (ReceiptKeyError, ReceiptOtherError, ReceiptShapeError, ReceiptTimeError, RowClaimError, Snp07Error,
                       StatusOtherError, StatusTimeError)
 from ._falserefusal import refusal_reason
 from ._receipt import RECEIPT_SLACK, AnnouncedVersion, verify_receipt
 from ._signed import verify_status
 
 __all__ = ["can_move", "Verdict", "Conflict", "ProvenState", "proven", "RowReceipt", "BlockRow", "RowError",
-           "verify_block_row"]
+           "first_received", "verify_block_row"]
 
 _U64 = (1 << 64) - 1
 _FINAL = (pb.STATE_REJECTED, pb.STATE_MATURED, pb.STATE_ORPHANED)
+
+
+def _sat_add(a: int, b: int) -> int:
+    """a + b, at most 2^64 − 1 (go-sharenote satAdd: every SDK reads the same times the same way)."""
+    return min(a + b, _U64)
 
 
 def _valid_state(s: int) -> bool:
@@ -95,11 +100,11 @@ def proven(vs: Sequence[Verdict]) -> ProvenState:
             continue
         if cur is None:
             cur, idx = v, i
-        elif v.at + RECEIPT_SLACK < cur.at:
+        elif _sat_add(v.at, RECEIPT_SLACK) < cur.at:
             ignored.append(i)
         elif can_move(cur.state, v.state):
             cur, idx = v, i
-        elif v.at > cur.at + RECEIPT_SLACK:
+        elif v.at > _sat_add(cur.at, RECEIPT_SLACK):
             conflicts.append(Conflict(i, cur.state, v.state))
         else:
             ignored.append(i)
@@ -139,6 +144,14 @@ class BlockRow:
     claim_reason: str = ""
 
 
+def first_received(receipts: Sequence[RowReceipt]) -> Optional[int]:
+    """The earliest received_at of a block row's submit receipts (None when it holds none): the start of every status
+    receipt's window, recorded_at ≥ first_received − RECEIPT_SLACK (SNP-07 §Block states). A client's write path and a
+    verifier of its export take this one bound (:func:`verify_block_row`)."""
+    ats = [r.submit.body.received_at for r in receipts if r.submit is not None]
+    return min(ats) if ats else None
+
+
 class RowError(Snp07Error):
     """A problem of one receipt of a block row (``index``; -1: the row's claim, then ``proven`` is what the signed
     verdicts give, else None). ``name`` is ``cause``'s code."""
@@ -162,18 +175,22 @@ def verify_block_row(row: BlockRow, versions: Sequence[AnnouncedVersion], export
       submission_digest are the row's, and it holds a chain result for the row's chain with the row's block and
       height (:class:`ReceiptOtherError`); received_at ≤ exported_at + RECEIPT_SLACK (:class:`ReceiptTimeError`);
     * a status receipt: :func:`verify_status` under ``versions``; it names the row's submitter, announcer, group,
-      chain, block and height (:class:`StatusOtherError`); recorded_at within [the earliest submit receipt's
-      received_at − RECEIPT_SLACK (no lower bound without one), exported_at + RECEIPT_SLACK]
-      (:class:`StatusTimeError`).
+      chain, block and height (:class:`StatusOtherError`); recorded_at within [:func:`first_received` −
+      RECEIPT_SLACK (no lower bound without a submit receipt), exported_at + RECEIPT_SLACK] (:class:`StatusTimeError`).
+
+    A row whose announcer is 32 zero bytes verifies no receipt (:class:`ReceiptKeyError` at the first): the caller
+    binds the announcer to the NSP the row says it was sent to. Times saturate at 2^64 − 1.
 
     Then :func:`proven` over the verdicts in the row's order, and the claim (:class:`RowClaimError`, index -1): with
     a signed verdict the row must claim it signed, state and reason exactly; without one, it must not claim a signed
     state. ``exported_at`` is unix ms (the client's export time); ``versions`` every announcement version pinned."""
-    hi = min(exported_at + RECEIPT_SLACK, _U64)
-    ats = [r.submit.body.received_at for r in row.receipts if r.submit is not None]
-    lo = min(ats) - RECEIPT_SLACK if ats and min(ats) > RECEIPT_SLACK else 0
+    hi = _sat_add(exported_at, RECEIPT_SLACK)
+    first = first_received(row.receipts)
+    lo = first - RECEIPT_SLACK if first is not None and first > RECEIPT_SLACK else 0
     vs: list[Verdict] = []
     for i, r in enumerate(row.receipts):
+        if row.announcer == bytes(32):
+            raise RowError(i, ReceiptKeyError("the row names no announcer"))
         try:
             vs.append(_row_verdict(row, r, versions, lo, hi))
         except Snp07Error as e:

@@ -251,6 +251,7 @@ SNP07_CODES = {
     "repeat", "heartbeat", "stream-silent", "stream-owed", "tip-age", "status-other", "status-time", "payment-other",  # SPEC-1
     "stream-unproven",  # SPEC1F1, SPEC1F2
     "row-claim",  # H5-EV-1
+    "jcs-number",  # H5S5F1
     "id", "token", "prev-block", "branch-hash", "branch-length", "extranonce-size", "aux-header", "no-tree",
     "chain-name", "aux-duplicate", "too-many", "no-target", "coinbase", "coinbase-shape",
     "height-push", "commit-place", "extranonce-place", "script-sig", "unknown-case", "unknown-base", "unknown-ref",

@@ -11,6 +11,14 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### sdk/h5s5 H5S5F1 (go-sharenote sdk/h5s5 8da60e9 + ebe7b47, 2026-11-30, H5 S5 R1)
+
+- `snp07.proven` / `snp07.verify_block_row` times saturate at 2^64 − 1 as Go's (ATT-02); `snp07.first_received`
+  — the one start of a status receipt's window for a write path and a verifier (ATT-06); a row naming no announcer
+  (32 zero bytes) verifies no receipt, `receipt-key` at the first (SEC-01: the caller binds the announcer to the
+  row's NSP); `snp07.jcs` (RFC 8785, integers within ±2^53, `JCSNumberError` = `jcs-number`; ATT-08). Vectors:
+  proven `at` / block_rows `exported_at` are decimal strings; new block_rows cases; section `jcs` (915; go-sharenote ebe7b47: trailing data refused).
+
 ### sdk/h5s5 (go-sharenote sdk/h5s5 36002e6, 2026-11-29, H5-EV-1: snps sdk/h5s5 §Block states)
 
 - `snp07.can_move` (the SNP-07 move table), `snp07.proven` (a block's signed verdicts → the state a client shows as

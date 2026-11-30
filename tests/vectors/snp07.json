@@ -50306,7 +50306,7 @@
     "verdicts": []
    },
    "expect": {
-    "at": 0,
+    "at": "0",
     "conflicts": [],
     "ignored": [],
     "index": -1,
@@ -50323,12 +50323,12 @@
      {
       "state": 1,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      }
     ]
    },
    "expect": {
-    "at": 1800000000000,
+    "at": "1800000000000",
     "conflicts": [],
     "ignored": [],
     "index": 0,
@@ -50345,22 +50345,22 @@
      {
       "state": 1,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 2,
       "reason": "",
-      "at": 1800000001000
+      "at": "1800000001000"
      },
      {
       "state": 5,
       "reason": "",
-      "at": 1800000009000
+      "at": "1800000009000"
      }
     ]
    },
    "expect": {
-    "at": 1800000009000,
+    "at": "1800000009000",
     "conflicts": [],
     "ignored": [],
     "index": 2,
@@ -50377,22 +50377,22 @@
      {
       "state": 2,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 3,
       "reason": "",
-      "at": 1800000005000
+      "at": "1800000005000"
      },
      {
       "state": 2,
       "reason": "",
-      "at": 1800000009000
+      "at": "1800000009000"
      }
     ]
    },
    "expect": {
-    "at": 1800000009000,
+    "at": "1800000009000",
     "conflicts": [],
     "ignored": [],
     "index": 2,
@@ -50409,17 +50409,17 @@
      {
       "state": 2,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 1,
       "reason": "",
-      "at": 1800000010000
+      "at": "1800000010000"
      }
     ]
    },
    "expect": {
-    "at": 1800000000000,
+    "at": "1800000000000",
     "conflicts": [
      {
       "from": 2,
@@ -50442,17 +50442,17 @@
      {
       "state": 4,
       "reason": "node-rejected",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 2,
       "reason": "",
-      "at": 1800000060000
+      "at": "1800000060000"
      }
     ]
    },
    "expect": {
-    "at": 1800000000000,
+    "at": "1800000000000",
     "conflicts": [
      {
       "from": 4,
@@ -50475,17 +50475,17 @@
      {
       "state": 5,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 6,
       "reason": "",
-      "at": 1800000060000
+      "at": "1800000060000"
      }
     ]
    },
    "expect": {
-    "at": 1800000000000,
+    "at": "1800000000000",
     "conflicts": [
      {
       "from": 5,
@@ -50508,17 +50508,17 @@
      {
       "state": 2,
       "reason": "",
-      "at": 1800000001500
+      "at": "1800000001500"
      },
      {
       "state": 1,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      }
     ]
    },
    "expect": {
-    "at": 1800000001500,
+    "at": "1800000001500",
     "conflicts": [],
     "ignored": [
      1
@@ -50537,17 +50537,17 @@
      {
       "state": 2,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 1,
       "reason": "",
-      "at": 1800000002000
+      "at": "1800000002000"
      }
     ]
    },
    "expect": {
-    "at": 1800000000000,
+    "at": "1800000000000",
     "conflicts": [],
     "ignored": [
      1
@@ -50566,17 +50566,17 @@
      {
       "state": 2,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 1,
       "reason": "",
-      "at": 1800000002001
+      "at": "1800000002001"
      }
     ]
    },
    "expect": {
-    "at": 1800000000000,
+    "at": "1800000000000",
     "conflicts": [
      {
       "from": 2,
@@ -50599,17 +50599,17 @@
      {
       "state": 3,
       "reason": "",
-      "at": 1800000005000
+      "at": "1800000005000"
      },
      {
       "state": 2,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      }
     ]
    },
    "expect": {
-    "at": 1800000005000,
+    "at": "1800000005000",
     "conflicts": [],
     "ignored": [
      1
@@ -50628,17 +50628,17 @@
      {
       "state": 3,
       "reason": "",
-      "at": 1800000002000
+      "at": "1800000002000"
      },
      {
       "state": 2,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      }
     ]
    },
    "expect": {
-    "at": 1800000000000,
+    "at": "1800000000000",
     "conflicts": [],
     "ignored": [],
     "index": 1,
@@ -50655,12 +50655,12 @@
      {
       "state": 4,
       "reason": "block-malformed",
-      "at": 1800000000000
+      "at": "1800000000000"
      }
     ]
    },
    "expect": {
-    "at": 1800000000000,
+    "at": "1800000000000",
     "conflicts": [],
     "ignored": [],
     "index": 0,
@@ -50677,17 +50677,17 @@
      {
       "state": 4,
       "reason": "coinbase-mismatch",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 2,
       "reason": "",
-      "at": 1800000000500
+      "at": "1800000000500"
      }
     ]
    },
    "expect": {
-    "at": 1800000000500,
+    "at": "1800000000500",
     "conflicts": [],
     "ignored": [],
     "index": 1,
@@ -50706,17 +50706,17 @@
      {
       "state": 4,
       "reason": "aux-root-mismatch",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 4,
       "reason": "block-malformed",
-      "at": 1800000000100
+      "at": "1800000000100"
      }
     ]
    },
    "expect": {
-    "at": 1800000000000,
+    "at": "1800000000000",
     "conflicts": [],
     "ignored": [],
     "index": 0,
@@ -50733,17 +50733,17 @@
      {
       "state": 2,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 2,
       "reason": "untracked",
-      "at": 1800000003000
+      "at": "1800000003000"
      }
     ]
    },
    "expect": {
-    "at": 1800000003000,
+    "at": "1800000003000",
     "conflicts": [],
     "ignored": [],
     "index": 1,
@@ -50760,17 +50760,17 @@
      {
       "state": 3,
       "reason": "not-delivered",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 4,
       "reason": "node-rejected",
-      "at": 1800000004000
+      "at": "1800000004000"
      }
     ]
    },
    "expect": {
-    "at": 1800000004000,
+    "at": "1800000004000",
     "conflicts": [],
     "ignored": [],
     "index": 1,
@@ -50787,17 +50787,17 @@
      {
       "state": 2,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      },
      {
       "state": 2,
       "reason": "",
-      "at": 1800000000000
+      "at": "1800000000000"
      }
     ]
    },
    "expect": {
-    "at": 1800000000000,
+    "at": "1800000000000",
     "conflicts": [],
     "ignored": [],
     "index": 1,
@@ -50805,6 +50805,95 @@
     "refused": [],
     "signed": true,
     "state": 2
+   }
+  },
+  {
+   "case": "near 2^64: accepted@max−100, pending 1.9 s earlier — ignored (times saturate, never wrap)",
+   "input": {
+    "verdicts": [
+     {
+      "state": 2,
+      "reason": "",
+      "at": "18446744073709551515"
+     },
+     {
+      "state": 1,
+      "reason": "",
+      "at": "18446744073709549615"
+     }
+    ]
+   },
+   "expect": {
+    "at": "18446744073709551515",
+    "conflicts": [],
+    "ignored": [
+     1
+    ],
+    "index": 0,
+    "reason": "",
+    "refused": [],
+    "signed": true,
+    "state": 2
+   }
+  },
+  {
+   "case": "near 2^64: accepted@max−3000, pending@max — a conflict (signed 3 s later)",
+   "input": {
+    "verdicts": [
+     {
+      "state": 2,
+      "reason": "",
+      "at": "18446744073709548615"
+     },
+     {
+      "state": 1,
+      "reason": "",
+      "at": "18446744073709551615"
+     }
+    ]
+   },
+   "expect": {
+    "at": "18446744073709548615",
+    "conflicts": [
+     {
+      "from": 2,
+      "index": 1,
+      "to": 1
+     }
+    ],
+    "ignored": [],
+    "index": 0,
+    "reason": "",
+    "refused": [],
+    "signed": true,
+    "state": 2
+   }
+  },
+  {
+   "case": "at 2^64 − 1 both: an allowed move stands",
+   "input": {
+    "verdicts": [
+     {
+      "state": 2,
+      "reason": "",
+      "at": "18446744073709551615"
+     },
+     {
+      "state": 5,
+      "reason": "",
+      "at": "18446744073709551615"
+     }
+    ]
+   },
+   "expect": {
+    "at": "18446744073709551615",
+    "conflicts": [],
+    "ignored": [],
+    "index": 1,
+    "reason": "",
+    "refused": [],
+    "signed": true,
+    "state": 5
    }
   }
  ],
@@ -50876,13 +50965,13 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": null,
     "index": null,
     "proven": {
-     "at": 1800000000500,
+     "at": "1800000000500",
      "conflicts": [],
      "ignored": [],
      "index": 0,
@@ -50990,13 +51079,13 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": null,
     "index": null,
     "proven": {
-     "at": 1800000600500,
+     "at": "1800000600500",
      "conflicts": [],
      "ignored": [],
      "index": 2,
@@ -51037,13 +51126,13 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": null,
     "index": null,
     "proven": {
-     "at": 0,
+     "at": "0",
      "conflicts": [],
      "ignored": [],
      "index": -1,
@@ -51084,13 +51173,13 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "row-claim",
     "index": -1,
     "proven": {
-     "at": 0,
+     "at": "0",
      "conflicts": [],
      "ignored": [],
      "index": -1,
@@ -51168,13 +51257,13 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "row-claim",
     "index": -1,
     "proven": {
-     "at": 1800000000500,
+     "at": "1800000000500",
      "conflicts": [],
      "ignored": [],
      "index": 0,
@@ -51267,13 +51356,13 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "row-claim",
     "index": -1,
     "proven": {
-     "at": 1800000060500,
+     "at": "1800000060500",
      "conflicts": [],
      "ignored": [],
      "index": 1,
@@ -51351,13 +51440,13 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "row-claim",
     "index": -1,
     "proven": {
-     "at": 1800000000500,
+     "at": "1800000000500",
      "conflicts": [],
      "ignored": [],
      "index": 0,
@@ -51465,7 +51554,7 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "receipt-sig",
@@ -51555,7 +51644,7 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "status-other",
@@ -51645,7 +51734,7 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "status-other",
@@ -51735,7 +51824,7 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "status-time",
@@ -51825,13 +51914,13 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": null,
     "index": null,
     "proven": {
-     "at": 1799999998500,
+     "at": "1799999998500",
      "conflicts": [],
      "ignored": [],
      "index": 1,
@@ -51924,7 +52013,7 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "status-time",
@@ -52014,13 +52103,13 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": null,
     "index": null,
     "proven": {
-     "at": 1800003602500,
+     "at": "1800003602500",
      "conflicts": [],
      "ignored": [],
      "index": 1,
@@ -52098,7 +52187,7 @@
       ]
      }
     ],
-    "exported_at": 1799999998499
+    "exported_at": "1799999998499"
    },
    "expect": {
     "error": "receipt-time",
@@ -52152,13 +52241,13 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": null,
     "index": null,
     "proven": {
-     "at": 1799999400500,
+     "at": "1799999400500",
      "conflicts": [],
      "ignored": [],
      "index": 0,
@@ -52236,7 +52325,7 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "receipt-key",
@@ -52311,7 +52400,7 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "receipt-other",
@@ -52386,7 +52475,7 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "receipt-other",
@@ -52476,7 +52565,7 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "receipt-key",
@@ -52581,13 +52670,13 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": null,
     "index": null,
     "proven": {
-     "at": 1800000060500,
+     "at": "1800000060500",
      "conflicts": [
       {
        "from": 2,
@@ -52636,12 +52725,698 @@
       ]
      }
     ],
-    "exported_at": 1800003600500
+    "exported_at": "1800003600500"
    },
    "expect": {
     "error": "receipt-shape",
     "index": 0,
     "proven": null
+   }
+  },
+  {
+   "case": "exported at 2^64 − 1: the upper bound saturates, the receipts count",
+   "input": {
+    "row": {
+     "chain": "flokicoin-regtest",
+     "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+     "height": 120,
+     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+     "group": "scrypt-regtest",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "receipts": [
+      {
+       "submit": {
+        "instance_id": "nsp1-a",
+        "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+        "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "template_id": "74706c2d30303031",
+        "token_digest": "34279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78",
+        "received_at": 1800000000500,
+        "chains": [
+         {
+          "chain": "flokicoin-regtest",
+          "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+          "height": 120,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 119
+         },
+         {
+          "chain": "dogecoin-regtest",
+          "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+          "height": 300,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 299
+         }
+        ],
+        "journal_seq": 42,
+        "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+        "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+        "sig": "8da270c2d78e42bc8ac4ed8e34518bfdb4e60a08d7835d69260173bad3043046ca4571a572f2ed3061b9d8fe238858e666f3ed0e6aced43548a602fdff9bc537"
+       }
+      },
+      {
+       "status": {
+        "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+        "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "chain": "flokicoin-regtest",
+        "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+        "height": 120,
+        "state": 2,
+        "reason": "",
+        "recorded_at": 1800000060500,
+        "sig": "1ff708dd565a0b955eb9dcae77f652b6cdb46145e6f7e09b7cb4518916d10134711f93d8d38a39e61294d937d2cdad4135691d8599a582ab28520f2da86bac96"
+       }
+      }
+     ],
+     "claim_signed": true,
+     "claim_state": 2,
+     "claim_reason": ""
+    },
+    "versions": [
+     {
+      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+      "service": "nsp1",
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa"
+      ]
+     }
+    ],
+    "exported_at": "18446744073709551615"
+   },
+   "expect": {
+    "error": null,
+    "index": null,
+    "proven": {
+     "at": "1800000060500",
+     "conflicts": [],
+     "ignored": [],
+     "index": 1,
+     "reason": "",
+     "refused": [],
+     "signed": true,
+     "state": 2
+    }
+   }
+  },
+  {
+   "case": "exported at 2^64 − 1000: the upper bound saturates, the receipts count",
+   "input": {
+    "row": {
+     "chain": "flokicoin-regtest",
+     "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+     "height": 120,
+     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+     "group": "scrypt-regtest",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "receipts": [
+      {
+       "submit": {
+        "instance_id": "nsp1-a",
+        "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+        "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "template_id": "74706c2d30303031",
+        "token_digest": "34279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78",
+        "received_at": 1800000000500,
+        "chains": [
+         {
+          "chain": "flokicoin-regtest",
+          "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+          "height": 120,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 119
+         },
+         {
+          "chain": "dogecoin-regtest",
+          "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+          "height": 300,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 299
+         }
+        ],
+        "journal_seq": 42,
+        "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+        "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+        "sig": "8da270c2d78e42bc8ac4ed8e34518bfdb4e60a08d7835d69260173bad3043046ca4571a572f2ed3061b9d8fe238858e666f3ed0e6aced43548a602fdff9bc537"
+       }
+      },
+      {
+       "status": {
+        "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+        "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "chain": "flokicoin-regtest",
+        "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+        "height": 120,
+        "state": 2,
+        "reason": "",
+        "recorded_at": 1800000060500,
+        "sig": "1ff708dd565a0b955eb9dcae77f652b6cdb46145e6f7e09b7cb4518916d10134711f93d8d38a39e61294d937d2cdad4135691d8599a582ab28520f2da86bac96"
+       }
+      }
+     ],
+     "claim_signed": true,
+     "claim_state": 2,
+     "claim_reason": ""
+    },
+    "versions": [
+     {
+      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+      "service": "nsp1",
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa"
+      ]
+     }
+    ],
+    "exported_at": "18446744073709550615"
+   },
+   "expect": {
+    "error": null,
+    "index": null,
+    "proven": {
+     "at": "1800000060500",
+     "conflicts": [],
+     "ignored": [],
+     "index": 1,
+     "reason": "",
+     "refused": [],
+     "signed": true,
+     "state": 2
+    }
+   }
+  },
+  {
+   "case": "a status receipt under another announcer's own version (a forged \"signed by the NSP\"): status-other",
+   "input": {
+    "row": {
+     "chain": "flokicoin-regtest",
+     "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+     "height": 120,
+     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+     "group": "scrypt-regtest",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "receipts": [
+      {
+       "submit": {
+        "instance_id": "nsp1-a",
+        "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+        "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "template_id": "74706c2d30303031",
+        "token_digest": "34279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78",
+        "received_at": 1800000000500,
+        "chains": [
+         {
+          "chain": "flokicoin-regtest",
+          "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+          "height": 120,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 119
+         },
+         {
+          "chain": "dogecoin-regtest",
+          "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+          "height": 300,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 299
+         }
+        ],
+        "journal_seq": 42,
+        "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+        "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+        "sig": "8da270c2d78e42bc8ac4ed8e34518bfdb4e60a08d7835d69260173bad3043046ca4571a572f2ed3061b9d8fe238858e666f3ed0e6aced43548a602fdff9bc537"
+       }
+      },
+      {
+       "status": {
+        "receipt_pubkey": "a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db59",
+        "announcer": "b5901805253e7ba467be668b33d610565762ad8db9d07a5cd0793e9895bedaf2",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "chain": "flokicoin-regtest",
+        "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+        "height": 120,
+        "state": 5,
+        "reason": "",
+        "recorded_at": 1800000060500,
+        "sig": "eee3fea70882de72d47e45a4785c4583db6da839389e7ba8b001f0a54f44cd3513859d38a045260459507184a8cf2b17ee8b4c410015a9a6bb424a477b463680"
+       }
+      }
+     ],
+     "claim_signed": true,
+     "claim_state": 5,
+     "claim_reason": ""
+    },
+    "versions": [
+     {
+      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+      "service": "nsp1",
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa"
+      ]
+     },
+     {
+      "announcer": "b5901805253e7ba467be668b33d610565762ad8db9d07a5cd0793e9895bedaf2",
+      "service": "nsp1",
+      "id": "fake-version",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db59"
+      ]
+     }
+    ],
+    "exported_at": "1800003600500"
+   },
+   "expect": {
+    "error": "status-other",
+    "index": 1,
+    "proven": null
+   }
+  },
+  {
+   "case": "the same receipt with the row's announcer swapped to the forger's: counts (the caller must bind the announcer)",
+   "input": {
+    "row": {
+     "chain": "flokicoin-regtest",
+     "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+     "height": 120,
+     "announcer": "b5901805253e7ba467be668b33d610565762ad8db9d07a5cd0793e9895bedaf2",
+     "group": "scrypt-regtest",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "receipts": [
+      {
+       "status": {
+        "receipt_pubkey": "a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db59",
+        "announcer": "b5901805253e7ba467be668b33d610565762ad8db9d07a5cd0793e9895bedaf2",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "chain": "flokicoin-regtest",
+        "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+        "height": 120,
+        "state": 5,
+        "reason": "",
+        "recorded_at": 1800000060500,
+        "sig": "eee3fea70882de72d47e45a4785c4583db6da839389e7ba8b001f0a54f44cd3513859d38a045260459507184a8cf2b17ee8b4c410015a9a6bb424a477b463680"
+       }
+      }
+     ],
+     "claim_signed": true,
+     "claim_state": 5,
+     "claim_reason": ""
+    },
+    "versions": [
+     {
+      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+      "service": "nsp1",
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa"
+      ]
+     },
+     {
+      "announcer": "b5901805253e7ba467be668b33d610565762ad8db9d07a5cd0793e9895bedaf2",
+      "service": "nsp1",
+      "id": "fake-version",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "a83fe3b9d1b0e64b659a15151b5efb04459c9253435800ed09045a605712db59"
+      ]
+     }
+    ],
+    "exported_at": "1800003600500"
+   },
+   "expect": {
+    "error": null,
+    "index": null,
+    "proven": {
+     "at": "1800000060500",
+     "conflicts": [],
+     "ignored": [],
+     "index": 0,
+     "reason": "",
+     "refused": [],
+     "signed": true,
+     "state": 5
+    }
+   }
+  },
+  {
+   "case": "a status receipt of another submitter: status-other",
+   "input": {
+    "row": {
+     "chain": "flokicoin-regtest",
+     "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+     "height": 120,
+     "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+     "group": "scrypt-regtest",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "receipts": [
+      {
+       "submit": {
+        "instance_id": "nsp1-a",
+        "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+        "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "template_id": "74706c2d30303031",
+        "token_digest": "34279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78",
+        "received_at": 1800000000500,
+        "chains": [
+         {
+          "chain": "flokicoin-regtest",
+          "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+          "height": 120,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 119
+         },
+         {
+          "chain": "dogecoin-regtest",
+          "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+          "height": 300,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 299
+         }
+        ],
+        "journal_seq": 42,
+        "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+        "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+        "sig": "8da270c2d78e42bc8ac4ed8e34518bfdb4e60a08d7835d69260173bad3043046ca4571a572f2ed3061b9d8fe238858e666f3ed0e6aced43548a602fdff9bc537"
+       }
+      },
+      {
+       "status": {
+        "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+        "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+        "group": "scrypt-regtest",
+        "submitter": "90094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "chain": "flokicoin-regtest",
+        "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+        "height": 120,
+        "state": 5,
+        "reason": "",
+        "recorded_at": 1800000060500,
+        "sig": "7815df410bd9939ce4c0aaa99cfc16daf0e113f381a0135b93cc906ecee1b8f4b9100ac3f6dfc2ffc0ef855a67cef929270be7cc64e7eb02aeb4475bce12a12f"
+       }
+      }
+     ],
+     "claim_signed": true,
+     "claim_state": 5,
+     "claim_reason": ""
+    },
+    "versions": [
+     {
+      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+      "service": "nsp1",
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa"
+      ]
+     }
+    ],
+    "exported_at": "1800003600500"
+   },
+   "expect": {
+    "error": "status-other",
+    "index": 1,
+    "proven": null
+   }
+  },
+  {
+   "case": "a row naming no announcer: receipt-key",
+   "input": {
+    "row": {
+     "chain": "flokicoin-regtest",
+     "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+     "height": 120,
+     "announcer": "0000000000000000000000000000000000000000000000000000000000000000",
+     "group": "scrypt-regtest",
+     "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+     "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+     "receipts": [
+      {
+       "submit": {
+        "instance_id": "nsp1-a",
+        "receipt_pubkey": "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa",
+        "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+        "group": "scrypt-regtest",
+        "submitter": "91094f82ca9d323c7dd592366b4f3d369a46c5304b35c8a790ca3566ba4b9127",
+        "template_id": "74706c2d30303031",
+        "token_digest": "34279af3020a0240ad5da61261bfe613ae66cd74e1667a550b25801328510f78",
+        "received_at": 1800000000500,
+        "chains": [
+         {
+          "chain": "flokicoin-regtest",
+          "block": "f2dfe02dfb10c1d33e71d249a9e31495febcd9dad28a38a1b8f1d58825254bf2",
+          "height": 120,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 119
+         },
+         {
+          "chain": "dogecoin-regtest",
+          "block": "097b7cb0f4c30d0656408317d7acc32f072d0c285dc6a3110bbf7a7f1291e7ce",
+          "height": 300,
+          "state": 2,
+          "reason": "",
+          "delivered": true,
+          "tip_height": 299
+         }
+        ],
+        "journal_seq": 42,
+        "template_digest": "9adccb7b57b1535c08b40e1f9b09ec4a67d539395bfb6ef0288e80a366edace0",
+        "submission_digest": "4eef088f6c8c1718163c3fe62fdcc6baefce0392cdd44e358bb227919ccc5bee",
+        "sig": "8da270c2d78e42bc8ac4ed8e34518bfdb4e60a08d7835d69260173bad3043046ca4571a572f2ed3061b9d8fe238858e666f3ed0e6aced43548a602fdff9bc537"
+       }
+      }
+     ],
+     "claim_signed": true,
+     "claim_state": 2,
+     "claim_reason": ""
+    },
+    "versions": [
+     {
+      "announcer": "50db6ced48946673cea8802d704fe3bf1e84e8e20ff9789e4af24d7a8298b47d",
+      "service": "nsp1",
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "created_at": 1799999000,
+      "groups": [
+       "scrypt-regtest"
+      ],
+      "receipt_keys": [
+       "d911002d127202a038955e93bcc0bb969d51148b9678f479880c437cc0dd30aa"
+      ]
+     }
+    ],
+    "exported_at": "1800003600500"
+   },
+   "expect": {
+    "error": "receipt-key",
+    "index": 0,
+    "proven": null
+   }
+  }
+ ],
+ "jcs": [
+  {
+   "case": "members sorted, whitespace dropped",
+   "input": {
+    "json": " { \"b\" : 1 , \"a\" : [ true , null , \"x\" ] } ",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": "{\"a\":[true,null,\"x\"],\"b\":1}",
+    "digest": "c792aed5ff4259d8b19ae51322a2aad8a1dcb0d9ea3a90942c604b76af4d9a4f",
+    "error": null
+   }
+  },
+  {
+   "case": "names sorted by UTF-16 code units: U+E000 after U+1F600's surrogates",
+   "input": {
+    "json": "{\"\\ue000\":1,\"\\ud83d\\ude00\":2,\"z\":3}",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": "{\"z\":3,\"😀\":2,\"\":1}",
+    "digest": "dd5e086d835fa3e4cb0eb6ca0f06754d0939d64f3d12281028a87fd5d9ee6476",
+    "error": null
+   }
+  },
+  {
+   "case": "strings: only quote, backslash and controls escaped (controls as b f n r t or u00xx lowercase), the rest literal",
+   "input": {
+    "json": "\"\u003c\u0026\u003e\\u2028\\\"\\\\\\n\\u0001\\u001F\\u00e9\\/\"",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": "\"\u003c\u0026\u003e\u2028\\\"\\\\\\n\\u0001\\u001fé/\"",
+    "digest": "6120f75c836be363496f4ba2fdd551f92ad742249bd12ea41d918948caa4dd0f",
+    "error": null
+   }
+  },
+  {
+   "case": "integers as written, at ±2^53",
+   "input": {
+    "json": "{\"n\":-9007199254740992,\"p\":9007199254740992,\"z\":0}",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": "{\"n\":-9007199254740992,\"p\":9007199254740992,\"z\":0}",
+    "digest": "65c8441ddc8687f041e3546fff82ff8f6d2429df677982b79c6d98c716761379",
+    "error": null
+   }
+  },
+  {
+   "case": "nested objects sorted at every depth",
+   "input": {
+    "json": "{\"rows\":[{\"z\":\"1\",\"a\":{\"y\":2,\"x\":1}}],\"format\":\"hashub.export.v2\"}",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": "{\"format\":\"hashub.export.v2\",\"rows\":[{\"a\":{\"x\":1,\"y\":2},\"z\":\"1\"}]}",
+    "digest": "6dd8575cbd12ced35c8d2cefa42efe46989fa6e9cc77b11a7e2e2fd948d119e4",
+    "error": null
+   }
+  },
+  {
+   "case": "empty containers",
+   "input": {
+    "json": "{\"a\":[],\"b\":{}}",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": "{\"a\":[],\"b\":{}}",
+    "digest": "59df5f0bf06f571a833548829a382fc1b56341878d76b267efa7fc08c6b81f10",
+    "error": null
+   }
+  },
+  {
+   "case": "a fraction: refused, never rounded",
+   "input": {
+    "json": "{\"x\":1.5}",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": null,
+    "digest": null,
+    "error": "jcs-number"
+   }
+  },
+  {
+   "case": "an exponent: refused",
+   "input": {
+    "json": "{\"x\":1e3}",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": null,
+    "digest": null,
+    "error": "jcs-number"
+   }
+  },
+  {
+   "case": "an integer past 2^53: refused",
+   "input": {
+    "json": "{\"x\":9007199254740993}",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": null,
+    "digest": null,
+    "error": "jcs-number"
+   }
+  },
+  {
+   "case": "not JSON",
+   "input": {
+    "json": "{\"x\":",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": null,
+    "digest": null,
+    "error": "jcs-json"
+   }
+  },
+  {
+   "case": "trailing data after the value",
+   "input": {
+    "json": "{\"x\":1}}",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": null,
+    "digest": null,
+    "error": "jcs-json"
+   }
+  },
+  {
+   "case": "a second value",
+   "input": {
+    "json": "{\"x\":1} {\"y\":2}",
+    "tag": "hashub-bundle-v2"
+   },
+   "expect": {
+    "canonical": null,
+    "digest": null,
+    "error": "jcs-json"
    }
   }
  ]
