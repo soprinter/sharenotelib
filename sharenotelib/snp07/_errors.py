@@ -18,7 +18,7 @@ __all__ = [
     "DeliveryError", "UnknownCaseError", "UnknownBaseError", "UnknownRefError", "FirstNotFullError", "DeltaChainError",
     "DeltaParentError", "StreamChainsError", "FeaturesError", "RepeatError", "HeartbeatError", "NotTemplateError",
     # stale streams
-    "StaleStreamError", "StreamSilentError", "StreamOwedError", "TipAgeError", "StreamUnprovenError",
+    "StaleStreamError", "StreamSilentError", "StreamOwedError", "TipAgeError", "StreamUnprovenError", "TemplateLateError",
     # status and payment receipts
     "StatusOtherError", "StatusTimeError", "PaymentOtherError",
     # block rows
@@ -230,6 +230,8 @@ TipAgeError = _e("TipAgeError", "tip-age", "the NSP's parent tip is older than t
 StreamUnprovenError = _e("StreamUnprovenError", "stream-unproven",
                          "no heartbeat within the tip-age bound nor a template on a new tip since the stream opened",
                          StaleStreamError)
+TemplateLateError = _e("TemplateLateError", "template-late",
+                       "the source named a parent tip and has served no template on it for 30 s", StaleStreamError)
 StatusOtherError = _e("StatusOtherError", "status-other",
                       "the status receipt names another block, state, key, group or endpoint")
 StatusTimeError = _e("StatusTimeError", "status-time", "the status receipt's recorded_at lies outside the client's window")
