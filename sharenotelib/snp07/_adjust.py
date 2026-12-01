@@ -4,7 +4,7 @@ incremental, order-independent state digest."""
 from __future__ import annotations
 
 import hashlib
-from typing import Callable, Optional, Sequence
+from typing import Callable, NamedTuple, Optional, Sequence
 
 from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.message import DecodeError, Message
@@ -12,7 +12,8 @@ from google.protobuf.message import DecodeError, Message
 from ..nostr import HTTP_AUTH_KIND, Event, make_event, verify_event
 from sharenote.snp07.v1 import snp07_pb2 as pb
 from ._access import ADJUSTMENT_HEADROOM, CLOCK_MARGIN
-from ._errors import AdjustBodyError, AdjustDeltaError, AdjustEventError, AdjustSignerError
+from ._errors import (AdjustBodyError, AdjustCounterpartError, AdjustDeltaError, AdjustEventError, AdjustSignerError,
+                      TransferRequestError, TransferTimeError)
 
 __all__ = [
     "ADJUST_URL_PREFIX",
@@ -20,6 +21,13 @@ __all__ = [
     "canonical",
     "has_unknown",
     "adjustment_bytes",
+    "counterpart_fits",
+    "TRANSFER_URL_PREFIX",
+    "TRANSFER_MAX_AGE",
+    "TRANSFER_MAX_AHEAD",
+    "TransferRequest",
+    "new_transfer_request_event",
+    "verify_transfer_request",
     "new_adjustment_event",
     "verify_adjustment",
     "ADJUST_APPLIES",
@@ -150,7 +158,18 @@ def adjustment_bytes(b: pb.AdjustmentBody) -> bytes:
         raise AdjustBodyError("a Prepaid with more than announcement, paid_until and next")
     if not _delta_fits(p.paid_until, b.previous_paid_until, b.seconds, b.reason):
         raise AdjustDeltaError("seconds is not paid_until - previous_paid_until, or its sign does not fit the reason")
+    if not counterpart_fits(b):
+        raise AdjustCounterpartError("the counterpart does not fit the reason")
     return canonical(b)
+
+
+def counterpart_fits(b: pb.AdjustmentBody) -> bool:
+    """Whether b's counterpart fits its reason: a transfer names the other side's key (32 bytes, not b's own), a
+    decrease none (V1-XFER)."""
+    c = bytes(b.counterpart)
+    if b.reason == "transfer":
+        return len(c) == 32 and c != bytes(b.key)
+    return len(c) == 0
 
 
 def _delta_fits(until: int, prev: int, seconds: int, reason: str) -> bool:
@@ -302,3 +321,66 @@ class StateDigest:
 
     def __hash__(self) -> int:
         return hash(self._v)
+
+
+# ------------------------------------------------------------------------------------------------ transfer requests
+
+TRANSFER_URL_PREFIX = "snp07-transfer:"
+TRANSFER_MAX_AGE = 7 * 24 * 3600  # seconds before now
+TRANSFER_MAX_AHEAD = 600  # seconds after now
+
+
+class TransferRequest(NamedTuple):
+    """A verified transfer request: the signer's key (whose paid time moves), the new key, the announcer, the event id
+    (the transfer id) and its created_at."""
+    from_key: str
+    to_key: str
+    announcer: str
+    id: str
+    created_at: int
+
+
+def _lower_hex64(s: str) -> bool:
+    return len(s) == 64 and all(c in "0123456789abcdef" for c in s)
+
+
+def new_transfer_request_event(to: str, announcer: str, created_at: int, pubkey: str) -> Event:
+    """The unsigned transfer request by ``pubkey`` (the current, old key) to ``to`` (64 lowercase hex): u =
+    snp07-transfer:<announcer>, method POST, payload = SHA-256 of the new key's 32 bytes, p = the new key."""
+    if not _lower_hex64(to):
+        raise ValueError("the new key is 64 lowercase hex")
+    tags = [("u", TRANSFER_URL_PREFIX + announcer), ("method", "POST"),
+            ("payload", hashlib.sha256(bytes.fromhex(to)).hexdigest()), ("p", to)]
+    return make_event(pubkey, HTTP_AUTH_KIND, tags, "", created_at)
+
+
+def verify_transfer_request(ev: Event, announcer: str, now: int) -> TransferRequest:
+    """Check a transfer request for ``announcer`` at ``now`` (unix s): a signed kind:27235 with empty content, one u
+    snp07-transfer:<announcer>, one method POST, one p (64 lowercase hex, not the signer) and one payload = SHA-256 of
+    p's 32 bytes (:class:`TransferRequestError`), created_at within [now − 7 d, now + 10 min]
+    (:class:`TransferTimeError`)."""
+    if ev.kind != HTTP_AUTH_KIND or not verify_event(ev) or ev.content != "":
+        raise TransferRequestError("transfer request not a valid kind:27235")
+    u: list[str] = []
+    method: list[str] = []
+    payload: list[str] = []
+    p: list[str] = []
+    for t in ev.tags:
+        if len(t) < 2:
+            continue
+        if t[0] == "u":
+            u.append(t[1])
+        elif t[0] == "method":
+            method.append(t[1])
+        elif t[0] == "payload":
+            payload.append(t[1])
+        elif t[0] == "p":
+            p.append(t[1])
+    if u != [TRANSFER_URL_PREFIX + announcer] or method != ["POST"] or len(payload) != 1 or len(p) != 1:
+        raise TransferRequestError("transfer request tags")
+    to = p[0]
+    if not _lower_hex64(to) or to == ev.pubkey or payload[0] != hashlib.sha256(bytes.fromhex(to)).hexdigest():
+        raise TransferRequestError("transfer request's new key")
+    if ev.created_at < now - TRANSFER_MAX_AGE or ev.created_at > now + TRANSFER_MAX_AHEAD:
+        raise TransferTimeError("transfer request created_at outside its window")
+    return TransferRequest(ev.pubkey, to, announcer, ev.id, ev.created_at)

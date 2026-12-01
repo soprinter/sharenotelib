@@ -420,6 +420,7 @@ message AdjustmentBody {
   uint64 created_at = 7;
   uint64 previous_paid_until = 8;     // the entry's paid_until the adjustment was applied to
   sint64 seconds = 9;                 // paid_until − previous_paid_until: negative for a decrease
+  bytes counterpart = 10;             // transfer only: the other side's client key (32 bytes); empty for a decrease
 }
 
 message HeldPayment {

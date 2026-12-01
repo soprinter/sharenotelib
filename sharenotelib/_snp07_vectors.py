@@ -26,7 +26,7 @@ ALGORITHM = "scrypt-aux"  # the fixture group's algorithm (snp07test.Algorithm)
 SECTIONS = ("job", "checks", "decode", "outputs", "fee_of", "tips", "negotiation", "auth", "block_checks", "receipts",
             "reports", "order_fit", "credits", "adjust", "adjust_check", "fold", "digest", "zap", "refusals",
             "heartbeat", "freshness", "status_receipts", "payment_receipts",
-            "can_move", "proven", "block_rows", "jcs")
+            "can_move", "proven", "block_rows", "jcs", "transfer_request")
 
 
 def _h(s: Optional[str]) -> bytes:
@@ -177,7 +177,7 @@ def _body_from_json(j: Mapping[str, Any]) -> pb.AdjustmentBody:
     return pb.AdjustmentBody(adjust_id=j["adjust_id"], key=_h(j["key"]), group=j["group"],
                              prepaid=_prepaid_from_json(j["prepaid"]), credit_seq=j["credit_seq"], reason=j["reason"],
                              created_at=j["created_at"], previous_paid_until=j.get("previous_paid_until", 0),
-                             seconds=j.get("seconds", 0))
+                             seconds=j.get("seconds", 0), counterpart=_h(j.get("counterpart")))
 
 
 def _event(d: Any) -> Event:
@@ -561,6 +561,14 @@ def _adjust(i: Mapping[str, Any]) -> Obj:
     return {"error": None, "adjust_id": b.adjust_id, "credit_seq": b.credit_seq}
 
 
+def _transfer_request(i: Mapping[str, Any]) -> Obj:
+    try:
+        r = snp07.verify_transfer_request(_event(i["event"]), i["announcer"], i["now"])
+    except snp07.Snp07Error as e:
+        return {"error": snp07.err_name(e), "from": None, "to": None, "id": None}
+    return {"error": None, "from": r.from_key, "to": r.to_key, "id": r.id}
+
+
 def _adjust_check(i: Mapping[str, Any]) -> Obj:
     order = list(i["order"] or ())
 
@@ -773,7 +781,7 @@ EVALS: dict[str, Callable[[Mapping[str, Any]], Any]] = {
     "fold": _fold, "digest": _digest, "zap": _zap, "refusals": _refusal,
     "heartbeat": _heartbeat, "freshness": _freshness, "status_receipts": _status_receipt,
     "payment_receipts": _payment_receipt, "can_move": _can_move, "proven": _proven, "block_rows": _block_row,
-    "jcs": _jcs,
+    "jcs": _jcs, "transfer_request": _transfer_request,
 }
 
 
