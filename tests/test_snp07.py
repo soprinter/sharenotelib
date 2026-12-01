@@ -37,7 +37,7 @@ def test_vector(section, case):
 
 def test_vector_sections_complete():
     assert set(SECTIONS) == {k for k, v in VECTORS.items() if isinstance(v, list)}
-    assert sum(len(VECTORS[s]) for s in SECTIONS) == 937  # V1-XFER, H5S5FO (two submit receipts: the earliest starts the window), H5S5F1 (jcs, trailing data, block_rows no announcer / another announcer / submitter / 2^64 − 1, proven near 2^64), H5-EV-1 (can_move, proven, block_rows), SPEC1-22b (first Full life, sibling, backoff), SPEC1-22 (fee refresh no sign of life), SPEC1FO (unproven clock, failback hold), SPEC1F6 (cross-source removed), SPEC1F5, SPEC1F4, SPEC1F3, SPEC1F2, SPEC1F1, SPEC-1: heartbeat, freshness, status and payment receipts, orders, the start bound
+    assert sum(len(VECTORS[s]) for s in SECTIONS) == 959  # V1NI late, V1-XFER, H5S5FO (two submit receipts: the earliest starts the window), H5S5F1 (jcs, trailing data, block_rows no announcer / another announcer / submitter / 2^64 − 1, proven near 2^64), H5-EV-1 (can_move, proven, block_rows), SPEC1-22b (first Full life, sibling, backoff), SPEC1-22 (fee refresh no sign of life), SPEC1FO (unproven clock, failback hold), SPEC1F6 (cross-source removed), SPEC1F5, SPEC1F4, SPEC1F3, SPEC1F2, SPEC1F1, SPEC-1: heartbeat, freshness, status and payment receipts, orders, the start bound
 
 
 # ------------------------------------------------------------------------------------------------ helpers
