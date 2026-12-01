@@ -25,7 +25,7 @@ ALGORITHM = "scrypt-aux"  # the fixture group's algorithm (snp07test.Algorithm)
 
 SECTIONS = ("job", "checks", "decode", "outputs", "fee_of", "tips", "negotiation", "auth", "block_checks", "receipts",
             "reports", "order_fit", "credits", "adjust", "adjust_check", "fold", "digest", "zap", "refusals",
-            "heartbeat", "freshness", "status_receipts", "payment_receipts",
+            "heartbeat", "freshness", "late", "status_receipts", "payment_receipts",
             "can_move", "proven", "block_rows", "jcs")
 
 
@@ -659,6 +659,31 @@ def _freshness(i: Mapping[str, Any]) -> Obj:
     return o
 
 
+def _late(i: Mapping[str, Any]) -> Obj:
+    rule = snp07.Lateness(i["parent"])
+    o: Obj = {"since": [], "tip": [], "overdue": [], "stale": [], "work": []}
+    for x in i["events"]:
+        at, flaps = x["at"], x.get("flaps", 0)
+        if x.get("event"):
+            e = x["event"]
+            rule.event(pb.ChainEvent(chain=e["chain"], kind=e["kind"], height=e["height"], block=_h(e["block"]),
+                                     prev_block=_h(e["prev_block"]), header=_h(e["header"])), flaps, at)
+        elif x.get("full"):
+            rule.template(_fixed32(x["full"]), flaps, at)
+        elif x.get("resync"):
+            rule.resync()
+        elif x.get("reopen"):
+            rule.reopen()
+        elif x.get("ask"):
+            late, w = rule.late(), rule.work()
+            o["since"].append(late[0] if late else None)
+            o["tip"].append(late[1].hex() if late else None)
+            o["overdue"].append(rule.overdue(at))
+            o["stale"].append(snp07.err_name(rule.stale(at)))
+            o["work"].append({"tip": w.tip.hex(), "tip_prev": w.tip_prev.hex(), "prev_block": w.prev_block.hex()} if w else None)
+    return o
+
+
 def _status_receipt(i: Mapping[str, Any]) -> Obj:
     r = _status_receipt_from_json(i["receipt"])
     st = i["state"]
@@ -771,7 +796,7 @@ EVALS: dict[str, Callable[[Mapping[str, Any]], Any]] = {
     "negotiation": _negotiation, "auth": _auth, "block_checks": _block_check, "receipts": _receipt,
     "reports": _report, "order_fit": _order_fit, "credits": _credits, "adjust": _adjust, "adjust_check": _adjust_check,
     "fold": _fold, "digest": _digest, "zap": _zap, "refusals": _refusal,
-    "heartbeat": _heartbeat, "freshness": _freshness, "status_receipts": _status_receipt,
+    "heartbeat": _heartbeat, "freshness": _freshness, "late": _late, "status_receipts": _status_receipt,
     "payment_receipts": _payment_receipt, "can_move": _can_move, "proven": _proven, "block_rows": _block_row,
     "jcs": _jcs,
 }
