@@ -58,6 +58,8 @@ from ._tip import *  # noqa: F401,F403
 from ._tip import __all__ as _a_tip
 from ._heartbeat import *  # noqa: F401,F403
 from ._heartbeat import __all__ as _a_heartbeat
+from ._late import *  # noqa: F401,F403
+from ._late import __all__ as _a_late
 from ._signed import *  # noqa: F401,F403
 from ._signed import __all__ as _a_signed
 from ._proven import *  # noqa: F401,F403
@@ -66,5 +68,5 @@ from ._jcs import *  # noqa: F401,F403
 from ._jcs import __all__ as _a_jcs
 
 __all__ = ["pb", *_a_template, *_a_check, *_a_job, *_a_tip, *_a_block, *_a_falserefusal, *_a_receipt, *_a_report, *_a_refusal,
-           *_a_negotiation, *_a_access, *_a_adjust, *_a_auth, *_a_errors, *_a_heartbeat, *_a_signed,
+           *_a_negotiation, *_a_access, *_a_adjust, *_a_auth, *_a_errors, *_a_heartbeat, *_a_late, *_a_signed,
            *_a_proven, *_a_jcs]

@@ -18,7 +18,7 @@ __all__ = [
     "DeliveryError", "UnknownCaseError", "UnknownBaseError", "UnknownRefError", "FirstNotFullError", "DeltaChainError",
     "DeltaParentError", "StreamChainsError", "FeaturesError", "RepeatError", "HeartbeatError", "NotTemplateError",
     # stale streams
-    "StaleStreamError", "StreamSilentError", "StreamOwedError", "TipAgeError", "StreamUnprovenError",
+    "StaleStreamError", "StreamSilentError", "StreamOwedError", "TipAgeError", "StreamUnprovenError", "TemplateLateError",
     # status and payment receipts
     "StatusOtherError", "StatusTimeError", "PaymentOtherError",
     # block rows
@@ -39,7 +39,7 @@ __all__ = [
     "FalseRefusalError", "ReportError",
     "ReportClaimError", "ClaimVersionError",
     # access
-    "AdjustBodyError", "AdjustEventError", "AdjustSignerError", "AdjustDeltaError", "AccessZapError", "UnmappableError", "CreditOverflowError",
+    "AdjustBodyError", "AdjustEventError", "AdjustSignerError", "AdjustDeltaError", "AdjustCounterpartError", "TransferRequestError", "TransferTimeError", "AccessZapError", "UnmappableError", "CreditOverflowError",
     "DuplicateError", "PaymentHorizonError", "ReceivedError", "CapRangeError",
     "NotRefusalError",
 ]
@@ -191,6 +191,13 @@ AdjustSignerError = _e("AdjustSignerError", "adjust-signer",
 AdjustDeltaError = _e("AdjustDeltaError", "adjust-body",
                       "adjustment body's seconds is not paid_until - previous_paid_until, or its sign does not fit its "
                       "reason", AdjustBodyError)
+AdjustCounterpartError = _e("AdjustCounterpartError", "adjust-body",
+                            "adjustment body's counterpart does not fit its reason (a transfer names the other key, a "
+                            "decrease none)", AdjustBodyError)
+TransferRequestError = _e("TransferRequestError", "transfer-request",
+                          "transfer request not a valid kind:27235 (u snp07-transfer:<announcer>, method POST, one p = "
+                          "the new key, payload = SHA-256 of it)")
+TransferTimeError = _e("TransferTimeError", "transfer-time", "transfer request created_at outside [now - 7 d, now + 10 min]")
 AccessZapError = _e("AccessZapError", "access-zap",
                     "an access zap request has exactly one p (the announcer), e, group and order")
 CreditOverflowError = _e("CreditOverflowError", "overflow", "a time or amount of the credit passes 2^64 - 1")
@@ -223,6 +230,8 @@ TipAgeError = _e("TipAgeError", "tip-age", "the NSP's parent tip is older than t
 StreamUnprovenError = _e("StreamUnprovenError", "stream-unproven",
                          "no heartbeat within the tip-age bound nor a template on a new tip since the stream opened",
                          StaleStreamError)
+TemplateLateError = _e("TemplateLateError", "template-late",
+                       "the source named a parent tip and has served no template on it for 30 s", StaleStreamError)
 StatusOtherError = _e("StatusOtherError", "status-other",
                       "the status receipt names another block, state, key, group or endpoint")
 StatusTimeError = _e("StatusTimeError", "status-time", "the status receipt's recorded_at lies outside the client's window")

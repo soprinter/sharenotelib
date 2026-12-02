@@ -641,7 +641,7 @@ class AdjustmentCredit(_message.Message):
     def __init__(self, adjust_id: _Optional[str] = ..., reason: _Optional[str] = ..., event: _Optional[str] = ..., body: _Optional[bytes] = ...) -> None: ...
 
 class AdjustmentBody(_message.Message):
-    __slots__ = ("adjust_id", "key", "group", "prepaid", "credit_seq", "reason", "created_at", "previous_paid_until", "seconds")
+    __slots__ = ("adjust_id", "key", "group", "prepaid", "credit_seq", "reason", "created_at", "previous_paid_until", "seconds", "counterpart")
     ADJUST_ID_FIELD_NUMBER: _ClassVar[int]
     KEY_FIELD_NUMBER: _ClassVar[int]
     GROUP_FIELD_NUMBER: _ClassVar[int]
@@ -651,6 +651,7 @@ class AdjustmentBody(_message.Message):
     CREATED_AT_FIELD_NUMBER: _ClassVar[int]
     PREVIOUS_PAID_UNTIL_FIELD_NUMBER: _ClassVar[int]
     SECONDS_FIELD_NUMBER: _ClassVar[int]
+    COUNTERPART_FIELD_NUMBER: _ClassVar[int]
     adjust_id: str
     key: bytes
     group: str
@@ -660,7 +661,8 @@ class AdjustmentBody(_message.Message):
     created_at: int
     previous_paid_until: int
     seconds: int
-    def __init__(self, adjust_id: _Optional[str] = ..., key: _Optional[bytes] = ..., group: _Optional[str] = ..., prepaid: _Optional[_Union[Prepaid, _Mapping]] = ..., credit_seq: _Optional[int] = ..., reason: _Optional[str] = ..., created_at: _Optional[int] = ..., previous_paid_until: _Optional[int] = ..., seconds: _Optional[int] = ...) -> None: ...
+    counterpart: bytes
+    def __init__(self, adjust_id: _Optional[str] = ..., key: _Optional[bytes] = ..., group: _Optional[str] = ..., prepaid: _Optional[_Union[Prepaid, _Mapping]] = ..., credit_seq: _Optional[int] = ..., reason: _Optional[str] = ..., created_at: _Optional[int] = ..., previous_paid_until: _Optional[int] = ..., seconds: _Optional[int] = ..., counterpart: _Optional[bytes] = ...) -> None: ...
 
 class HeldPayment(_message.Message):
     __slots__ = ("payment_hash", "amount", "reason", "held_at", "settled_at", "superseded_by", "superseded_effective_at", "cap_seconds")

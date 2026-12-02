@@ -11,6 +11,12 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and
 `googleapis-common-protos` are runtime dependencies.
 
+### Added — sdk/noidle (2026-12-01, V1-NOIDLE: snps spec/v1-noidle SNP-07 §Late)
+
+- `Lateness` (a source that named a parent tip and has served no template on it, from its own ChainEvents and Fulls
+  alone; kept across reopens and resyncs), the late grace (1 s doubling per flap, at most 30 s) and the stale code
+  `template-late`. Vectors: section `late` (22 cases).
+
 ### sdk/h5s5 H5S5F1 (go-sharenote sdk/h5s5 8da60e9 + ebe7b47, 2026-11-30, H5 S5 R1)
 
 - `snp07.proven` / `snp07.verify_block_row` times saturate at 2^64 − 1 as Go's (ATT-02); `snp07.first_received`
@@ -26,6 +32,11 @@ SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found
   `snp07.verify_block_row` (one exported block row checked offline: every submit/status receipt valid and naming the
   row, the time bounds, the claim; `BlockRow`, `RowReceipt`, `RowError`, `RowClaimError` = `row-claim`), as
   go-sharenote's `CanMove` / `Proven` / `VerifyBlockRow`; vectors `can_move`, `proven`, `block_rows` (894).
+
+### Added — sdk/xfer (2026-11-30, V1-XFER)
+
+- `snp07`: `new_transfer_request_event`, `verify_transfer_request` (`TransferRequest`), `TransferRequestError`,
+  `TransferTimeError`; `AdjustmentBody.counterpart` and `counterpart_fits`; vectors synced (transfer_request).
 
 ### sdk/spec1 (go-sharenote sdk/spec1, 2026-11-29, SPEC-1)
 
