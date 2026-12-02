@@ -47,6 +47,14 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The SNP specs and vectors the tests compare against (as ci.yml). snps is private: a read-only deploy key.
+      - uses: actions/checkout@v4
+        with:
+          repository: soprinter/snps
+          ref: main
+          path: snps
+          ssh-key: ${{ secrets.SNPS_DEPLOY_KEY }}
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -57,6 +65,8 @@ jobs:
       # Test gate, same command as .github/workflows/ci.yml. A release is
       # never cut from a state that wouldn't also pass CI.
       - name: Test
+        env:
+          SNPS_DIR: ${{ github.workspace }}/snps
         run: hatch run test
 
       # No git event ever triggers a release by itself (see `on:` above,

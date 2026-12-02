@@ -7,7 +7,7 @@ import sharenotelib
 
 
 def test_modules_and_version():
-    assert sharenotelib.__version__ == "2.0.0rc1"
+    assert sharenotelib.__version__ == "2.0.0rc2"
     for n in range(1, 10):
         assert hasattr(sharenotelib, f"snp0{n}")
     assert issubclass(sharenotelib.snp01.RecordError, sharenotelib.SharenoteError)
