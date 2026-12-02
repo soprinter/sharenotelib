@@ -6,7 +6,7 @@ from __future__ import annotations
 import hashlib
 import struct
 from dataclasses import dataclass
-from typing import Optional, Sequence
+from typing import Optional, Sequence, cast
 
 from .. import secp256k1
 from sharenote.snp07.v1 import snp07_pb2 as pb
@@ -201,6 +201,6 @@ def payment_body_of(receipt_key: bytes, announcer: bytes, key: bytes, group: str
         receipt_pubkey=receipt_key, announcer=announcer, group=group, key=key,
         order_id=p.order or bytes(ORDER_ID_SIZE), payment_hash=p.hash, announcement=p.version, msat=p.msat,
         received_msat=p.received_msat or p.msat, settled_at=p.settled_at, seconds=out.seconds,
-        held_msat=out.held.msat if out.held else 0, held_reason=out.held.reason if out.held else 0,
+        held_msat=out.held.msat if out.held else 0, held_reason=cast("pb.HeldReason", out.held.reason if out.held else 0),
         overpaid_msat=out.excess.msat if out.excess else 0, surplus=out.surplus,
         paid_until=out.account.ent.paid_until if out.account.ent else 0, booked_at=booked_at)

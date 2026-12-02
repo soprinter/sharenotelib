@@ -647,7 +647,10 @@ def _heartbeat(i: Mapping[str, Any]) -> list[Obj]:
 
 
 def _freshness(i: Mapping[str, Any]) -> Obj:
-    c = dataclasses.replace(types.default().lookup(i["chain"]), target_interval=i["interval"])
+    chain = types.default().lookup(i["chain"])
+    if chain is None:
+        raise ValueError(f"freshness vector: unknown chain {i['chain']!r}")
+    c = dataclasses.replace(chain, target_interval=i["interval"])
     f = snp07.Freshness(c, i["opened"])
     o: Obj = {"stale": [], "unproven": [], "clean": [], "backoff": []}
     for e in i["events"]:

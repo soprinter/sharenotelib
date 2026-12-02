@@ -3,7 +3,7 @@ go-sharenote ``snp07.ErrorCode``): the vectors' error, valid and names values, t
 are append-only; ``"other"`` only for an error outside the list."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, TypeVar, overload
 
 from ..errors import SharenoteError
 
@@ -51,7 +51,15 @@ class Snp07Error(SharenoteError):
     name = "other"
 
 
+_E = TypeVar("_E", bound=Snp07Error)
+
+
+@overload
+def _e(cls_name: str, name: str, doc: str) -> type[Snp07Error]: ...
+@overload
+def _e(cls_name: str, name: str, doc: str, base: type[_E]) -> type[_E]: ...
 def _e(cls_name: str, name: str, doc: str, base: type[Snp07Error] = Snp07Error) -> type[Snp07Error]:
+    """A Snp07Error subclass of base (typed as base, so a StaleStreamError's kind is a StaleStreamError)."""
     return type(cls_name, (base,), {"name": name, "__doc__": doc, "__module__": __name__})
 
 

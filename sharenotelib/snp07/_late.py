@@ -6,7 +6,7 @@ from typing import Optional
 
 from .. import types
 from sharenote.snp07.v1 import snp07_pb2 as pb
-from ._errors import TemplateLateError
+from ._errors import StaleStreamError, TemplateLateError
 from ._heartbeat import STALE_AFTER_MS
 from ._tip import TipTracker
 
@@ -105,7 +105,7 @@ class Lateness:
         child of it."""
         return self._since is not None and now - self._since >= self._grace
 
-    def stale(self, now: int) -> Optional[TemplateLateError]:
+    def stale(self, now: int) -> Optional[StaleStreamError]:
         """TemplateLateError once the source has been late for 30 s, else None."""
         if self._since is not None and now - self._since >= STALE_AFTER_MS:
             return TemplateLateError("no template on the tip the source named for 30 s")
