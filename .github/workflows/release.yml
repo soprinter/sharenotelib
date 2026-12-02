@@ -127,4 +127,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.changelog.outputs.version }}
-        run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file /tmp/release-notes.md
+        run: gh release create "v$VERSION" $( [[ "$VERSION" =~ (a|b|rc|dev|-)[0-9.]*$ ]] && echo --prerelease ) --target "$GITHUB_SHA" --title "v$VERSION" --notes-file /tmp/release-notes.md

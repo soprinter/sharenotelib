@@ -8,7 +8,7 @@ package sharenote.snp07.v1;
 import "google/rpc/error_details.proto";
 import "sharenote/types/v1/types.proto";
 
-option go_package = "github.com/soprinter/go-sharenote/v3/snp07/snp07v1";
+option go_package = "github.com/soprinter/go-sharenote/v2/snp07/snp07v1";
 
 service Templates {
   rpc WorkStream(WorkRequest) returns (stream Template);

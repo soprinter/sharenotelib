@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0rc1] - 2026-12-02
+
+Pre-release (PEP 440 `2.0.0rc1`; git tag `v2.0.0rc1`). The first release since 1.0.0 (2026-04-07, the old SNIP
+protocol): the SNP-01…09 SDK. It contains everything listed below — the entries that follow here, and the internal
+rounds 2.0.0 … 6.6.0 further down, which were never published. The proto copies follow snps (go_package
+`github.com/soprinter/go-sharenote/v2`).
+
+Aligned releases: go-sharenote v2.0.0-rc.1, sharenotejs 2.0.0-rc.1.
+
+
 P3 parity with go-sharenote (plan-nspd P3.7): `sharenote.types.v1`, SNP-03…06 (go-sharenote p3/snp03-05 46165e9),
 SNP-07 v1 Template Service (p3/snp07 88d1375) and SNP-08 guest reports and found events (p3/snp08 c8acd30).
 **Breaking** (R-0: the v0 forms are replaced, not kept; nothing released depends on them). `protobuf` and

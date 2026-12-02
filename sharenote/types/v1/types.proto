@@ -16,7 +16,7 @@ syntax = "proto3";
 
 package sharenote.types.v1;
 
-option go_package = "github.com/soprinter/go-sharenote/v3/types/typesv1";
+option go_package = "github.com/soprinter/go-sharenote/v2/types/typesv1";
 
 // A chain is named everywhere by its ChainId: a registry-assigned stable string such as "flokicoin" or
 // "dogecoin", with a network suffix for test networks ("dogecoin-regtest"). Grammar: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$,
